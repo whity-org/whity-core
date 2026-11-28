@@ -18734,6 +18734,10 @@ export interface components {
             deposit_policy?: boolean;
             /** @description From this many misses over the window. */
             deposit_after_no_shows?: number;
+            /** @description Approve the online bookings of a customer who missed often (WHIT-1447). */
+            approve_policy?: boolean;
+            /** @description From this many misses over the window. */
+            approve_after_no_shows?: number;
             /** @description Your website: the https sites that may show the booking page in their own pages (WHIT-1445). */
             embed_origins?: string[];
             /** @description The script tag to paste into the website. */
@@ -18787,6 +18791,10 @@ export interface components {
             deposit_policy?: boolean;
             /** @description From this many misses over the window. Default 2. */
             deposit_after_no_shows?: number;
+            /** @description Approve their online bookings: a customer who missed often books online as a request the business confirms. Comes before Ask for a deposit. Off by default (WHIT-1447, AP.10). */
+            approve_policy?: boolean;
+            /** @description From this many misses over the window. Default 2. */
+            approve_after_no_shows?: number;
             /** @description Your website: up to 10 https origins such as https://example-bakery.com, no wildcards and nothing after the name. The list replaces what is there; empty frames nowhere (WHIT-1445). */
             embed_origins?: string[];
         };

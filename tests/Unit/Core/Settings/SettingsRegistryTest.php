@@ -148,6 +148,8 @@ final class SettingsRegistryTest extends TestCase
              'calendar.no_show_count_late_cancels',
              'calendar.deposit_policy',
              'calendar.deposit_after_no_shows',
+             'calendar.approve_policy',
+             'calendar.approve_after_no_shows',
              'calendar.embed_origins',
              'app.installable',
             'navigation.hidden_ids',
@@ -351,8 +353,8 @@ final class SettingsRegistryTest extends TestCase
         // 59 since #1730: documents.qr_public_signer_names.
         // 60 since WHIT-1417: calendar.reminders.
         // 66 since WHIT-1427: six calendar.* keys for did they come.
-        // 69 since WHIT-1445: the deposit policy, its threshold and Your website.
-        self::assertCount(69, SettingsRegistry::tenantTextKeys());
+        // 71 since WHIT-1447: Approve their online bookings and its threshold.
+        self::assertCount(71, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -543,8 +545,8 @@ final class SettingsRegistryTest extends TestCase
         // 173 since WHIT-1416: the customer area's seven keys.
         // 179 since WHIT-1427: six calendar.* keys for did they come.
         // 180 since WHIT-1438: customer_area.hidden_screens.
-        // 183 since WHIT-1445: the deposit policy, its threshold and Your website.
-        self::assertCount(183, $describe);
+        // 185 since WHIT-1447: Approve their online bookings and its threshold.
+        self::assertCount(185, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

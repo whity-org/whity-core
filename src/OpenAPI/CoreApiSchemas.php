@@ -11320,6 +11320,8 @@ final class CoreApiSchemas
                 'no_show_count_late_cancels' => self::bool() + ['description' => 'Late cancels count as misses for the flag.'],
                 'deposit_policy' => self::bool() + ['description' => 'Ask for a deposit of a customer who missed often (WHIT-1445).'],
                 'deposit_after_no_shows' => self::int() + ['description' => 'From this many misses over the window.'],
+                'approve_policy' => self::bool() + ['description' => 'Approve the online bookings of a customer who missed often (WHIT-1447).'],
+                'approve_after_no_shows' => self::int() + ['description' => 'From this many misses over the window.'],
                 'embed_origins' => ['type' => 'array', 'items' => self::str(), 'description' => 'Your website: the https sites that may show the booking page in their own pages (WHIT-1445).'],
                 'embed_script' => self::str(true) + ['description' => 'The script tag to paste into the website.'],
                 'deposits_connected' => self::bool() + ['description' => 'A payment provider takes deposits; without one, a booking with a deposit is a request.'],
@@ -11346,6 +11348,8 @@ final class CoreApiSchemas
                 'no_show_count_late_cancels' => self::bool() + ['description' => 'Late cancels count as misses for the flag. Default on.'],
                 'deposit_policy' => self::bool() + ['description' => 'Ask for a deposit of a customer who missed often: their online bookings pay the service\'s deposit, or are requests when it has none (WHIT-1445). Default off.'],
                 'deposit_after_no_shows' => self::int() + ['minimum' => 1, 'maximum' => 20, 'description' => 'From this many misses over the window. Default 2.'],
+                'approve_policy' => self::bool() + ['description' => 'Approve their online bookings: a customer who missed often books online as a request the business confirms. Comes before Ask for a deposit. Off by default (WHIT-1447, AP.10).'],
+                'approve_after_no_shows' => self::int() + ['minimum' => 1, 'maximum' => 20, 'description' => 'From this many misses over the window. Default 2.'],
                 'embed_origins' => ['type' => 'array', 'maxItems' => 10, 'items' => self::str(), 'description' => 'Your website: up to 10 https origins such as https://example-bakery.com, no wildcards and nothing after the name. The list replaces what is there; empty frames nowhere (WHIT-1445).'],
             ], []),
             'CalendarWalkin' => self::object([

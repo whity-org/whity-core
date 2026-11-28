@@ -62,6 +62,9 @@ interface Draft {
   /** WHIT-1445 (AP.10, AP.24): Ask for a deposit, and Your website (one site a line). */
   depositPolicy: boolean;
   depositAfter: string;
+  /** WHIT-1447 (AP.10): Approve their online bookings. */
+  approvePolicy: boolean;
+  approveAfter: string;
   embedOrigins: string;
   weekStart: string;
   weekend: string[];
@@ -87,6 +90,8 @@ function draftOf(s: CalendarSettings): Draft {
     countLate: s.no_show_count_late_cancels ?? true,
     depositPolicy: s.deposit_policy ?? false,
     depositAfter: String(s.deposit_after_no_shows ?? 2),
+    approvePolicy: s.approve_policy ?? false,
+    approveAfter: String(s.approve_after_no_shows ?? 2),
     embedOrigins: (s.embed_origins ?? []).join('\n'),
     weekStart: s.week_start,
     weekend: [...s.weekend_days].sort(),
@@ -137,6 +142,8 @@ export default function CalendarSettingsPage() {
     if (current.countLate !== saved.countLate) changes.push(t('settings.countLate', 'Late cancels count'));
     if (current.depositPolicy !== saved.depositPolicy || current.depositAfter !== saved.depositAfter)
       changes.push(t('settings.depositPolicy', 'Ask for a deposit'));
+    if (current.approvePolicy !== saved.approvePolicy || current.approveAfter !== saved.approveAfter)
+      changes.push(t('settings.approvePolicy', 'Approve their online bookings'));
     if (current.embedOrigins !== saved.embedOrigins) changes.push(t('settings.website', 'Your website'));
     if (current.weekStart !== saved.weekStart) changes.push(t('settings.weekStart', 'First day of the week'));
     if (current.weekend.join(',') !== saved.weekend.join(',')) changes.push(t('settings.weekend', 'Weekend'));
@@ -172,6 +179,9 @@ export default function CalendarSettingsPage() {
     if (windowMonths === null) return setProblem(t('settings.error.windowMonths', 'Count over must be from 1 to 36 months.'));
     const depositAfter = whole(current.depositAfter, 1, 20);
     if (depositAfter === null) return setProblem(t('settings.error.depositAfter', 'Ask for a deposit after must be from 1 to 20 missed bookings.'));
+    const approveAfter = whole(current.approveAfter, 1, 20);
+    if (approveAfter === null)
+      return setProblem(t('settings.error.approveAfter', 'Approve their online bookings after must be from 1 to 20 missed bookings.'));
     const origins = current.embedOrigins.split(/[\s,]+/).map((o) => o.trim().replace(/\/+$/, '')).filter((o) => o !== '');
     if (origins.length > 10) return setProblem(t('settings.error.websites', 'Add up to 10 websites.'));
 
@@ -193,6 +203,8 @@ export default function CalendarSettingsPage() {
       no_show_count_late_cancels: current.countLate,
       deposit_policy: current.depositPolicy,
       deposit_after_no_shows: depositAfter,
+      approve_policy: current.approvePolicy,
+      approve_after_no_shows: approveAfter,
       embed_origins: origins,
       week_start: current.weekStart as CalendarSettingsRequest['week_start'],
       weekend_days: current.weekend as CalendarSettingsRequest['weekend_days'],
@@ -511,6 +523,39 @@ export default function CalendarSettingsPage() {
                 <p className="m-0 text-sm text-warning-text" data-testid="settings-deposit-no-provider">
                   {t('settings.depositNoProvider', 'Connect a payment provider to take deposits. Until then, their online bookings are requests you approve.')}
                 </p>
+              )}
+              {/* WHIT-1447 (AP.10, §4.4): Approve their online bookings, off by default. */}
+              <ChangedField changed={current.approvePolicy !== saved.approvePolicy}>
+                <label className="flex min-h-10 items-start justify-between gap-3">
+                  <span className="space-y-0.5">
+                    <span className="block text-sm font-medium text-foreground">{t('settings.approvePolicy', 'Approve their online bookings')}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {t(
+                        'settings.approvePolicyHint',
+                        'On: a customer who missed this many bookings books online as a request you confirm, and is told the business will confirm their booking. It comes before Ask for a deposit. Off by default.'
+                      )}
+                    </span>
+                  </span>
+                  <Switch
+                    checked={current.approvePolicy}
+                    onCheckedChange={(approvePolicy) => update({ approvePolicy })}
+                    aria-label={t('settings.approvePolicy', 'Approve their online bookings')}
+                    data-testid="settings-approve-policy"
+                  />
+                </label>
+              </ChangedField>
+              {current.approvePolicy && (
+                <ChangedField changed={current.approveAfter !== saved.approveAfter}>
+                  <Input
+                    id="settings-approve-after"
+                    dir="ltr"
+                    inputMode="numeric"
+                    className="max-w-40"
+                    label={t('settings.approveAfter', 'After this many missed bookings')}
+                    value={current.approveAfter}
+                    onChange={(e) => update({ approveAfter: e.target.value })}
+                  />
+                </ChangedField>
               )}
             </CardContent>
           </Card>

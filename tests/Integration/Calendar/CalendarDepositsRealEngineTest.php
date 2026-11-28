@@ -294,6 +294,56 @@ final class CalendarDepositsRealEngineTest extends TestCase
         self::assertSame('confirmed', $this->book($this->tart, 11, '2026-11-17T14:00:00+03:00', true, 'lina@example.com')['status']);
     }
 
+    /**
+     * WHIT-1447 (AP.10, §4.4): Approve their online bookings. Off by default;
+     * on, a customer who missed often books online as a request the business
+     * confirms, takes no payment, and comes before Ask for a deposit. Staff
+     * bookings are never touched.
+     */
+    public function testApproveTheirOnlineBookingsMakesRequestsOfACustomerWhoMissedOften(): void
+    {
+        $this->provider(true);
+        foreach (['2026-11-16T10:00:00+03:00', '2026-11-16T11:00:00+03:00'] as $at) {
+            $id = (int) $this->book($this->tart, 11, $at, false, 'awss@example.com')['id'];
+            $this->pdo->exec("UPDATE calendar_bookings SET starts_at = '2026-11-01 08:00:00', ends_at = '2026-11-01 08:30:00', attendance = 'no_show' WHERE id = {$id}");
+        }
+        $this->quotes = [];
+
+        // Off by default.
+        self::assertSame('confirmed', $this->book($this->tart, 11, '2026-11-17T10:00:00+03:00', true, 'awss@example.com')['status']);
+
+        $this->settings->setTenant(1, SettingsRegistry::CALENDAR_APPROVE_POLICY, 'true');
+        $this->quotes = [];
+        self::assertSame('requested', $this->book($this->tart, 11, '2026-11-17T11:00:00+03:00', true, 'awss@example.com')['status']);
+        // Upper case and spaces are the same customer.
+        self::assertSame('requested', $this->book($this->tart, 11, '2026-11-17T12:00:00+03:00', true, ' AWSS@example.com ')['status']);
+        // A service with a deposit: a request takes no payment, even with Ask for a deposit on.
+        $this->settings->setTenant(1, SettingsRegistry::CALENDAR_DEPOSIT_POLICY, 'true');
+        $cake = $this->book($this->cake, 11, '2026-11-17T13:00:00+03:00', true, 'awss@example.com');
+        self::assertSame('requested', $cake['status']);
+        self::assertArrayNotHasKey('payment', $cake);
+        self::assertSame([], $this->quotes, 'the payment step was never asked');
+        // Someone else, and staff booking for her, as before.
+        self::assertSame('confirmed', $this->book($this->tart, 11, '2026-11-17T14:00:00+03:00', true, 'ahmad@example.com')['status']);
+        self::assertSame('confirmed', $this->book($this->tart, 11, '2026-11-17T15:00:00+03:00', false, 'awss@example.com')['status']);
+
+        // From three misses, two are not enough.
+        $this->settings->setTenant(1, SettingsRegistry::CALENDAR_DEPOSIT_POLICY, 'false');
+        $this->settings->setTenant(1, SettingsRegistry::CALENDAR_APPROVE_AFTER_NO_SHOWS, '3');
+        self::assertSame('confirmed', $this->book($this->tart, 11, '2026-11-17T16:00:00+03:00', true, 'awss@example.com')['status']);
+    }
+
+    public function testApproveTheirOnlineBookingsIsValidatedAndDescribed(): void
+    {
+        self::assertSame('false', SettingsRegistry::defaultFor(SettingsRegistry::CALENDAR_APPROVE_POLICY));
+        self::assertSame('2', SettingsRegistry::defaultFor(SettingsRegistry::CALENDAR_APPROVE_AFTER_NO_SHOWS));
+        foreach (['0', '21', 'two', '-1', '2.5'] as $bad) {
+            self::assertNotNull(SettingsRegistry::validate(SettingsRegistry::CALENDAR_APPROVE_AFTER_NO_SHOWS, $bad), $bad);
+        }
+        self::assertNull(SettingsRegistry::validate(SettingsRegistry::CALENDAR_APPROVE_AFTER_NO_SHOWS, '20'));
+        self::assertNull(SettingsRegistry::validate(SettingsRegistry::CALENDAR_APPROVE_POLICY, 'true'));
+    }
+
     public function testACustomerMovesOnceOnlineInsideTheWindow(): void
     {
         $early = (int) $this->book($this->tart, 11, '2026-11-20T10:00:00+03:00')['id'];

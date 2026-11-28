@@ -389,7 +389,10 @@ final class BookingService
         }
 
         // A request is not paid for until it is accepted: no payment step.
-        $baseRequest = $request['public'] && ($service['needs_approval'] || !$settings->instantBooking);
+        // WHIT-1447 (AP.10): so is one by a customer Approve their online
+        // bookings names, which comes before any deposit.
+        $baseRequest = $request['public'] && ($service['needs_approval'] || !$settings->instantBooking
+            || $this->approvePolicyNames($tenantId, $settings, (string) $request['customer_email']));
         $baseStep = $baseRequest ? null : $this->plugins?->paymentStep();
         // WHIT-1445 (AP.10): Ask for a deposit names this customer.
         $policyDeposit = $request['public'] && !$baseRequest && $this->depositPolicyNames($tenantId, $settings, (string) $request['customer_email']);
@@ -529,7 +532,9 @@ final class BookingService
         foreach ($plan['services'] as $service) {
             $needsApproval = $needsApproval || $service['needs_approval'] === true;
         }
-        $baseRequest = $public && ($needsApproval || !$settings->instantBooking);
+        // WHIT-1447 (AP.10): as for one service.
+        $baseRequest = $public && ($needsApproval || !$settings->instantBooking
+            || $this->approvePolicyNames($tenantId, $settings, (string) $request['customer_email']));
         $baseStep = $baseRequest ? null : $this->plugins?->paymentStep();
         // WHIT-1445 (AP.10, AP.26): as for one service; the deposit is the sum of each service's.
         $policyDeposit = $public && !$baseRequest && $this->depositPolicyNames($tenantId, $settings, (string) $request['customer_email']);
@@ -1312,8 +1317,24 @@ final class BookingService
      */
     private function depositPolicyNames(int $tenantId, CalendarSettings $settings, string $email): bool
     {
+        return $settings->depositPolicy && $this->missedAtLeast($tenantId, $settings, $email, $settings->depositAfterNoShows);
+    }
+
+    /**
+     * WHIT-1447 (AP.10, §4.4): Approve their online bookings applies to this
+     * customer, counted the same way: their online bookings become requests
+     * the business confirms. Never a silent block, and never the word no-show.
+     */
+    private function approvePolicyNames(int $tenantId, CalendarSettings $settings, string $email): bool
+    {
+        return $settings->approvePolicy && $this->missedAtLeast($tenantId, $settings, $email, $settings->approveAfterNoShows);
+    }
+
+    /** Whether this customer missed at least $times bookings over the window, since their count last started again. */
+    private function missedAtLeast(int $tenantId, CalendarSettings $settings, string $email, int $times): bool
+    {
         $email = strtolower(trim($email));
-        if (!$settings->depositPolicy || $email === '') {
+        if ($email === '') {
             return false;
         }
         $contact = (new \Whity\Core\Contacts\ContactRepository($this->db))->findBy($tenantId, 'email', $email);
@@ -1324,7 +1345,7 @@ final class BookingService
         $now = $this->now();
         $history = $this->attendanceRepository()->history($tenantId, [$key], $now->modify('-' . $settings->noShowWindowMonths . ' months'), $now, $settings->noShowCountLateCancels);
 
-        return count(array_filter($history[$key] ?? [])) >= $settings->depositAfterNoShows;
+        return count(array_filter($history[$key] ?? [])) >= $times;
     }
 
     /** WHIT-1445 (AP.26): a payment provider is connected to take deposits. */
