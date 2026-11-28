@@ -458,6 +458,7 @@ export function FrontDesk() {
             staff={data.staff}
             timeZone={timeZone}
             canChange={access.canWrite}
+            canInvoice={access.canInvoice}
             onChanged={(booking) => {
               setSheet(booking);
               changed(booking);

@@ -2723,6 +2723,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/bookings/{id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make invoice: a draft invoice for the booking's services, made once; an applied deposit is its payment (WHIT-1449)
+         * @description A person's action; an agent is refused. One line for each service at the price the booking kept, for the booking's customer, in the books' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider's reference, and settles the invoice once the invoice is issued. A booking in another currency than the books' is refused (`other_currency`); nothing is converted.
+         */
+        post: operations["post_api_v1_calendar_bookings_id_invoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calendar/bookings/{id}/late": {
         parameters: {
             query?: never;
@@ -17987,6 +18007,7 @@ export interface components {
             /** @description `expected`, `arrived`, `with_staff`, `done` or `no_show` for a confirmed booking; otherwise its status (WHIT-1441). */
             desk_status?: string;
             deposit?: components["schemas"]["CalendarBookingDeposit"];
+            invoice?: components["schemas"]["CalendarBookingInvoice"];
             /** @description The customer moved it inside the cancellation window, which they may do once online (WHIT-1445). */
             late_moved_at?: string | null;
             intake?: components["schemas"]["CalendarIntakeStatus"];
@@ -18059,6 +18080,23 @@ export interface components {
             /** @description The provider's reference, or `outside` when it was refunded in the provider's own dashboard. */
             refund_ref?: string | null;
         } | null;
+        /** @description The invoice made from this booking (WHIT-1449), only on a single booking and only for someone with invoices:read; null when none was made. */
+        CalendarBookingInvoice: {
+            id: number;
+            /** @description Null while it is a draft. */
+            number: string | null;
+            status: string;
+        } | null;
+        CalendarBookingInvoiceMade: {
+            invoice: components["schemas"]["CalendarBookingInvoice"];
+            /** @description True when the booking already had this invoice. */
+            repeated: boolean;
+            /**
+             * @description `on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer's credit; `not_yet`: paid, the visit is still to come; `none`: no deposit to apply (none, kept or refunded).
+             * @enum {string}
+             */
+            deposit: "on_invoice" | "when_issued" | "credit" | "not_yet" | "none";
+        };
         CalendarBookingItem: {
             /** @description 0 for the first service. */
             position: number;
@@ -43575,6 +43613,104 @@ export interface operations {
                 };
             };
             /** @description Not a form this booking asks for, the form has no public link, or the customer has no email */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_calendar_bookings_id_invoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invoice it already had */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CalendarBookingInvoiceMade"];
+                    };
+                };
+            };
+            /** @description The invoice, made now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CalendarBookingInvoiceMade"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a person with invoices:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), or its invoice was cancelled (`invoice_cancelled`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No customer linked (`no_customer`), a service without a price (`no_price`), or the contact is not a customer */
             422: {
                 headers: {
                     [name: string]: unknown;

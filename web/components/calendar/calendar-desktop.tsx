@@ -549,6 +549,7 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
         staff={staff}
         timeZone={timeZone}
         canChange={access.canWrite}
+        canInvoice={access.canInvoice}
         onChanged={(changed, what) => {
           setSheet((current) => (current === null ? null : { ...current, booking: changed, startWith: null, suggest: false }));
           setSelected(null);

@@ -2963,5 +2963,9 @@
   "post_api_calendar_bookings_id_deposit_refund": {
     "en": "Refund a booking's deposit",
     "ar": "استرداد عربون الحجز"
+  },
+  "post_api_calendar_bookings_id_invoice": {
+    "en": "Make an invoice from a booking",
+    "ar": "إنشاء فاتورة من حجز"
   }
 }
