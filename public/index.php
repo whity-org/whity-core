@@ -5678,6 +5678,8 @@ $router->register('POST',   '/api/calendar/bookings/{id:\d+}/visit/files',  [$ca
 $router->register('GET',    '/api/calendar/visit-files/{id:\d+}',           [$calendarHandler, 'visitFile'],       null, null, CorePermissions::CALENDAR_READ);
 // WHIT-1445 (AP.26): Refund the deposit, a person's click with calendar:manage.
 $router->register('POST',   '/api/calendar/bookings/{id:\d+}/deposit/refund', [$calendarHandler, 'refundDeposit'], null, null, CorePermissions::CALENDAR_MANAGE);
+// WHIT-1449 (AP.26, MO.1): Make invoice from a booking, its applied deposit as a payment.
+$router->register('POST',   '/api/calendar/bookings/{id:\d+}/invoice',     [$calendarHandler, 'makeInvoice'],     null, null, CorePermissions::INVOICES_WRITE);
 // WHIT-1444 (AP.22): treatment plans, and a service's plan templates.
 $router->register('GET',    '/api/calendar/plans',                          [$calendarHandler, 'listPlans'],       null, null, CorePermissions::CALENDAR_READ);
 $router->register('POST',   '/api/calendar/plans',                          [$calendarHandler, 'createPlan'],      null, null, CorePermissions::CALENDAR_WRITE);
@@ -6222,6 +6224,19 @@ $router->register('PATCH',  '/api/accounting/invoice-settings',                 
 // receivables and the customer statement. Whity Pay records its payments and
 // payouts through the SDK's Payments (recordReceived, recordTransfer).
 $accountingPayments = new \Whity\Core\Accounting\Payments($accountingDb, $accountingWorkspace, $accountingLedger, $accountingInvoices, new \Whity\Database\SequenceCounters($db->getPdo()), $hookManager);
+// WHIT-1449 (AP.26, MO.1): a booking's invoice and its deposit; an issued
+// invoice made from a booking takes the booking's applied deposit.
+$calendarBookingInvoices = new \Whity\Core\Calendar\BookingInvoices(
+    $db->getPdo(),
+    $calendarBookingRepository,
+    $calendarServiceRepository,
+    $accountingWorkspace,
+    $accountingInvoices,
+    $accountingPayments,
+    static fn (int $tenantId): \DateTimeZone => $calendarBookingService->settingsFor($tenantId)->zone,
+);
+$calendarBookingInvoices->subscribe($hookManager);
+$calendarHandler->setBookingInvoices($calendarBookingInvoices);
 $accountingReceivables = new \Whity\Core\Accounting\Receivables($accountingDb, $accountingWorkspace);
 \Whity\register_service(\Whity\Sdk\Accounting\Payments::class, new \Whity\Core\Accounting\Host\HostPayments($accountingPayments, $accountingGuard)); // @phpstan-ignore-line
 $accountingPaymentsHandler = new \Whity\Api\AccountingPaymentsApiHandler($accountingPayments, $accountingReceivables);

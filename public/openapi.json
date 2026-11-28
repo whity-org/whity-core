@@ -18244,6 +18244,139 @@
                 ]
             }
         },
+        "/api/v1/calendar/bookings/{id}/invoice": {
+            "post": {
+                "operationId": "post_api_v1_calendar_bookings_id_invoice",
+                "summary": "Make invoice: a draft invoice for the booking's services, made once; an applied deposit is its payment (WHIT-1449)",
+                "tags": [
+                    "calendar"
+                ],
+                "description": "A person's action; an agent is refused. One line for each service at the price the booking kept, for the booking's customer, in the books' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider's reference, and settles the invoice once the invoice is issued. A booking in another currency than the books' is refused (`other_currency`); nothing is converted.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The invoice it already had",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CalendarBookingInvoiceMade"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The invoice, made now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CalendarBookingInvoiceMade"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a person with invoices:write",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), or its invoice was cancelled (`invoice_cancelled`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No customer linked (`no_customer`), a service without a price (`no_price`), or the contact is not a customer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/calendar/bookings/{id}/late": {
             "post": {
                 "operationId": "post_api_v1_calendar_bookings_id_late",
@@ -117812,6 +117945,9 @@
                     "deposit": {
                         "$ref": "#/components/schemas/CalendarBookingDeposit"
                     },
+                    "invoice": {
+                        "$ref": "#/components/schemas/CalendarBookingInvoice"
+                    },
                     "late_moved_at": {
                         "type": "string",
                         "nullable": true,
@@ -118017,6 +118153,57 @@
                     "amount_minor",
                     "currency",
                     "state"
+                ]
+            },
+            "CalendarBookingInvoice": {
+                "type": "object",
+                "nullable": true,
+                "description": "The invoice made from this booking (WHIT-1449), only on a single booking and only for someone with invoices:read; null when none was made.",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null while it is a draft."
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "number",
+                    "status"
+                ]
+            },
+            "CalendarBookingInvoiceMade": {
+                "type": "object",
+                "properties": {
+                    "invoice": {
+                        "$ref": "#/components/schemas/CalendarBookingInvoice"
+                    },
+                    "repeated": {
+                        "type": "boolean",
+                        "description": "True when the booking already had this invoice."
+                    },
+                    "deposit": {
+                        "type": "string",
+                        "enum": [
+                            "on_invoice",
+                            "when_issued",
+                            "credit",
+                            "not_yet",
+                            "none"
+                        ],
+                        "description": "`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer's credit; `not_yet`: paid, the visit is still to come; `none`: no deposit to apply (none, kept or refunded)."
+                    }
+                },
+                "required": [
+                    "invoice",
+                    "repeated",
+                    "deposit"
                 ]
             },
             "CalendarBookingItem": {

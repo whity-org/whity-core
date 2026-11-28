@@ -25,6 +25,8 @@ export type CalendarService = Schemas['CalendarService'];
 export type CalendarServiceRequest = Schemas['CalendarServiceRequest'];
 export type CalendarSlot = Schemas['CalendarSlot'];
 export type CalendarBooking = Schemas['CalendarBooking'];
+/** WHIT-1449: what Make invoice made, and what happened to the deposit. */
+export type CalendarBookingInvoiceMade = Schemas['CalendarBookingInvoiceMade'];
 export type CalendarBookingCreateRequest = Schemas['CalendarBookingCreateRequest'];
 /** One service of a booking of several, and who does it (null: anyone). WHIT-1173. */
 export interface ServiceChoice {
@@ -111,7 +113,9 @@ export class CalendarRequestError extends Error {
     public readonly status: number,
     public readonly serverMessage: string | null,
     /** Why a time is not free (design 3.5, CV.9): person_busy, room_taken or closed. */
-    public readonly reason: string | null = null
+    public readonly reason: string | null = null,
+    /** The server's `details.code`, such as `other_currency` (WHIT-1449). */
+    public readonly code: string | null = null
   ) {
     super(message);
     this.name = 'CalendarRequestError';
@@ -131,6 +135,11 @@ function serverReason(error: unknown): string | null {
   return typeof reason === 'string' && reason !== '' ? reason : null;
 }
 
+function serverCode(error: unknown): string | null {
+  const code = (error as { details?: { code?: unknown } } | null | undefined)?.details?.code;
+  return typeof code === 'string' && code !== '' ? code : null;
+}
+
 function serverText(error: unknown): string | null {
   const text = (error as { error?: unknown } | null | undefined)?.error;
   return typeof text === 'string' && text !== '' ? text : null;
@@ -147,7 +156,7 @@ function read<T>(result: Result, fallback: string): T {
 
 function sendBody<B>(result: Result, fallback: string): B {
   if (!result.response.ok) {
-    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error));
+    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error), serverCode(result.error));
   }
   return result.data as B;
 }
@@ -457,6 +466,13 @@ export const calendarApi = {
     send<CalendarBooking>(
       await api.POST('/api/v1/calendar/bookings/{id}/deposit/refund', { params: { path: { id: bookingId } }, body: { outside } }),
       'The deposit could not be refunded'
+    ),
+
+  /** WHIT-1449 (AP.26, MO.1): Make invoice; made once, the applied deposit as its payment. */
+  makeInvoice: async (bookingId: number) =>
+    send<CalendarBookingInvoiceMade>(
+      await api.POST('/api/v1/calendar/bookings/{id}/invoice', { params: { path: { id: bookingId } } }),
+      'The invoice could not be made'
     ),
 
   /** WHIT-1444 (AP.22): treatment plans. */

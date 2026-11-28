@@ -11583,6 +11583,16 @@ final class CoreApiSchemas
                 'phone' => self::str() + ['maxLength' => 40],
                 'note' => self::str() + ['maxLength' => 1000],
             ], []),
+            'CalendarBookingInvoice' => ['type' => 'object', 'nullable' => true, 'description' => 'The invoice made from this booking (WHIT-1449), only on a single booking and only for someone with invoices:read; null when none was made.', 'properties' => [
+                'id' => self::int(),
+                'number' => self::str(true) + ['description' => 'Null while it is a draft.'],
+                'status' => self::str(),
+            ], 'required' => ['id', 'number', 'status']],
+            'CalendarBookingInvoiceMade' => self::object([
+                'invoice' => SchemaBuilder::ref('CalendarBookingInvoice'),
+                'repeated' => self::bool() + ['description' => 'True when the booking already had this invoice.'],
+                'deposit' => self::str() + ['enum' => ['on_invoice', 'when_issued', 'credit', 'not_yet', 'none'], 'description' => '`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer\'s credit; `not_yet`: paid, the visit is still to come; `none`: no deposit to apply (none, kept or refunded).'],
+            ], ['invoice', 'repeated', 'deposit']),
             'CalendarBooking' => self::object([
                 'id' => self::int(),
                 'service_id' => self::int(),
@@ -11622,6 +11632,7 @@ final class CoreApiSchemas
                 'updated_at' => self::str(true),
                 'desk_status' => self::str() + ['description' => '`expected`, `arrived`, `with_staff`, `done` or `no_show` for a confirmed booking; otherwise its status (WHIT-1441).'],
                 'deposit' => SchemaBuilder::ref('CalendarBookingDeposit'),
+                'invoice' => SchemaBuilder::ref('CalendarBookingInvoice'),
                 'late_moved_at' => self::str(true) + ['description' => 'The customer moved it inside the cancellation window, which they may do once online (WHIT-1445).'],
                 'intake' => SchemaBuilder::ref('CalendarIntakeStatus'),
                 'customer_flag' => SchemaBuilder::ref('CalendarCustomerFlag'),
@@ -21357,6 +21368,19 @@ final class CoreApiSchemas
                     409 => self::errorResponse('The provider can\'t refund from here (`refund_outside`), or it was just refunded'),
                     422 => self::errorResponse('Nothing to refund: not paid, already refunded, applied, or the visit is still to come'),
                     502 => self::errorResponse('The provider refused the refund; nothing was refunded'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/invoice', 'invoices:write', [
+                'summary' => 'Make invoice: a draft invoice for the booking\'s services, made once; an applied deposit is its payment (WHIT-1449)',
+                'description' => 'A person\'s action; an agent is refused. One line for each service at the price the booking kept, for the booking\'s customer, in the books\' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider\'s reference, and settles the invoice once the invoice is issued. A booking in another currency than the books\' is refused (`other_currency`); nothing is converted.',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The invoice it already had', self::dataEnvelope(SchemaBuilder::ref('CalendarBookingInvoiceMade'))),
+                    201 => self::jsonResponse('The invoice, made now', self::dataEnvelope(SchemaBuilder::ref('CalendarBookingInvoiceMade'))),
+                    403 => self::errorResponse('Not a person with invoices:write'),
+                    404 => self::errorResponse('Not found'),
+                    409 => self::errorResponse('Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), or its invoice was cancelled (`invoice_cancelled`)'),
+                    422 => self::errorResponse('No customer linked (`no_customer`), a service without a price (`no_price`), or the contact is not a customer'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/calendar/plans', 'calendar:read', [

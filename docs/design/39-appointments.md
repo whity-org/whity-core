@@ -281,6 +281,7 @@ EXCLUDE USING gist (tenant_id WITH =, holder_kind WITH =, holder_id WITH =,
   - **Kept** after a late cancel or a no-show.
   - **Refunded** after an early cancel or "we cancelled". A refund asks a person with `calendar:manage` first, as one click from the booking: money moves only on a person's click (question 13).
   - **Applied to the bill** when they came. When the invoice is made (accounting, MO.1), the deposit is applied to it.
+  - **Make invoice** (AP.32, WHIT-1449): the booking's Make invoice drafts its invoice once, and the applied deposit is recorded as a Whity Pay payment that settles it when it is issued. A booking in another currency than the books' is refused, never converted (AP.33).
 - **No gateway connected:** the deposit settings show "Connect a payment provider to take deposits", and the policy falls back to requests (§4.4).
 
 ## 10. The front desk

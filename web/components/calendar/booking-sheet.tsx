@@ -70,6 +70,7 @@ import { useCalendarWords } from './use-calendar-words';
 import { IntakeSection, VisitRecordSection } from './visit-record';
 import { BookingPlanSection } from './treatment-plans';
 import { DepositSection } from './booking-deposit';
+import { InvoiceSection } from './booking-invoice';
 
 const ANYONE = 'anyone';
 /** Moving a booking of several services: each keeps its own person. */
@@ -104,10 +105,12 @@ export interface BookingSheetProps {
   staff: CalendarStaff[];
   timeZone: string;
   canChange: boolean;
+  /** WHIT-1449: may make the booking's invoice (`invoices:write`). */
+  canInvoice?: boolean;
   onChanged: (booking: CalendarBooking, what: BookingChange) => void;
 }
 
-export function BookingSheet({ booking, suggest = false, startWith = null, onClose, services, staff, timeZone, canChange, onChanged }: BookingSheetProps) {
+export function BookingSheet({ booking, suggest = false, startWith = null, onClose, services, staff, timeZone, canChange, canInvoice = false, onChanged }: BookingSheetProps) {
   const t = useTranslation('calendar');
   const words = useCalendarWords();
   const dates = useDateDisplay({ timeZone });
@@ -194,6 +197,8 @@ export function BookingSheet({ booking, suggest = false, startWith = null, onClo
                 {/* WHIT-1443 (AP.20, AP.21): the forms to fill, and the visit record. */}
                 {/* WHIT-1445 (AP.26): the deposit and Refund. */}
                 {booking.deposit && <DepositSection booking={booking} timeZone={timeZone} onChanged={(changed) => onChanged(changed, 'depositRefunded')} />}
+                {/* WHIT-1449 (AP.26, MO.1): Make invoice, the deposit as its payment. */}
+                <InvoiceSection key={`invoice-${booking.id}`} booking={booking} canInvoice={canInvoice} />
                 {/* WHIT-1444 (AP.22): the treatment plan this visit is part of. */}
                 <BookingPlanSection key={`plan-${booking.id}`} booking={booking} canChange={canChange && open} />
                 <IntakeSection booking={booking} canChange={canChange && open} />

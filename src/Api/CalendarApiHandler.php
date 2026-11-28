@@ -61,6 +61,7 @@ final class CalendarApiHandler
 
     /** WHIT-1334 (SL.8): each service's inventory item, kept in step after a save. */
     private ?\Whity\Core\Calendar\ServiceItems $serviceItems = null;
+    private ?\Whity\Core\Calendar\BookingInvoices $bookingInvoices = null;
 
     private const MAX_RANGE_DAYS = 62;
     /** Year asks for a whole year; a leap year and a clock change fit. */
@@ -554,7 +555,43 @@ final class CalendarApiHandler
     /** @param array<string, string> $params */
     public function showBooking(Request $request, array $params): Response
     {
-        return $this->run($request, 'bookings', fn (int $tenantId): Response => Response::json(['data' => $this->booking->bookingOrFail($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'bookings', function (int $tenantId, int $actor) use ($params): Response {
+            $booking = $this->booking->bookingOrFail($tenantId, (int) $params['id']);
+            // WHIT-1449: its invoice, for someone who may read invoices.
+            if ($this->bookingInvoices !== null && $actor > 0
+                && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::INVOICES_READ, $tenantId)) {
+                $booking['invoice'] = $this->bookingInvoices->invoiceFor($tenantId, (int) $params['id']);
+            }
+
+            return Response::json(['data' => $booking]);
+        });
+    }
+
+    /**
+     * WHIT-1449 (AP.26, MO.1): Make invoice. A draft invoice for the
+     * booking's services, made once; an applied deposit is its payment.
+     * A person's action: an agent is refused.
+     *
+     * @param array<string, string> $params
+     */
+    public function makeInvoice(Request $request, array $params): Response
+    {
+        return $this->run($request, 'invoice', function (int $tenantId, int $actor) use ($request, $params): Response {
+            if (self::isAgent($request) || $actor <= 0) {
+                throw new CalendarRejectedException('Only a person can make an invoice from a booking.', 403);
+            }
+            if ($this->bookingInvoices === null) {
+                throw new CalendarRejectedException('Invoices are not available here.', 503);
+            }
+            $made = $this->bookingInvoices->make($tenantId, (int) $params['id'], $actor);
+
+            return Response::json(['data' => $made], $made['repeated'] ? 200 : 201);
+        });
+    }
+
+    public function setBookingInvoices(\Whity\Core\Calendar\BookingInvoices $bookingInvoices): void
+    {
+        $this->bookingInvoices = $bookingInvoices;
     }
 
     public function createBooking(Request $request): Response
