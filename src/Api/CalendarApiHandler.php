@@ -184,6 +184,8 @@ final class CalendarApiHandler
                 // WHIT-1445: Ask for a deposit, and Your website.
                 'deposit_policy' => SettingsRegistry::CALENDAR_DEPOSIT_POLICY,
                 'deposit_after_no_shows' => SettingsRegistry::CALENDAR_DEPOSIT_AFTER_NO_SHOWS,
+                'approve_policy' => SettingsRegistry::CALENDAR_APPROVE_POLICY,
+                'approve_after_no_shows' => SettingsRegistry::CALENDAR_APPROVE_AFTER_NO_SHOWS,
                 'embed_origins' => SettingsRegistry::CALENDAR_EMBED_ORIGINS,
             ];
             $writes = [];

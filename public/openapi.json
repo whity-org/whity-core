@@ -120160,6 +120160,14 @@
                         "type": "integer",
                         "description": "From this many misses over the window."
                     },
+                    "approve_policy": {
+                        "type": "boolean",
+                        "description": "Approve the online bookings of a customer who missed often (WHIT-1447)."
+                    },
+                    "approve_after_no_shows": {
+                        "type": "integer",
+                        "description": "From this many misses over the window."
+                    },
                     "embed_origins": {
                         "type": "array",
                         "items": {
@@ -120319,6 +120327,16 @@
                         "description": "Ask for a deposit of a customer who missed often: their online bookings pay the service's deposit, or are requests when it has none (WHIT-1445). Default off."
                     },
                     "deposit_after_no_shows": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20,
+                        "description": "From this many misses over the window. Default 2."
+                    },
+                    "approve_policy": {
+                        "type": "boolean",
+                        "description": "Approve their online bookings: a customer who missed often books online as a request the business confirms. Comes before Ask for a deposit. Off by default (WHIT-1447, AP.10)."
+                    },
+                    "approve_after_no_shows": {
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 20,

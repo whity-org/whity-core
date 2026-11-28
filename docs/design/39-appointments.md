@@ -153,7 +153,8 @@ All the policies count over a window, `calendar.no_show_window_months` (default 
 
 - **Flag**, on by default. From `calendar.no_show_flag_after` misses (default 2: didn't come, plus late cancels if `calendar.no_show_count_late_cancels` is on) the customer carries the flag in §4.3.
 - **Ask for a deposit**, off by default. From `calendar.deposit_after_no_shows` misses (default 2), online bookings by that customer need a deposit (§9.3). If no payment provider is connected, the booking becomes a **request** that staff approve instead.
-- **Approve their online bookings**, off by default. From N misses, their online bookings become requests. Never a silent block: the customer is told "The business will confirm your booking" (question 5).
+- **Approve their online bookings**, off by default. From `calendar.approve_after_no_shows` misses (default 2), their online bookings become requests (`calendar.approve_policy`, WHIT-1447). Never a silent block: the customer is told "The business will confirm your booking" (question 5). A request is not paid for until it is accepted, so when both switches apply the booking is a request and no deposit is asked.
+- **A service without a deposit.** When Ask for a deposit applies to a customer and the service has no deposit, the booking becomes a request. The owner, 28 November 2026: "Make it a request (Recommended)".
 - **Forgiving.** A staff member with `calendar:manage` can clear a customer's count ("Start again from today"). The clearing is recorded.
 
 The customer is never shown the word "no-show". The booking page and emails say only what to do next, such as "A deposit is needed to book online" (SU.10).

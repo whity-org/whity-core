@@ -61,6 +61,9 @@ final class CalendarSettings
          * @var list<string>
          */
         public readonly array $embedOrigins = [],
+        /** WHIT-1447 (AP.10, §4.4): Approve their online bookings from this many misses (off by default). */
+        public readonly bool $approvePolicy = false,
+        public readonly int $approveAfterNoShows = 2,
     ) {
     }
 
@@ -123,6 +126,8 @@ final class CalendarSettings
             ($effective[SettingsRegistry::CALENDAR_DEPOSIT_POLICY] ?? 'false') === 'true',
             max(1, $int(SettingsRegistry::CALENDAR_DEPOSIT_AFTER_NO_SHOWS, 2)),
             EmbedOrigins::parse($effective[SettingsRegistry::CALENDAR_EMBED_ORIGINS] ?? ''),
+            ($effective[SettingsRegistry::CALENDAR_APPROVE_POLICY] ?? 'false') === 'true',
+            max(1, $int(SettingsRegistry::CALENDAR_APPROVE_AFTER_NO_SHOWS, 2)),
         );
     }
 
@@ -177,6 +182,8 @@ final class CalendarSettings
             'deposit_policy' => $this->depositPolicy,
             'deposit_after_no_shows' => $this->depositAfterNoShows,
             'embed_origins' => $this->embedOrigins,
+            'approve_policy' => $this->approvePolicy,
+            'approve_after_no_shows' => $this->approveAfterNoShows,
         ];
     }
 }

@@ -928,6 +928,9 @@ final class SettingsRegistry
      */
     public const CALENDAR_DEPOSIT_POLICY = 'calendar.deposit_policy';
     public const CALENDAR_DEPOSIT_AFTER_NO_SHOWS = 'calendar.deposit_after_no_shows';
+    /** WHIT-1447 (AP.10, §4.4): Approve their online bookings, from how many misses (off by default). */
+    public const CALENDAR_APPROVE_POLICY = 'calendar.approve_policy';
+    public const CALENDAR_APPROVE_AFTER_NO_SHOWS = 'calendar.approve_after_no_shows';
     public const CALENDAR_EMBED_ORIGINS = 'calendar.embed_origins';
 
     /**
@@ -1293,6 +1296,7 @@ final class SettingsRegistry
         self::CALENDAR_AUTO_NO_SHOW,
         self::CALENDAR_NO_SHOW_COUNT_LATE_CANCELS,
         self::CALENDAR_DEPOSIT_POLICY,
+        self::CALENDAR_APPROVE_POLICY,
         self::BILLING_TAX_INCLUSIVE,
         self::PAYMENTS_MOCK_ENABLED,
         self::BILLING_LOCAL_RUNS_ENABLED,
@@ -1656,6 +1660,8 @@ final class SettingsRegistry
         self::CALENDAR_NO_SHOW_COUNT_LATE_CANCELS => 'true',
         self::CALENDAR_DEPOSIT_POLICY => 'false',
         self::CALENDAR_DEPOSIT_AFTER_NO_SHOWS => '2',
+        self::CALENDAR_APPROVE_POLICY => 'false',
+        self::CALENDAR_APPROVE_AFTER_NO_SHOWS => '2',
         self::CALENDAR_EMBED_ORIGINS => '',
         // On: app.whity.dev installs as a phone app. See APP_INSTALLABLE.
         self::APP_INSTALLABLE => 'true',
@@ -2185,6 +2191,8 @@ final class SettingsRegistry
             self::CALENDAR_NO_SHOW_COUNT_LATE_CANCELS => self::validateBoolean($value, self::CALENDAR_NO_SHOW_COUNT_LATE_CANCELS),
             self::CALENDAR_DEPOSIT_POLICY => self::validateBoolean($value, self::CALENDAR_DEPOSIT_POLICY),
             self::CALENDAR_DEPOSIT_AFTER_NO_SHOWS => self::validateWholeNumberBetween($value, self::CALENDAR_DEPOSIT_AFTER_NO_SHOWS, 1, 20),
+            self::CALENDAR_APPROVE_POLICY => self::validateBoolean($value, self::CALENDAR_APPROVE_POLICY),
+            self::CALENDAR_APPROVE_AFTER_NO_SHOWS => self::validateWholeNumberBetween($value, self::CALENDAR_APPROVE_AFTER_NO_SHOWS, 1, 20),
             self::CALENDAR_EMBED_ORIGINS => \Whity\Core\Calendar\EmbedOrigins::validate($value),
             self::APP_INSTALLABLE => self::validateBoolean($value, self::APP_INSTALLABLE),
             self::NAVIGATION_HIDDEN_IDS => \Whity\Core\Navigation\HiddenNavIds::validate($value),
