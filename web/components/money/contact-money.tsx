@@ -24,11 +24,23 @@ import { Money } from '@whity/ui/money/money';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
-import { INVOICES_READ, INVOICES_WRITE, PAYMENTS_READ, PAYMENTS_WRITE, accountingApi, type Invoice, type Payment } from '@/lib/accounting/api';
+import {
+  BILLS_READ,
+  BILLS_WRITE,
+  INVOICES_READ,
+  INVOICES_WRITE,
+  PAYMENTS_READ,
+  PAYMENTS_WRITE,
+  accountingApi,
+  type Invoice,
+  type Payment,
+  type Side,
+} from '@/lib/accounting/api';
 
 type Tab = 'invoices' | 'payments' | 'statement';
 
-export function ContactMoney({ contactId }: { contactId: number }) {
+export function ContactMoney({ contactId, side = 'sale' }: { contactId: number; side?: Side }) {
+  const buying = side === 'purchase';
   const t = useTranslation('admin');
   const router = useRouter();
   const toast = useToast();
@@ -36,23 +48,23 @@ export function ContactMoney({ contactId }: { contactId: number }) {
   const currency = useWorkspaceCurrency();
   const methodLabel = usePaymentMethodLabel();
   const { has } = useCapabilities();
-  const canInvoices = has(INVOICES_READ);
+  const canInvoices = has(buying ? BILLS_READ : INVOICES_READ);
   const canPayments = has(PAYMENTS_READ);
   const [tab, setTab] = useState<Tab>(canInvoices ? 'invoices' : 'payments');
   const [paying, setPaying] = useState(false);
 
-  const aged = useFetch(() => (canInvoices ? accountingApi.agedReceivables({ contactId }) : Promise.resolve(null)), [contactId, canInvoices]);
+  const aged = useFetch(() => (canInvoices ? (buying ? accountingApi.agedPayables({ contactId }) : accountingApi.agedReceivables({ contactId })) : Promise.resolve(null)), [contactId, canInvoices, buying]);
   const invoices = useFetch(
-    () => (canInvoices && tab === 'invoices' ? accountingApi.invoices({ contactId, limit: 50 }) : Promise.resolve(null)),
-    [contactId, tab, canInvoices]
+    () => (canInvoices && tab === 'invoices' ? (buying ? accountingApi.bills({ contactId, limit: 50 }) : accountingApi.invoices({ contactId, limit: 50 })) : Promise.resolve(null)),
+    [contactId, tab, canInvoices, buying]
   );
   const payments = useFetch(
     () => (canPayments && tab === 'payments' ? accountingApi.payments({ contactId, limit: 50 }) : Promise.resolve(null)),
     [contactId, tab, canPayments]
   );
   const statement = useFetch(
-    () => (canInvoices && tab === 'statement' ? accountingApi.customerStatement(contactId) : Promise.resolve(null)),
-    [contactId, tab, canInvoices]
+    () => (canInvoices && tab === 'statement' ? (buying ? accountingApi.supplierStatement(contactId) : accountingApi.customerStatement(contactId)) : Promise.resolve(null)),
+    [contactId, tab, canInvoices, buying]
   );
 
   if (!canInvoices && !canPayments) return null;
@@ -124,12 +136,12 @@ export function ContactMoney({ contactId }: { contactId: number }) {
     <section className="space-y-4 rounded-lg border border-border p-5" data-testid="contact-money">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="font-semibold">{t('money.contact.title', 'Money')}</h2>
+          <h2 className="font-semibold">{buying ? t('money.contact.titleSupplier', 'Money with this supplier') : t('money.contact.title', 'Money')}</h2>
           {canInvoices && aged.data && (
             <p className="text-sm" data-testid="contact-balance">
               {owes > 0 ? (
                 <>
-                  {t('money.contact.owes', 'Owes you')} <Money minor={owes} currency={money} className="font-semibold" />
+                  {buying ? t('money.contact.youOwe', 'You owe them') : t('money.contact.owes', 'Owes you')} <Money minor={owes} currency={money} className="font-semibold" />
                   {late > 0 && (
                     <span className="ms-2 text-destructive">
                       {t('money.contact.late', 'of which late')} <Money minor={late} currency={money} />
@@ -137,11 +149,11 @@ export function ContactMoney({ contactId }: { contactId: number }) {
                   )}
                 </>
               ) : (
-                <span className="text-muted-foreground">{t('money.contact.owesNothing', 'Owes you nothing.')}</span>
+                <span className="text-muted-foreground">{buying ? t('money.contact.youOweNothing', 'You owe them nothing.') : t('money.contact.owesNothing', 'Owes you nothing.')}</span>
               )}
               {credit > 0 && (
                 <span className="ms-2 text-muted-foreground">
-                  {t('money.contact.credit', 'Credit with you')} <Money minor={credit} currency={money} />
+                  {buying ? t('money.contact.creditSupplier', 'They owe you back') : t('money.contact.credit', 'Credit with you')} <Money minor={credit} currency={money} />
                 </span>
               )}
             </p>
@@ -150,14 +162,14 @@ export function ContactMoney({ contactId }: { contactId: number }) {
         <div className="flex flex-wrap gap-2">
           {has(PAYMENTS_WRITE) && (
             <Button variant="outline" onClick={() => setPaying(true)} data-testid="contact-record-payment">
-              {t('money.pay.record', 'Record payment')}
+              {buying ? t('money.bill.pay', 'Pay') : t('money.pay.record', 'Record payment')}
             </Button>
           )}
-          {has(INVOICES_WRITE) && (
+          {has(buying ? BILLS_WRITE : INVOICES_WRITE) && (
             <Button variant="outline" asChild data-testid="contact-new-invoice">
-              <Link href={`/money/invoices/new?customer=${contactId}`}>
+              <Link href={buying ? `/money/bills/new?supplier=${contactId}` : `/money/invoices/new?customer=${contactId}`}>
                 <Icon name="plus" />
-                {t('money.invoice.new', 'New invoice')}
+                {buying ? t('money.bill.new', 'New bill') : t('money.invoice.new', 'New invoice')}
               </Link>
             </Button>
           )}
@@ -166,7 +178,7 @@ export function ContactMoney({ contactId }: { contactId: number }) {
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList>
-          {canInvoices && <TabsTrigger value="invoices">{t('money.tab.invoices', 'Invoices')}</TabsTrigger>}
+          {canInvoices && <TabsTrigger value="invoices">{buying ? t('money.tab.bills', 'Bills') : t('money.tab.invoices', 'Invoices')}</TabsTrigger>}
           {canPayments && <TabsTrigger value="payments">{t('money.tab.payments', 'Payments')}</TabsTrigger>}
           {canInvoices && <TabsTrigger value="statement">{t('money.tab.statement', 'Statement')}</TabsTrigger>}
         </TabsList>
@@ -178,9 +190,9 @@ export function ContactMoney({ contactId }: { contactId: number }) {
           data={invoices.data ?? []}
           isLoading={invoices.loading && invoices.data === null}
           getRowId={(r) => String(r.id)}
-          onRowClick={(r) => router.push(`/money/invoices/${r.id}`)}
+          onRowClick={(r) => router.push(`${buying ? '/money/bills' : '/money/invoices'}/${r.id}`)}
           emptyState={{
-            title: t('money.contact.noInvoices', 'No invoices for this customer yet'),
+            title: buying ? t('money.contact.noBills', 'No bills from this supplier yet') : t('money.contact.noInvoices', 'No invoices for this customer yet'),
             description: '',
           }}
         />
@@ -193,7 +205,7 @@ export function ContactMoney({ contactId }: { contactId: number }) {
           getRowId={(r) => String(r.id)}
           onRowClick={(r) => router.push(`/money/payments/${r.id}`)}
           emptyState={{
-            title: t('money.contact.noPayments', 'No payments from this customer yet'),
+            title: buying ? t('money.contact.noPaymentsSupplier', 'No payments to this supplier yet') : t('money.contact.noPayments', 'No payments from this customer yet'),
             description: '',
           }}
         />
@@ -206,8 +218,8 @@ export function ContactMoney({ contactId }: { contactId: number }) {
                 <th className="px-3 py-3 text-start font-medium">{t('money.column.date', 'Date')}</th>
                 <th className="px-3 py-3 text-start font-medium">{t('money.column.number', 'Number')}</th>
                 <th className="px-3 py-3 text-start font-medium">{t('money.statement.what', 'What')}</th>
-                <th className="px-3 py-3 text-end font-medium">{t('money.statement.charged', 'Charged')}</th>
-                <th className="px-3 py-3 text-end font-medium">{t('money.statement.paid', 'Paid or credited')}</th>
+                <th className="px-3 py-3 text-end font-medium">{buying ? t('money.statement.paidOut', 'Paid or credited') : t('money.statement.charged', 'Charged')}</th>
+                <th className="px-3 py-3 text-end font-medium">{buying ? t('money.statement.billed', 'Billed') : t('money.statement.paid', 'Paid or credited')}</th>
                 <th className="px-3 py-3 text-end font-medium">{t('money.statement.balance', 'Balance')}</th>
               </tr>
             </thead>
@@ -257,6 +269,7 @@ export function ContactMoney({ contactId }: { contactId: number }) {
         <RecordPaymentDialog
           currency={currency}
           customerId={contactId}
+          side={side}
           onOpenChange={setPaying}
           onRecorded={() => {
             setPaying(false);

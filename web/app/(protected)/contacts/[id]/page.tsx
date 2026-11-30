@@ -299,6 +299,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
       {contact.is_customer && <CustomerActivity contactId={contact.id} />}
       {/* WHIT-1444 (AP.22): their treatment plans, for people who see the calendar. */}
       {contact.is_customer && <TreatmentPlansCard contactId={contact.id} canChange={has(CALENDAR_WRITE) && !contact.archived} />}
+      {contact.is_supplier && <ContactMoney contactId={contact.id} side="purchase" />}
       {contact.is_supplier && <SupplierActivity contactId={contact.id} />}
 
       {canWrite && !contact.archived && (

@@ -42,6 +42,7 @@ import {
   type Invoice,
   type Payment,
   type PaymentMethod,
+  type Side,
 } from '@/lib/accounting/api';
 
 function useBusy() {
@@ -75,10 +76,13 @@ export function RecordPaymentDialog({
   currency,
   invoice,
   customerId,
+  side = 'sale',
   onOpenChange,
   onRecorded,
 }: {
   currency: string;
+  /** Money received from a customer (default) or paid to a supplier. */
+  side?: Side;
   /** The invoice it settles; its customer and what it still owes fill the form. */
   invoice?: Invoice;
   /** Start on one customer (from a contact's page). */
@@ -88,10 +92,11 @@ export function RecordPaymentDialog({
 }) {
   const t = useTranslation('admin');
   const methodLabel = usePaymentMethodLabel();
+  const paying = side === 'purchase';
   const fixedCustomer = invoice?.contact_id ?? customerId;
   const customers = useFetch(
-    () => (fixedCustomer === undefined ? contactsApi.list({ kind: 'customer', perPage: 200 }) : Promise.resolve(null)),
-    [fixedCustomer]
+    () => (fixedCustomer === undefined ? contactsApi.list({ kind: paying ? 'supplier' : 'customer', perPage: 200 }) : Promise.resolve(null)),
+    [fixedCustomer, paying]
   );
   const [customer, setCustomer] = useState(fixedCustomer !== undefined ? String(fixedCustomer) : '');
   const [amount, setAmount] = useState(invoice ? toDecimalString(invoice.due_minor, invoice.currency) : '');
@@ -108,7 +113,7 @@ export function RecordPaymentDialog({
   const record = () =>
     run(async () => {
       if (customer === '') {
-        setProblem(t('money.pay.noCustomer', 'Choose the customer.'));
+        setProblem(paying ? t('money.form.noSupplier', 'Choose the supplier.') : t('money.pay.noCustomer', 'Choose the customer.'));
         return;
       }
       let minor: number;
@@ -126,7 +131,7 @@ export function RecordPaymentDialog({
         setProblem(t('money.pay.noChequeNumber', 'Give the cheque’s number.'));
         return;
       }
-      const payment = await accountingApi.receive({
+      const payment = await (paying ? accountingApi.pay : accountingApi.receive)({
         contact_id: Number(customer),
         paid_on: paidOn,
         amount_minor: minor,
@@ -151,9 +156,16 @@ export function RecordPaymentDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent data-testid="payment-record-dialog">
         <DialogHeader>
-          <DialogTitle>{t('money.pay.title', 'Record a payment received')}</DialogTitle>
+          <DialogTitle>{paying ? t('money.payOut.title', 'Pay a supplier') : t('money.pay.title', 'Record a payment received')}</DialogTitle>
           <DialogDescription>
-            {invoice
+            {paying
+              ? invoice
+                ? t('money.payOut.hintBill', 'It pays bill {number} from {supplier}. It goes into the books at once.', {
+                    number: invoice.number ?? '',
+                    supplier: invoice.contact_name ?? '',
+                  })
+                : t('money.payOut.hint', 'It goes into the books at once: you owe the supplier less.')
+              : invoice
               ? t('money.pay.hintInvoice', 'It settles invoice {number}; anything more stays as {customer}’s credit. It goes into the books at once.', {
                   number: invoice.number ?? '',
                   customer: invoice.contact_name ?? '',
@@ -165,11 +177,11 @@ export function RecordPaymentDialog({
           {fixedCustomer === undefined && (
             <div className="space-y-1.5">
               <label className="text-sm font-medium" htmlFor="payment-customer">
-                {t('money.form.customer', 'Customer')}
+                {paying ? t('money.form.supplier', 'Supplier') : t('money.form.customer', 'Customer')}
               </label>
               <Select value={customer} onValueChange={setCustomer}>
                 <SelectTrigger id="payment-customer" data-testid="payment-customer">
-                  <SelectValue placeholder={t('money.form.chooseCustomer', 'Choose a customer')} />
+                  <SelectValue placeholder={paying ? t('money.form.chooseSupplier', 'Choose a supplier') : t('money.form.chooseCustomer', 'Choose a customer')} />
                 </SelectTrigger>
                 <SelectContent>
                   {list.map((c) => (
@@ -227,7 +239,11 @@ export function RecordPaymentDialog({
                 label={t('money.pay.chequeDue', 'Cheque date')}
                 value={chequeDue ?? undefined}
                 onChange={(d) => setChequeDue(d ? isoDay(d) : null)}
-                helperText={t('money.pay.chequeDueHint', 'A later date waits in Cheques to collect.')}
+                helperText={
+                  paying
+                    ? t('money.payOut.chequeDueHint', 'A later date waits in Cheques we wrote until it clears.')
+                    : t('money.pay.chequeDueHint', 'A later date waits in Cheques to collect.')
+                }
               />
             </div>
           )}
@@ -568,10 +584,13 @@ export function TransferDialog({
 /** Credit an issued invoice: everything left, or chosen lines. */
 export function CreditNoteDialog({
   invoice,
+  side = 'sale',
   onOpenChange,
   onDone,
 }: {
   invoice: Invoice;
+  /** A credit note to a customer (default) or a credit from a supplier. */
+  side?: Side;
   onOpenChange: (open: boolean) => void;
   onDone: (credit: Invoice) => void;
 }) {
@@ -587,9 +606,11 @@ export function CreditNoteDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent data-testid="credit-note-dialog">
         <DialogHeader>
-          <DialogTitle>{t('money.credit.title', 'Credit this invoice')}</DialogTitle>
+          <DialogTitle>{side === 'purchase' ? t('money.credit.billTitle', 'Record a supplier credit') : t('money.credit.title', 'Credit this invoice')}</DialogTitle>
           <DialogDescription>
-            {t(
+            {side === 'purchase'
+              ? t('money.credit.billHint', 'For goods returned or a price the supplier lowered. It goes into the books at once and lowers what you owe on this bill.')
+              : t(
               'money.credit.hint',
               'A credit note is issued at once with its own number and can’t be changed. It settles what the invoice still owes; anything more becomes the customer’s credit.'
             )}
@@ -650,7 +671,7 @@ export function CreditNoteDialog({
                   return;
                 }
                 onDone(
-                  await accountingApi.creditInvoice(invoice.id, {
+                  await (side === 'purchase' ? accountingApi.creditBill : accountingApi.creditInvoice)(invoice.id, {
                     ...(whole === 'lines' ? { lines: chosen } : {}),
                     ...(reason.trim() ? { reason: reason.trim() } : {}),
                     idempotency_key: key,
@@ -660,6 +681,64 @@ export function CreditNoteDialog({
             }
           >
             {t('money.credit.confirm', 'Issue the credit note')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Pay a staff member back for an expense claim (it is a bill from them). */
+export function ReimburseDialog({ claim, onOpenChange, onDone }: { claim: Invoice; onOpenChange: (open: boolean) => void; onDone: (payment: Payment) => void }) {
+  const t = useTranslation('admin');
+  const methodLabel = usePaymentMethodLabel();
+  const [method, setMethod] = useState<PaymentMethod>('bank_transfer');
+  const [on, setOn] = useState(today());
+  const [reference, setReference] = useState('');
+  const { busy, problem, run } = useBusy();
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent data-testid="reimburse-dialog">
+        <DialogHeader>
+          <DialogTitle>{t('money.reimburse.title', 'Pay back {name}', { name: claim.contact_name ?? '' })}</DialogTitle>
+          <DialogDescription>
+            {t('money.reimburse.hint', 'Pays what the claim is still owed:')} <Money minor={claim.due_minor} currency={claim.currency} />
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="reimburse-method">
+              {t('money.pay.method', 'How it was paid')}
+            </label>
+            <Select value={method} onValueChange={(v) => setMethod(v as PaymentMethod)}>
+              <SelectTrigger id="reimburse-method">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(['bank_transfer', 'cash', 'cliq', 'other'] as PaymentMethod[]).map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {methodLabel(m)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DatePicker label={t('money.pay.paidOn', 'Paid on')} value={on} onChange={(d) => setOn(d ? isoDay(d) : today())} />
+        </div>
+        <Input id="reimburse-reference" dir="auto" label={t('money.pay.reference', 'Reference (optional)')} value={reference} onChange={(e) => setReference(e.target.value)} />
+        <Problem text={problem} />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            {t('action.cancel', 'Cancel')}
+          </Button>
+          <Button
+            loading={busy}
+            data-testid="reimburse-confirm"
+            onClick={() =>
+              void run(async () => onDone(await accountingApi.reimburse(claim.id, { method, paid_on: on, ...(reference.trim() ? { reference: reference.trim() } : {}) })))
+            }
+          >
+            {t('money.reimburse.confirm', 'Pay back')}
           </Button>
         </DialogFooter>
       </DialogContent>

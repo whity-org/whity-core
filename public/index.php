@@ -828,6 +828,8 @@ $hookManager->listen('navigation.register', function ($data, $context) {
             \Whity\Core\RBAC\CorePermissions::PAYMENTS_READ,
             \Whity\Core\RBAC\CorePermissions::BILLS_READ,
             \Whity\Core\RBAC\CorePermissions::ACCOUNTING_READ,
+            // Staff who only file their own expense claims (A3b).
+            \Whity\Core\RBAC\CorePermissions::EXPENSES_SUBMIT,
         ],
     ];
     $items[] = [

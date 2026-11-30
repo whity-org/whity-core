@@ -221,7 +221,7 @@ final class CoreNavigationRegistrationTest extends TestCase
         $body = $m[1] ?? '';
 
         self::assertStringNotContainsString("'requiredPermission'", $body, 'Money must not demand one permission: each tab has its own.');
-        foreach (['INVOICES_READ', 'PAYMENTS_READ', 'BILLS_READ', 'ACCOUNTING_READ'] as $permission) {
+        foreach (['INVOICES_READ', 'PAYMENTS_READ', 'BILLS_READ', 'ACCOUNTING_READ', 'EXPENSES_SUBMIT'] as $permission) {
             self::assertStringContainsString('CorePermissions::' . $permission, $body, "Money hides from someone who holds only {$permission}");
         }
         self::assertSame('operations', $this->registrations()['money']['group']);
