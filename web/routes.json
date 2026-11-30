@@ -1551,6 +1551,16 @@
       "since": "0.2.32"
     },
     {
+      "path": "/money/reports",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/money/settings",
       "kind": "page",
       "area": "protected",

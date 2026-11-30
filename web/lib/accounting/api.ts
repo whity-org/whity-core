@@ -48,6 +48,14 @@ export type Period = Schemas['AccountingPeriod'];
 export type TrialBalance = Schemas['AccountingTrialBalance'];
 export type TaxCodeRequest = Schemas['AccountingTaxCodeRequest'];
 export type StockStatus = Schemas['AccountingStockStatus'];
+export type Overview = Schemas['AccountingOverview'];
+export type ProfitAndLoss = Schemas['AccountingProfitAndLoss'];
+export type BalanceSheet = Schemas['AccountingBalanceSheet'];
+export type CashFlow = Schemas['AccountingCashFlow'];
+export type MonthChecklist = Schemas['AccountingMonthChecklist'];
+export type Year = Schemas['AccountingYear'];
+export type YearChecklist = Schemas['AccountingYearChecklist'];
+export type ChecklistItem = MonthChecklist['items'][number];
 export interface StockWaiting {
   items: { variant_id: number; item_id: number; item_name: string; quantity: number }[];
   moves: { move_id: number; variant_id: number; item_name: string; quantity: number; source_type: string; source_id: number | null; occurred_at: string }[];
@@ -410,6 +418,38 @@ export const accountingApi = {
   stockWaiting: async () => read<StockWaiting>(await api.GET('/api/v1/accounting/stock/waiting', {}), 'What is waiting for a cost could not be loaded'),
   stockCost: async (body: { variant_id: number; unit_cost_minor: number }) =>
     send<unknown>(await api.POST('/api/v1/accounting/stock/costs', { body: body as never }), 'The cost could not be saved'),
+
+  // ── Reports and closing (A5) ────────────────────────────────────────────
+  overview: async () => read<Overview>(await api.GET('/api/v1/accounting/overview', {}), 'The overview could not be loaded'),
+  profitAndLoss: async (p: { from: string; to: string; compare?: 'previous_period' | 'previous_year' | null; months?: boolean }) =>
+    read<ProfitAndLoss>(
+      await api.GET('/api/v1/accounting/reports/profit-and-loss', {
+        params: { query: { from: p.from, to: p.to, ...(p.compare ? { compare: p.compare } : {}), ...(p.months ? { months: 'true' } : {}) } },
+      }),
+      'Profit and loss could not be loaded'
+    ),
+  balanceSheet: async (p: { asOf: string; compare?: boolean }) =>
+    read<BalanceSheet>(
+      await api.GET('/api/v1/accounting/reports/balance-sheet', { params: { query: { as_of: p.asOf, ...(p.compare ? { compare: 'previous_year' } : {}) } } }),
+      'The balance sheet could not be loaded'
+    ),
+  cashFlow: async (p: { from: string; to: string }) =>
+    read<CashFlow>(await api.GET('/api/v1/accounting/reports/cash-flow', { params: { query: p } }), 'The cash flow could not be loaded'),
+  monthChecklist: async (id: number) =>
+    read<MonthChecklist>(await api.GET('/api/v1/accounting/periods/{id}/checklist', { params: { path: { id } } }), 'The checklist could not be loaded'),
+  years: async () => read<Year[]>(await api.GET('/api/v1/accounting/years', {}), 'The years could not be loaded'),
+  yearChecklist: async (id: number) =>
+    read<YearChecklist>(await api.GET('/api/v1/accounting/years/{id}/checklist', { params: { path: { id } } }), 'The checklist could not be loaded'),
+  closeYear: async (id: number) =>
+    send<Year>(await api.POST('/api/v1/accounting/years/{id}/close', { params: { path: { id } }, body: none }), 'The year could not be closed'),
+  /** A CSV for the accountant, as a file to save. */
+  exportCsv: async (kind: 'entries' | 'trial-balance', range: { from: string; to: string }): Promise<Blob> => {
+    const path = kind === 'entries' ? '/api/v1/accounting/export/entries' : '/api/v1/accounting/export/trial-balance';
+    const result = await api.GET(path, { params: { query: range }, parseAs: 'blob' });
+    if (result.response.status === 403) throw new ForbiddenError();
+    if (!result.response.ok) throw refused(result as Result, 'The export could not be made');
+    return result.data as unknown as Blob;
+  },
 
   // ── Reading the books ───────────────────────────────────────────────────
   accounts: async (p: { archived?: boolean } = {}) =>
