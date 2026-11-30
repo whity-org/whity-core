@@ -8,7 +8,8 @@
  * archiving can be undone, so it asks nothing and offers Restore.
  *
  * A supplier shows what they supply and their purchase orders (WHIT-1234).
- * Money (owes us, this year) and New invoice come with Front Office.
+ * A customer shows their money from the books: what they owe, their
+ * invoices, payments and statement, with New invoice (WHIT-1318).
  */
 
 import { use, useState } from 'react';
@@ -21,6 +22,7 @@ import { CustomerActivity } from '@/components/contacts/customer-activity';
 import { TreatmentPlansCard } from '@/components/calendar/treatment-plans';
 import { CALENDAR_WRITE } from '@/lib/calendar/api';
 import { SupplierActivity } from '@/components/contacts/supplier-activity';
+import { ContactMoney } from '@/components/money/contact-money';
 import { fieldLabel, isEditableHere } from '@/components/contacts/field-input';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -293,6 +295,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
         </section>
       </div>
 
+      {contact.is_customer && <ContactMoney contactId={contact.id} />}
       {contact.is_customer && <CustomerActivity contactId={contact.id} />}
       {/* WHIT-1444 (AP.22): their treatment plans, for people who see the calendar. */}
       {contact.is_customer && <TreatmentPlansCard contactId={contact.id} canChange={has(CALENDAR_WRITE) && !contact.archived} />}

@@ -814,6 +814,23 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'requiredPermission' => \Whity\Core\RBAC\CorePermissions::QUOTES_READ,
     ];
     $items[] = [
+        'id' => 'money',
+        'label' => 'Money',
+        'href' => '/money',
+        'icon' => 'money',
+        // The books (WHIT-1318, design section 32, `TplMoney`): Operations ›
+        // Money, after Sales. Each tab has its own permission, so any one of
+        // them opens it; /money opens the first tab the person may see.
+        'group' => 'operations',
+        'order' => 4,
+        'requiredAnyPermission' => [
+            \Whity\Core\RBAC\CorePermissions::INVOICES_READ,
+            \Whity\Core\RBAC\CorePermissions::PAYMENTS_READ,
+            \Whity\Core\RBAC\CorePermissions::BILLS_READ,
+            \Whity\Core\RBAC\CorePermissions::ACCOUNTING_READ,
+        ],
+    ];
+    $items[] = [
         'id' => 'users',
         'label' => 'Users',
         'href' => '/admin/users',
