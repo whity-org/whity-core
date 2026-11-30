@@ -152,7 +152,7 @@ export default function PaymentsPage() {
             {t('money.filter.show', 'Show')}
           </label>
           <Select value={show} onValueChange={(v) => setShow(v as Show)}>
-            <SelectTrigger id="payment-filter">
+            <SelectTrigger id="payment-filter" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

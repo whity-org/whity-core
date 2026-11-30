@@ -150,7 +150,7 @@ export function InvoiceList({ side }: { side: Side }) {
             {t('money.filter.show', 'Show')}
           </label>
           <Select value={status ?? ALL} onValueChange={(v) => setStatus(v === ALL ? null : (v as InvoiceFilter))}>
-            <SelectTrigger id="invoice-status-filter">
+            <SelectTrigger id="invoice-status-filter" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

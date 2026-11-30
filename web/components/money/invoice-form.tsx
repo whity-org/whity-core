@@ -219,7 +219,7 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
             {buying ? t('money.form.supplier', 'Supplier') : t('money.form.customer', 'Customer')}
           </label>
           <Select value={customer} onValueChange={setCustomer}>
-            <SelectTrigger id="invoice-customer" data-testid="invoice-customer">
+            <SelectTrigger id="invoice-customer" data-testid="invoice-customer" className="w-full">
               <SelectValue placeholder={buying ? t('money.form.chooseSupplier', 'Choose a supplier') : t('money.form.chooseCustomer', 'Choose a customer')} />
             </SelectTrigger>
             <SelectContent>
@@ -339,7 +339,7 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
                     {t('money.form.tax', 'Sales tax')}
                   </label>
                   <Select value={line.taxCode} onValueChange={(v) => change(line.key, { taxCode: v })}>
-                    <SelectTrigger id={`invoice-line-${line.key}-tax`}>
+                    <SelectTrigger id={`invoice-line-${line.key}-tax`} className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

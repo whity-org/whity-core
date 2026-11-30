@@ -36,6 +36,22 @@ export type BillSettings = Schemas['AccountingBillSettings'];
 export type ExpenseClaimRequest = Schemas['AccountingExpenseClaimRequest'];
 export type PettyCash = Schemas['AccountingPettyCash'];
 export type ReimburseRequest = Schemas['AccountingReimburseRequest'];
+export type Books = Schemas['AccountingBooks'];
+export type AccountRequest = Schemas['AccountingAccountRequest'];
+export type AccountChanges = Schemas['AccountingAccountChanges'];
+export type Statement = Schemas['AccountingStatement'];
+export type Journal = Schemas['AccountingJournal'];
+export type Entry = Schemas['AccountingEntry'];
+export type ManualEntry = Schemas['AccountingManualEntry'];
+export type ManualEntryRequest = Schemas['AccountingManualEntryRequest'];
+export type Period = Schemas['AccountingPeriod'];
+export type TrialBalance = Schemas['AccountingTrialBalance'];
+export type TaxCodeRequest = Schemas['AccountingTaxCodeRequest'];
+export type StockStatus = Schemas['AccountingStockStatus'];
+export interface StockWaiting {
+  items: { variant_id: number; item_id: number; item_name: string; quantity: number }[];
+  moves: { move_id: number; variant_id: number; item_name: string; quantity: number; source_type: string; source_id: number | null; occurred_at: string }[];
+}
 /** Sales (invoices to customers) or purchases (bills from suppliers): one record shape, two sides. */
 export type Side = 'sale' | 'purchase';
 
@@ -306,6 +322,94 @@ export const accountingApi = {
   pettyCash: async () => read<PettyCash>(await api.GET('/api/v1/accounting/petty-cash', {}), 'Petty cash could not be loaded'),
   pettySpend: async (body: ExpenseClaimRequest) =>
     send<{ bill: Invoice; payment: Payment }>(await api.POST('/api/v1/accounting/petty-cash/spends', { body }), 'The spend could not be recorded'),
+
+  // ── The ledger: chart, journal, manual entries, months (A1a) ────────────
+  books: async () => read<Books>(await api.GET('/api/v1/accounting/books', {}), 'The books could not be loaded'),
+  account: async (id: number) => read<Account>(await api.GET('/api/v1/accounting/accounts/{id}', { params: { path: { id } } }), 'The account could not be loaded'),
+  createAccount: async (body: AccountRequest) => send<Account>(await api.POST('/api/v1/accounting/accounts', { body }), 'The account could not be added'),
+  updateAccount: async (id: number, body: AccountChanges) =>
+    send<Account>(await api.PATCH('/api/v1/accounting/accounts/{id}', { params: { path: { id } }, body }), 'The account could not be saved'),
+  archiveAccount: async (id: number) =>
+    send<Account>(await api.POST('/api/v1/accounting/accounts/{id}/archive', { params: { path: { id } }, body: none }), 'The account could not be archived'),
+  restoreAccount: async (id: number) =>
+    send<Account>(await api.POST('/api/v1/accounting/accounts/{id}/restore', { params: { path: { id } }, body: none }), 'The account could not be restored'),
+  accountStatement: async (id: number, p: { from?: string; to?: string; afterDate?: string; afterLine?: number } = {}) =>
+    read<Statement>(
+      await api.GET('/api/v1/accounting/accounts/{id}/statement', {
+        params: {
+          path: { id },
+          query: {
+            ...(p.from ? { from: p.from } : {}),
+            ...(p.to ? { to: p.to } : {}),
+            ...(p.afterDate ? { after_date: p.afterDate } : {}),
+            ...(p.afterLine ? { after_line: p.afterLine } : {}),
+          },
+        },
+      }),
+      'The statement could not be loaded'
+    ),
+  journals: async () => read<Journal[]>(await api.GET('/api/v1/accounting/journals', {}), 'The journals could not be loaded'),
+  entries: async (p: { journalId?: number; from?: string; to?: string; beforeId?: number; limit?: number } = {}) =>
+    read<Entry[]>(
+      await api.GET('/api/v1/accounting/entries', {
+        params: {
+          query: {
+            ...(p.journalId ? { journal_id: p.journalId } : {}),
+            ...(p.from ? { from: p.from } : {}),
+            ...(p.to ? { to: p.to } : {}),
+            ...(p.beforeId ? { before_id: p.beforeId } : {}),
+            limit: p.limit ?? 50,
+          },
+        },
+      }),
+      'The entries could not be loaded'
+    ),
+  entry: async (id: number) => read<Entry>(await api.GET('/api/v1/accounting/entries/{id}', { params: { path: { id } } }), 'The entry could not be loaded'),
+  reverseEntry: async (id: number, body: { note?: string; date?: string }) =>
+    send<Entry>(await api.POST('/api/v1/accounting/entries/{id}/reverse', { params: { path: { id } }, body }), 'The entry could not be reversed'),
+  manualEntries: async (status?: 'draft' | 'posted' | 'cancelled') =>
+    read<ManualEntry[]>(
+      await api.GET('/api/v1/accounting/manual-entries', { params: { query: { ...(status ? { status } : {}), limit: 100 } } }),
+      'The manual entries could not be loaded'
+    ),
+  manualEntry: async (id: number) =>
+    read<ManualEntry>(await api.GET('/api/v1/accounting/manual-entries/{id}', { params: { path: { id } } }), 'The entry could not be loaded'),
+  createManualEntry: async (body: ManualEntryRequest) =>
+    send<ManualEntry>(await api.POST('/api/v1/accounting/manual-entries', { body }), 'The entry could not be saved'),
+  updateManualEntry: async (id: number, body: ManualEntryRequest) =>
+    send<ManualEntry>(await api.PATCH('/api/v1/accounting/manual-entries/{id}', { params: { path: { id } }, body }), 'The entry could not be saved'),
+  postManualEntry: async (id: number) =>
+    send<ManualEntry>(await api.POST('/api/v1/accounting/manual-entries/{id}/post', { params: { path: { id } }, body: none }), 'The entry could not be posted'),
+  cancelManualEntry: async (id: number) =>
+    send<ManualEntry>(await api.POST('/api/v1/accounting/manual-entries/{id}/cancel', { params: { path: { id } }, body: none }), 'The draft could not be cancelled'),
+  periods: async (year?: number) =>
+    read<Period[]>(await api.GET('/api/v1/accounting/periods', { params: { query: year ? { year } : {} } }), 'The months could not be loaded'),
+  closePeriod: async (id: number) =>
+    send<Period>(await api.POST('/api/v1/accounting/periods/{id}/close', { params: { path: { id } }, body: none }), 'The month could not be closed'),
+  reopenPeriod: async (id: number, reason: string) =>
+    send<Period>(await api.POST('/api/v1/accounting/periods/{id}/reopen', { params: { path: { id } }, body: { reason } }), 'The month could not be reopened'),
+  trialBalance: async (p: { from?: string; to?: string } = {}) =>
+    read<TrialBalance>(
+      await api.GET('/api/v1/accounting/reports/trial-balance', { params: { query: { ...(p.from ? { from: p.from } : {}), ...(p.to ? { to: p.to } : {}) } } }),
+      'The trial balance could not be loaded'
+    ),
+
+  // ── Settings: tax codes, invoice and bill settings, stock in the books ──
+  createTaxCode: async (body: TaxCodeRequest) => send<TaxCode>(await api.POST('/api/v1/accounting/tax-codes', { body }), 'The tax code could not be added'),
+  archiveTaxCode: async (id: number) =>
+    send<TaxCode>(await api.POST('/api/v1/accounting/tax-codes/{id}/archive', { params: { path: { id } }, body: none }), 'The tax code could not be archived'),
+  restoreTaxCode: async (id: number) =>
+    send<TaxCode>(await api.POST('/api/v1/accounting/tax-codes/{id}/restore', { params: { path: { id } }, body: none }), 'The tax code could not be restored'),
+  allTaxCodes: async () =>
+    read<TaxCode[]>(await api.GET('/api/v1/accounting/tax-codes', { params: { query: { archived: 'true' } } }), 'The tax codes could not be loaded'),
+  updateInvoiceSettings: async (body: InvoiceSettings) =>
+    send<InvoiceSettings>(await api.PATCH('/api/v1/accounting/invoice-settings', { body }), 'The invoice settings could not be saved'),
+  stock: async () => read<StockStatus>(await api.GET('/api/v1/accounting/stock', {}), 'Stock in the books could not be loaded'),
+  setStock: async (on: boolean) =>
+    send<StockStatus>(await api.PATCH('/api/v1/accounting/stock', { body: { stock_in_books: on } as never }), 'Stock in the books could not be changed'),
+  stockWaiting: async () => read<StockWaiting>(await api.GET('/api/v1/accounting/stock/waiting', {}), 'What is waiting for a cost could not be loaded'),
+  stockCost: async (body: { variant_id: number; unit_cost_minor: number }) =>
+    send<unknown>(await api.POST('/api/v1/accounting/stock/costs', { body: body as never }), 'The cost could not be saved'),
 
   // ── Reading the books ───────────────────────────────────────────────────
   accounts: async (p: { archived?: boolean } = {}) =>
