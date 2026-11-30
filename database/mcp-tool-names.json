@@ -2967,5 +2967,45 @@
   "post_api_calendar_bookings_id_invoice": {
     "en": "Make an invoice from a booking",
     "ar": "إنشاء فاتورة من حجز"
+  },
+  "get_api_accounting_overview": {
+    "en": "Show money at a glance",
+    "ar": "عرض المال بلمحة"
+  },
+  "get_api_accounting_reports_profit_and_loss": {
+    "en": "Show profit and loss",
+    "ar": "عرض الأرباح والخسائر"
+  },
+  "get_api_accounting_reports_balance_sheet": {
+    "en": "Show the balance sheet",
+    "ar": "عرض الميزانية العمومية"
+  },
+  "get_api_accounting_reports_cash_flow": {
+    "en": "Show the cash flow",
+    "ar": "عرض التدفق النقدي"
+  },
+  "get_api_accounting_periods_id_checklist": {
+    "en": "Check a month before closing it",
+    "ar": "فحص شهر قبل إقفاله"
+  },
+  "get_api_accounting_years": {
+    "en": "List the years in the books",
+    "ar": "عرض السنوات في الدفاتر"
+  },
+  "get_api_accounting_years_id_checklist": {
+    "en": "Check a year before closing it",
+    "ar": "فحص سنة قبل إقفالها"
+  },
+  "post_api_accounting_years_id_close": {
+    "en": "Close a year",
+    "ar": "إقفال سنة"
+  },
+  "get_api_accounting_export_entries": {
+    "en": "Export the entries for your accountant",
+    "ar": "تصدير القيود لمحاسبك"
+  },
+  "get_api_accounting_export_trial_balance": {
+    "en": "Export the trial balance",
+    "ar": "تصدير ميزان المراجعة"
   }
 }

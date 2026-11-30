@@ -62,7 +62,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
     {
         $byRoute = [];
         foreach (AccountingApiSchemas::routes() as $route) {
-            if (self::isInvoiceRoute($route['path']) || self::isPaymentRoute($route['path']) || self::isBillRoute($route['path']) || self::isExpenseRoute($route['path']) || self::isStockRoute($route['path'])) {
+            if (self::isInvoiceRoute($route['path']) || self::isPaymentRoute($route['path']) || self::isBillRoute($route['path']) || self::isExpenseRoute($route['path']) || self::isStockRoute($route['path']) || self::isReportRoute($route['path'])) {
                 continue;
             }
             $byRoute[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
@@ -87,7 +87,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
             self::assertSame($expected, $permission, $route);
             [$method, $path] = explode(' ', $route, 2);
             self::assertMatchesRegularExpression(
-                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accountingHandler, \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
+                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accounting(Reports)?Handler, \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
                 $index,
                 $route . ' is registered with its permission'
             );
@@ -233,6 +233,32 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
         }
     }
 
+    /**
+     * A5 (design 32 §9.1): reports, the checklists and the export read with
+     * accounting:read; closing a year is accounting:close.
+     */
+    public function testEveryReportRouteDeclaresItsPermission(): void
+    {
+        $byRoute = [];
+        foreach (AccountingApiSchemas::routes() as $route) {
+            if (self::isReportRoute($route['path'])) {
+                $byRoute[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
+            }
+        }
+        self::assertCount(10, $byRoute);
+        $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
+        foreach ($byRoute as $route => $permission) {
+            $expected = str_starts_with($route, 'GET ') ? 'accounting:read' : 'accounting:close';
+            self::assertSame($expected, $permission, $route);
+            [$method, $path] = explode(' ', $route, 2);
+            self::assertMatchesRegularExpression(
+                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accountingReportsHandler, \'\w+\'\],\s+null, null, CorePermissions::' . ($expected === 'accounting:read' ? 'ACCOUNTING_READ' : 'ACCOUNTING_CLOSE') . '\);#',
+                $index,
+                $route . ' is registered with its permission'
+            );
+        }
+    }
+
     public function testAManualEntryFromDraftToTheTrialBalance(): void
     {
         TenantContext::setTenantId(1);
@@ -287,6 +313,13 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
     {
         return !self::isBillRoute($path)
             && (str_contains($path, '/payments') || str_contains($path, '/transfers') || str_contains($path, '/aged-receivables') || str_contains($path, '/customers/'));
+    }
+
+    private static function isReportRoute(string $path): bool
+    {
+        return str_contains($path, '/overview') || str_contains($path, '/profit-and-loss') || str_contains($path, '/balance-sheet')
+            || str_contains($path, '/cash-flow') || str_contains($path, '/checklist') || str_contains($path, '/accounting/years')
+            || str_contains($path, '/accounting/export/');
     }
 
     private static function isStockRoute(string $path): bool

@@ -619,6 +619,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/export/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the entries for your accountant
+         * @description Every line of every entry in the dates as CSV: date, entry, journal, account code and name, debit, credit (decimals in the books' currency), notes and where it came from. At most 100,000 lines.
+         */
+        get: operations["get_api_v1_accounting_export_entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/export/trial-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the trial balance
+         * @description The trial balance for the dates as CSV, amounts as decimals in the books' currency.
+         */
+        get: operations["get_api_v1_accounting_export_trial_balance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/invoice-settings": {
         parameters: {
             query?: never;
@@ -850,6 +890,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Money at a glance
+         * @description What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit, and money in and out over the last six months. Minor units of the base currency.
+         */
+        get: operations["get_api_v1_accounting_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/payments": {
         parameters: {
             query?: never;
@@ -994,6 +1054,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/periods/{id}/checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check a month before closing it
+         * @description Drafts dated in it still waiting and whether the books balance to its end (both block closing); cheques to collect whose date has come and stock that posted nothing for want of a cost (to look at).
+         */
+        get: operations["get_api_v1_accounting_periods_id_checklist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/periods/{id}/close": {
         parameters: {
             query?: never;
@@ -1005,7 +1085,7 @@ export interface paths {
         put?: never;
         /**
          * Close a month
-         * @description Nothing more can be posted with a date in it until it is reopened.
+         * @description Reads the month's checklist first and refuses (409, code `checklist`) while drafts dated in it are waiting or the books do not balance up to its end. Then nothing more can be posted with a date in it until it is reopened.
          */
         post: operations["post_api_v1_accounting_periods_id_close"];
         delete?: never;
@@ -1103,6 +1183,66 @@ export interface paths {
          * @description What each customer owes on a date, by days past due (not yet due, 1-30, 31-60, 61-90, over 90), with their credit beside it. Minor units.
          */
         get: operations["get_api_v1_accounting_reports_aged_receivables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/reports/balance-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Balance sheet
+         * @description What the business owns, what it owes and the owners' money at a date. Until a year is closed its profit shows as This year's profit.
+         */
+        get: operations["get_api_v1_accounting_reports_balance_sheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/reports/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cash flow
+         * @description Money in and out of cash and bank accounts by month. Moving money between them (cash to the bank) is neither.
+         */
+        get: operations["get_api_v1_accounting_reports_cash_flow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/reports/profit-and-loss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profit and loss
+         * @description Income, cost of sales, gross profit, running costs and net profit for the dates, by account. A year's closing entry is left out, so a closed year still shows its income and costs.
+         */
+        get: operations["get_api_v1_accounting_reports_profit_and_loss"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1330,6 +1470,66 @@ export interface paths {
          * @description Cash to the bank, or a payment provider's payout from Money at payment providers to the bank.
          */
         post: operations["post_api_v1_accounting_transfers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the years in the books
+         * @description Newest first, each open or closed, with its closing entry once closed.
+         */
+        get: operations["get_api_v1_accounting_years"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/years/{id}/checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check a year before closing it
+         * @description Whether it has ended, earlier years are closed, no drafts dated in it are waiting and the books balance at its end, and the profit (or loss) that would move to Profit kept from past years.
+         */
+        get: operations["get_api_v1_accounting_years_id_checklist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/years/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a year
+         * @description Posts one closing entry in the general journal, dated the year's last day, moving every income and cost account's balance to Profit kept from past years, then locks the year's months. Refused (409, code `checklist`) until the checklist is clear. It cannot be undone here.
+         */
+        post: operations["post_api_v1_accounting_years_id_close"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16278,6 +16478,43 @@ export interface components {
             /** @description Default: all that fits. */
             amount_minor?: number;
         };
+        AccountingBalanceSheet: {
+            as_of: string;
+            currency: string;
+            ou_id?: number | null;
+            sections: {
+                key: string;
+                rows: {
+                    account_id?: number;
+                    code?: string;
+                    name?: string;
+                    /** @description The name in each language, such as `{"en": "Rent", "ar": "الإيجار"}`. */
+                    names?: {
+                        [key: string]: string;
+                    };
+                    /** @description A computed line with no account: `profit_this_year` or `profit_past_years`. */
+                    line?: string;
+                    amount_minor: number;
+                    compare_minor?: number;
+                }[];
+                total_minor: number;
+                compare_minor?: number;
+            }[];
+            totals: {
+                assets: number;
+                liabilities: number;
+                equity: number;
+                liabilities_and_equity: number;
+            };
+            balanced: boolean;
+            compare?: {
+                as_of: string;
+                kind: string;
+                totals: {
+                    [key: string]: number;
+                };
+            };
+        };
         AccountingBillChanges: {
             /** @description The supplier: a contact marked as a supplier. */
             contact_id?: number;
@@ -16372,6 +16609,25 @@ export interface components {
             tax_pack: string;
             year_start_month: number;
             lock_date: string | null;
+        };
+        AccountingCashFlow: {
+            from: string;
+            to: string;
+            currency: string;
+            opening_minor: number;
+            in_minor: number;
+            out_minor: number;
+            closing_minor: number;
+            months: {
+                month: string;
+                from: string;
+                to: string;
+                opening_minor?: number;
+                in_minor: number;
+                out_minor: number;
+                net_minor: number;
+                closing_minor?: number;
+            }[];
         };
         AccountingChequeBounceRequest: {
             /** @description YYYY-MM-DD. Default: today. */
@@ -16734,6 +16990,59 @@ export interface components {
                 description?: string;
             }[];
         };
+        AccountingMonthChecklist: {
+            period: components["schemas"]["AccountingPeriod"];
+            items: {
+                /** @enum {string} */
+                key: "drafts" | "trial_balance" | "cheques_due" | "stock_without_cost" | "year_ended" | "earlier_years";
+                ok: boolean;
+                blocking: boolean;
+                count: number;
+            }[];
+            can_close: boolean;
+        };
+        AccountingOverview: {
+            as_of: string;
+            currency: string;
+            money: {
+                cash_minor: number;
+                bank_minor: number;
+                cheques_to_collect_minor: number;
+                at_providers_minor: number;
+            };
+            to_collect: {
+                total_minor: number;
+                late_minor: number;
+                late_count: number;
+            };
+            to_pay: {
+                total_minor: number;
+                late_minor: number;
+                late_count: number;
+            };
+            sales_tax: {
+                due_minor: number;
+            };
+            this_month: {
+                from: string;
+                to: string;
+                income_minor: number;
+                cost_of_sales_minor?: number;
+                gross_profit_minor?: number;
+                running_costs_minor?: number;
+                net_profit_minor: number;
+            };
+            cash_flow: {
+                month: string;
+                from: string;
+                to: string;
+                opening_minor?: number;
+                in_minor: number;
+                out_minor: number;
+                net_minor: number;
+                closing_minor?: number;
+            }[];
+        };
         AccountingPayment: {
             id: number;
             /** @enum {string} */
@@ -16840,6 +17149,59 @@ export interface components {
             /** @description What is in petty cash, in minor units. */
             balance_minor: number;
             currency: string;
+        };
+        AccountingProfitAndLoss: {
+            from: string;
+            to: string;
+            currency: string;
+            ou_id?: number | null;
+            sections: {
+                key: string;
+                rows: {
+                    account_id?: number;
+                    code?: string;
+                    name?: string;
+                    /** @description The name in each language, such as `{"en": "Rent", "ar": "الإيجار"}`. */
+                    names?: {
+                        [key: string]: string;
+                    };
+                    /** @description A computed line with no account: `profit_this_year` or `profit_past_years`. */
+                    line?: string;
+                    amount_minor: number;
+                    compare_minor?: number;
+                }[];
+                total_minor: number;
+                compare_minor?: number;
+            }[];
+            totals: {
+                income_minor: number;
+                cost_of_sales_minor: number;
+                gross_profit_minor: number;
+                running_costs_minor: number;
+                net_profit_minor: number;
+            };
+            compare?: {
+                from: string;
+                to: string;
+                kind: string;
+                totals: {
+                    income_minor: number;
+                    cost_of_sales_minor: number;
+                    gross_profit_minor: number;
+                    running_costs_minor: number;
+                    net_profit_minor: number;
+                };
+            };
+            months?: {
+                month: string;
+                from: string;
+                to: string;
+                income_minor: number;
+                cost_of_sales_minor?: number;
+                gross_profit_minor?: number;
+                running_costs_minor?: number;
+                net_profit_minor: number;
+            }[];
         };
         AccountingReimburseRequest: {
             /** @description `bank_transfer` (default), `cliq`, `cash` or `cheque`. */
@@ -17041,6 +17403,26 @@ export interface components {
                 closing_credit_minor?: number;
             };
             balanced: boolean;
+        };
+        AccountingYear: {
+            id: number;
+            starts_on: string;
+            ends_on: string;
+            /** @enum {string} */
+            status: "open" | "closed";
+            closing_entry_id: number | null;
+        };
+        AccountingYearChecklist: {
+            year: components["schemas"]["AccountingYear"];
+            items: {
+                /** @enum {string} */
+                key: "drafts" | "trial_balance" | "cheques_due" | "stock_without_cost" | "year_ended" | "earlier_years";
+                ok: boolean;
+                blocking: boolean;
+                count: number;
+            }[];
+            profit_minor: number;
+            can_close: boolean;
         };
         ActivateWorkspacePluginRequest: {
             /** @description Go ahead although the change is destructive (existing values stop being served). Nothing is deleted, so a rollback serves them again. */
@@ -33207,6 +33589,182 @@ export interface operations {
             };
         };
     };
+    get_api_v1_accounting_export_entries: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD. Default: the first of this month. */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD. Default: today. At most 24 months after from. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_accounting_export_trial_balance: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD. Default: the first of this month. */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD. Default: today. At most 24 months after from. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A CSV file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_accounting_invoice_settings: {
         parameters: {
             query?: never;
@@ -34601,6 +35159,73 @@ export interface operations {
             };
         };
     };
+    get_api_v1_accounting_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingOverview"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_accounting_payments: {
         parameters: {
             query?: {
@@ -35344,6 +35969,75 @@ export interface operations {
             };
         };
     };
+    get_api_v1_accounting_periods_id_checklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checklist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingMonthChecklist"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_accounting_periods_id_close: {
         parameters: {
             query?: never;
@@ -35828,6 +36522,284 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_accounting_reports_balance_sheet: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM-DD. Default: today. */
+                as_of?: string;
+                /** @description Only lines of this branch (organisational unit). */
+                ou_id?: number;
+                /** @description `previous_year`: the same date a year earlier beside it. */
+                compare?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The balance sheet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingBalanceSheet"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_accounting_reports_cash_flow: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD. Default: six months back. */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD. Default: today. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cash flow */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingCashFlow"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_accounting_reports_profit_and_loss: {
+        parameters: {
+            query?: {
+                /** @description First day, YYYY-MM-DD. Default: the first of this month. */
+                from?: string;
+                /** @description Last day, YYYY-MM-DD. Default: today. At most 24 months after from. */
+                to?: string;
+                /** @description Only lines of this branch (organisational unit). */
+                ou_id?: number;
+                /** @description `previous_period` (the same length just before) or `previous_year` (the same dates a year earlier). */
+                compare?: string;
+                /** @description `true` for each month's totals as well. */
+                months?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Profit and loss */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingProfitAndLoss"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36901,6 +37873,229 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_accounting_years: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Years */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingYear"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_accounting_years_id_checklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checklist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingYearChecklist"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_accounting_years_id_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The year */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingYear"];
+                    };
                 };
             };
             /** @description Missing or invalid authentication */

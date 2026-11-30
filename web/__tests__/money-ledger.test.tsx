@@ -219,15 +219,29 @@ it('says plainly when the books do not balance', async () => {
   expect(screen.getByTestId('trial-balance')).toHaveTextContent('1110');
 });
 
-it('closes a month only for accounting:close, after asking', async () => {
-  routes({ '/api/v1/accounting/periods': [{ id: 11, starts_on: '2026-11-01', ends_on: '2026-11-30', status: 'open' }] });
+it('closes a month only for accounting:close, after its checklist', async () => {
+  routes({
+    '/api/v1/accounting/periods': [{ id: 11, starts_on: '2026-11-01', ends_on: '2026-11-30', status: 'open' }],
+    '/api/v1/accounting/years': [{ id: 3, starts_on: '2026-01-01', ends_on: '2026-12-31', status: 'open', closing_entry_id: null }],
+    '/api/v1/accounting/periods/{id}/checklist': {
+      period: { id: 11, starts_on: '2026-11-01', ends_on: '2026-11-30', status: 'open' },
+      items: [
+        { key: 'drafts', ok: true, blocking: true, count: 0 },
+        { key: 'trial_balance', ok: true, blocking: true, count: 0 },
+        { key: 'cheques_due', ok: false, blocking: false, count: 2 },
+      ],
+      can_close: true,
+    },
+  });
   POST.mockResolvedValue(ok({ data: { id: 11, status: 'closed' } }));
   await renderAsync(<MonthsPage />);
 
   fireEvent.click(await screen.findByTestId('month-close-11'));
-  const dialog = await screen.findByRole('alertdialog');
+  const dialog = await screen.findByTestId('month-close-dialog');
+  expect(await within(dialog).findByTestId('check-cheques_due')).toHaveTextContent('2 cheques to collect have reached their date');
+  expect(POST).not.toHaveBeenCalled();
   await act(async () => {
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close the month' }));
+    fireEvent.click(within(dialog).getByTestId('month-close-confirm'));
   });
   await waitFor(() => expect(POST).toHaveBeenCalledWith('/api/v1/accounting/periods/{id}/close', { params: { path: { id: 11 } }, body: {} }));
 
@@ -235,6 +249,23 @@ it('closes a month only for accounting:close, after asking', async () => {
   await renderAsync(<MonthsPage />);
   await waitFor(() => expect(screen.getAllByTestId('months')).toHaveLength(2));
   expect(screen.getAllByTestId('month-close-11')).toHaveLength(1);
+  expect(screen.getAllByTestId('year-close-3')).toHaveLength(1);
+});
+
+it('will not close a month while a blocking line is open', async () => {
+  routes({
+    '/api/v1/accounting/periods': [{ id: 11, starts_on: '2026-11-01', ends_on: '2026-11-30', status: 'open' }],
+    '/api/v1/accounting/periods/{id}/checklist': {
+      period: { id: 11, starts_on: '2026-11-01', ends_on: '2026-11-30', status: 'open' },
+      items: [{ key: 'drafts', ok: false, blocking: true, count: 3 }],
+      can_close: false,
+    },
+  });
+  await renderAsync(<MonthsPage />);
+  fireEvent.click(await screen.findByTestId('month-close-11'));
+  const dialog = await screen.findByTestId('month-close-dialog');
+  expect(await within(dialog).findByTestId('check-drafts')).toHaveTextContent('3 drafts dated in it are still waiting');
+  expect(within(dialog).getByTestId('month-close-confirm')).toBeDisabled();
 });
 
 it('shows settings read-only without accounting:settings', async () => {

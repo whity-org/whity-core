@@ -6172,7 +6172,14 @@ $accountingGuard = new \Whity\Core\Accounting\Host\HostAccountingGuard(
 \Whity\register_service(\Whity\Sdk\Accounting\Accounts::class, new \Whity\Core\Accounting\Host\HostAccounts($accountingChart, $accountingGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Ledger::class, new \Whity\Core\Accounting\Host\HostLedger($accountingLedger, $accountingGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Periods::class, new \Whity\Core\Accounting\Host\HostPeriods($accountingPeriods, $accountingWorkspace, $accountingGuard)); // @phpstan-ignore-line
-\Whity\register_service(\Whity\Sdk\Accounting\Reports::class, new \Whity\Core\Accounting\Host\HostReports($accountingReports, $accountingGuard)); // @phpstan-ignore-line
+// WHIT-1318 A5: profit and loss, the balance sheet, cash flow and the Overview.
+$accountingFinancial = new \Whity\Core\Accounting\FinancialReports(
+    $accountingDb,
+    $accountingWorkspace,
+    $accountingPeriods,
+    new \Whity\Core\Accounting\Receivables($accountingDb, $accountingWorkspace),
+);
+\Whity\register_service(\Whity\Sdk\Accounting\Reports::class, new \Whity\Core\Accounting\Host\HostReports($accountingReports, $accountingGuard, $accountingFinancial)); // @phpstan-ignore-line
 $accountingHandler = new \Whity\Api\AccountingApiHandler($accountingWorkspace, $accountingChart, $accountingLedger, $accountingManual, $accountingPeriods, $accountingReports);
 $router->register('GET',    '/api/accounting/books',                              [$accountingHandler, 'showBooks'],         null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('GET',    '/api/accounting/accounts',                           [$accountingHandler, 'listAccounts'],      null, null, CorePermissions::ACCOUNTING_READ);
@@ -6193,7 +6200,6 @@ $router->register('PATCH',  '/api/accounting/manual-entries/{id:\d+}',          
 $router->register('POST',   '/api/accounting/manual-entries/{id:\d+}/post',       [$accountingHandler, 'postManualEntry'],   null, null, CorePermissions::ACCOUNTING_POST);
 $router->register('POST',   '/api/accounting/manual-entries/{id:\d+}/cancel',     [$accountingHandler, 'cancelManualEntry'], null, null, CorePermissions::ACCOUNTING_POST);
 $router->register('GET',    '/api/accounting/periods',                            [$accountingHandler, 'listPeriods'],       null, null, CorePermissions::ACCOUNTING_READ);
-$router->register('POST',   '/api/accounting/periods/{id:\d+}/close',             [$accountingHandler, 'closePeriod'],       null, null, CorePermissions::ACCOUNTING_CLOSE);
 $router->register('POST',   '/api/accounting/periods/{id:\d+}/reopen',            [$accountingHandler, 'reopenPeriod'],      null, null, CorePermissions::ACCOUNTING_CLOSE);
 $router->register('GET',    '/api/accounting/reports/trial-balance',              [$accountingHandler, 'trialBalance'],      null, null, CorePermissions::ACCOUNTING_READ);
 // WHIT-1318 A2a: tax codes, sales invoices and credit notes. Issuing posts to
@@ -6318,6 +6324,22 @@ $router->register('PATCH',  '/api/accounting/stock',                            
 $router->register('POST',   '/api/accounting/stock/opening',                      [$accountingStockHandler, 'open'],    null, null, CorePermissions::ACCOUNTING_SETTINGS);
 $router->register('GET',    '/api/accounting/stock/waiting',                      [$accountingStockHandler, 'waiting'], null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('POST',   '/api/accounting/stock/costs',                        [$accountingStockHandler, 'cost'],    null, null, CorePermissions::ACCOUNTING_SETTINGS);
+// WHIT-1318 A5: reports and closing. Closing a month reads its checklist
+// first (drafts waiting, the books balance); closing a year posts one
+// closing entry and locks its months.
+$accountingClosing = new \Whity\Core\Accounting\BooksClosing($accountingDb, $accountingWorkspace, $accountingPeriods, $accountingLedger, $accountingReports, $accountingStock, $hookManager);
+$accountingReportsHandler = new \Whity\Api\AccountingReportsApiHandler($accountingFinancial, $accountingClosing, $accountingReports, $accountingDb, $accountingWorkspace);
+$router->register('GET',    '/api/accounting/overview',                           [$accountingReportsHandler, 'overview'],           null, null, CorePermissions::ACCOUNTING_READ);
+$router->register('GET',    '/api/accounting/reports/profit-and-loss',            [$accountingReportsHandler, 'profitAndLoss'],      null, null, CorePermissions::ACCOUNTING_READ);
+$router->register('GET',    '/api/accounting/reports/balance-sheet',              [$accountingReportsHandler, 'balanceSheet'],       null, null, CorePermissions::ACCOUNTING_READ);
+$router->register('GET',    '/api/accounting/reports/cash-flow',                  [$accountingReportsHandler, 'cashFlow'],           null, null, CorePermissions::ACCOUNTING_READ);
+$router->register('GET',    '/api/accounting/periods/{id:\d+}/checklist',         [$accountingReportsHandler, 'monthChecklist'],     null, null, CorePermissions::ACCOUNTING_READ);
+$router->register('POST',   '/api/accounting/periods/{id:\d+}/close',             [$accountingReportsHandler, 'closeMonth'],         null, null, CorePermissions::ACCOUNTING_CLOSE);
+$router->register('GET',    '/api/accounting/years',                              [$accountingReportsHandler, 'years'],              null, null, CorePermissions::ACCOUNTING_READ);
+$router->register('GET',    '/api/accounting/years/{id:\d+}/checklist',           [$accountingReportsHandler, 'yearChecklist'],      null, null, CorePermissions::ACCOUNTING_READ);
+$router->register('POST',   '/api/accounting/years/{id:\d+}/close',               [$accountingReportsHandler, 'closeYear'],          null, null, CorePermissions::ACCOUNTING_CLOSE);
+$router->register('GET',    '/api/accounting/export/entries',                     [$accountingReportsHandler, 'exportEntries'],      null, null, CorePermissions::ACCOUNTING_READ);
+$router->register('GET',    '/api/accounting/export/trial-balance',               [$accountingReportsHandler, 'exportTrialBalance'], null, null, CorePermissions::ACCOUNTING_READ);
 // Stock with no cost waits in the Inbox for the people who set accounting up.
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Accounting\StockCostInboxSource::KEY,
