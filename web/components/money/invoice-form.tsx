@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Writing a sales invoice (WHIT-1318, design section 32 §5.2): the customer,
+ * Writing a sales invoice or a supplier bill (WHIT-1318, design section 32
+ * §5.2-§5.3; `side`): the customer or supplier (and the supplier's own number),
  * the invoice and due dates, and its lines. A line is an item (its price and
  * tax category come from the item when left empty) or a free line, with a
  * quantity, a price in the invoice's currency, a discount and a tax code from
@@ -31,7 +32,7 @@ import { parseMoney, toDecimalString } from '@whity/ui/money/currency';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Textarea } from '@whity/ui/textarea';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { accountingApi, accountingErrorText, isoDay, type Invoice, type InvoiceLineRequest, type InvoiceRequest, type TaxCode } from '@/lib/accounting/api';
+import { accountingApi, accountingErrorText, isoDay, type Invoice, type InvoiceLineRequest, type InvoiceRequest, type Side, type TaxCode } from '@/lib/accounting/api';
 
 /** "As the item says": the item's tax category picks the code on the server. */
 const ITEM_TAX = '__item';
@@ -90,27 +91,31 @@ export interface InvoiceFormProps {
   invoice?: Invoice;
   /** The workspace's currency, for a new invoice (CU.1). */
   currency: string;
-  /** Start from this customer (from a contact's page). */
+  /** Start from this customer or supplier (from a contact's page). */
   customerId?: number;
+  /** A sales invoice (default) or a supplier bill. */
+  side?: Side;
   saveLabel: string;
-  onSave: (body: InvoiceRequest) => Promise<void>;
+  onSave: (body: InvoiceRequest & { supplier_number?: string }) => Promise<void>;
   onCancel: () => void;
 }
 
-export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, saveLabel, onSave, onCancel }: InvoiceFormProps) {
+export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, side = 'sale', saveLabel, onSave, onCancel }: InvoiceFormProps) {
+  const buying = side === 'purchase';
   const t = useTranslation('admin');
   const language = useLanguageCode();
   const { has } = useCapabilities();
   const currency = invoice?.currency ?? workspaceCurrency;
-  const customers = useFetch(() => contactsApi.list({ kind: 'customer', perPage: 200 }), []);
-  const taxCodes = useFetch(() => accountingApi.taxCodes('output'), []);
-  const settings = useFetch(() => accountingApi.invoiceSettings(), []);
+  const customers = useFetch(() => contactsApi.list({ kind: buying ? 'supplier' : 'customer', perPage: 200 }), [buying]);
+  const taxCodes = useFetch(() => accountingApi.taxCodes(buying ? 'input' : 'output'), [buying]);
+  const settings = useFetch(() => (buying ? Promise.resolve(null) : accountingApi.invoiceSettings()), [buying]);
   const [customer, setCustomer] = useState(invoice ? String(invoice.contact_id) : customerId !== undefined ? String(customerId) : '');
   const [issueDate, setIssueDate] = useState<string>(invoice?.issue_date ?? isoDay(new Date()));
   const [dueDate, setDueDate] = useState<string | null>(invoice?.due_date ?? null);
   const [includeTax, setIncludeTax] = useState<boolean | null>(invoice?.prices_include_tax ?? null);
   const [lines, setLines] = useState<LineDraft[]>(() => (invoice ? linesOf(invoice) : [blankLine(ITEM_TAX)]));
   const [notes, setNotes] = useState(invoice?.notes ?? '');
+  const [supplierNumber, setSupplierNumber] = useState(invoice?.supplier_number ?? '');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -137,7 +142,7 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
 
   const save = async () => {
     if (customer === '') {
-      setProblem(t('money.form.noCustomer', 'Choose the customer.'));
+      setProblem(buying ? t('money.form.noSupplier', 'Choose the supplier.') : t('money.form.noCustomer', 'Choose the customer.'));
       return;
     }
     const body: InvoiceLineRequest[] = [];
@@ -183,6 +188,7 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
     try {
       await onSave({
         contact_id: Number(customer),
+        ...(buying ? { supplier_number: supplierNumber.trim() } : {}),
         issue_date: issueDate,
         due_date: dueDate,
         prices_include_tax: pricesIncludeTax,
@@ -210,11 +216,11 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
       <section className="grid gap-4 rounded-lg border border-border p-5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-1.5">
           <label className="text-sm font-medium" htmlFor="invoice-customer">
-            {t('money.form.customer', 'Customer')}
+            {buying ? t('money.form.supplier', 'Supplier') : t('money.form.customer', 'Customer')}
           </label>
           <Select value={customer} onValueChange={setCustomer}>
             <SelectTrigger id="invoice-customer" data-testid="invoice-customer">
-              <SelectValue placeholder={t('money.form.chooseCustomer', 'Choose a customer')} />
+              <SelectValue placeholder={buying ? t('money.form.chooseSupplier', 'Choose a supplier') : t('money.form.chooseCustomer', 'Choose a customer')} />
             </SelectTrigger>
             <SelectContent>
               {customerList.map((c) => (
@@ -225,17 +231,30 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
             </SelectContent>
           </Select>
           {customers.data !== null && customerList.length === 0 && (
-            <p className="text-sm text-muted-foreground">{t('money.form.noCustomers', 'No customers yet: add one in Contacts first.')}</p>
+            <p className="text-sm text-muted-foreground">
+              {buying ? t('money.form.noSuppliers', 'No suppliers yet: add one in Contacts first.') : t('money.form.noCustomers', 'No customers yet: add one in Contacts first.')}
+            </p>
           )}
         </div>
-        <DatePicker label={t('money.form.issueDate', 'Invoice date')} value={issueDate} onChange={(d) => setIssueDate(d ? isoDay(d) : isoDay(new Date()))} />
+        {buying && (
+          <Input
+            id="bill-supplier-number"
+            dir="ltr"
+            label={t('money.form.supplierNumber', 'Their invoice number')}
+            value={supplierNumber}
+            onChange={(e) => setSupplierNumber(e.target.value)}
+          />
+        )}
+        <DatePicker label={buying ? t('money.form.billDate', 'Bill date') : t('money.form.issueDate', 'Invoice date')} value={issueDate} onChange={(d) => setIssueDate(d ? isoDay(d) : isoDay(new Date()))} />
         <DatePicker
           label={t('money.form.dueDate', 'Pay by')}
           value={dueDate ?? undefined}
           onChange={(d) => setDueDate(d ? isoDay(d) : null)}
           helperText={
             dueDate === null
-              ? t('money.form.dueDefault', 'Leave it empty for the usual {days} days.', { days: settings.data?.invoice_payment_terms_days ?? 30 })
+              ? buying
+                ? t('money.form.dueDefaultSupplier', 'Leave it empty for the supplier’s usual terms.')
+                : t('money.form.dueDefault', 'Leave it empty for the usual {days} days.', { days: settings.data?.invoice_payment_terms_days ?? 30 })
               : undefined
           }
         />
@@ -246,7 +265,7 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
       </section>
 
       <section className="space-y-3 rounded-lg border border-border p-5">
-        <h2 className="font-semibold">{t('money.form.lines', 'What you sold')}</h2>
+        <h2 className="font-semibold">{buying ? t('money.form.linesBought', 'What you bought') : t('money.form.lines', 'What you sold')}</h2>
         {has('inventory:read') && (
           <ItemSearch
             language={language}
@@ -259,7 +278,10 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
                   ...blankLine(ITEM_TAX),
                   variantId,
                   description: name,
-                  price: variant?.sale_price_minor != null ? toDecimalString(variant.sale_price_minor, currency) : '',
+                  price: (() => {
+                    const minor = buying ? variant?.purchase_price_minor : variant?.sale_price_minor;
+                    return minor != null ? toDecimalString(minor, currency) : '';
+                  })(),
                 };
                 const first = all[0];
                 return all.length === 1 && first && first.variantId === null && first.description === '' && first.price === '' ? [line] : [...all, line];
@@ -368,7 +390,7 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
             {t('money.form.notes', 'Notes for the team')}
           </label>
           <Textarea id="invoice-notes" dir="auto" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          <p className="text-sm text-muted-foreground">{t('money.form.notesHint', 'Never printed on the invoice.')}</p>
+          <p className="text-sm text-muted-foreground">{buying ? t('money.form.notesHintBill', 'Only for your team.') : t('money.form.notesHint', 'Never printed on the invoice.')}</p>
         </div>
       </section>
 

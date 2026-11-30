@@ -1391,6 +1391,46 @@
       "since": "0.2.32"
     },
     {
+      "path": "/money/bills",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/bills/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/bills/new",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/expenses",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/money/invoices",
       "kind": "page",
       "area": "protected",

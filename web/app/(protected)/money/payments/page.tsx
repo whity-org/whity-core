@@ -30,7 +30,7 @@ import { Money } from '@whity/ui/money/money';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
-import { ACCOUNTING_READ, PAYMENTS_READ, PAYMENTS_WRITE, accountingApi, type Payment } from '@/lib/accounting/api';
+import { ACCOUNTING_READ, BILLS_READ, PAYMENTS_READ, PAYMENTS_WRITE, accountingApi, type Payment } from '@/lib/accounting/api';
 
 type Show = 'all' | 'in' | 'out' | 'transfer' | 'cheques';
 
@@ -46,6 +46,7 @@ export default function PaymentsPage() {
   const [q, setQ] = useState('');
   const [recording, setRecording] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [payingOut, setPayingOut] = useState(false);
   const query = q.trim().length >= 2 ? q.trim() : '';
   const allowed = !accessLoading && has(PAYMENTS_READ);
   const payments = useFetch(
@@ -129,6 +130,11 @@ export default function PaymentsPage() {
                   {t('money.transfer.title', 'Move money')}
                 </Button>
               )}
+              {has(BILLS_READ) && (
+                <Button variant="outline" onClick={() => setPayingOut(true)} data-testid="payment-out-new">
+                  {t('money.payOut.title', 'Pay a supplier')}
+                </Button>
+              )}
               <Button onClick={() => setRecording(true)} data-testid="payment-new">
                 <Icon name="plus" />
                 {t('money.pay.record', 'Record payment')}
@@ -191,6 +197,18 @@ export default function PaymentsPage() {
         />
       )}
 
+      {payingOut && (
+        <RecordPaymentDialog
+          currency={currency}
+          side="purchase"
+          onOpenChange={setPayingOut}
+          onRecorded={(payment) => {
+            setPayingOut(false);
+            toast.addToast(t('money.pay.recorded', 'Payment recorded.'), 'success');
+            router.push(`/money/payments/${payment.id}`);
+          }}
+        />
+      )}
       {recording && (
         <RecordPaymentDialog
           currency={currency}

@@ -3,32 +3,35 @@
 /**
  * Money's tabs (`TplMoney`, MO.1; design section 32 §11): each tab is its own
  * page, so a link or a reload lands on the same one, and a person sees only
- * the tabs their permissions open. Later phases add their tabs here.
+ * the tabs their permissions open (any one of a tab's permissions opens it).
+ * Later phases add their tabs here.
  */
 
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { INVOICES_READ, PAYMENTS_READ } from '@/lib/accounting/api';
+import { BILLS_READ, EXPENSES_SUBMIT, INVOICES_READ, PAYMENTS_READ } from '@/lib/accounting/api';
 
-export type MoneyTab = 'invoices' | 'payments';
+export type MoneyTab = 'invoices' | 'payments' | 'bills' | 'expenses';
 
 interface TabDef {
   id: MoneyTab;
   href: string;
-  permission: string;
+  permissions: string[];
 }
 
 const TABS: TabDef[] = [
-  { id: 'invoices', href: '/money/invoices', permission: INVOICES_READ },
-  { id: 'payments', href: '/money/payments', permission: PAYMENTS_READ },
+  { id: 'invoices', href: '/money/invoices', permissions: [INVOICES_READ] },
+  { id: 'payments', href: '/money/payments', permissions: [PAYMENTS_READ] },
+  { id: 'bills', href: '/money/bills', permissions: [BILLS_READ] },
+  { id: 'expenses', href: '/money/expenses', permissions: [EXPENSES_SUBMIT, BILLS_READ, PAYMENTS_READ] },
 ];
 
 /** The first Money page this person may open, for /money itself. */
 export function useFirstMoneyTab(): { href: string | null; loading: boolean } {
   const { has, loading } = useCapabilities();
-  const first = TABS.find((tab) => has(tab.permission));
+  const first = TABS.find((tab) => tab.permissions.some((p) => has(p)));
   return { href: first?.href ?? null, loading };
 }
 
@@ -39,8 +42,10 @@ export function MoneyTabs({ current }: { current: MoneyTab }) {
   const label: Record<MoneyTab, string> = {
     invoices: t('money.tab.invoices', 'Invoices'),
     payments: t('money.tab.payments', 'Payments'),
+    bills: t('money.tab.bills', 'Bills'),
+    expenses: t('money.tab.expenses', 'Expenses'),
   };
-  const visible = TABS.filter((tab) => has(tab.permission) || tab.id === current);
+  const visible = TABS.filter((tab) => tab.permissions.some((p) => has(p)) || tab.id === current);
 
   return (
     <Tabs
@@ -50,7 +55,7 @@ export function MoneyTabs({ current }: { current: MoneyTab }) {
         if (tab) router.push(tab.href);
       }}
     >
-      <TabsList data-testid="money-tabs">
+      <TabsList data-testid="money-tabs" className="max-w-full overflow-x-auto">
         {visible.map((tab) => (
           <TabsTrigger key={tab.id} value={tab.id}>
             {label[tab.id]}

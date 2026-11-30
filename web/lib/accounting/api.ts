@@ -31,6 +31,13 @@ export type TaxCode = Schemas['AccountingTaxCode'];
 export type Account = Schemas['AccountingAccount'];
 export type CustomerStatement = Schemas['AccountingCustomerStatement'];
 export type AgedReceivables = Schemas['AccountingAgedReceivables'];
+export type BillRequest = Schemas['AccountingBillRequest'];
+export type BillSettings = Schemas['AccountingBillSettings'];
+export type ExpenseClaimRequest = Schemas['AccountingExpenseClaimRequest'];
+export type PettyCash = Schemas['AccountingPettyCash'];
+export type ReimburseRequest = Schemas['AccountingReimburseRequest'];
+/** Sales (invoices to customers) or purchases (bills from suppliers): one record shape, two sides. */
+export type Side = 'sale' | 'purchase';
 
 export const ACCOUNTING_READ = 'accounting:read';
 export const ACCOUNTING_POST = 'accounting:post';
@@ -42,6 +49,7 @@ export const BILLS_READ = 'bills:read';
 export const BILLS_WRITE = 'bills:write';
 export const PAYMENTS_READ = 'payments:read';
 export const PAYMENTS_WRITE = 'payments:write';
+export const EXPENSES_SUBMIT = 'expenses:submit';
 
 /** The statuses the invoice list filters by; `overdue` is a filter, not a stored status. */
 export const INVOICE_FILTERS = ['draft', 'waiting_approval', 'issued', 'partly_paid', 'overdue', 'paid', 'credited', 'cancelled'] as const;
@@ -241,6 +249,63 @@ export const accountingApi = {
       'The bounce could not be recorded'
     ),
   transfer: async (body: TransferRequest) => send<Payment>(await api.POST('/api/v1/accounting/transfers', { body }), 'The transfer could not be recorded'),
+
+  // ── Supplier bills and payments made (A3a) ──────────────────────────────
+  bills: async (p: { status?: InvoiceFilter | null; kind?: 'purchase' | 'purchase_credit'; contactId?: number; q?: string; limit?: number } = {}) =>
+    read<Invoice[]>(
+      await api.GET('/api/v1/accounting/bills', {
+        params: {
+          query: {
+            ...(p.status ? { status: p.status } : {}),
+            ...(p.kind ? { kind: p.kind } : {}),
+            ...(p.contactId ? { contact_id: p.contactId } : {}),
+            ...(p.q ? { q: p.q } : {}),
+            limit: p.limit ?? 100,
+          },
+        },
+      }),
+      'The bills could not be loaded'
+    ),
+  bill: async (id: number) => read<Invoice>(await api.GET('/api/v1/accounting/bills/{id}', { params: { path: { id } } }), 'The bill could not be loaded'),
+  createBill: async (body: BillRequest) => send<Invoice>(await api.POST('/api/v1/accounting/bills', { body }), 'The bill could not be saved'),
+  updateBill: async (id: number, body: Partial<BillRequest>) =>
+    send<Invoice>(await api.PATCH('/api/v1/accounting/bills/{id}', { params: { path: { id } }, body }), 'The bill could not be saved'),
+  postBill: async (id: number) => send<Invoice>(await api.POST('/api/v1/accounting/bills/{id}/post', { params: { path: { id } }, body: none }), 'The bill could not be posted'),
+  cancelBill: async (id: number) =>
+    send<Invoice>(await api.POST('/api/v1/accounting/bills/{id}/cancel', { params: { path: { id } }, body: none }), 'The draft could not be cancelled'),
+  creditBill: async (id: number, body: CreditNoteRequest) =>
+    send<Invoice>(await api.POST('/api/v1/accounting/bills/{id}/credits', { params: { path: { id } }, body: body as never }), 'The supplier credit could not be recorded'),
+  billSettings: async () => read<BillSettings>(await api.GET('/api/v1/accounting/bill-settings', {}), 'The bill settings could not be loaded'),
+  pay: async (body: PaymentRequest) => send<Payment>(await api.POST('/api/v1/accounting/payments-made', { body }), 'The payment could not be recorded'),
+  agedPayables: async (p: { asOf?: string; contactId?: number } = {}) =>
+    read<AgedReceivables>(
+      await api.GET('/api/v1/accounting/reports/aged-payables', {
+        params: { query: { ...(p.asOf ? { as_of: p.asOf } : {}), ...(p.contactId ? { contact_id: p.contactId } : {}) } },
+      }),
+      'What is owed to suppliers could not be loaded'
+    ),
+  supplierStatement: async (contactId: number, range: { from?: string; to?: string } = {}) =>
+    read<CustomerStatement>(
+      await api.GET('/api/v1/accounting/suppliers/{id}/statement', { params: { path: { id: contactId }, query: range } }),
+      'The statement could not be loaded'
+    ),
+
+  // ── Expense claims and petty cash (A3b) ─────────────────────────────────
+  expenseClaims: async (p: { all?: boolean; limit?: number } = {}) =>
+    read<Invoice[]>(
+      await api.GET('/api/v1/accounting/expense-claims', { params: { query: { ...(p.all ? { all: 'true' } : {}), limit: p.limit ?? 100 } } }),
+      'The expense claims could not be loaded'
+    ),
+  submitClaim: async (body: ExpenseClaimRequest) =>
+    send<Invoice>(await api.POST('/api/v1/accounting/expense-claims', { body }), 'The expense claim could not be sent'),
+  reimburse: async (id: number, body: ReimburseRequest) =>
+    send<Payment>(
+      await api.POST('/api/v1/accounting/expense-claims/{id}/reimburse', { params: { path: { id } }, body }),
+      'The claim could not be paid back'
+    ),
+  pettyCash: async () => read<PettyCash>(await api.GET('/api/v1/accounting/petty-cash', {}), 'Petty cash could not be loaded'),
+  pettySpend: async (body: ExpenseClaimRequest) =>
+    send<{ bill: Invoice; payment: Payment }>(await api.POST('/api/v1/accounting/petty-cash/spends', { body }), 'The spend could not be recorded'),
 
   // ── Reading the books ───────────────────────────────────────────────────
   accounts: async (p: { archived?: boolean } = {}) =>
