@@ -218,7 +218,7 @@ final class CoreNavigationRegistrationTest extends TestCase
     {
         $source = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         self::assertSame(1, preg_match('/\$items\[\] = \[\s*\'id\' => \'money\',(.*?)\n    \];/s', $source, $m), 'The Money nav item is missing.');
-        $body = $m[1];
+        $body = $m[1] ?? '';
 
         self::assertStringNotContainsString("'requiredPermission'", $body, 'Money must not demand one permission: each tab has its own.');
         foreach (['INVOICES_READ', 'PAYMENTS_READ', 'BILLS_READ', 'ACCOUNTING_READ'] as $permission) {
