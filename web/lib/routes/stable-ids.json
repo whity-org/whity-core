@@ -8,6 +8,7 @@
     "contacts": "/contacts",
     "inventory": "/inventory",
     "sales": "/sales",
+    "money": "/money",
     "users": "/admin/users",
     "roles": "/admin/roles",
     "ous": "/admin/ous",

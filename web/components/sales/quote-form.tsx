@@ -366,7 +366,7 @@ export function QuoteForm({ quote, currency: workspaceCurrency, customerId, save
 }
 
 /** Find an item by name or SKU and add it as a line; each variant is its own choice. */
-function ItemSearch({ language, onPick }: { language: string | null; onPick: (item: InventoryItem, variantId: number) => void }) {
+export function ItemSearch({ language, onPick }: { language: string | null; onPick: (item: InventoryItem, variantId: number) => void }) {
   const t = useTranslation('admin');
   const [q, setQ] = useState('');
   const [found, setFound] = useState<InventoryItem[]>([]);
