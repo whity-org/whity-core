@@ -58,7 +58,7 @@ export default function MonthsPage() {
     );
 
   // Midday UTC: the month a plain YYYY-MM-01 names, in any time zone.
-  const monthName = (p: Period) => dates.calendarLabel(`${p.starts_on}T12:00:00Z`, 'monthYear') ?? p.starts_on;
+  const monthName = (p: Period) => dates.calendarLabel(`${p.starts_on}T12:00:00Z`, 'monthYear') ?? '';
 
   return (
     <div className="space-y-6">
