@@ -180,7 +180,7 @@ export function RecordPaymentDialog({
                 {paying ? t('money.form.supplier', 'Supplier') : t('money.form.customer', 'Customer')}
               </label>
               <Select value={customer} onValueChange={setCustomer}>
-                <SelectTrigger id="payment-customer" data-testid="payment-customer">
+                <SelectTrigger id="payment-customer" data-testid="payment-customer" className="w-full">
                   <SelectValue placeholder={paying ? t('money.form.chooseSupplier', 'Choose a supplier') : t('money.form.chooseCustomer', 'Choose a customer')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -207,7 +207,7 @@ export function RecordPaymentDialog({
               {t('money.pay.method', 'How it was paid')}
             </label>
             <Select value={method} onValueChange={(v) => setMethod(v as PaymentMethod)}>
-              <SelectTrigger id="payment-method" data-testid="payment-method">
+              <SelectTrigger id="payment-method" data-testid="payment-method" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -315,7 +315,7 @@ export function AllocateDialog({
               {t('money.allocate.invoice', 'Invoice')}
             </label>
             <Select value={invoiceId} onValueChange={setInvoiceId}>
-              <SelectTrigger id="allocate-invoice">
+              <SelectTrigger id="allocate-invoice" className="w-full">
                 <SelectValue placeholder={t('money.allocate.choose', 'Choose an invoice')} />
               </SelectTrigger>
               <SelectContent>
@@ -511,7 +511,7 @@ export function TransferDialog({
                 {side === 'from' ? t('money.transfer.from', 'From') : t('money.transfer.to', 'To')}
               </label>
               <Select value={side === 'from' ? from : to} onValueChange={side === 'from' ? setFrom : setTo}>
-                <SelectTrigger id={`transfer-${side}`}>
+                <SelectTrigger id={`transfer-${side}`} className="w-full">
                   <SelectValue placeholder={t('money.transfer.choose', 'Choose an account')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -711,7 +711,7 @@ export function ReimburseDialog({ claim, onOpenChange, onDone }: { claim: Invoic
               {t('money.pay.method', 'How it was paid')}
             </label>
             <Select value={method} onValueChange={(v) => setMethod(v as PaymentMethod)}>
-              <SelectTrigger id="reimburse-method">
+              <SelectTrigger id="reimburse-method" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

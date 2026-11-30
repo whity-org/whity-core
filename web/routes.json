@@ -1391,6 +1391,26 @@
       "since": "0.2.32"
     },
     {
+      "path": "/money/accounts",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/accounts/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/money/bills",
       "kind": "page",
       "area": "protected",
@@ -1461,6 +1481,56 @@
       "since": "0.2.32"
     },
     {
+      "path": "/money/journal",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/journal/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/journal/drafts/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/journal/new",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/months",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/money/payments",
       "kind": "page",
       "area": "protected",
@@ -1472,6 +1542,26 @@
     },
     {
       "path": "/money/payments/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/settings",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/trial-balance",
       "kind": "page",
       "area": "protected",
       "nav_ids": [

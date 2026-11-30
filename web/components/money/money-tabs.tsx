@@ -11,9 +11,9 @@ import { useRouter } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { BILLS_READ, EXPENSES_SUBMIT, INVOICES_READ, PAYMENTS_READ } from '@/lib/accounting/api';
+import { ACCOUNTING_READ, BILLS_READ, EXPENSES_SUBMIT, INVOICES_READ, PAYMENTS_READ } from '@/lib/accounting/api';
 
-export type MoneyTab = 'invoices' | 'payments' | 'bills' | 'expenses';
+export type MoneyTab = 'invoices' | 'payments' | 'bills' | 'expenses' | 'accounts' | 'journal';
 
 interface TabDef {
   id: MoneyTab;
@@ -26,6 +26,8 @@ const TABS: TabDef[] = [
   { id: 'payments', href: '/money/payments', permissions: [PAYMENTS_READ] },
   { id: 'bills', href: '/money/bills', permissions: [BILLS_READ] },
   { id: 'expenses', href: '/money/expenses', permissions: [EXPENSES_SUBMIT, BILLS_READ, PAYMENTS_READ] },
+  { id: 'accounts', href: '/money/accounts', permissions: [ACCOUNTING_READ] },
+  { id: 'journal', href: '/money/journal', permissions: [ACCOUNTING_READ] },
 ];
 
 /** The first Money page this person may open, for /money itself. */
@@ -44,6 +46,8 @@ export function MoneyTabs({ current }: { current: MoneyTab }) {
     payments: t('money.tab.payments', 'Payments'),
     bills: t('money.tab.bills', 'Bills'),
     expenses: t('money.tab.expenses', 'Expenses'),
+    accounts: t('money.tab.accounts', 'Accounts'),
+    journal: t('money.tab.journal', 'Journal'),
   };
   const visible = TABS.filter((tab) => tab.permissions.some((p) => has(p)) || tab.id === current);
 
