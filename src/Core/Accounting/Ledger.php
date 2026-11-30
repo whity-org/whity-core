@@ -115,6 +115,45 @@ final class Ledger
     }
 
     /**
+     * Posts a year's closing entry (WHIT-1318 A5, design section 32 §3.4):
+     * income and cost balances moved to Profit kept from past years, in the
+     * general journal, dated the year's last day. Only `YearClose` calls it.
+     * Unlike every other posting it may go into a month that is already
+     * closed (the year's last month usually is), never one that is locked or
+     * before the lock date. Once per year: the year's id is its idempotency
+     * key.
+     *
+     * @param list<array{account_id: int, debit_minor?: int, credit_minor?: int, description?: string}> $lines
+     * @return array{entry: array<string, mixed>, repeated: bool}
+     */
+    public function postClosing(int $tenantId, ?int $actor, int $fiscalYearId, string $date, string $memo, array $lines): array
+    {
+        $this->workspace->ensure($tenantId);
+        $key = 'year_close:' . $fiscalYearId;
+        if (($done = $this->entryIdByKey($tenantId, $key)) !== null) {
+            return ['entry' => $this->entry($tenantId, $done), 'repeated' => true];
+        }
+        $journal = $this->journal($tenantId, 'GEN');
+        $checked = [];
+        foreach ($lines as $i => $line) {
+            $checked[] = $this->line($tenantId, $line, 'lines[' . $i . ']', false);
+        }
+        if (array_sum(array_column($checked, 'debit_minor')) !== array_sum(array_column($checked, 'credit_minor'))) {
+            throw AccountingRejectedException::coded('unbalanced', 'The closing entry does not balance', 422, 'lines');
+        }
+
+        return $this->write($tenantId, $actor, $journal, Periods::date($date), mb_substr($memo, 0, 500), $checked, [
+            'source_type' => 'year_close',
+            'source_id' => $fiscalYearId,
+            'idempotency_key' => $key,
+            'agent_id' => null,
+            'on_behalf_of' => null,
+            'reverses_entry_id' => null,
+            'closing' => true,
+        ]);
+    }
+
+    /**
      * Posts the mirror of an entry: every debit a credit and every credit a
      * debit, in the same journal. Dated `$date`, else the original's date when
      * that is still open, else today.
@@ -124,6 +163,13 @@ final class Ledger
     public function reverse(int $tenantId, int $entryId, ?int $actor, string $note = '', ?string $date = null, string $sourceType = 'reversal'): array
     {
         $original = $this->entry($tenantId, $entryId);
+        $closes = $this->db->one(
+            'SELECT id FROM acc_fiscal_years WHERE tenant_id = :tenant_id AND closing_entry_id = :id',
+            [':tenant_id' => $tenantId, ':id' => $entryId]
+        );
+        if ($closes !== null) {
+            throw new AccountingRejectedException('This entry closed a year; it is not reversed by hand', 409);
+        }
         if ($original['reverses_entry_id'] !== null) {
             throw new AccountingRejectedException('This entry is itself a reversal; post the entry again instead', 409);
         }
@@ -177,20 +223,21 @@ final class Ledger
     /**
      * @param array{id: int, code: string, kind: string} $journal
      * @param list<array{account_id: int, debit_minor: int, credit_minor: int, contact_id: ?int, ou_id: ?int, description: string, source_line_type: ?string, source_line_id: ?int, tax_code_id?: ?int, tax_base_minor?: ?int}> $lines
-     * @param array{source_type: string, source_id: ?int, idempotency_key: ?string, agent_id: ?int, on_behalf_of: ?int, reverses_entry_id: ?int} $meta
+     * @param array{source_type: string, source_id: ?int, idempotency_key: ?string, agent_id: ?int, on_behalf_of: ?int, reverses_entry_id: ?int, closing?: bool} $meta
      * @return array{entry: array<string, mixed>, repeated: bool}
      */
     private function write(int $tenantId, ?int $actor, array $journal, string $date, string $memo, array $lines, array $meta): array
     {
         // Checked here for a quick answer, and again under the books lock in case the month closed meanwhile.
-        $this->periods->postable($tenantId, $date);
+        $closing = ($meta['closing'] ?? false) === true;
+        $closing ? $this->periods->closable($tenantId, $date) : $this->periods->postable($tenantId, $date);
         $total = array_sum(array_column($lines, 'debit_minor'));
         if ($total <= 0) {
             throw AccountingRejectedException::field('lines', 'An entry moves more than 0');
         }
 
         try {
-            $entryId = $this->db->transaction(function () use ($tenantId, $actor, $journal, $date, $memo, $lines, $meta, $total): int {
+            $entryId = $this->db->transaction(function () use ($tenantId, $actor, $journal, $date, $memo, $lines, $meta, $total, $closing): int {
                 $this->hooks?->dispatch(Events::ACCOUNTING_ENTRY_POSTING, [
                     'tenant_id' => $tenantId, 'journal' => $journal['code'], 'date' => $date, 'memo' => $memo,
                     'source_type' => $meta['source_type'], 'source_id' => $meta['source_id'], 'acting_profile_id' => $actor,
@@ -202,7 +249,7 @@ final class Ledger
                 ]);
 
                 $books = $this->lockBooks($tenantId);
-                $period = $this->periods->postable($tenantId, $date);
+                $period = $closing ? $this->periods->closable($tenantId, $date) : $this->periods->postable($tenantId, $date);
                 $currency = $books['base_currency'];
                 if ($books['currency_fixed_at'] === null) {
                     $this->db->run(

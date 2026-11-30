@@ -4388,6 +4388,240 @@
                 ]
             }
         },
+        "/api/v1/accounting/export/entries": {
+            "get": {
+                "operationId": "get_api_v1_accounting_export_entries",
+                "summary": "Export the entries for your accountant",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "Every line of every entry in the dates as CSV: date, entry, journal, account code and name, debit, credit (decimals in the books' currency), notes and where it came from. At most 100,000 lines.",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "description": "First day, YYYY-MM-DD. Default: the first of this month.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Last day, YYYY-MM-DD. Default: today. At most 24 months after from.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A CSV file",
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Refused: a duplicate code, a closed month, or already done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/export/trial-balance": {
+            "get": {
+                "operationId": "get_api_v1_accounting_export_trial_balance",
+                "summary": "Export the trial balance",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "The trial balance for the dates as CSV, amounts as decimals in the books' currency.",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "description": "First day, YYYY-MM-DD. Default: the first of this month.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Last day, YYYY-MM-DD. Default: today. At most 24 months after from.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A CSV file",
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Refused: a duplicate code, a closed month, or already done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/accounting/invoice-settings": {
             "get": {
                 "operationId": "get_api_v1_accounting_invoice_settings",
@@ -6293,6 +6527,91 @@
                 ]
             }
         },
+        "/api/v1/accounting/overview": {
+            "get": {
+                "operationId": "get_api_v1_accounting_overview",
+                "summary": "Money at a glance",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit, and money in and out over the last six months. Minor units of the base currency.",
+                "responses": {
+                    "200": {
+                        "description": "The overview",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingOverview"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/accounting/payments": {
             "get": {
                 "operationId": "get_api_v1_accounting_payments",
@@ -7347,6 +7666,101 @@
                 ]
             }
         },
+        "/api/v1/accounting/periods/{id}/checklist": {
+            "get": {
+                "operationId": "get_api_v1_accounting_periods_id_checklist",
+                "summary": "Check a month before closing it",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "Drafts dated in it still waiting and whether the books balance to its end (both block closing); cheques to collect whose date has come and stock that posted nothing for want of a cost (to look at).",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The checklist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingMonthChecklist"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/accounting/periods/{id}/close": {
             "post": {
                 "operationId": "post_api_v1_accounting_periods_id_close",
@@ -7354,7 +7768,7 @@
                 "tags": [
                     "accounting"
                 ],
-                "description": "Nothing more can be posted with a date in it until it is reopened.",
+                "description": "Reads the month's checklist first and refuses (409, code `checklist`) while drafts dated in it are waiting or the books do not balance up to its end. Then nothing more can be posted with a date in it until it is reopened.",
                 "parameters": [
                     {
                         "name": "id",
@@ -8013,6 +8427,417 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/reports/balance-sheet": {
+            "get": {
+                "operationId": "get_api_v1_accounting_reports_balance_sheet",
+                "summary": "Balance sheet",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "What the business owns, what it owes and the owners' money at a date. Until a year is closed its profit shows as This year's profit.",
+                "parameters": [
+                    {
+                        "name": "as_of",
+                        "in": "query",
+                        "required": false,
+                        "description": "YYYY-MM-DD. Default: today.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "ou_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only lines of this branch (organisational unit).",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "compare",
+                        "in": "query",
+                        "required": false,
+                        "description": "`previous_year`: the same date a year earlier beside it.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The balance sheet",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingBalanceSheet"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Refused: a duplicate code, a closed month, or already done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/reports/cash-flow": {
+            "get": {
+                "operationId": "get_api_v1_accounting_reports_cash_flow",
+                "summary": "Cash flow",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "Money in and out of cash and bank accounts by month. Moving money between them (cash to the bank) is neither.",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "description": "First day, YYYY-MM-DD. Default: six months back.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Last day, YYYY-MM-DD. Default: today.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Cash flow",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingCashFlow"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Refused: a duplicate code, a closed month, or already done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/reports/profit-and-loss": {
+            "get": {
+                "operationId": "get_api_v1_accounting_reports_profit_and_loss",
+                "summary": "Profit and loss",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "Income, cost of sales, gross profit, running costs and net profit for the dates, by account. A year's closing entry is left out, so a closed year still shows its income and costs.",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "description": "First day, YYYY-MM-DD. Default: the first of this month.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Last day, YYYY-MM-DD. Default: today. At most 24 months after from.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "ou_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only lines of this branch (organisational unit).",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "compare",
+                        "in": "query",
+                        "required": false,
+                        "description": "`previous_period` (the same length just before) or `previous_year` (the same dates a year earlier).",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "months",
+                        "in": "query",
+                        "required": false,
+                        "description": "`true` for each month's totals as well.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Profit and loss",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingProfitAndLoss"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Refused: a duplicate code, a closed month, or already done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9536,6 +10361,304 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Refused: a duplicate code, a closed month, or already done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/years": {
+            "get": {
+                "operationId": "get_api_v1_accounting_years",
+                "summary": "List the years in the books",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "Newest first, each open or closed, with its closing entry once closed.",
+                "responses": {
+                    "200": {
+                        "description": "Years",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/AccountingYear"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/years/{id}/checklist": {
+            "get": {
+                "operationId": "get_api_v1_accounting_years_id_checklist",
+                "summary": "Check a year before closing it",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "Whether it has ended, earlier years are closed, no drafts dated in it are waiting and the books balance at its end, and the profit (or loss) that would move to Profit kept from past years.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The checklist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingYearChecklist"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/years/{id}/close": {
+            "post": {
+                "operationId": "post_api_v1_accounting_years_id_close",
+                "summary": "Close a year",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "Posts one closing entry in the general journal, dated the year's last day, moving every income and cost account's balance to Profit kept from past years, then locks the year's months. Refused (409, code `checklist`) until the checklist is clear. It cannot be undone here.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The year",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingYear"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -112209,6 +113332,135 @@
                     "invoice_id"
                 ]
             },
+            "AccountingBalanceSheet": {
+                "type": "object",
+                "properties": {
+                    "as_of": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "ou_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "rows": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "account_id": {
+                                                "type": "integer"
+                                            },
+                                            "code": {
+                                                "type": "string"
+                                            },
+                                            "name": {
+                                                "type": "string"
+                                            },
+                                            "names": {
+                                                "type": "object",
+                                                "additionalProperties": {
+                                                    "type": "string"
+                                                },
+                                                "description": "The name in each language, such as `{\"en\": \"Rent\", \"ar\": \"\u0627\u0644\u0625\u064a\u062c\u0627\u0631\"}`."
+                                            },
+                                            "line": {
+                                                "type": "string",
+                                                "description": "A computed line with no account: `profit_this_year` or `profit_past_years`."
+                                            },
+                                            "amount_minor": {
+                                                "type": "integer"
+                                            },
+                                            "compare_minor": {
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [
+                                            "amount_minor"
+                                        ]
+                                    }
+                                },
+                                "total_minor": {
+                                    "type": "integer"
+                                },
+                                "compare_minor": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "rows",
+                                "total_minor"
+                            ]
+                        }
+                    },
+                    "totals": {
+                        "type": "object",
+                        "properties": {
+                            "assets": {
+                                "type": "integer"
+                            },
+                            "liabilities": {
+                                "type": "integer"
+                            },
+                            "equity": {
+                                "type": "integer"
+                            },
+                            "liabilities_and_equity": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "assets",
+                            "liabilities",
+                            "equity",
+                            "liabilities_and_equity"
+                        ]
+                    },
+                    "balanced": {
+                        "type": "boolean"
+                    },
+                    "compare": {
+                        "type": "object",
+                        "properties": {
+                            "as_of": {
+                                "type": "string"
+                            },
+                            "kind": {
+                                "type": "string"
+                            },
+                            "totals": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "integer"
+                                }
+                            }
+                        },
+                        "required": [
+                            "as_of",
+                            "kind",
+                            "totals"
+                        ]
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "currency",
+                    "sections",
+                    "totals",
+                    "balanced"
+                ]
+            },
             "AccountingBillChanges": {
                 "type": "object",
                 "properties": {
@@ -112447,6 +113699,82 @@
                     "tax_pack",
                     "year_start_month",
                     "lock_date"
+                ]
+            },
+            "AccountingCashFlow": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "opening_minor": {
+                        "type": "integer"
+                    },
+                    "in_minor": {
+                        "type": "integer"
+                    },
+                    "out_minor": {
+                        "type": "integer"
+                    },
+                    "closing_minor": {
+                        "type": "integer"
+                    },
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "month": {
+                                    "type": "string"
+                                },
+                                "from": {
+                                    "type": "string"
+                                },
+                                "to": {
+                                    "type": "string"
+                                },
+                                "opening_minor": {
+                                    "type": "integer"
+                                },
+                                "in_minor": {
+                                    "type": "integer"
+                                },
+                                "out_minor": {
+                                    "type": "integer"
+                                },
+                                "net_minor": {
+                                    "type": "integer"
+                                },
+                                "closing_minor": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "month",
+                                "from",
+                                "to",
+                                "in_minor",
+                                "out_minor",
+                                "net_minor"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "from",
+                    "to",
+                    "currency",
+                    "opening_minor",
+                    "in_minor",
+                    "out_minor",
+                    "closing_minor",
+                    "months"
                 ]
             },
             "AccountingChequeBounceRequest": {
@@ -113599,6 +114927,221 @@
                     "lines"
                 ]
             },
+            "AccountingMonthChecklist": {
+                "type": "object",
+                "properties": {
+                    "period": {
+                        "$ref": "#/components/schemas/AccountingPeriod"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string",
+                                    "enum": [
+                                        "drafts",
+                                        "trial_balance",
+                                        "cheques_due",
+                                        "stock_without_cost",
+                                        "year_ended",
+                                        "earlier_years"
+                                    ]
+                                },
+                                "ok": {
+                                    "type": "boolean"
+                                },
+                                "blocking": {
+                                    "type": "boolean"
+                                },
+                                "count": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "ok",
+                                "blocking",
+                                "count"
+                            ]
+                        }
+                    },
+                    "can_close": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "period",
+                    "items",
+                    "can_close"
+                ]
+            },
+            "AccountingOverview": {
+                "type": "object",
+                "properties": {
+                    "as_of": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "money": {
+                        "type": "object",
+                        "properties": {
+                            "cash_minor": {
+                                "type": "integer"
+                            },
+                            "bank_minor": {
+                                "type": "integer"
+                            },
+                            "cheques_to_collect_minor": {
+                                "type": "integer"
+                            },
+                            "at_providers_minor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "cash_minor",
+                            "bank_minor",
+                            "cheques_to_collect_minor",
+                            "at_providers_minor"
+                        ]
+                    },
+                    "to_collect": {
+                        "type": "object",
+                        "properties": {
+                            "total_minor": {
+                                "type": "integer"
+                            },
+                            "late_minor": {
+                                "type": "integer"
+                            },
+                            "late_count": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "total_minor",
+                            "late_minor",
+                            "late_count"
+                        ]
+                    },
+                    "to_pay": {
+                        "type": "object",
+                        "properties": {
+                            "total_minor": {
+                                "type": "integer"
+                            },
+                            "late_minor": {
+                                "type": "integer"
+                            },
+                            "late_count": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "total_minor",
+                            "late_minor",
+                            "late_count"
+                        ]
+                    },
+                    "sales_tax": {
+                        "type": "object",
+                        "properties": {
+                            "due_minor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "due_minor"
+                        ]
+                    },
+                    "this_month": {
+                        "type": "object",
+                        "properties": {
+                            "from": {
+                                "type": "string"
+                            },
+                            "to": {
+                                "type": "string"
+                            },
+                            "income_minor": {
+                                "type": "integer"
+                            },
+                            "cost_of_sales_minor": {
+                                "type": "integer"
+                            },
+                            "gross_profit_minor": {
+                                "type": "integer"
+                            },
+                            "running_costs_minor": {
+                                "type": "integer"
+                            },
+                            "net_profit_minor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "from",
+                            "to",
+                            "income_minor",
+                            "net_profit_minor"
+                        ]
+                    },
+                    "cash_flow": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "month": {
+                                    "type": "string"
+                                },
+                                "from": {
+                                    "type": "string"
+                                },
+                                "to": {
+                                    "type": "string"
+                                },
+                                "opening_minor": {
+                                    "type": "integer"
+                                },
+                                "in_minor": {
+                                    "type": "integer"
+                                },
+                                "out_minor": {
+                                    "type": "integer"
+                                },
+                                "net_minor": {
+                                    "type": "integer"
+                                },
+                                "closing_minor": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "month",
+                                "from",
+                                "to",
+                                "in_minor",
+                                "out_minor",
+                                "net_minor"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "currency",
+                    "money",
+                    "to_collect",
+                    "to_pay",
+                    "sales_tax",
+                    "this_month",
+                    "cash_flow"
+                ]
+            },
             "AccountingPayment": {
                 "type": "object",
                 "properties": {
@@ -113950,6 +115493,203 @@
                     "code",
                     "balance_minor",
                     "currency"
+                ]
+            },
+            "AccountingProfitAndLoss": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "ou_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "rows": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "account_id": {
+                                                "type": "integer"
+                                            },
+                                            "code": {
+                                                "type": "string"
+                                            },
+                                            "name": {
+                                                "type": "string"
+                                            },
+                                            "names": {
+                                                "type": "object",
+                                                "additionalProperties": {
+                                                    "type": "string"
+                                                },
+                                                "description": "The name in each language, such as `{\"en\": \"Rent\", \"ar\": \"\u0627\u0644\u0625\u064a\u062c\u0627\u0631\"}`."
+                                            },
+                                            "line": {
+                                                "type": "string",
+                                                "description": "A computed line with no account: `profit_this_year` or `profit_past_years`."
+                                            },
+                                            "amount_minor": {
+                                                "type": "integer"
+                                            },
+                                            "compare_minor": {
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [
+                                            "amount_minor"
+                                        ]
+                                    }
+                                },
+                                "total_minor": {
+                                    "type": "integer"
+                                },
+                                "compare_minor": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "rows",
+                                "total_minor"
+                            ]
+                        }
+                    },
+                    "totals": {
+                        "type": "object",
+                        "properties": {
+                            "income_minor": {
+                                "type": "integer"
+                            },
+                            "cost_of_sales_minor": {
+                                "type": "integer"
+                            },
+                            "gross_profit_minor": {
+                                "type": "integer"
+                            },
+                            "running_costs_minor": {
+                                "type": "integer"
+                            },
+                            "net_profit_minor": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "income_minor",
+                            "cost_of_sales_minor",
+                            "gross_profit_minor",
+                            "running_costs_minor",
+                            "net_profit_minor"
+                        ]
+                    },
+                    "compare": {
+                        "type": "object",
+                        "properties": {
+                            "from": {
+                                "type": "string"
+                            },
+                            "to": {
+                                "type": "string"
+                            },
+                            "kind": {
+                                "type": "string"
+                            },
+                            "totals": {
+                                "type": "object",
+                                "properties": {
+                                    "income_minor": {
+                                        "type": "integer"
+                                    },
+                                    "cost_of_sales_minor": {
+                                        "type": "integer"
+                                    },
+                                    "gross_profit_minor": {
+                                        "type": "integer"
+                                    },
+                                    "running_costs_minor": {
+                                        "type": "integer"
+                                    },
+                                    "net_profit_minor": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "income_minor",
+                                    "cost_of_sales_minor",
+                                    "gross_profit_minor",
+                                    "running_costs_minor",
+                                    "net_profit_minor"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "from",
+                            "to",
+                            "kind",
+                            "totals"
+                        ]
+                    },
+                    "months": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "month": {
+                                    "type": "string"
+                                },
+                                "from": {
+                                    "type": "string"
+                                },
+                                "to": {
+                                    "type": "string"
+                                },
+                                "income_minor": {
+                                    "type": "integer"
+                                },
+                                "cost_of_sales_minor": {
+                                    "type": "integer"
+                                },
+                                "gross_profit_minor": {
+                                    "type": "integer"
+                                },
+                                "running_costs_minor": {
+                                    "type": "integer"
+                                },
+                                "net_profit_minor": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "month",
+                                "from",
+                                "to",
+                                "income_minor",
+                                "net_profit_minor"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "from",
+                    "to",
+                    "currency",
+                    "sections",
+                    "totals"
                 ]
             },
             "AccountingReimburseRequest": {
@@ -114557,6 +116297,92 @@
                     "rows",
                     "totals",
                     "balanced"
+                ]
+            },
+            "AccountingYear": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "starts_on": {
+                        "type": "string"
+                    },
+                    "ends_on": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "closed"
+                        ]
+                    },
+                    "closing_entry_id": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "starts_on",
+                    "ends_on",
+                    "status",
+                    "closing_entry_id"
+                ]
+            },
+            "AccountingYearChecklist": {
+                "type": "object",
+                "properties": {
+                    "year": {
+                        "$ref": "#/components/schemas/AccountingYear"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string",
+                                    "enum": [
+                                        "drafts",
+                                        "trial_balance",
+                                        "cheques_due",
+                                        "stock_without_cost",
+                                        "year_ended",
+                                        "earlier_years"
+                                    ]
+                                },
+                                "ok": {
+                                    "type": "boolean"
+                                },
+                                "blocking": {
+                                    "type": "boolean"
+                                },
+                                "count": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "ok",
+                                "blocking",
+                                "count"
+                            ]
+                        }
+                    },
+                    "profit_minor": {
+                        "type": "integer"
+                    },
+                    "can_close": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "year",
+                    "items",
+                    "profit_minor",
+                    "can_close"
                 ]
             },
             "ActivateWorkspacePluginRequest": {

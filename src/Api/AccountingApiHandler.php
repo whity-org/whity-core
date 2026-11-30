@@ -225,12 +225,6 @@ final class AccountingApiHandler
     }
 
     /** @param array<string, string> $params */
-    public function closePeriod(Request $request, array $params): Response
-    {
-        return $this->run($request, 'close period', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->periods->close($tenantId, (int) $params['id'], $actor)]));
-    }
-
-    /** @param array<string, string> $params */
     public function reopenPeriod(Request $request, array $params): Response
     {
         return $this->run($request, 'reopen period', function (int $tenantId, ?int $actor) use ($request, $params): Response {

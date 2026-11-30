@@ -655,6 +655,14 @@ final class Events
     /** A closed month was reopened. Payload as closed, plus `reason`. */
     public const ACCOUNTING_PERIOD_REOPENED = 'accounting.period.reopened';
     public const ACCOUNTING_PERIOD_REOPENED_ASYNC = 'accounting.period.reopened.async';
+    /**
+     * A year was closed (SDK 1.178, A5): its income and costs moved to Profit
+     * kept from past years and its months locked. Payload: `tenant_id`,
+     * `fiscal_year_id`, `starts_on`, `ends_on`, `closing_entry_id` (null when
+     * the year had no income or costs), `profit_minor`, `acting_profile_id`.
+     */
+    public const ACCOUNTING_YEAR_CLOSED = 'accounting.year.closed';
+    public const ACCOUNTING_YEAR_CLOSED_ASYNC = 'accounting.year.closed.async';
 
     // ---- accounting: sales invoices (SDK 1.155, WHIT-1318, design section 32 §5.2) ----
     /**

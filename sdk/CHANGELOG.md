@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.178
+
+MONEY REPORTS AND CLOSING: `Accounting\Reports` gains `profitAndLoss()` (income, cost of sales, gross profit, running costs and net profit for the dates, each year's closing entry left out), `balanceSheet()` (what we own, what we owe and owners' money at a date, with this year's profit until the year closes) and `cashFlow()` (money in and out of cash and bank by month, moves between them left out), each a new `Accounting\ReportTable` of `Accounting\ReportRow`s. New event `accounting.year.closed`, with an `.async` twin, when a person closes a year: one closing entry moves its income and costs to Profit kept from past years and its months are locked. Core: the reports, the Money Overview, the month-end checklist and year close on the API (WHIT-1318 A5, design section 32 §3.4, §8).
+
+Purely additive: three new methods on Accounting\Reports, which only the host implements, two value objects and one event.
+
 ## 1.177
 
 DEPOSITS (design section 39 §9.3, AP.26; owner, 25 Nov 2026, "Accept all"): `Calendar\BookingQuote` gains `depositMinor`, the deposit core asks for: the service's deposit (none, a fixed amount or a percentage of the price), or the one the workspace's policy requires of a customer who missed often, in the booking's currency, or null for none. A payment step that takes deposits asks for exactly that amount. `Calendar\BookingDepositRefunds`, optional and implemented by the same object as the `BookingPaymentStep`, refunds a deposit (`refund(DepositRefund): string`, the provider's reference) when a person with `calendar:manage` presses Refund; core never refunds on its own, and records who did it in the audit log. Core: deposits per service, `deposit` on each booking (due, paid, kept, to refund, refunded or applied, worked out from the booking), `POST /api/calendar/bookings/{id}/deposit/refund`, the cancellation policy on the booking and manage pages, and the booking widget (WHIT-1445).

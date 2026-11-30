@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.177.0",
+    "sdk_version": "1.178.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -176,12 +176,15 @@
                 {
                     "what": "Stock in the books: core accounting implements Contribute\\WorkspaceAccountingExport and posts each stock batch to the stock journal, on by default with a switch",
                     "since": "1.159"
+                },
+                {
+                    "what": "Accounting\\Reports::profitAndLoss(), balanceSheet() and cashFlow() as an Accounting\\ReportTable, and the accounting.year.closed event",
+                    "since": "1.178"
                 }
             ],
             "missing": [
                 "Filing expense claims and petty cash spends through the SDK (API-only); bills matched to stock receipts (A4); cheques through the SDK (deposit and bounce are API-only)",
-                "Aged receivables and the customer statement through Reports (API-only until A5)",
-                "Profit and loss, balance sheet and aged reports (A5)",
+                "Aged receivables and the customer statement through Reports (API-only)",
                 "Tax packs, bank feeds, currency rates and reports as extension points (A6, A7)"
             ],
             "security": "The books are financial records. Reads are trusted to the plugin; writes check the acting person's permissions like the routes do, and every entry names its plugin.",
