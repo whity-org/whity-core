@@ -238,11 +238,14 @@ final class PurchaseOrders
                 409
             );
         }
-        $this->db->run(
+        $updated = $this->db->run(
             "UPDATE inv_orders SET status = 'cancelled', cancelled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-              WHERE tenant_id = :tenant_id AND id = :id",
+              WHERE tenant_id = :tenant_id AND id = :id AND status NOT IN ('partly_done', 'done', 'cancelled')",
             [':tenant_id' => $tenantId, ':id' => $id]
         );
+        if ($updated->rowCount() !== 1) {
+            throw new InventoryRejectedException('This order was updated by someone else meanwhile; open it again', 409);
+        }
         $this->event(Events::INVENTORY_ORDER_CANCELLED, $tenantId, $id, $actor);
 
         return $this->get($tenantId, $id);
@@ -259,69 +262,74 @@ final class PurchaseOrders
      */
     public function receive(int $tenantId, int $id, ?int $actor, array $rawLines, bool $allowOver = false, string $note = '', ?string $occurredAt = null, array $meta = []): array
     {
-        $order = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Purchase order');
-        $key = $meta['idempotency_key'] ?? null;
-        if (is_string($key) && $key !== '') {
-            $done = $this->db->one(
-                "SELECT id FROM inv_operations WHERE tenant_id = :tenant_id AND idempotency_key = :key AND kind = 'receipt'",
-                [':tenant_id' => $tenantId, ':key' => $key]
-            );
-            if ($done !== null) {
-                return ['order' => $this->get($tenantId, $id), 'receipt' => $this->operations->get($tenantId, (int) $done['id']), 'repeated' => true];
-            }
-        }
-        if (!in_array($order['status'], ['approved', 'partly_done'], true)) {
-            throw new InventoryRejectedException('Only an approved order can be received', 409);
-        }
         if ($rawLines === [] || count($rawLines) > self::MAX_LINES) {
             throw InventoryRejectedException::field('lines', 'Receive 1 to ' . self::MAX_LINES . ' lines');
         }
         $tolerance = (int) ($this->setting($tenantId, SettingsRegistry::INVENTORY_OVER_RECEIPT_PERCENT) ?? '0');
-        $lines = $this->lineRows($tenantId, $id);
-        $byId = [];
-        foreach ($lines as $l) {
-            $byId[$l['id']] = $l;
-        }
 
-        $receipt = [];
-        $added = [];
-        foreach ($rawLines as $i => $raw) {
-            $field = 'lines[' . $i . ']';
-            $lineId = is_array($raw) ? ($raw['line_id'] ?? null) : null;
-            $line = is_int($lineId) ? ($byId[$lineId] ?? null) : null;
-            if ($line === null) {
-                throw InventoryRejectedException::field($field, $field . '.line_id is not a line of this order');
+        return $this->db->transaction(function () use ($tenantId, $id, $actor, $rawLines, $allowOver, $note, $occurredAt, $meta, $tolerance): array {
+            // #2558: lock the PO row FOR UPDATE before reading status and received quantities.
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM inv_orders WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
             }
-            if ($line['is_closed']) {
-                throw InventoryRejectedException::field($field, $field . ': ' . $line['item_name'] . ' was closed as not coming');
-            }
-            $quantity = is_string($raw['quantity'] ?? null) || is_int($raw['quantity'] ?? null) ? trim((string) $raw['quantity']) : '';
-            $unit = is_string($raw['unit'] ?? null) && $raw['unit'] !== '' ? $raw['unit'] : $line['unit'];
-            $steps = $this->units->toBaseSteps($tenantId, $line['item_id'], $line['base_unit'], $quantity, $unit, $field . '.quantity');
-            if ($steps['steps'] <= 0) {
-                throw InventoryRejectedException::field($field, $field . '.quantity must be more than 0');
-            }
-            $after = $line['done'] + ($added[$line['id']] ?? 0) + $steps['steps'];
-            $limit = intdiv($line['quantity'] * (100 + $tolerance), 100);
-            if ($after > $limit && !$allowOver) {
-                throw new InventoryRejectedException(
-                    $field . ': that is more ' . $line['item_name'] . ' than ordered. Check it, and send allow_over to receive it anyway.',
-                    409,
-                    ['field' => $field . '.quantity', 'code' => 'over_receipt']
+            $order = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Purchase order');
+            $key = $meta['idempotency_key'] ?? null;
+            if (is_string($key) && $key !== '') {
+                $done = $this->db->one(
+                    "SELECT id FROM inv_operations WHERE tenant_id = :tenant_id AND idempotency_key = :key AND kind = 'receipt'",
+                    [':tenant_id' => $tenantId, ':key' => $key]
                 );
+                if ($done !== null) {
+                    return ['order' => $this->get($tenantId, $id), 'receipt' => $this->operations->get($tenantId, (int) $done['id']), 'repeated' => true];
+                }
             }
-            $added[$line['id']] = ($added[$line['id']] ?? 0) + $steps['steps'];
-            $receipt[] = [
-                'variant_id' => $line['variant_id'], 'steps' => $steps['steps'], 'entered_unit_id' => $steps['unit_id'],
-                'entered_quantity' => $steps['entered_steps'], 'order_line_id' => $line['id'],
-                'unit_cost_minor' => $line['unit_cost_minor'], 'currency' => (string) $order['currency'],
-                'note' => is_string($raw['note'] ?? null) ? mb_substr(trim($raw['note']), 0, 500) : '',
-                // The batch and its expiry, typed on receipt (WHIT-1235); the lot is made when it posts.
-                'lot_input' => ['supplier_contact_id' => (int) $order['contact_id']] + StockLedger::lotInput($raw),
-            ];
-        }
+            if (!in_array($order['status'], ['approved', 'partly_done'], true)) {
+                throw new InventoryRejectedException('Only an approved order can be received', 409);
+            }
+            $lines = $this->lineRows($tenantId, $id);
+            $byId = [];
+            foreach ($lines as $l) {
+                $byId[$l['id']] = $l;
+            }
 
-        return $this->db->transaction(function () use ($tenantId, $id, $actor, $order, $receipt, $added, $note, $occurredAt, $meta): array {
+            $receipt = [];
+            $added = [];
+            foreach ($rawLines as $i => $raw) {
+                $field = 'lines[' . $i . ']';
+                $lineId = is_array($raw) ? ($raw['line_id'] ?? null) : null;
+                $line = is_int($lineId) ? ($byId[$lineId] ?? null) : null;
+                if ($line === null) {
+                    throw InventoryRejectedException::field($field, $field . '.line_id is not a line of this order');
+                }
+                if ($line['is_closed']) {
+                    throw InventoryRejectedException::field($field, $field . ': ' . $line['item_name'] . ' was closed as not coming');
+                }
+                $quantity = is_string($raw['quantity'] ?? null) || is_int($raw['quantity'] ?? null) ? trim((string) $raw['quantity']) : '';
+                $unit = is_string($raw['unit'] ?? null) && $raw['unit'] !== '' ? $raw['unit'] : $line['unit'];
+                $steps = $this->units->toBaseSteps($tenantId, $line['item_id'], $line['base_unit'], $quantity, $unit, $field . '.quantity');
+                if ($steps['steps'] <= 0) {
+                    throw InventoryRejectedException::field($field, $field . '.quantity must be more than 0');
+                }
+                $after = $line['done'] + ($added[$line['id']] ?? 0) + $steps['steps'];
+                $limit = intdiv($line['quantity'] * (100 + $tolerance), 100);
+                if ($after > $limit && !$allowOver) {
+                    throw new InventoryRejectedException(
+                        $field . ': that is more ' . $line['item_name'] . ' than ordered. Check it, and send allow_over to receive it anyway.',
+                        409,
+                        ['field' => $field . '.quantity', 'code' => 'over_receipt']
+                    );
+                }
+                $added[$line['id']] = ($added[$line['id']] ?? 0) + $steps['steps'];
+                $receipt[] = [
+                    'variant_id' => $line['variant_id'], 'steps' => $steps['steps'], 'entered_unit_id' => $steps['unit_id'],
+                    'entered_quantity' => $steps['entered_steps'], 'order_line_id' => $line['id'],
+                    'unit_cost_minor' => $line['unit_cost_minor'], 'currency' => (string) $order['currency'],
+                    'note' => is_string($raw['note'] ?? null) ? mb_substr(trim($raw['note']), 0, 500) : '',
+                    // The batch and its expiry, typed on receipt (WHIT-1235); the lot is made when it posts.
+                    'lot_input' => ['supplier_contact_id' => (int) $order['contact_id']] + StockLedger::lotInput($raw),
+                ];
+            }
+
             $op = $this->operations->receipt($tenantId, $actor, $id, (int) $order['location_id'], $receipt, $note, $occurredAt, $meta);
             foreach ($added as $lineId => $steps) {
                 $this->db->run(
