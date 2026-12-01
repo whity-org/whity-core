@@ -12,7 +12,7 @@ import { localizedText } from '@whity/ui/localized-text';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
-import type { DealStatus } from '@/lib/crm/api';
+import type { DealStatus, LeadStatus } from '@/lib/crm/api';
 
 export function useDealStatusLabel(): (status: DealStatus) => string {
   const t = useTranslation('admin');
@@ -81,3 +81,44 @@ export function Percent({ value }: { value: number }) {
 }
 
 export { isoDay, today } from '@/lib/accounting/api';
+
+export function useLeadStatusLabel(): (status: LeadStatus) => string {
+  const t = useTranslation('admin');
+  return (status) => {
+    switch (status) {
+      case 'contacted':
+        return t('leads.status.contacted', 'Contacted');
+      case 'converted':
+        return t('leads.status.converted', 'Converted');
+      case 'disqualified':
+        return t('leads.status.disqualified', 'Not a fit');
+      default:
+        return t('leads.status.new', 'New');
+    }
+  };
+}
+
+export function LeadStatusBadge({ status }: { status: LeadStatus }) {
+  const label = useLeadStatusLabel()(status);
+  return (
+    <Badge variant={status === 'converted' ? 'success' : status === 'disqualified' ? 'secondary' : status === 'new' ? 'default' : 'outline'} data-testid="lead-status">
+      {label}
+    </Badge>
+  );
+}
+
+/** Where a lead or deal came from, in plain words. */
+export function useSourceLabel(): (source: string) => string {
+  const t = useTranslation('admin');
+  return (source) => {
+    const labels: Record<string, string> = {
+      manual: t('deals.source.manual', 'Added by hand'),
+      lead: t('deals.source.lead', 'From a lead'),
+      form: t('deals.source.form', 'From a form'),
+      chat: t('deals.source.chat', 'From a chat'),
+      import: t('deals.source.import', 'Imported'),
+      agent: t('deals.source.agent', 'Proposed by an agent'),
+    };
+    return labels[source] ?? source;
+  };
+}

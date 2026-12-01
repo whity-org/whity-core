@@ -21466,36 +21466,36 @@ export interface components {
         CrmLead: {
             id: number;
             name: string;
-            company_name?: string;
-            email?: string;
-            mobile?: string;
-            phone?: string;
+            company_name: string;
+            email: string;
+            mobile: string;
+            phone: string;
             /** @description What they asked about. */
-            interest?: string;
+            interest: string;
             /** @description A guess at its worth, in the currency's smallest unit. */
-            estimated_value_minor?: number;
+            estimated_value_minor: number;
             currency: string;
             /** @description Where it came from: manual, form, import, or a plugin's key. */
             source: string;
             /** @description What it came from, such as a form submission or a conversation. */
-            source_ref?: string | null;
+            source_ref: string | null;
             /** @description `new`, `contacted`, `converted` or `disqualified`. */
             status: string;
-            owner_profile_id?: number | null;
-            owner_name?: string | null;
-            disqualify_reason?: string;
+            owner_profile_id: number | null;
+            owner_name: string | null;
+            disqualify_reason: string;
             /** @description Once converted: the person it became. */
-            contact_id?: number | null;
+            contact_id: number | null;
             /** @description Once converted: its deal, if one was made. */
-            deal_id?: number | null;
-            converted_at?: string | null;
+            deal_id: number | null;
+            converted_at: string | null;
             created_by_profile_id?: number | null;
             agent_id?: number | null;
             on_behalf_of_profile_id?: number | null;
             external_ref?: string | null;
             owner_plugin?: string | null;
             created_at: string;
-            updated_at?: string;
+            updated_at: string;
             /** @description Contacts and open leads with the same email or mobile (on a single lead). */
             duplicates?: {
                 /** @description `contact` or `lead`. */

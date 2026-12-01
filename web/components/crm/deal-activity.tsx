@@ -21,7 +21,7 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { ACTIVITY_KINDS, DEALS_WRITE, crmApi, crmErrorText, type ActivityKind, type CrmActivity } from '@/lib/crm/api';
+import { ACTIVITY_KINDS, DEALS_WRITE, LEADS_WRITE, crmApi, crmErrorText, type ActivityKind, type CrmActivity } from '@/lib/crm/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Avatar } from '@whity/ui/avatar';
 import { Badge } from '@whity/ui/badge';
@@ -50,10 +50,25 @@ const KIND_ICON: Record<string, IconName> = {
   booking: 'calendar',
 };
 
-export function DealActivity({ subject, id, canTaskaat = false, primary = true }: { subject: 'deal' | 'contact'; id: number; canTaskaat?: boolean; primary?: boolean }) {
+export function DealActivity({
+  subject,
+  id,
+  canTaskaat = false,
+  primary = true,
+  readOnly = false,
+}: {
+  subject: 'deal' | 'contact' | 'lead';
+  id: number;
+  canTaskaat?: boolean;
+  primary?: boolean;
+  /** A converted or not-a-fit lead: its history only. */
+  readOnly?: boolean;
+}) {
   const t = useTranslation('admin');
   const { has } = useCapabilities();
-  const canWrite = has(DEALS_WRITE);
+  // Activities change through the deal routes; a lead takes new ones with leads:write.
+  const canWrite = has(DEALS_WRITE) && !readOnly;
+  const canLog = !readOnly && (subject === 'lead' ? has(LEADS_WRITE) : canWrite);
   const [filter, setFilter] = useState<Filter>('all');
   const timeline = useFetch(() => crmApi.timeline(subject, id), [subject, id]);
 
@@ -64,16 +79,17 @@ export function DealActivity({ subject, id, canTaskaat = false, primary = true }
     ['email', t('activity.filter.emails', 'Emails')],
     ['meeting', t('activity.filter.meetings', 'Meetings')],
     ['task', t('activity.filter.tasks', 'Tasks')],
-    ['stage', t('activity.filter.changes', 'Changes')],
+    ...(subject === 'lead' ? [] : ([['stage', t('activity.filter.changes', 'Changes')]] as [Filter, string][])),
   ];
   const items = ((timeline.data?.items ?? []) as Item[]).filter((i) => filter === 'all' || i.type === filter);
 
   return (
     <section className="space-y-5" data-testid="deal-activity">
-      {canWrite && (
+      {canLog && (
         <ActivityComposer
           dealId={subject === 'deal' ? id : null}
           contactId={subject === 'contact' ? id : null}
+          leadId={subject === 'lead' ? id : null}
           canTaskaat={canTaskaat}
           primary={primary}
           onSaved={timeline.refetch}
@@ -131,12 +147,15 @@ export function DealActivity({ subject, id, canTaskaat = false, primary = true }
 function ActivityComposer({
   dealId,
   contactId,
+  leadId = null,
   canTaskaat,
   primary,
   onSaved,
 }: {
   dealId: number | null;
   contactId: number | null;
+  /** A lead's composer posts to the lead (leads:write). */
+  leadId?: number | null;
   canTaskaat: boolean;
   /** The page's one filled button (the deal page); outline where the page has its own. */
   primary: boolean;
@@ -199,17 +218,18 @@ function ActivityComposer({
     }
     setBusy(true);
     try {
-      await crmApi.logActivity({
+      const common = {
         kind,
-        ...(dealId !== null ? { deal_id: dealId } : {}),
-        ...(contactId !== null ? { contact_id: contactId } : {}),
         subject: subject.trim(),
         body: body.trim(),
         ...(kind === 'call' ? { direction, outcome, duration_minutes: length } : {}),
         ...(kind === 'email' ? { direction } : {}),
         ...(later ? { due_at: new Date(due).toISOString(), ...(assignee !== null ? { assignee_profile_id: assignee } : {}) } : {}),
         mentions,
-      });
+      };
+      await (leadId !== null
+        ? crmApi.logLeadActivity(leadId, common)
+        : crmApi.logActivity({ ...common, ...(dealId !== null ? { deal_id: dealId } : {}), ...(contactId !== null ? { contact_id: contactId } : {}) }));
       toast.addToast(later ? t('activity.planned', 'Next step planned.') : t('activity.saved', 'Saved to the timeline.'), 'success');
       if (kind === 'task' && taskaat && dealId !== null) setTaskaatTitle(subject.trim() !== '' ? subject.trim() : body.trim());
       reset();
