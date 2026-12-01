@@ -1,6 +1,6 @@
 # 42 · The sales pipeline: leads, deals, stages and the board
 
-**Status: proposed (WHIT-1450), waiting for the owner's answers to section 14.** The owner chose "CRM pipeline next" on 1 December 2026, right after the Money screens shipped (#2586–#2590). This section designs roadmap row L3's first part ("Sales: leads and pipeline"). The register rows are CR.1–CR.29 (section "The sales pipeline"), proposed until the owner answers.
+**Status: decided by the owner on 1 December 2026 (WHIT-1450): "Accept all (Recommended)", every question in section 14 as recommended.** The owner chose "CRM pipeline next" on 1 December 2026, right after the Money screens shipped (#2586–#2590). This section designs roadmap row L3's first part ("Sales: leads and pipeline"). The register rows are CR.1–CR.29 (section "The sales pipeline").
 
 Business model (BM, 21 November 2026): all of this is core and free on every plan and self-hosted. What is paid is seats and volume, and the outside integrations it may use later (WhatsApp, an email mailbox sync, lead-ad connectors). Nothing in this section is a paid plugin.
 
@@ -329,9 +329,9 @@ About 5–6 migration numbers in all, asked for at PR time (the next free is abo
 
 No card exists for the pipeline. Until cards arrive, screens are built from the section 21 patterns, `TplBoard` and `TmBoards` (the board's look), `TplContacts`, the record page cards and the Pw cards. One ask goes to `brand-asks/brand-ask-crm-pipeline.md`: the board (desktop and phone), the deal card, the deal page, the timeline and composer, the Leads list and Convert dialog, the company page, Sales › Reports and the dashboard card, each in English and Arabic, light and dark.
 
-## 14. Questions for the owner
+## 14. Questions for the owner (answered 1 December 2026)
 
-Each has one recommended option.
+The owner answered **"Accept all (Recommended)"**, so each recommendation below is the decision.
 
 1. **Leads: their own list, or just contacts?** **Recommended:** a separate **Leads** list for interest that is not checked yet (forms, chats, lists), turned into a contact and a deal with **Convert**. The address book stays clean of junk and every customer's origin is kept. The alternative is a "lead" status on contacts, which mixes unchecked names with real customers and their invoices.
 2. **Companies: how?** **Recommended:** contacts gain a kind, **person or company**, and a person can say which company they **work at**. One address book, and a company can be quoted and invoiced like any customer. The alternative, a separate companies list, means a company has to exist twice to receive an invoice.
