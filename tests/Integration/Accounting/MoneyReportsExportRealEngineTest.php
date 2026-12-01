@@ -110,18 +110,18 @@ final class MoneyReportsExportRealEngineTest extends TestCase
         $rows = $pl->rows(1, self::AMRO, static fn (): bool => true, static fn (): bool => true, 100);
         self::assertSame(['code', 'account', 'amount'], array_map(static fn ($c): string => $c->key, $pl->columns('en')));
         self::assertSame(count($rows), $pl->total(1, self::AMRO, static fn (): bool => true, static fn (): bool => true));
-        $net = end($rows);
+        $net = self::lastRow($rows);
         self::assertSame(['account' => 'Net profit', 'amount' => '700.000'], $net, 'dinars keep three decimals');
         self::assertContains(['code' => '4100', 'account' => $this->accountName('4100'), 'amount' => '1000.000'], $rows);
         self::assertStringStartsWith('Profit and loss, 2025-01-01', $pl->title('en'));
 
         $amman = $this->source(MoneyReports::PROFIT_AND_LOSS, ['from' => '2025-01-01', 'to' => '2025-12-31', 'ou_id' => (string) self::AMMAN]);
         $ammanRows = $amman->rows(1, self::AMRO, static fn (): bool => true, static fn (): bool => true, 100);
-        self::assertSame('1000.000', end($ammanRows)['amount']);
+        self::assertSame('1000.000', self::lastRow($ammanRows)['amount']);
 
         $tb = $this->source(MoneyReports::TRIAL_BALANCE, ['from' => '2025-01-01', 'to' => '2025-12-31']);
         $tbRows = $tb->rows(1, self::AMRO, static fn (): bool => true, static fn (): bool => true, 100);
-        $total = end($tbRows);
+        $total = self::lastRow($tbRows);
         self::assertSame($total['debit'], $total['credit'], 'the trial balance balances');
 
         $workbook = SpreadsheetWriter::xlsx($pl->title('en'), $pl->columns('en'), $rows);
@@ -180,7 +180,7 @@ final class MoneyReportsExportRealEngineTest extends TestCase
         TenantContext::setTenantId(2);
         $theirs = $this->source(MoneyReports::PROFIT_AND_LOSS, ['from' => '2025-01-01', 'to' => '2025-12-31']);
         $rows = $theirs->rows(2, self::AMRO, static fn (): bool => true, static fn (): bool => true, 100);
-        self::assertSame('0.000', end($rows)['amount']);
+        self::assertSame('0.000', self::lastRow($rows)['amount']);
     }
 
     public function testTheMoneyReportsAreListedWithTheirChoices(): void
@@ -196,6 +196,18 @@ final class MoneyReportsExportRealEngineTest extends TestCase
         self::assertSame('bills:read', $catalogue['money_aged_payables']['required_permission']);
         self::assertSame('accounting:read', $catalogue['money_balance_sheet']['required_permission']);
         self::assertSame('core', $catalogue['money_cash_flow']['origin']);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return array<string, mixed>
+     */
+    private static function lastRow(array $rows): array
+    {
+        $last = array_pop($rows);
+        self::assertIsArray($last, 'the report has rows');
+
+        return $last;
     }
 
     /** @param array<string, string> $query */

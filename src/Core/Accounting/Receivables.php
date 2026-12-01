@@ -44,7 +44,7 @@ final class Receivables
     }
 
     /**
-     * @return array{as_of: string, currency: string, rows: list<array<string, mixed>>, totals: array<string, int>}
+     * @return array{as_of: string, basis: string, currency: string, rows: list<array<string, mixed>>, totals: array<string, int>}
      */
     public function aged(int $tenantId, string $asOf, ?int $contactId = null, string $side = 'sale', string $basis = self::BASIS_DUE_DATE): array
     {

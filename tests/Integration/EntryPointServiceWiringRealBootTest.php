@@ -220,7 +220,16 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
             PHP);
 
         self::assertSame(
-            [\Whity\Core\Report\ReportSourceRegistry::CORE_DOCUMENTS],
+            [
+                \Whity\Core\Report\ReportSourceRegistry::CORE_DOCUMENTS,
+                // WHIT-1461: core's money reports, through WorkspaceReports.
+                'money_aged_payables',
+                'money_aged_receivables',
+                'money_balance_sheet',
+                'money_cash_flow',
+                'money_profit_and_loss',
+                'money_trial_balance',
+            ],
             $result['keys'],
             'The registry must boot POPULATED. An empty one is indistinguishable from an '
             . 'installation with no reports, so the caller is told their report does not exist '
