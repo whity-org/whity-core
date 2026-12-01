@@ -51,6 +51,9 @@ final class RoutingDocsAuthSecurityRealEngineTest extends TestCase
 
     public function testPromotionInsertRollsBackOnInvalidPlanId(): void
     {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $this->pdo->exec('PRAGMA foreign_keys = ON');
+        }
         $repo = new PromotionRepository($this->pdo);
 
         $threw = false;

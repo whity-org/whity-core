@@ -829,15 +829,18 @@ class TenantsApiHandler
                     'SELECT access_jti, refresh_jti, expires_at FROM sessions WHERE tenant_id = ? AND revoked_at IS NULL'
                 );
                 $sessStmt->execute([$id]);
-                $revokeStmt = $this->db->prepare(
-                    'INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?) ON CONFLICT (jti) DO NOTHING'
-                );
-                foreach ($sessStmt->fetchAll(PDO::FETCH_ASSOC) as $sess) {
-                    $exp = is_string($sess['expires_at'] ?? null) ? $sess['expires_at'] : gmdate('Y-m-d H:i:s', time() + 86400);
-                    foreach (['access_jti', 'refresh_jti'] as $col) {
-                        $jti = $sess[$col] ?? null;
-                        if (is_string($jti) && $jti !== '') {
-                            $revokeStmt->execute([$jti, $exp]);
+                $activeSessions = $sessStmt->fetchAll(PDO::FETCH_ASSOC);
+                if ($activeSessions !== []) {
+                    $revokeStmt = $this->db->prepare(
+                        'INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?) ON CONFLICT (jti) DO NOTHING'
+                    );
+                    foreach ($activeSessions as $sess) {
+                        $exp = is_string($sess['expires_at'] ?? null) ? $sess['expires_at'] : gmdate('Y-m-d H:i:s', time() + 86400);
+                        foreach (['access_jti', 'refresh_jti'] as $col) {
+                            $jti = $sess[$col] ?? null;
+                            if (is_string($jti) && $jti !== '') {
+                                $revokeStmt->execute([$jti, $exp]);
+                            }
                         }
                     }
                 }
