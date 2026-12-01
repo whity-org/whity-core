@@ -212,20 +212,32 @@ final class DomainEventStore
 
     /**
      * Return lease-expired reserved outbox rows to `pending` (a relay worker
-     * crashed while holding them). Returns how many were reclaimed.
+     * crashed while holding them), or dead-letter those that have already
+     * reached `max_attempts` so poison-pill events cannot crash-loop (#2574).
      */
     public function reclaimExpired(int $visibilitySeconds): int
     {
         $cutoff = date('Y-m-d H:i:s', time() - max(1, $visibilitySeconds));
+        // @tenant-guard-ignore: reaper dead-letters exhausted lease-expired outbox rows across all tenants (system infra).
+        $dead = $this->pdo->prepare(
+            "UPDATE event_outbox
+                SET status = 'dead',
+                    reserved_at = NULL,
+                    last_error = COALESCE(NULLIF(last_error, ''), 'Relay worker crashed or lease expired after max attempts'),
+                    updated_at = NOW()
+              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts >= max_attempts"
+        );
+        $dead->execute([':cutoff' => $cutoff]);
+
         // @tenant-guard-ignore: reaper returns lease-expired reserved outbox rows to pending across all tenants (system infra).
         $stmt = $this->pdo->prepare(
             "UPDATE event_outbox
                 SET status = 'pending', reserved_at = NULL, updated_at = NOW()
-              WHERE status = 'reserved' AND reserved_at <= :cutoff"
+              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts < max_attempts"
         );
         $stmt->execute([':cutoff' => $cutoff]);
 
-        return $stmt->rowCount();
+        return $dead->rowCount() + $stmt->rowCount();
     }
 
     private function driver(): string
