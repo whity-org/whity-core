@@ -89,8 +89,15 @@ final class AccountingInvoicesApiHandler
     {
         return $this->run($request, 'invoices', function (int $tenantId) use ($request): Response {
             $q = self::query($request);
+            // #2550: `/api/accounting/invoices` is gated on `invoices:read`, not `bills:read`,
+            // so mirror `AccountingBillsApiHandler::list()` and restrict it to sales documents.
+            $kind = $q['kind'] ?? null;
+            if ($kind !== null && $kind !== '' && !in_array($kind, Invoices::SALE_KINDS, true)) {
+                throw AccountingRejectedException::field('kind', 'kind is sale or sale_credit');
+            }
             $filter = array_filter([
-                'kind' => $q['kind'] ?? null,
+                'side' => 'sale',
+                'kind' => $kind,
                 'status' => $q['status'] ?? null,
                 'contact_id' => isset($q['contact_id']) && ctype_digit($q['contact_id']) ? (int) $q['contact_id'] : null,
                 'q' => $q['q'] ?? null,

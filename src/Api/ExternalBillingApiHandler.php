@@ -1188,6 +1188,7 @@ final class ExternalBillingApiHandler
                FROM plan_prices pp
                JOIN plans p ON p.id = pp.plan_id
               WHERE p.plan_key = :plan_key
+                AND p.is_active = :plan_on
                 AND pp.currency = :currency
                 AND pp.billing_period = :billing_period
                 AND pp.is_active = :on
@@ -1196,6 +1197,7 @@ final class ExternalBillingApiHandler
               LIMIT 1'
         );
         $statement->bindValue(':plan_key', $planKey);
+        $statement->bindValue(':plan_on', true, PDO::PARAM_BOOL);
         $statement->bindValue(':currency', $currency);
         $statement->bindValue(':billing_period', $interval);
         $statement->bindValue(':on', true, PDO::PARAM_BOOL);

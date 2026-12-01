@@ -212,41 +212,62 @@ final class PayoutAssembler
         ?DateTimeImmutable $paidAt = null,
         ?int $paidByProfileId = null,
     ): void {
-        $statement = $this->pdo->prepare('SELECT status FROM affiliate_payouts WHERE id = :id');
-        $statement->execute([':id' => $payoutId]);
-        $status = $statement->fetchColumn();
-
-        if ($status === false) {
-            throw PayoutStateException::notFound();
+        $forUpdate = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
+        $ownTransaction = !$this->pdo->inTransaction();
+        if ($ownTransaction) {
+            $this->pdo->beginTransaction();
         }
 
-        if ($status === self::STATUS_PAID) {
-            // ALREADY PAID IS REFUSED, NOT RE-APPLIED. Re-marking would move
-            // `paid_at` and overwrite the bank reference of a transfer that
-            // really happened — destroying the only record of which payment
-            // settled it.
-            throw PayoutStateException::alreadyPaid();
+        try {
+            $statement = $this->pdo->prepare('SELECT status FROM affiliate_payouts WHERE id = :id' . $forUpdate);
+            $statement->execute([':id' => $payoutId]);
+            $status = $statement->fetchColumn();
+
+            if ($status === false) {
+                throw PayoutStateException::notFound();
+            }
+
+            if ($status === self::STATUS_PAID) {
+                // ALREADY PAID IS REFUSED, NOT RE-APPLIED. Re-marking would move
+                // `paid_at` and overwrite the bank reference of a transfer that
+                // really happened — destroying the only record of which payment
+                // settled it.
+                throw PayoutStateException::alreadyPaid();
+            }
+
+            $paidAt ??= new DateTimeImmutable();
+
+            $statement = $this->pdo->prepare(
+                'UPDATE affiliate_payouts
+                    SET status = :status, reference = :reference, paid_at = :paid_at,
+                        paid_by_profile_id = :paid_by, updated_at = CURRENT_TIMESTAMP
+                  WHERE id = :id AND status <> :paid'
+            );
+            $statement->bindValue(':status', self::STATUS_PAID);
+            $statement->bindValue(':reference', $reference);
+            $statement->bindValue(':paid_at', $paidAt->format('Y-m-d H:i:s'));
+            $statement->bindValue(
+                ':paid_by',
+                $paidByProfileId,
+                $paidByProfileId === null ? PDO::PARAM_NULL : PDO::PARAM_INT
+            );
+            $statement->bindValue(':id', $payoutId, PDO::PARAM_INT);
+            $statement->bindValue(':paid', self::STATUS_PAID);
+            $statement->execute();
+            if ($statement->rowCount() !== 1) {
+                throw PayoutStateException::alreadyPaid();
+            }
+
+            if ($ownTransaction) {
+                $this->pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
         }
-
-        $paidAt ??= new DateTimeImmutable();
-
-        $statement = $this->pdo->prepare(
-            'UPDATE affiliate_payouts
-                SET status = :status, reference = :reference, paid_at = :paid_at,
-                    paid_by_profile_id = :paid_by, updated_at = CURRENT_TIMESTAMP
-              WHERE id = :id AND status <> :paid'
-        );
-        $statement->bindValue(':status', self::STATUS_PAID);
-        $statement->bindValue(':reference', $reference);
-        $statement->bindValue(':paid_at', $paidAt->format('Y-m-d H:i:s'));
-        $statement->bindValue(
-            ':paid_by',
-            $paidByProfileId,
-            $paidByProfileId === null ? PDO::PARAM_NULL : PDO::PARAM_INT
-        );
-        $statement->bindValue(':id', $payoutId, PDO::PARAM_INT);
-        $statement->bindValue(':paid', self::STATUS_PAID);
-        $statement->execute();
     }
 
     /**
@@ -263,29 +284,28 @@ final class PayoutAssembler
      */
     public function discardDraft(int $payoutId): void
     {
-        $statement = $this->pdo->prepare('SELECT status FROM affiliate_payouts WHERE id = :id');
-        $statement->execute([':id' => $payoutId]);
-        $status = $statement->fetchColumn();
-
-        if ($status === false) {
-            throw PayoutStateException::notFound();
-        }
-
-        if ($status === self::STATUS_PAID) {
-            throw PayoutStateException::paidCannotBeDiscarded();
-        }
-
+        $forUpdate = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
         $ownTransaction = !$this->pdo->inTransaction();
         if ($ownTransaction) {
             $this->pdo->beginTransaction();
         }
 
         try {
-            // RELEASED FIRST. A deleted payout whose commissions still point at
-            // it would be money claimed by nothing — invisible to the balance
-            // and unpayable forever. The foreign key is ON DELETE SET NULL, so
-            // the database would in fact rescue this one; doing it explicitly
-            // means the order does not depend on remembering that.
+            // #2556: Lock the payout row BEFORE releasing commissions so a
+            // concurrent markPaid() cannot mark the payout paid while its
+            // commissions are being set back to payout_id = NULL.
+            $statement = $this->pdo->prepare('SELECT status FROM affiliate_payouts WHERE id = :id' . $forUpdate);
+            $statement->execute([':id' => $payoutId]);
+            $status = $statement->fetchColumn();
+
+            if ($status === false) {
+                throw PayoutStateException::notFound();
+            }
+
+            if ($status === self::STATUS_PAID) {
+                throw PayoutStateException::paidCannotBeDiscarded();
+            }
+
             $release = $this->pdo->prepare('UPDATE affiliate_commissions SET payout_id = NULL WHERE payout_id = :id');
             $release->execute([':id' => $payoutId]);
 
@@ -293,6 +313,9 @@ final class PayoutAssembler
             $delete->bindValue(':id', $payoutId, PDO::PARAM_INT);
             $delete->bindValue(':paid', self::STATUS_PAID);
             $delete->execute();
+            if ($delete->rowCount() !== 1) {
+                throw PayoutStateException::paidCannotBeDiscarded();
+            }
 
             if ($ownTransaction) {
                 $this->pdo->commit();

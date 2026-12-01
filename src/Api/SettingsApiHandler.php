@@ -270,7 +270,8 @@ final class SettingsApiHandler
     {
         $requiredPermission = $tab['requiredPermission'] ?? null;
         if (is_string($requiredPermission) && $requiredPermission !== ''
-            && !$this->roleChecker->hasPermissionForProfile($userId, $requiredPermission, $tenantId)) {
+            && (!\Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $requiredPermission, true)
+                || !$this->roleChecker->hasPermissionForProfile($userId, $requiredPermission, $tenantId))) {
             return false;
         }
 
@@ -359,7 +360,9 @@ final class SettingsApiHandler
         }
         foreach (is_array($settings) ? array_keys($settings) : [] as $key) {
             $required = self::KEY_PERMISSIONS[$key] ?? null;
-            if ($required !== null && !$this->roleChecker->hasPermissionForProfile($userId, $required, $tenantId)) {
+            if ($required !== null
+                && (!\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $required, false)
+                    || !$this->roleChecker->hasPermissionForProfile($userId, $required, $tenantId))) {
                 return Response::error('Insufficient permissions', 403, ['required' => $required, 'setting' => $key]);
             }
         }
@@ -686,7 +689,9 @@ final class SettingsApiHandler
             ? $actor->profile_id
             : null;
 
-        if ($userId === null || !$this->roleChecker->hasPermissionForProfile($userId, $permission, $tenantId)) {
+        if ($userId === null
+            || !\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $permission, strtoupper($request->getMethod()) === 'GET')
+            || !$this->roleChecker->hasPermissionForProfile($userId, $permission, $tenantId)) {
             return Response::error('Insufficient permissions', 403, ['required' => $permission]);
         }
 

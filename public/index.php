@@ -6358,7 +6358,7 @@ $accountingInvoices->useApprovals(new \Whity\Core\Accounting\InvoiceRoutes(
     static fn (int $tenantId): array => $settingsService->effective($tenantId),
 ));
 // An accepted quote turns into a draft invoice (QT.6).
-$salesQuoteConversions->register(new \Whity\Core\Accounting\InvoiceQuoteConversion($accountingInvoices, $inventoryUnits));
+$salesQuoteConversions->register(new \Whity\Core\Accounting\InvoiceQuoteConversion($accountingInvoices, $inventoryUnits, null, $roleChecker));
 // The invoices meter (invoices.per_month, BM.3) counts issued sales invoices.
 \Whity\register_service(\Whity\Core\Usage\InvoiceUsageCounter::class, new \Whity\Core\Accounting\InvoiceCounter($accountingInvoices)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard)); // @phpstan-ignore-line
@@ -8100,6 +8100,7 @@ if (defined('WHITY_HOST_KERNEL_BOOT')) {
             $tenantManifestHost->resetRequest();
             $codePluginActivation->resetRequest();
             $documentFieldRegistry->resetRequest();
+            \Whity\Mcp\Auth\McpCallerScope::reset();
         },
     ];
 }

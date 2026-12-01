@@ -1173,7 +1173,10 @@ final class ToolsCallHandler implements MethodHandler
 
         // 8. Invoke the route handler.
         try {
-            $response = ($matched['handler'])($httpRequest, $matched['params']);
+            $response = \Whity\Mcp\Auth\McpCallerScope::runAs(
+                $httpRequest->user,
+                static fn () => ($matched['handler'])($httpRequest, $matched['params']),
+            );
         } catch (\Throwable) {
             return [
                 'isError' => true,

@@ -125,6 +125,22 @@ final class RoleGrantGuard
     }
 
     /**
+     * The permissions inherited from OU `$ouId` (and every ancestor OU in
+     * `$tenantId`) that the caller does not hold. Empty means the caller may
+     * place a person into `$ouId` or re-parent another OU under it (#2513, #2514).
+     *
+     * @return list<string>
+     */
+    public function ouNotHeld(int $actorProfileId, int $tenantId, int $ouId): array
+    {
+        return $this->notHeld(
+            $actorProfileId,
+            $tenantId,
+            $this->roleChecker->getEffectivePermissionsForOu($ouId, $tenantId),
+        );
+    }
+
+    /**
      * The 403 every grant path answers with. Names the permissions, which the
      * caller can already see in the permission catalogue, so they know what to
      * ask for.

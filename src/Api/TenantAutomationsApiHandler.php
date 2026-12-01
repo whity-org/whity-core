@@ -161,7 +161,9 @@ final class TenantAutomationsApiHandler
         }
         foreach (array_unique($types) as $type) {
             $read = $records[$type]['permissions']['read'] ?? null;
-            if (!is_string($read) || !$this->roleChecker->hasPermissionForProfile($profileId, $read, $tenantId)) {
+            if (!is_string($read)
+                || !\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $read, true)
+                || !$this->roleChecker->hasPermissionForProfile($profileId, $read, $tenantId)) {
                 return false;
             }
         }

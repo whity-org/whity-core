@@ -142,11 +142,14 @@ final class ManualEntries
         $lines = array_key_exists('lines', $changes) ? $this->lines($tenantId, $changes['lines']) : null;
 
         return $this->db->transaction(function () use ($tenantId, $id, $set, $params, $lines): array {
-            $this->db->run(
+            $updated = $this->db->run(
                 'UPDATE acc_manual_entries SET ' . implode(', ', [...$set, 'updated_at = CURRENT_TIMESTAMP']) . "
                   WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'",
                 $params
             );
+            if ($updated->rowCount() !== 1) {
+                throw new AccountingRejectedException('Only a draft entry can be changed', 409);
+            }
             if ($lines !== null) {
                 $this->db->run('DELETE FROM acc_manual_entry_lines WHERE tenant_id = :tenant_id AND manual_entry_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
                 $this->writeLines($tenantId, $id, $lines);

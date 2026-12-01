@@ -244,6 +244,24 @@ final class ChatRepository
         return (int) $stmt->fetchColumn();
     }
 
+    /**
+     * Highest `reads_after_message_id` recorded for any person (active or
+     * removed) in this chat (#2531). Non-zero only when a 1:1 DM was promoted
+     * to a group under TM-18; subsequent 4th+ or re-added members inherit at
+     * least this floor so pre-promotion 1:1 history is never exposed.
+     */
+    public function personHistoryFloor(int $tenantId, int $chatId): int
+    {
+        $stmt = $this->db->prepare(
+            'SELECT COALESCE(MAX(reads_after_message_id), 0)
+               FROM chat_members
+              WHERE tenant_id = :tid AND conversation_id = :cid AND profile_id IS NOT NULL'
+        );
+        $stmt->execute([':tid' => $tenantId, ':cid' => $chatId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     /** @param array<string, string> $actions */
     public function addAgent(int $tenantId, int $chatId, int $agentId, int $worksFor, string $reads, int $readsAfter, array $actions, int $addedBy): int
     {
