@@ -649,6 +649,15 @@ final class Events
     /** Handed to another person. Also carries `from_owner_profile_id`. */
     public const CRM_DEAL_OWNER_CHANGED = 'crm.deal.owner_changed';
     public const CRM_DEAL_OWNER_CHANGED_ASYNC = 'crm.deal.owner_changed.async';
+    /**
+     * An activity was logged or planned on a deal or a contact, or a planned
+     * one was marked done (SDK 1.180, WHIT-1455). Payload: `tenant_id`,
+     * `activity_id`, `kind` (`note`, `call`, `email`, `meeting`, `task`, or a
+     * plugin's `plugin.kind`), `deal_id`, `contact_id`, `planned`, `due_at`,
+     * `assignee_profile_id`, `acting_profile_id`.
+     */
+    public const CRM_ACTIVITY_LOGGED = 'crm.activity.logged';
+    public const CRM_ACTIVITY_LOGGED_ASYNC = 'crm.activity.logged.async';
 
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**

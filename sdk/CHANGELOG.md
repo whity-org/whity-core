@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.180
+
+ACTIVITIES ON DEALS AND CONTACTS (design section 42 §8, CR.22-CR.23): `Crm\Activities`, a host service from the container, logs a note, call, email, meeting or task on a deal or a contact as a person with `deals:write` (`log()`), plans a next step when `due_at` is given, marks one done (`complete()`), and reads them (`get()`, `forDeal()`), as `Crm\Activity`. New event `crm.activity.logged`, with its `.async` twin. Core: `crm_activities`, the timeline of a deal or a contact (activities, stage changes, quotes, invoices and bookings), a deal's quotes and invoices, and due next steps and accepted quotes in Waiting for you (WHIT-1455).
+
+Purely additive: one new interface only the host implements, one new class and one new event.
+
 ## 1.179
 
 THE SALES PIPELINE (design section 42, CR.7-CR.17; owner, 1 Dec 2026, "Accept all"): two host services from the container, in the workspace the call runs in. `Crm\Pipelines` reads the workspace's pipelines with their open stages (`Crm\Pipeline`, `Crm\Stage`), the default pipeline and the lost reasons. `Crm\Deals` lists and reads deals (`Crm\Deal`) and adds, changes, moves, wins, loses and reopens them as a person with `deals:write`, through exactly what the routes under `/api/crm/deals` do, including the workspace's own-deals-only switch; refusals throw `Crm\CrmRejected` with a stable reason. New filter hooks `crm.deal.stage_changing` and `crm.deal.closing` (veto with `HookVetoException`; the caller gets 409), and events `crm.deal.created`, `updated`, `stage_changed`, `won`, `lost`, `reopened` and `owner_changed`, each with its `.async` twin. Core: pipelines, stages, lost reasons and deals under `/api/crm`, the append-only record of every stage change, and companies inside contacts (`kind`, `company_id`) (WHIT-1451).

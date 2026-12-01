@@ -427,6 +427,8 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `crm.deal.reopened.async` | `CRM_DEAL_REOPENED_ASYNC` | queued | 1.179 |  |  |
 | `crm.deal.owner_changed` | `CRM_DEAL_OWNER_CHANGED` | observe | 1.179 |  | Handed to another person. Also `from_owner_profile_id`. |
 | `crm.deal.owner_changed.async` | `CRM_DEAL_OWNER_CHANGED_ASYNC` | queued | 1.179 |  |  |
+| `crm.activity.logged` | `CRM_ACTIVITY_LOGGED` | observe | 1.180 | `tenant_id`, `activity_id`, `kind`, `deal_id`, `contact_id`, `planned`, `due_at`, `assignee_profile_id`, `acting_profile_id` | An activity was logged or planned on a deal or a contact, or a planned one marked done (SDK 1.180). |
+| `crm.activity.logged.async` | `CRM_ACTIVITY_LOGGED_ASYNC` | queued | 1.180 |  |  |
 
 ### Accounting
 
