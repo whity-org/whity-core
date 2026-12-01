@@ -123,23 +123,28 @@ final class Expenses
      */
     public function reimburse(int $tenantId, int $claimId, ?int $actor, array $data): array
     {
-        $claim = $this->get($tenantId, $claimId);
-        if (!in_array($claim['status'], Invoices::OPEN, true) || (int) $claim['due_minor'] <= 0) {
-            throw new AccountingRejectedException(
-                $claim['status'] === 'waiting_approval' ? 'This claim is waiting for approval' : 'Nothing is owed on this claim',
-                409
-            );
-        }
+        return $this->db->transaction(function () use ($tenantId, $claimId, $actor, $data): array {
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM acc_invoices WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $claimId]);
+            }
+            $claim = $this->get($tenantId, $claimId);
+            if (!in_array($claim['status'], Invoices::OPEN, true) || (int) $claim['due_minor'] <= 0) {
+                throw new AccountingRejectedException(
+                    $claim['status'] === 'waiting_approval' ? 'This claim is waiting for approval' : 'Nothing is owed on this claim',
+                    409
+                );
+            }
 
-        return $this->payments->pay($tenantId, $actor, array_filter([
-            'contact_id' => (int) $claim['contact_id'],
-            'amount_minor' => (int) $claim['due_minor'],
-            'method' => $data['method'] ?? 'bank_transfer',
-            'account_id' => $data['account_id'] ?? null,
-            'paid_on' => $data['paid_on'] ?? null,
-            'reference' => $data['reference'] ?? 'Expense claim ' . $claim['number'],
-            'invoice_id' => $claimId,
-        ], static fn (mixed $v): bool => $v !== null))['payment'];
+            return $this->payments->pay($tenantId, $actor, array_filter([
+                'contact_id' => (int) $claim['contact_id'],
+                'amount_minor' => (int) $claim['due_minor'],
+                'method' => $data['method'] ?? 'bank_transfer',
+                'account_id' => $data['account_id'] ?? null,
+                'paid_on' => $data['paid_on'] ?? null,
+                'reference' => $data['reference'] ?? 'Expense claim ' . $claim['number'],
+                'invoice_id' => $claimId,
+            ], static fn (mixed $v): bool => $v !== null))['payment'];
+        });
     }
 
     // ── petty cash ───────────────────────────────────────────────────────
