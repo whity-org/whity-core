@@ -185,6 +185,7 @@ final class CoreTables
         'crm_deals' => '374_create_crm_pipeline.php',
         'crm_deal_contacts' => '374_create_crm_pipeline.php',
         'crm_deal_moves' => '374_create_crm_pipeline.php',
+        'crm_activities' => '376_create_crm_activities.php',
         // Company stamps (#1729).
         'company_stamps' => '336_create_company_stamps.php',
         'company_stamp_holders' => '336_create_company_stamps.php',

@@ -65,6 +65,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | Service | What for | Workspace | Since |
 |---|---|---|---|
 | `Contacts\Contacts` | List, get, find by field, create and update contacts as the acting person; refusals throw `ContactRejected`. From a plugin, use `$ctx->contacts()` (`Contacts\WorkspaceContacts`, 1.161). | argument | 1.119 |
+| `Crm\Activities` | Log notes, calls, emails, meetings and tasks on a deal or a contact, plan next steps and mark them done, as the acting person with `deals:write`; read a deal's activities. | current | 1.180 |
 | `Crm\Pipelines`, `Crm\Deals` | The sales pipeline: read pipelines, their stages and lost reasons; list deals, add, change, move, win, lose and reopen them as the acting person with `deals:write`, the workspace's own-deals-only switch included; refusals throw `CrmRejected`. | current | 1.179 |
 | `Calendar\TimeOff` | Put time off on a person's calendar, idempotent by your reference; refusals throw `TimeOffRejected`. From a plugin, use `$ctx->timeOff()` (`Calendar\WorkspaceTimeOff`, 1.161). | argument | 1.120 |
 | `Delegation\Away` | Is a person away at a moment, and who stands in. From a plugin, use `$ctx->away()` (`Delegation\WorkspaceAway`, 1.161). | argument | 1.120 |

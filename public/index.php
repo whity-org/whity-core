@@ -6066,7 +6066,34 @@ $crmGuard = new \Whity\Core\Crm\Host\HostCrmGuard(
 );
 \Whity\register_service(\Whity\Sdk\Crm\Pipelines::class, new \Whity\Core\Crm\Host\HostPipelines($crmPipelines, $crmGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Crm\Deals::class, new \Whity\Core\Crm\Host\HostDeals($crmDeals, $crmGuard)); // @phpstan-ignore-line
-$crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker);
+// WHIT-1455: activities and the timeline, and a deal's quotes and invoices.
+// Mentions and assignments reach the person in-app.
+$crmActivities = new \Whity\Core\Crm\Activities(
+    $inventoryDb,
+    $crmDeals,
+    $hookManager,
+    static function (int $tenantId, int $profileId, string $type, array $message) use ($notificationDispatcher): void {
+        $notificationDispatcher->dispatch($tenantId, $profileId, $type, [
+            'channels' => ['in_app'],
+            'subject' => $message['subject'],
+            'body' => $message['body'],
+            'data' => ['subjectAr' => $message['subjectAr'], 'bodyAr' => $message['body'], 'url' => $message['url']],
+        ]);
+    },
+);
+$crmLinks = new \Whity\Core\Crm\DealLinks($inventoryDb, $crmDeals);
+\Whity\register_service(\Whity\Core\Crm\Activities::class, $crmActivities); // @phpstan-ignore-line
+$crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker, $crmActivities, $crmLinks);
+\Whity\register_service(\Whity\Sdk\Crm\Activities::class, new \Whity\Core\Crm\Host\HostActivities($crmActivities, $crmGuard)); // @phpstan-ignore-line
+// Due next steps and accepted quotes wait in Waiting for you.
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Crm\CrmInboxSource::KEY,
+    new \Whity\Core\Crm\CrmInboxSource(
+        $crmActivities,
+        $crmLinks,
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
+);
 $router->register('GET',    '/api/crm/pipelines',                        [$crmHandler, 'pipelines'],        null, null, CorePermissions::DEALS_READ);
 $router->register('POST',   '/api/crm/pipelines',                        [$crmHandler, 'createPipeline'],   null, null, CorePermissions::DEALS_MANAGE);
 $router->register('PATCH',  '/api/crm/pipelines/{id:\d+}',               [$crmHandler, 'updatePipeline'],   null, null, CorePermissions::DEALS_MANAGE);
@@ -6089,6 +6116,17 @@ $router->register('POST',   '/api/crm/deals/{id:\d+}/win',               [$crmHa
 $router->register('POST',   '/api/crm/deals/{id:\d+}/lose',              [$crmHandler, 'loseDeal'],         null, null, CorePermissions::DEALS_WRITE);
 $router->register('POST',   '/api/crm/deals/{id:\d+}/reopen',            [$crmHandler, 'reopenDeal'],       null, null, CorePermissions::DEALS_WRITE);
 $router->register('POST',   '/api/crm/deals/{id:\d+}/archive',           [$crmHandler, 'archiveDeal'],      null, null, CorePermissions::DEALS_WRITE);
+$router->register('GET',    '/api/crm/deals/{id:\d+}/timeline',          [$crmHandler, 'dealTimeline'],     null, null, CorePermissions::DEALS_READ);
+$router->register('GET',    '/api/crm/contacts/{id:\d+}/timeline',       [$crmHandler, 'contactTimeline'],  null, null, CorePermissions::DEALS_READ);
+$router->register('POST',   '/api/crm/activities',                       [$crmHandler, 'createActivity'],   null, null, CorePermissions::DEALS_WRITE);
+$router->register('PATCH',  '/api/crm/activities/{id:\d+}',              [$crmHandler, 'updateActivity'],   null, null, CorePermissions::DEALS_WRITE);
+$router->register('POST',   '/api/crm/activities/{id:\d+}/done',         [$crmHandler, 'completeActivity'], null, null, CorePermissions::DEALS_WRITE);
+$router->register('DELETE', '/api/crm/activities/{id:\d+}',              [$crmHandler, 'deleteActivity'],   null, null, CorePermissions::DEALS_WRITE);
+$router->register('GET',    '/api/crm/deals/{id:\d+}/links',             [$crmHandler, 'dealLinks'],        null, null, CorePermissions::DEALS_READ);
+$router->register('POST',   '/api/crm/deals/{id:\d+}/quotes',            [$crmHandler, 'linkQuote'],        null, null, CorePermissions::DEALS_WRITE);
+$router->register('DELETE', '/api/crm/deals/{id:\d+}/quotes/{quote_id:\d+}', [$crmHandler, 'unlinkQuote'], null, null, CorePermissions::DEALS_WRITE);
+$router->register('POST',   '/api/crm/deals/{id:\d+}/invoices',          [$crmHandler, 'linkInvoice'],      null, null, CorePermissions::DEALS_WRITE);
+$router->register('DELETE', '/api/crm/deals/{id:\d+}/invoices/{invoice_id:\d+}', [$crmHandler, 'unlinkInvoice'], null, null, CorePermissions::DEALS_WRITE);
 $router->register('GET',    '/api/crm/people',                           [$crmHandler, 'people'],           null, null, CorePermissions::DEALS_READ);
 $router->register('GET',    '/api/crm/settings',                         [$crmHandler, 'showSettings'],     null, null, CorePermissions::DEALS_READ);
 $router->register('PATCH',  '/api/crm/settings',                         [$crmHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);

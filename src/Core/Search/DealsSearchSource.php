@@ -40,8 +40,10 @@ final class DealsSearchSource implements SearchSource
         $params = [':tenant_id' => $context->tenantId, ':pattern' => $pattern, ':pattern_number' => $pattern, ':pattern_contact' => $pattern];
         $own = '';
         if (!$context->can(CorePermissions::DEALS_MANAGE) && $this->ownDealsOnly($context->tenantId)) {
-            $own = ' AND d.owner_profile_id = :viewer';
+            $own = ' AND (d.owner_profile_id = :viewer OR EXISTS (SELECT 1 FROM crm_activities va WHERE va.tenant_id = d.tenant_id
+                AND va.deal_id = d.id AND va.assignee_profile_id = :viewer_assignee AND va.deleted_at IS NULL))';
             $params[':viewer'] = $context->profileId;
+            $params[':viewer_assignee'] = $context->profileId;
         }
         $sql = "SELECT d.id, d.title, d.number, COALESCE(co.name, c.name) AS who
                   FROM crm_deals d

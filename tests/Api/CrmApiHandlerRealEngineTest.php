@@ -72,7 +72,7 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         ];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $routes = CrmApiSchemas::routes();
-        self::assertCount(25, $routes);
+        self::assertCount(36, $routes);
         foreach ($routes as $route) {
             $key = $route['method'] . ' ' . $route['path'];
             // Design 42 §10.1: reading is deals:read; deals change with
@@ -81,7 +81,7 @@ final class CrmApiHandlerRealEngineTest extends TestCase
             $expected = match (true) {
                 $route['method'] === 'GET' => 'deals:read',
                 str_ends_with($route['path'], '/settings') => 'settings:write',
-                str_starts_with($route['path'], '/api/crm/deals') => 'deals:write',
+                str_starts_with($route['path'], '/api/crm/deals'), str_starts_with($route['path'], '/api/crm/activities') => 'deals:write',
                 default => 'deals:manage',
             };
             self::assertSame($expected, $route['requiredPermission'], $key);
