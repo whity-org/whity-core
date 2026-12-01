@@ -308,71 +308,73 @@ final class MessagingService implements HostWiredService
      */
     public function deliver(int $tenantId, int $messageId, int $attempt = 1): string
     {
-        $message = $this->messages->find($tenantId, $messageId);
-        if ($message === null || $message['status'] !== 'queued' || $message['kind'] !== MessageRepository::KIND_OUTBOUND) {
-            return 'skipped';
-        }
-
-        if ($message['send_after'] !== null) {
-            $wait = (int) strtotime((string) $message['send_after'] . ' UTC') - time();
-            if ($wait > 0) {
-                // A NEW key for the deferral: the job running now still holds
-                // this attempt's key, so re-using it would be dropped as a
-                // duplicate and the held message would never go (#2220).
-                $this->queueDelivery($tenantId, $messageId, $wait, $attempt, 'defer:' . sprintf('%.6F', microtime(true)));
-
+        return $this->messages->withDeliveryLock($tenantId, $messageId, function () use ($tenantId, $messageId, $attempt): string {
+            $message = $this->messages->find($tenantId, $messageId);
+            if ($message === null || $message['status'] !== 'queued' || $message['kind'] !== MessageRepository::KIND_OUTBOUND) {
                 return 'skipped';
             }
-        }
 
-        $conversation = $this->conversations->find($tenantId, (int) $message['conversation_id']);
-        if ($conversation === null) {
-            return 'skipped';
-        }
-        // C5: a message goes on its own channel to its own address; older
-        // messages without one use the conversation's.
-        $channelKey = is_string($message['channel'] ?? null) && $message['channel'] !== '' ? (string) $message['channel'] : (string) $conversation['channel'];
-        $to = is_string($message['channel_address'] ?? null) && $message['channel_address'] !== '' ? (string) $message['channel_address'] : (string) $conversation['contact_address'];
-        $channel = $this->channels->get($channelKey);
-        if ($channel === null) {
-            $this->messages->markFailed($tenantId, $messageId, 'This channel is no longer installed.');
+            if ($message['send_after'] !== null) {
+                $wait = (int) strtotime((string) $message['send_after'] . ' UTC') - time();
+                if ($wait > 0) {
+                    // A NEW key for the deferral: the job running now still holds
+                    // this attempt's key, so re-using it would be dropped as a
+                    // duplicate and the held message would never go (#2220).
+                    $this->queueDelivery($tenantId, $messageId, $wait, $attempt, 'defer:' . sprintf('%.6F', microtime(true)));
+
+                    return 'skipped';
+                }
+            }
+
+            $conversation = $this->conversations->find($tenantId, (int) $message['conversation_id']);
+            if ($conversation === null) {
+                return 'skipped';
+            }
+            // C5: a message goes on its own channel to its own address; older
+            // messages without one use the conversation's.
+            $channelKey = is_string($message['channel'] ?? null) && $message['channel'] !== '' ? (string) $message['channel'] : (string) $conversation['channel'];
+            $to = is_string($message['channel_address'] ?? null) && $message['channel_address'] !== '' ? (string) $message['channel_address'] : (string) $conversation['contact_address'];
+            $channel = $this->channels->get($channelKey);
+            if ($channel === null) {
+                $this->messages->markFailed($tenantId, $messageId, 'This channel is no longer installed.');
+
+                return 'failed';
+            }
+
+            $thread = $this->messages->threadIds($tenantId, (int) $conversation['id'], $channelKey);
+            $outbound = new OutboundMessage(
+                tenantId: $tenantId,
+                conversationId: (int) $conversation['id'],
+                messageId: $messageId,
+                to: $to,
+                toName: $conversation['contact_name'] !== null ? (string) $conversation['contact_name'] : null,
+                subject: $conversation['subject'] !== null ? (string) $conversation['subject'] : null,
+                body: (string) $message['body_text'],
+                inReplyTo: $thread !== [] ? $thread[count($thread) - 1] : null,
+                references: $thread,
+            );
+
+            try {
+                $outcome = $channel->send($outbound);
+            } catch (\Throwable $e) {
+                error_log("[MessagingService] channel {$channelKey} threw while sending: " . $e->getMessage());
+                $outcome = \Whity\Sdk\Messaging\SendOutcome::failed('The channel could not send the message.', true);
+            }
+
+            if ($outcome->sent) {
+                $this->messages->markSent($tenantId, $messageId, $outcome->externalId);
+
+                return 'sent';
+            }
+            if ($outcome->retryable && $attempt < self::MAX_DELIVERY_ATTEMPTS) {
+                $this->queueDelivery($tenantId, $messageId, 60 * $attempt, $attempt + 1);
+
+                return 'retry';
+            }
+            $this->messages->markFailed($tenantId, $messageId, (string) $outcome->reason);
 
             return 'failed';
-        }
-
-        $thread = $this->messages->threadIds($tenantId, (int) $conversation['id'], $channelKey);
-        $outbound = new OutboundMessage(
-            tenantId: $tenantId,
-            conversationId: (int) $conversation['id'],
-            messageId: $messageId,
-            to: $to,
-            toName: $conversation['contact_name'] !== null ? (string) $conversation['contact_name'] : null,
-            subject: $conversation['subject'] !== null ? (string) $conversation['subject'] : null,
-            body: (string) $message['body_text'],
-            inReplyTo: $thread !== [] ? $thread[count($thread) - 1] : null,
-            references: $thread,
-        );
-
-        try {
-            $outcome = $channel->send($outbound);
-        } catch (\Throwable $e) {
-            error_log("[MessagingService] channel {$channelKey} threw while sending: " . $e->getMessage());
-            $outcome = \Whity\Sdk\Messaging\SendOutcome::failed('The channel could not send the message.', true);
-        }
-
-        if ($outcome->sent) {
-            $this->messages->markSent($tenantId, $messageId, $outcome->externalId);
-
-            return 'sent';
-        }
-        if ($outcome->retryable && $attempt < self::MAX_DELIVERY_ATTEMPTS) {
-            $this->queueDelivery($tenantId, $messageId, 60 * $attempt, $attempt + 1);
-
-            return 'retry';
-        }
-        $this->messages->markFailed($tenantId, $messageId, (string) $outcome->reason);
-
-        return 'failed';
+        });
     }
 
     /**

@@ -114,7 +114,11 @@ final class MeetingService
         $scheduledAt = DecisionRecorder::normalizeTimestamp($scheduledAt, 'scheduled_at');
         $wasScheduled = (string) $meeting['status'] === MeetingStatus::SCHEDULED;
 
-        $this->meetings->schedule($tenantId, $meetingId, $scheduledAt, $location);
+        if (!$this->meetings->schedule($tenantId, $meetingId, $scheduledAt, $location)) {
+            throw ConveningRejectedException::because(
+                'This meeting changed state concurrently and can no longer be scheduled.'
+            );
+        }
         $this->calendar?->sync($tenantId, $meetingId);
 
         $updated = $this->requireMeeting($tenantId, $meetingId);
@@ -278,7 +282,11 @@ final class MeetingService
             'held_at'
         );
 
-        $this->meetings->hold($tenantId, $meetingId, $stamp);
+        if (!$this->meetings->hold($tenantId, $meetingId, $stamp)) {
+            throw ConveningRejectedException::because(
+                'This meeting changed state concurrently and can no longer be held.'
+            );
+        }
 
         return $this->requireMeeting($tenantId, $meetingId);
     }
@@ -364,7 +372,11 @@ final class MeetingService
             );
         }
 
-        $this->meetings->cancel($tenantId, $meetingId);
+        if (!$this->meetings->cancel($tenantId, $meetingId)) {
+            throw ConveningRejectedException::because(
+                'This meeting changed state concurrently and can no longer be cancelled.'
+            );
+        }
         $eventId = $this->calendar?->sync($tenantId, $meetingId);
         if ($eventId !== null) {
             $this->invites?->cancelled($tenantId, $eventId);
