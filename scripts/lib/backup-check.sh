@@ -105,6 +105,14 @@ _backup_check_decode() {
     case "$inner" in
         *.gz)
             if ! gzip -t < "$stage" 2>/dev/null; then
+                # A wrong key passes `openssl enc -d` about one time in 256,
+                # when the garbage it produces happens to end in valid
+                # padding. The gzip check is then what catches it, so after
+                # decrypting, a failure here may mean the wrong key.
+                if [ "$stage" = "$work" ]; then
+                    _backup_check_fail "it does not decrypt with BACKUP_ENCRYPTION_KEY to a valid archive (wrong key, or the archive is damaged or cut short)"
+                    return 1
+                fi
                 _backup_check_fail "gzip -t fails: the archive is damaged or cut short"
                 return 1
             fi
