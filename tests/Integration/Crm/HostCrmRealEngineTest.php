@@ -11,6 +11,8 @@ use Whity\Core\Crm\Deals as CoreDeals;
 use Whity\Core\Crm\Host\HostCrmGuard;
 use Whity\Core\Crm\Host\HostDeals;
 use Whity\Core\Crm\Host\HostLeads;
+use Whity\Core\Crm\Host\HostPipelineReports;
+use Whity\Core\Crm\PipelineReports as CoreReports;
 use Whity\Core\Crm\Leads as CoreLeads;
 use Whity\Core\Crm\Host\HostPipelines;
 use Whity\Core\Crm\Pipelines as CorePipelines;
@@ -36,6 +38,7 @@ final class HostCrmRealEngineTest extends TestCase
     private HostDeals $deals;
     private HostPipelines $pipelines;
     private HostLeads $leads;
+    private HostPipelineReports $reports;
 
     protected function setUp(): void
     {
@@ -62,6 +65,7 @@ final class HostCrmRealEngineTest extends TestCase
         $coreDeals = new CoreDeals($db, $pipelines, new SequenceCounters($this->pdo), static fn (int $t): string => 'USD');
         $this->deals = new HostDeals($coreDeals, $guard);
         $this->leads = new HostLeads(new CoreLeads($db, $coreDeals, static fn (int $t): string => 'USD'), $guard);
+        $this->reports = new HostPipelineReports(new CoreReports($db, $pipelines, static fn (int $t): \DateTimeZone => new \DateTimeZone('UTC')), $guard);
     }
 
     public function testAPluginAddsMovesAndWinsADealAsAPerson(): void
@@ -106,6 +110,22 @@ final class HostCrmRealEngineTest extends TestCase
             self::fail('closed');
         } catch (CrmRejected $e) {
             self::assertSame(CrmRejected::CONFLICT, $e->reason);
+        }
+    }
+
+    public function testAPluginReadsThePipelinesFigures(): void
+    {
+        $this->deals->create(self::AMRO, ['title' => 'Counted', 'value_minor' => 2000]);
+        $byStage = $this->reports->byStage();
+        self::assertSame(1, $byStage['totals']['count']);
+        self::assertSame([['currency' => 'USD', 'count' => 1, 'value_minor' => 2000, 'weighted_minor' => 200]], $byStage['rows'][0]['money']);
+        self::assertCount(6, $this->reports->forecast()['rows']);
+        self::assertSame(0, $this->reports->winRate('last_3_months', 'source')['totals']['won']);
+        try {
+            $this->reports->winRate('forever');
+            self::fail('not a period');
+        } catch (CrmRejected $e) {
+            self::assertSame(CrmRejected::INVALID, $e->reason);
         }
     }
 

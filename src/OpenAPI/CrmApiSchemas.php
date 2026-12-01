@@ -329,6 +329,32 @@ final class CrmApiSchemas
                 'request' => 'CrmLeadActivityRequest',
                 'responses' => [201 => self::json('The activity', self::data(SchemaBuilder::ref('CrmActivity')))] + $refused + $notFound + self::auth(),
             ]),
+            self::route('GET', '/api/crm/reports/{key:[a-z_]+}', 'deals:read', [
+                'summary' => 'A pipeline report',
+                'description' => 'One of by_stage, forecast, win_rate, lost_reasons, sales_cycle, stage_conversion, activity and leads (leads also needs leads:read), '
+                    . 'worked out from the deals each time: `totals`, `previous` (the period before, for the trend) and `rows`. Amounts are lists per currency, never added across currencies. '
+                    . 'Without deals:reports the figures are always your own.',
+                'tags' => $tags,
+                'parameters' => [
+                    self::param('period', 'string', 'this_month (the default), last_month, last_3_months, last_6_months or last_12_months, in the workspace\'s time zone.'),
+                    self::param('from', 'string', 'The first day (YYYY-MM-DD), instead of period; with to. At most two years.'),
+                    self::param('to', 'string', 'The last day (YYYY-MM-DD), included.'),
+                    self::param('pipeline_id', 'integer', 'Only this pipeline; by_stage and stage_conversion use the default pipeline without it.'),
+                    self::param('owner', 'string', '`me`, or a profile id: only that person\'s deals. Someone else\'s needs deals:reports.'),
+                    self::param('by', 'string', 'For win_rate: owner (the default), pipeline or source.'),
+                    self::param('format', 'string', '`csv` for a spreadsheet instead of JSON.'),
+                    self::param('lang', 'string', 'The spreadsheet\'s language: en (the default) or ar.'),
+                ],
+                'responses' => [200 => self::json('The report', self::data(SchemaBuilder::ref('CrmReport')))] + [403 => self::error('Someone else\'s figures without deals:reports')] + $notFound + [422 => self::error('A value that doesn\'t look right')] + self::auth(),
+            ]),
+            self::route('GET', '/api/crm/dashboard-card', 'deals:read', [
+                'summary' => 'The Sales pipeline dashboard card',
+                'description' => 'Open value and weighted value per currency, won this month against last month, and how many deals are going quiet or have no next step. '
+                    . 'Your own figures without deals:reports when the workspace shows people only their own deals.',
+                'tags' => $tags,
+                'parameters' => [self::param('owner', 'string', '`me`, or a profile id; someone else\'s needs deals:reports.')],
+                'responses' => [200 => self::json('The card', self::data(SchemaBuilder::ref('CrmDashboardCard')))] + [403 => self::error('Someone else\'s figures without deals:reports')] + self::auth(),
+            ]),
             self::route('GET', '/api/crm/people', 'deals:read', [
                 'summary' => 'Who can own a deal',
                 'description' => 'The workspace\'s staff, by name, for choosing an owner. Never its customers.',
@@ -354,6 +380,9 @@ final class CrmApiSchemas
     /** @return array<string, array<string, mixed>> */
     public static function components(): array
     {
+        $moneyLine = self::object([
+            'currency' => self::str(), 'count' => self::int(), 'value_minor' => self::int(), 'weighted_minor' => self::int(),
+        ], ['currency', 'count', 'value_minor', 'weighted_minor']);
         $leadFields = [
             'name' => self::str() + ['maxLength' => 200, 'description' => 'Who they are.'],
             'company_name' => self::str() + ['maxLength' => 200, 'description' => 'Where they work, if they said.'],
@@ -614,8 +643,32 @@ final class CrmApiSchemas
                 'assignee_profile_id' => self::int(true) + ['description' => 'Who does a planned one; you by default.'],
                 'mentions' => ['type' => 'array', 'items' => self::int(), 'description' => 'Profile ids of the people the text mentions; they are told.'],
             ], []),
+            'CrmReport' => self::object([
+                'key' => self::str(),
+                'from' => self::str() + ['description' => 'The period\'s start, UTC.'],
+                'to' => self::str() + ['description' => 'Its end (not included), UTC.'],
+                'previous_from' => self::str() + ['description' => 'The start of the period before, as long as this one.'],
+                'owner_profile_id' => self::int(true),
+                'pipeline_id' => self::int(true),
+                'own' => self::bool() + ['description' => 'True: these are only your own figures.'],
+                'by' => self::str() + ['description' => 'win_rate: what the rows are by.'],
+                'totals' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The whole period, in the report\'s own fields.'],
+                'previous' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => true, 'description' => 'The period before, for the trend; null where it means nothing (by_stage, forecast).'],
+                'overdue' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'forecast: open deals whose expected close has passed.'],
+                'rows' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true], 'description' => 'One per stage, month, person, reason or source: `key`, `label` (text or {en, ar}) and the report\'s figures; amounts as `money`, one line per currency.'],
+            ], ['key', 'from', 'to', 'previous_from', 'totals', 'rows']),
+            'CrmDashboardCard' => self::object([
+                'open' => ['type' => 'array', 'items' => $moneyLine, 'description' => 'Open deals per currency.'],
+                'won' => ['type' => 'array', 'items' => $moneyLine, 'description' => 'Won this month per currency.'],
+                'won_previous' => ['type' => 'array', 'items' => $moneyLine, 'description' => 'Won last month per currency.'],
+                'going_quiet' => self::int() + ['description' => 'Open deals quiet for longer than their stage allows.'],
+                'no_next_step' => self::int() + ['description' => 'Open deals with nothing planned.'],
+                'owner_profile_id' => self::int(true),
+                'own' => self::bool() + ['description' => 'True: these are only your own figures.'],
+            ], ['open', 'won', 'won_previous', 'going_quiet', 'no_next_step', 'own']),
             'CrmSettings' => self::object([
                 'own_deals_only' => self::bool() + ['description' => 'True: people who don\'t manage deals see and change only their own.'],
+                'won_route_template_id' => self::int() + ['description' => 'The route a win travels before it counts (crm.deal_won), or 0 for none.'],
             ], []),
         ];
     }

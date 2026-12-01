@@ -11,6 +11,8 @@ use Whity\Core\Crm\DealLinks;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Crm\Leads;
+use Whity\Core\Crm\PipelineReportCsv;
+use Whity\Core\Crm\PipelineReports;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\RBAC\CorePermissions;
@@ -44,6 +46,7 @@ final class CrmApiHandler
         private readonly ?Activities $activities = null,
         private readonly ?DealLinks $links = null,
         private readonly ?Leads $leads = null,
+        private readonly ?PipelineReports $reports = null,
     ) {
     }
 
@@ -411,6 +414,99 @@ final class CrmApiHandler
         });
     }
 
+    // ── reports (WHIT-1459) ──────────────────────────────────────────────
+
+    /**
+     * One pipeline report (§9): `period` (this_month … last_12_months) or
+     * `from`/`to`, `pipeline_id`, `owner`, `by` (win rate), `format=csv` and
+     * `lang`. Without deals:reports the figures are always the caller's own.
+     *
+     * @param array<string, string> $params
+     */
+    public function report(Request $request, array $params): Response
+    {
+        return $this->run($request, 'report', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $reports = $this->reports ?? throw new CrmRejectedException('Reports are not available here', 503);
+            $key = (string) $params['key'];
+            if (!in_array($key, PipelineReports::KEYS, true)) {
+                throw CrmRejectedException::notFound('Report');
+            }
+            if ($key === 'leads') {
+                $this->needs($tenantId, $actor, CorePermissions::LEADS_READ);
+            }
+            $q = self::query($request);
+            if (isset($q['from']) || isset($q['to'])) {
+                [$from, $to, $previousFrom] = $reports->range($tenantId, (string) ($q['from'] ?? ''), (string) ($q['to'] ?? ''));
+            } else {
+                [$from, $to, $previousFrom] = $reports->period($tenantId, ($q['period'] ?? '') !== '' ? (string) $q['period'] : 'this_month');
+            }
+            $owner = $this->reportOwner($tenantId, $actor, $q);
+            $report = $reports->build($tenantId, $key, $from, $to, $previousFrom, [
+                'owner_profile_id' => $owner,
+                'pipeline_id' => isset($q['pipeline_id']) ? self::intParam($q['pipeline_id'], 'pipeline_id') : null,
+                'by' => ($q['by'] ?? '') !== '' ? $q['by'] : 'owner',
+            ]) + ['own' => !$this->seesEveryonesReports($tenantId, $actor)];
+
+            if (($q['format'] ?? '') === 'csv') {
+                return new Response(200, PipelineReportCsv::write($report, (string) ($q['lang'] ?? 'en')), [
+                    'Content-Type' => 'text/csv; charset=utf-8',
+                    'Content-Disposition' => 'attachment; filename="sales-' . str_replace('_', '-', $key) . '-' . substr((string) $report['from'], 0, 10) . '.csv"',
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+            }
+
+            return Response::json(['data' => $report]);
+        });
+    }
+
+    /** The dashboard's Sales pipeline card (§9): the caller's own figures without deals:reports. */
+    public function dashboardCard(Request $request): Response
+    {
+        return $this->run($request, 'card', function (int $tenantId, ?int $actor) use ($request): Response {
+            $reports = $this->reports ?? throw new CrmRejectedException('Reports are not available here', 503);
+            // Everyone's while the workspace shares deals; your own when it shows people only theirs.
+            $q = self::query($request);
+            $everyone = $this->seesEveryonesReports($tenantId, $actor);
+            $owner = isset($q['owner']) && $q['owner'] !== '' ? ($q['owner'] === 'me' ? $actor : self::intParam($q['owner'], 'owner')) : null;
+            if ($owner !== null && $owner !== $actor && !$everyone) {
+                throw new CrmRejectedException('Seeing other people\'s figures needs the deals:reports permission. You can always see your own.', 403, ['code' => 'forbidden']);
+            }
+            if ($owner === null && $actor !== null && !$everyone && $this->ownDealsOnly($tenantId)) {
+                $owner = $actor;
+            }
+
+            return Response::json(['data' => $reports->card($tenantId, $owner) + ['own' => $owner !== null]]);
+        });
+    }
+
+    /**
+     * Whose figures: `owner` (a profile id or `me`) for someone with
+     * deals:reports; the caller's own otherwise.
+     *
+     * @param array<string, string> $q
+     */
+    private function reportOwner(int $tenantId, ?int $actor, array $q): ?int
+    {
+        $asked = null;
+        if (isset($q['owner']) && $q['owner'] !== '') {
+            $asked = $q['owner'] === 'me' ? $actor : self::intParam($q['owner'], 'owner');
+        }
+        if ($this->seesEveryonesReports($tenantId, $actor)) {
+            return $asked;
+        }
+        if ($asked !== null && $asked !== $actor) {
+            throw new CrmRejectedException('Seeing other people\'s figures needs the deals:reports permission. You can always see your own.', 403, ['code' => 'forbidden']);
+        }
+
+        return $actor;
+    }
+
+    private function seesEveryonesReports(int $tenantId, ?int $actor): bool
+    {
+        return ($this->can($tenantId, $actor))(CorePermissions::DEALS_REPORTS);
+    }
+
     // ── a deal's quotes and invoices (WHIT-1455) ─────────────────────────
 
     /** @param array<string, string> $params */
@@ -500,13 +596,19 @@ final class CrmApiHandler
     {
         return $this->run($request, 'settings', function (int $tenantId) use ($request): Response {
             foreach (JsonBody::parsed($request) as $field => $value) {
-                if ($field !== 'own_deals_only') {
+                if ($field === 'own_deals_only') {
+                    if (!is_bool($value)) {
+                        throw CrmRejectedException::field('own_deals_only', 'own_deals_only is true or false');
+                    }
+                    $this->settings->setTenant($tenantId, SettingsRegistry::CRM_OWN_DEALS_ONLY, $value ? 'true' : 'false');
+                } elseif ($field === 'won_route_template_id') {
+                    if (!is_int($value) || $value < 0) {
+                        throw CrmRejectedException::field('won_route_template_id', 'won_route_template_id is a route template id, or 0 for none');
+                    }
+                    $this->settings->setTenant($tenantId, SettingsRegistry::CRM_WON_ROUTE_TEMPLATE_ID, (string) $value);
+                } else {
                     throw CrmRejectedException::field((string) $field, $field . ' is not a pipeline setting');
                 }
-                if (!is_bool($value)) {
-                    throw CrmRejectedException::field('own_deals_only', 'own_deals_only is true or false');
-                }
-                $this->settings->setTenant($tenantId, SettingsRegistry::CRM_OWN_DEALS_ONLY, $value ? 'true' : 'false');
             }
 
             return Response::json(['data' => $this->settingsFor($tenantId)]);
@@ -515,10 +617,13 @@ final class CrmApiHandler
 
     // ── helpers ──────────────────────────────────────────────────────────
 
-    /** @return array{own_deals_only: bool} */
+    /** @return array{own_deals_only: bool, won_route_template_id: int} */
     private function settingsFor(int $tenantId): array
     {
-        return ['own_deals_only' => $this->ownDealsOnly($tenantId)];
+        return [
+            'own_deals_only' => $this->ownDealsOnly($tenantId),
+            'won_route_template_id' => (int) ($this->settings->effective($tenantId)[SettingsRegistry::CRM_WON_ROUTE_TEMPLATE_ID] ?? 0),
+        ];
     }
 
     private function ownDealsOnly(int $tenantId): bool

@@ -207,6 +207,35 @@ final class CoreJobs
                     isset($GLOBALS['whity_services'][\Whity\Core\Hooks\HookManager::class]) ? \Whity\app(\Whity\Core\Hooks\HookManager::class) : null,
                 )
             ), false);
+            // WHIT-1459: owners told, once, when a deal goes quiet. Internal: the scheduler queues it daily.
+            $registry->register(\Whity\Core\Crm\DealsQuietJob::NAME, new \Whity\Core\Crm\DealsQuietJob(
+                static function () use ($pdo, $calendarSettings): array {
+                    $db = new \Whity\Core\Inventory\InventoryDb($pdo);
+
+                    return [$db, new \Whity\Core\Crm\PipelineReports($db, new \Whity\Core\Crm\Pipelines($db), static function (int $tenantId) use ($calendarSettings): \DateTimeZone {
+                        try {
+                            return new \DateTimeZone((string) ($calendarSettings->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'));
+                        } catch (\Throwable) {
+                            return new \DateTimeZone('UTC');
+                        }
+                    })];
+                },
+                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger): void {
+                    (new NotificationDispatcher(
+                        new NotificationRepository($pdo),
+                        $transports,
+                        $calendarQueue,
+                        null,
+                        $calendarLogger,
+                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                    ))->dispatch($tenantId, $profileId, $kind, [
+                        'channels' => ['in_app'],
+                        'subject' => $message['subject'],
+                        'body' => $message['body'],
+                        'data' => ['subjectAr' => $message['subjectAr'], 'bodyAr' => $message['bodyAr'], 'url' => $message['url']],
+                    ]);
+                },
+            ), false);
             // WHIT-1339: settled audit rows into the hash chain. Internal: the scheduler queues it every five minutes.
             $registry->register(\Whity\Core\Audit\AuditSealJob::NAME, new \Whity\Core\Audit\AuditSealJob(new \Whity\Core\Audit\AuditSeals($pdo)), false);
             // WHIT-931: MCP idempotency keys older than a day. Internal: the scheduler queues it hourly.
