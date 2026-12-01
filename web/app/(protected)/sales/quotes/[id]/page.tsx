@@ -259,7 +259,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
   return (
     <div className="space-y-6">
       <AdminHeader
-        breadcrumb={<Breadcrumb linkComponent={Link} items={[{ label: t('sales.title', 'Sales'), href: '/sales' }, { label: number }]} />}
+        breadcrumb={<Breadcrumb linkComponent={Link} items={[{ label: t('sales.title', 'Sales'), href: '/sales/quotes' }, { label: number }]} />}
         title={quote.contact_name}
         description={[
           quote.number

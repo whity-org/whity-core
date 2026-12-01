@@ -92,7 +92,10 @@ function query(params: Record<string, string | number | boolean | null | undefin
 }
 
 export interface ContactListParams {
-  kind?: 'customer' | 'supplier' | null;
+  /** Customers or suppliers, or people or companies (WHIT-1452). */
+  kind?: 'customer' | 'supplier' | 'person' | 'company' | null;
+  /** The people who work at this company. */
+  companyId?: number | null;
   tagId?: number | null;
   q?: string;
   archived?: boolean;
@@ -118,6 +121,7 @@ export const contactsApi = {
         params: {
           query: query({
             kind: p.kind,
+            company_id: p.companyId,
             tag_id: p.tagId,
             q: p.q?.trim(),
             archived: p.archived === true ? 'true' : null,

@@ -1663,6 +1663,36 @@
       "since": "0.2.31"
     },
     {
+      "path": "/sales/deals",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sales/deals/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sales/quotes",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/sales/quotes/:id",
       "kind": "page",
       "area": "protected",
@@ -1681,6 +1711,16 @@
       ],
       "settings_ids": [],
       "since": "0.2.31"
+    },
+    {
+      "path": "/sales/settings",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
     },
     {
       "path": "/settings",

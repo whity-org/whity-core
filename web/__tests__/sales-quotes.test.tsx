@@ -32,7 +32,7 @@ jest.mock('@/lib/api/client', () => ({
   },
 }));
 
-import SalesPage from '@/app/(protected)/sales/page';
+import SalesPage from '@/app/(protected)/sales/quotes/page';
 import QuotePage from '@/app/(protected)/sales/quotes/[id]/page';
 
 const ok = (data: unknown, status = 200) => ({ data, error: undefined, response: new Response(null, { status }) });
