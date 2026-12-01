@@ -87,6 +87,7 @@ final class ReportSourceRegistryTest extends TestCase
                 'label' => 'Documents label',
                 'origin' => ReportSourceRegistry::CORE_SOURCE,
                 'required_permission' => 'documents:read',
+                'query' => [],
             ]],
             $registry->catalogue('en')
         );

@@ -155,6 +155,8 @@ final class AccountingPaymentsApiHandler
                 $tenantId,
                 $q['as_of'] ?? gmdate('Y-m-d'),
                 isset($q['contact_id']) && ctype_digit($q['contact_id']) ? (int) $q['contact_id'] : null,
+                'sale',
+                $q['basis'] ?? \Whity\Core\Accounting\Receivables::BASIS_DUE_DATE,
             )]);
         });
     }

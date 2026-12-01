@@ -37,6 +37,9 @@ final class ReportSourceRegistry implements HostWiredService
      */
     public const NAMESPACE_SEPARATOR = ResourceTypeRegistry::NAMESPACE_SEPARATOR;
 
+    /** Origin recorded for a report a plugin added through `WorkspaceReports`. */
+    public const WORKSPACE_REPORTS_ORIGIN = 'workspace_reports';
+
     /** Core's first source: the issued documents this tenant can see. */
     public const CORE_DOCUMENTS = 'documents';
 
@@ -70,6 +73,17 @@ final class ReportSourceRegistry implements HostWiredService
 
         $this->sources[$key] = $source;
         $this->originByKey[$key] = self::CORE_SOURCE;
+    }
+
+    /**
+     * A report a plugin added through `WorkspaceReports` (WHIT-1461), listed
+     * with origin {@see self::WORKSPACE_REPORTS_ORIGIN}. Same rules as a
+     * core source: a slug, unique, with a permission.
+     */
+    public function registerContributedSource(string $key, ReportSourceInterface $source): void
+    {
+        $this->registerCoreSource($key, $source);
+        $this->originByKey[$key] = self::WORKSPACE_REPORTS_ORIGIN;
     }
 
     /**
@@ -108,7 +122,7 @@ final class ReportSourceRegistry implements HostWiredService
      * the reader could not run instead of offering it and collecting a 403 —
      * and so an operator can see, in one place, what each report exposes.
      *
-     * @return list<array{key: string, label: string, origin: string, required_permission: string}>
+     * @return list<array{key: string, label: string, origin: string, required_permission: string, query: list<string>}>
      */
     public function catalogue(string $language): array
     {
@@ -118,6 +132,8 @@ final class ReportSourceRegistry implements HostWiredService
                 'label' => $this->sources[$key]->label($language),
                 'origin' => $this->originByKey[$key] ?? self::CORE_SOURCE,
                 'required_permission' => $this->sources[$key]->requiredPermission(),
+                // WHIT-1461: what the reader may choose (dates, a branch, a basis).
+                'query' => $this->sources[$key] instanceof QueryableReportSource ? $this->sources[$key]->queryKeys() : [],
             ],
             $this->keys()
         );

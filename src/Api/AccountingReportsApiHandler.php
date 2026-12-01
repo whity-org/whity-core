@@ -24,6 +24,7 @@ use Whity\Http\CsvCell;
  *
  * Routes (permissions on the router):
  * - GET  /api/accounting/overview                      accounting:read
+ * - GET  /api/accounting/branches                      accounting:read (the branch picker; WHIT-1461)
  * - GET  /api/accounting/reports/profit-and-loss       accounting:read
  * - GET  /api/accounting/reports/balance-sheet         accounting:read
  * - GET  /api/accounting/reports/cash-flow             accounting:read
@@ -55,6 +56,11 @@ final class AccountingReportsApiHandler
     public function overview(Request $request): Response
     {
         return $this->run($request, 'overview', fn (int $tenantId): Response => Response::json(['data' => $this->financial->overview($tenantId, gmdate('Y-m-d'))]));
+    }
+
+    public function branches(Request $request): Response
+    {
+        return $this->run($request, 'branches', fn (int $tenantId): Response => Response::json(['data' => $this->financial->branches($tenantId)]));
     }
 
     public function profitAndLoss(Request $request): Response
@@ -97,7 +103,7 @@ final class AccountingReportsApiHandler
             $to = $q['to'] ?? gmdate('Y-m-d');
             $from = $q['from'] ?? (new \DateTimeImmutable(substr($to, 0, 8) . '01'))->modify('-5 months')->format('Y-m-d');
 
-            return Response::json(['data' => $this->financial->cashFlow($tenantId, $from, $to)]);
+            return Response::json(['data' => $this->financial->cashFlow($tenantId, $from, $to, self::ou($q))]);
         });
     }
 

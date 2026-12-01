@@ -3414,6 +3414,110 @@
                 ]
             }
         },
+        "/api/v1/accounting/branches": {
+            "get": {
+                "operationId": "get_api_v1_accounting_branches",
+                "summary": "The branches to report on",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "The workspace's branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch.",
+                "responses": {
+                    "200": {
+                        "description": "The branches",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "in_books": {
+                                                        "type": "boolean"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name",
+                                                    "in_books"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/accounting/customers/{id}/statement": {
             "get": {
                 "operationId": "get_api_v1_accounting_customers_id_statement",
@@ -8269,6 +8373,15 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "name": "basis",
+                        "in": "query",
+                        "required": false,
+                        "description": "`due_date` (default): by days past due. `invoice_date`: by days since the invoice date (0-30, 31-60, 61-90, over 90; nothing is not due).",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -8373,6 +8486,15 @@
                         "description": "One customer only.",
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "basis",
+                        "in": "query",
+                        "required": false,
+                        "description": "`due_date` (default): by days past due. `invoice_date`: by days since the invoice date (0-30, 31-60, 61-90, over 90; nothing is not due).",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],
@@ -8612,6 +8734,15 @@
                         "description": "Last day, YYYY-MM-DD. Default: today.",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "ou_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only lines of this branch (organisational unit).",
+                        "schema": {
+                            "type": "integer"
                         }
                     }
                 ],
@@ -97078,13 +97209,27 @@
                                                     },
                                                     "required_permission": {
                                                         "type": "string"
+                                                    },
+                                                    "query": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "from",
+                                                                "to",
+                                                                "as_of",
+                                                                "ou_id",
+                                                                "basis"
+                                                            ]
+                                                        }
                                                     }
                                                 },
                                                 "required": [
                                                     "key",
                                                     "label",
                                                     "origin",
-                                                    "required_permission"
+                                                    "required_permission",
+                                                    "query"
                                                 ]
                                             }
                                         }
@@ -97172,6 +97317,46 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "query": {
+                                        "type": "object",
+                                        "properties": {
+                                            "from": {
+                                                "type": "string",
+                                                "description": "YYYY-MM-DD"
+                                            },
+                                            "to": {
+                                                "type": "string",
+                                                "description": "YYYY-MM-DD"
+                                            },
+                                            "as_of": {
+                                                "type": "string",
+                                                "description": "YYYY-MM-DD"
+                                            },
+                                            "ou_id": {
+                                                "type": "string",
+                                                "description": "A branch id"
+                                            },
+                                            "basis": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "due_date",
+                                                    "invoice_date"
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "201": {
                         "description": "The issued document",
@@ -97224,6 +97409,16 @@
                     },
                     "202": {
                         "description": "The document was recorded but no artifact was stored",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -97308,6 +97503,153 @@
                         "bearerAuth": []
                     }
                 ]
+            }
+        },
+        "/api/v1/reports/{source}/spreadsheet": {
+            "get": {
+                "operationId": "get_api_v1_reports_source_spreadsheet",
+                "summary": "Run a report as an Excel workbook",
+                "tags": [
+                    "reports"
+                ],
+                "description": "The same table the report document prints, as one .xlsx sheet: amounts are numbers in the currency's own decimals, a heading row, right to left in Arabic. Gated on the source's own permission (WHIT-1461), not documents:render: a workbook spends no render and stores nothing. A source that takes choices reads them from the query string (`from`, `to`, `as_of`, `ou_id`, `basis`, as its catalogue entry lists). Bounded by `documents.flow_max_table_rows`; a cut workbook says so in its last row.",
+                "parameters": [
+                    {
+                        "name": "source",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "as_of",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "ou_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "basis",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "due_date",
+                                "invoice_date"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The workbook",
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report, or the caller may not read its data",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A choice the report cannot use (a date, a branch, a basis)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The report could not be run",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/resource-role-grants": {
@@ -119012,6 +119354,13 @@
                     "as_of": {
                         "type": "string"
                     },
+                    "basis": {
+                        "type": "string",
+                        "enum": [
+                            "due_date",
+                            "invoice_date"
+                        ]
+                    },
                     "currency": {
                         "type": "string"
                     },
@@ -119094,6 +119443,7 @@
                 },
                 "required": [
                     "as_of",
+                    "basis",
                     "currency",
                     "rows",
                     "totals"
@@ -119495,6 +119845,10 @@
                     },
                     "currency": {
                         "type": "string"
+                    },
+                    "ou_id": {
+                        "type": "integer",
+                        "nullable": true
                     },
                     "opening_minor": {
                         "type": "integer"

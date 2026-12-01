@@ -33,6 +33,13 @@ final class ReportColumn
     /** Grouped and decimal-aligned; trailing edge. */
     public const TYPE_NUMBER = 'number';
 
+    /**
+     * Money as an exact decimal string in its currency's own decimals
+     * (`116.500` JOD), grouped but never re-rounded: a float on the way
+     * would print 0.125 JOD as 0.13. Trailing edge, like a number.
+     */
+    public const TYPE_AMOUNT = 'amount';
+
     /** Rendered as a date in the document's language. */
     public const TYPE_DATE = 'date';
 
@@ -66,6 +73,11 @@ final class ReportColumn
         return new self($key, $label, self::TYPE_NUMBER);
     }
 
+    public static function amount(string $key, string $label): self
+    {
+        return new self($key, $label, self::TYPE_AMOUNT);
+    }
+
     public static function date(string $key, string $label): self
     {
         return new self($key, $label, self::TYPE_DATE);
@@ -84,6 +96,6 @@ final class ReportColumn
     /** Whether this column's values belong against the trailing edge. */
     public function isTrailingAligned(): bool
     {
-        return $this->type === self::TYPE_NUMBER;
+        return $this->type === self::TYPE_NUMBER || $this->type === self::TYPE_AMOUNT;
     }
 }

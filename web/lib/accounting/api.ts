@@ -11,7 +11,7 @@
  */
 
 import type { components } from '@whity/api-client';
-import { api } from '@/lib/api/client';
+import { api, apiFetch } from '@/lib/api/client';
 import { ForbiddenError } from '@/lib/forbidden';
 
 type Schemas = components['schemas'];
@@ -301,10 +301,16 @@ export const accountingApi = {
     send<Invoice>(await api.POST('/api/v1/accounting/bills/{id}/credits', { params: { path: { id } }, body: body as never }), 'The supplier credit could not be recorded'),
   billSettings: async () => read<BillSettings>(await api.GET('/api/v1/accounting/bill-settings', {}), 'The bill settings could not be loaded'),
   pay: async (body: PaymentRequest) => send<Payment>(await api.POST('/api/v1/accounting/payments-made', { body }), 'The payment could not be recorded'),
-  agedPayables: async (p: { asOf?: string; contactId?: number } = {}) =>
+  agedPayables: async (p: { asOf?: string; contactId?: number; basis?: AgedBasis } = {}) =>
     read<AgedReceivables>(
       await api.GET('/api/v1/accounting/reports/aged-payables', {
-        params: { query: { ...(p.asOf ? { as_of: p.asOf } : {}), ...(p.contactId ? { contact_id: p.contactId } : {}) } },
+        params: {
+          query: {
+            ...(p.asOf ? { as_of: p.asOf } : {}),
+            ...(p.contactId ? { contact_id: p.contactId } : {}),
+            ...(p.basis && p.basis !== 'due_date' ? { basis: p.basis } : {}),
+          },
+        },
       }),
       'What is owed to suppliers could not be loaded'
     ),
@@ -421,20 +427,65 @@ export const accountingApi = {
 
   // ── Reports and closing (A5) ────────────────────────────────────────────
   overview: async () => read<Overview>(await api.GET('/api/v1/accounting/overview', {}), 'The overview could not be loaded'),
-  profitAndLoss: async (p: { from: string; to: string; compare?: 'previous_period' | 'previous_year' | null; months?: boolean }) =>
+  branches: async () => read<Branch[]>(await api.GET('/api/v1/accounting/branches', {}), 'The branches could not be loaded'),
+  profitAndLoss: async (p: { from: string; to: string; compare?: 'previous_period' | 'previous_year' | null; months?: boolean; ouId?: number | null }) =>
     read<ProfitAndLoss>(
       await api.GET('/api/v1/accounting/reports/profit-and-loss', {
-        params: { query: { from: p.from, to: p.to, ...(p.compare ? { compare: p.compare } : {}), ...(p.months ? { months: 'true' } : {}) } },
+        params: {
+          query: {
+            from: p.from,
+            to: p.to,
+            ...(p.compare ? { compare: p.compare } : {}),
+            ...(p.months ? { months: 'true' } : {}),
+            ...(p.ouId ? { ou_id: p.ouId } : {}),
+          },
+        },
       }),
       'Profit and loss could not be loaded'
     ),
-  balanceSheet: async (p: { asOf: string; compare?: boolean }) =>
+  balanceSheet: async (p: { asOf: string; compare?: boolean; ouId?: number | null }) =>
     read<BalanceSheet>(
-      await api.GET('/api/v1/accounting/reports/balance-sheet', { params: { query: { as_of: p.asOf, ...(p.compare ? { compare: 'previous_year' } : {}) } } }),
+      await api.GET('/api/v1/accounting/reports/balance-sheet', {
+        params: { query: { as_of: p.asOf, ...(p.compare ? { compare: 'previous_year' } : {}), ...(p.ouId ? { ou_id: p.ouId } : {}) } },
+      }),
       'The balance sheet could not be loaded'
     ),
-  cashFlow: async (p: { from: string; to: string }) =>
-    read<CashFlow>(await api.GET('/api/v1/accounting/reports/cash-flow', { params: { query: p } }), 'The cash flow could not be loaded'),
+  cashFlow: async (p: { from: string; to: string; ouId?: number | null }) =>
+    read<CashFlow>(
+      await api.GET('/api/v1/accounting/reports/cash-flow', { params: { query: { from: p.from, to: p.to, ...(p.ouId ? { ou_id: p.ouId } : {}) } } }),
+      'The cash flow could not be loaded'
+    ),
+  /**
+   * A money report as an Excel workbook, through the workspace reports
+   * (`money_<report>`), for the same choices the screen shows.
+   */
+  reportWorkbook: async (report: MoneyReportKey, query: MoneyReportQuery): Promise<Blob> => {
+    const result = await api.GET('/api/v1/reports/{source}/spreadsheet', {
+      params: { path: { source: `money_${report}` }, query: reportQuery(query) as never },
+      parseAs: 'blob',
+    });
+    if (result.response.status === 403) throw new ForbiddenError();
+    if (!result.response.ok) throw refused(result as Result, 'The workbook could not be made');
+    return result.data as unknown as Blob;
+  },
+  /**
+   * A money report printed as a document (the workspace's report layout),
+   * answered as the PDF to save; null when the document was recorded but its
+   * PDF is still being made (find it in Documents).
+   */
+  reportPdf: async (report: MoneyReportKey, query: MoneyReportQuery): Promise<Blob | null> => {
+    const issued = send<{ document_id: number; content_url?: string | null }>(
+      await api.POST('/api/v1/reports/{source}/document', {
+        params: { path: { source: `money_${report}` } },
+        body: { query: reportQuery(query) } as never,
+      }),
+      'The PDF could not be made'
+    );
+    if (!issued.content_url) return null;
+    const response = await apiFetch(issued.content_url);
+    if (!response.ok) throw new AccountingRequestError('The PDF could not be downloaded', response.status, null, null);
+    return response.blob();
+  },
   monthChecklist: async (id: number) =>
     read<MonthChecklist>(await api.GET('/api/v1/accounting/periods/{id}/checklist', { params: { path: { id } } }), 'The checklist could not be loaded'),
   years: async () => read<Year[]>(await api.GET('/api/v1/accounting/years', {}), 'The years could not be loaded'),
@@ -466,19 +517,45 @@ export const accountingApi = {
       }),
       'The statement could not be loaded'
     ),
-  agedReceivables: async (p: { asOf?: string; contactId?: number } = {}) =>
+  agedReceivables: async (p: { asOf?: string; contactId?: number; basis?: AgedBasis } = {}) =>
     read<AgedReceivables>(
       await api.GET('/api/v1/accounting/reports/aged-receivables', {
         params: {
           query: {
             ...(p.asOf ? { as_of: p.asOf } : {}),
             ...(p.contactId ? { contact_id: p.contactId } : {}),
+            ...(p.basis && p.basis !== 'due_date' ? { basis: p.basis } : {}),
           },
         },
       }),
       'What customers owe could not be loaded'
     ),
 };
+
+export type AgedBasis = 'due_date' | 'invoice_date';
+export type Branch = { id: number; name: string; in_books: boolean };
+export type MoneyReportKey = 'profit_and_loss' | 'balance_sheet' | 'cash_flow' | 'aged_receivables' | 'aged_payables' | 'trial_balance';
+export type MoneyReportQuery = { from?: string; to?: string; asOf?: string; ouId?: number | null; basis?: AgedBasis };
+
+function reportQuery(q: MoneyReportQuery): Record<string, string> {
+  return {
+    ...(q.from ? { from: q.from } : {}),
+    ...(q.to ? { to: q.to } : {}),
+    ...(q.asOf ? { as_of: q.asOf } : {}),
+    ...(q.ouId ? { ou_id: String(q.ouId) } : {}),
+    ...(q.basis && q.basis !== 'due_date' ? { basis: q.basis } : {}),
+  };
+}
+
+/** Saves a file the browser was handed, under a name. */
+export function saveFile(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 /** The server's sentence for a refusal worth showing (409, 422), else our own words. */
 export function accountingErrorText(error: unknown): string {

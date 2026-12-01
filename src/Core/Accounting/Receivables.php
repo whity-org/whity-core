@@ -25,6 +25,18 @@ final class Receivables
     /** Columns by days past due: not yet due, 1–30, 31–60, 61–90, over 90. */
     public const BUCKETS = ['not_due', 'days_1_30', 'days_31_60', 'days_61_90', 'days_over_90'];
 
+    /** Aged by days past the due date (the default). */
+    public const BASIS_DUE_DATE = 'due_date';
+
+    /**
+     * Aged by days since the invoice date (WHIT-1461). Nothing is "not due"
+     * then: `not_due` holds only invoices dated after the day, which the
+     * report never includes, and day 0 counts in the first bucket (0–30).
+     */
+    public const BASIS_INVOICE_DATE = 'invoice_date';
+
+    public const BASES = [self::BASIS_DUE_DATE, self::BASIS_INVOICE_DATE];
+
     public function __construct(
         private readonly AccountingDb $db,
         private readonly AccountingWorkspace $workspace,
@@ -32,10 +44,14 @@ final class Receivables
     }
 
     /**
-     * @return array{as_of: string, currency: string, rows: list<array<string, mixed>>, totals: array<string, int>}
+     * @return array{as_of: string, basis: string, currency: string, rows: list<array<string, mixed>>, totals: array<string, int>}
      */
-    public function aged(int $tenantId, string $asOf, ?int $contactId = null, string $side = 'sale'): array
+    public function aged(int $tenantId, string $asOf, ?int $contactId = null, string $side = 'sale', string $basis = self::BASIS_DUE_DATE): array
     {
+        if (!in_array($basis, self::BASES, true)) {
+            throw AccountingRejectedException::field('basis', 'basis is due_date or invoice_date');
+        }
+        $byInvoiceDate = $basis === self::BASIS_INVOICE_DATE;
         $purchase = $side === 'purchase';
         $asOf = Periods::date($asOf, 'as_of');
         $this->workspace->ensure($tenantId);
@@ -63,9 +79,11 @@ final class Receivables
             }
             $cid = (int) $inv['contact_id'];
             $rows[$cid] ??= ['contact_id' => $cid, 'contact_name' => (string) $inv['contact_name']] + array_fill_keys(self::BUCKETS, 0) + ['credit_minor' => 0];
-            $due = is_string($inv['due_date']) && $inv['due_date'] !== '' ? substr($inv['due_date'], 0, 10) : substr((string) $inv['issue_date'], 0, 10);
+            $due = !$byInvoiceDate && is_string($inv['due_date']) && $inv['due_date'] !== '' ? substr($inv['due_date'], 0, 10) : substr((string) $inv['issue_date'], 0, 10);
             $late = (int) (new \DateTimeImmutable($due))->diff(new \DateTimeImmutable($asOf))->format('%r%a');
             $bucket = match (true) {
+                $byInvoiceDate && $late < 0 => 'not_due',
+                $byInvoiceDate && $late <= 30 => 'days_1_30',
                 $late <= 0 => 'not_due',
                 $late <= 30 => 'days_1_30',
                 $late <= 60 => 'days_31_60',
@@ -89,7 +107,7 @@ final class Receivables
         $list = array_values($rows);
         usort($list, static fn (array $a, array $b): int => [$b['balance_minor'], $a['contact_name']] <=> [$a['balance_minor'], $b['contact_name']]);
 
-        return ['as_of' => $asOf, 'currency' => $this->workspace->books($tenantId)['base_currency'], 'rows' => $list, 'totals' => $totals];
+        return ['as_of' => $asOf, 'basis' => $basis, 'currency' => $this->workspace->books($tenantId)['base_currency'], 'rows' => $list, 'totals' => $totals];
     }
 
     /**

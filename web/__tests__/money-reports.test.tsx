@@ -112,3 +112,48 @@ it('refuses the reports to someone who does not read the books', () => {
   expect(screen.getByText(/You don’t have access to the money reports/)).toBeInTheDocument();
   expect(GET).not.toHaveBeenCalled();
 });
+
+// ── WHIT-1461: branches, PDF and Excel ─────────────────────────────────────
+
+const byPath = (branches: { id: number; name: string; in_books: boolean }[]) => (path: string) =>
+  Promise.resolve(path === '/api/v1/accounting/branches' ? ok(branches) : ok(PL));
+
+it('offers a branch picker only when the workspace has more than one branch', async () => {
+  GET.mockImplementation(byPath([{ id: 501, name: 'Amman', in_books: true }]));
+  await renderAsync(<ReportsPage />);
+  await screen.findByTestId('pl');
+  expect(screen.queryByTestId('report-branch')).not.toBeInTheDocument();
+});
+
+it('shows the branch picker for two branches and saves the report as Excel for the same dates', async () => {
+  GET.mockImplementation((path: string, init?: { parseAs?: string }) => {
+    if (init?.parseAs === 'blob') return Promise.resolve({ data: new Blob(['x']), error: undefined, response: new Response(null, { status: 200 }) });
+    return byPath([
+      { id: 501, name: 'Amman', in_books: true },
+      { id: 502, name: 'Irbid', in_books: false },
+    ])(path);
+  });
+  const created = jest.fn(() => 'blob:report');
+  Object.assign(URL, { createObjectURL: created, revokeObjectURL: jest.fn() });
+  await renderAsync(<ReportsPage />);
+  await screen.findByTestId('pl');
+  expect(await screen.findByTestId('report-branch')).toBeInTheDocument();
+  expect(screen.queryByTestId('save-pdf-profit_and_loss')).not.toBeInTheDocument();
+
+  await act(async () => {
+    screen.getByTestId('save-xlsx-profit_and_loss').click();
+  });
+  expect(GET).toHaveBeenCalledWith(
+    '/api/v1/reports/{source}/spreadsheet',
+    expect.objectContaining({ params: expect.objectContaining({ path: { source: 'money_profit_and_loss' } }), parseAs: 'blob' })
+  );
+  expect(created).toHaveBeenCalled();
+});
+
+it('shows PDF to someone who may render documents', async () => {
+  permissions = ['accounting:read', 'documents:render'];
+  GET.mockImplementation(byPath([]));
+  await renderAsync(<ReportsPage />);
+  await screen.findByTestId('pl');
+  expect(screen.getByTestId('save-pdf-profit_and_loss')).toBeInTheDocument();
+});
