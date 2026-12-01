@@ -823,6 +823,25 @@ class TenantsApiHandler
                 // on PostgreSQL; this also covers an engine that does not.
                 (new LocalizedTexts($this->db))->forgetTenant((int) $id);
 
+                // #2584: blacklist active access/refresh JTIs before CASCADE deletes
+                // sessions so stateless JWTs cannot continue hitting /api/me/* routes.
+                $sessStmt = $this->db->prepare(
+                    'SELECT access_jti, refresh_jti, expires_at FROM sessions WHERE tenant_id = ? AND revoked_at IS NULL'
+                );
+                $sessStmt->execute([$id]);
+                $revokeStmt = $this->db->prepare(
+                    'INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?) ON CONFLICT (jti) DO NOTHING'
+                );
+                foreach ($sessStmt->fetchAll(PDO::FETCH_ASSOC) as $sess) {
+                    $exp = is_string($sess['expires_at'] ?? null) ? $sess['expires_at'] : gmdate('Y-m-d H:i:s', time() + 86400);
+                    foreach (['access_jti', 'refresh_jti'] as $col) {
+                        $jti = $sess[$col] ?? null;
+                        if (is_string($jti) && $jti !== '') {
+                            $revokeStmt->execute([$jti, $exp]);
+                        }
+                    }
+                }
+
                 // Delete tenant
                 $deleteStmt = $this->db->prepare('DELETE FROM tenants WHERE id = ?');
                 $deleteStmt->execute([$id]);

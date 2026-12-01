@@ -78,6 +78,11 @@ final class MeEmailsApiHandler
             return Response::error('Authentication required', 401);
         }
 
+        // #2517: throttle add+delete email bombing and global email enumeration.
+        if (($limited = RateLimits::meEmailsResend()->take($this->store, 'me-emails:add:profile:' . $profileId)) !== null) {
+            return $limited;
+        }
+
         $body = JsonBody::parsed($request);
         $email = strtolower(trim((string) ($body['email'] ?? '')));
 

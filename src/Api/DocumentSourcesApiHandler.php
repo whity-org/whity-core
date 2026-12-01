@@ -368,6 +368,19 @@ final class DocumentSourcesApiHandler
             }
             $fields['owner_ou_id'] = $parsed;
         }
+        // #2581: changing audience on a published/shared document or widening
+        // scope beyond a personal draft requires documents:publish.
+        if (
+            $fields !== []
+            && (
+                $row['published_version'] !== null
+                || ($row['scope'] ?? null) !== DocumentAccessPolicy::SCOPE_PERSONAL
+                || (($fields['scope'] ?? null) !== null && $fields['scope'] !== DocumentAccessPolicy::SCOPE_PERSONAL)
+            )
+            && !$this->permissionResolver($callerId, $tenantId)(CorePermissions::DOCUMENTS_PUBLISH)
+        ) {
+            return Response::error('Changing document audience requires documents:publish', 403);
+        }
         // Numbers go on paper people keep, so choosing how is a publish action (WHIT-684).
         $hasNumbering = array_key_exists('numbering', $body);
         $numbering = null;

@@ -312,7 +312,13 @@ final class DocumentAgentApiHandler
         $rid = self::queryParam($request, 'request_id');
         if ($principal !== null && $rid !== null && $rid !== '') {
             $req = ctype_digit($rid) ? $this->requests->find((int) $rid, $tenantId) : null;
-            if ($req === null || $req['source_id'] !== $sourceId || $req['requested_by_profile_id'] !== $callerId || $req['claimed_by_principal_id'] !== $principal) {
+            if (
+                $req === null
+                || $req['source_id'] !== $sourceId
+                || $req['requested_by_profile_id'] !== $callerId
+                || $req['claimed_by_principal_id'] !== $principal
+                || $req['status'] !== DocumentAgentRequestRepository::RUNNING
+            ) {
                 return Response::error('request_id is not a request you are working on for this document', 422);
             }
             $draft = true;

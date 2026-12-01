@@ -119,7 +119,7 @@ final class ChatService
             $mark = max((int) $r['last_read_message_id'], (int) $r['reads_after_message_id']);
             $chat = $this->presentChat($r, $members[$id] ?? [], $viewer);
             $chat['unread'] = $this->repo->unreadCount($tenantId, $id, $mark, $viewer->profileId, $viewer->isAgent());
-            $chat['last_message'] = isset($last[$id]) ? $this->presentMessages($tenantId, [$last[$id]], $viewer)[0] : null;
+            $chat['last_message'] = isset($last[$id]) ? $this->presentMessages($tenantId, [$last[$id]], $viewer, (int) $r['reads_after_message_id'])[0] : null;
             if ($viewer->isAgent()) {
                 $chat['mentions_me'] = $this->mentionsSince($tenantId, $id, $mark, (int) $viewer->agentId);
             }
@@ -142,7 +142,7 @@ final class ChatService
 
         return $this->presentChat($chat, $members, $viewer) + [
             'members' => array_map(fn (array $m): array => $this->presentMember($m), $members),
-            'messages' => $this->presentMessages($tenantId, $messages, $viewer),
+            'messages' => $this->presentMessages($tenantId, $messages, $viewer, $floor),
             'has_earlier' => $messages !== [] && count($messages) === self::PAGE,
             'my_member_id' => (int) $me['id'],
             'last_read_message_id' => (int) $me['last_read_message_id'],
@@ -157,9 +157,10 @@ final class ChatService
     public function messages(int $tenantId, ChatViewer $viewer, int $chatId, ?int $after, ?int $before, int $limit): array
     {
         [, , $me] = $this->open($tenantId, $viewer, $chatId);
-        $rows = $this->repo->messages($tenantId, $chatId, (int) $me['reads_after_message_id'], $after, $before, max(1, min($limit, 100)));
+        $floor = (int) $me['reads_after_message_id'];
+        $rows = $this->repo->messages($tenantId, $chatId, $floor, $after, $before, max(1, min($limit, 100)));
 
-        return $this->presentMessages($tenantId, $rows, $viewer);
+        return $this->presentMessages($tenantId, $rows, $viewer, $floor);
     }
 
     /**
@@ -770,7 +771,7 @@ final class ChatService
      * @param list<array<string, mixed>> $rows
      * @return list<array<string, mixed>>
      */
-    private function presentMessages(int $tenantId, array $rows, ChatViewer $viewer): array
+    private function presentMessages(int $tenantId, array $rows, ChatViewer $viewer, int $floorId = 0): array
     {
         $proposalIds = [];
         foreach ($rows as $r) {
@@ -795,7 +796,7 @@ final class ChatService
         }
         $blocks = $this->blocks?->present($tenantId, $stored, $viewer->isAgent() ? 0 : $viewer->profileId, $viewer->profileId) ?? [];
 
-        return array_map(function (array $r) use ($proposals, $viewer, $quoted, $threads, $reactions, $files, $blocks): array {
+        return array_map(function (array $r) use ($proposals, $viewer, $quoted, $threads, $reactions, $files, $blocks, $floorId): array {
             $meta = $r['chat_meta'];
             $source = (string) $r['source'];
             $kind = match (true) {
@@ -833,6 +834,10 @@ final class ChatService
             $deleted = ($r['deleted_at'] ?? null) !== null;
             $id = (int) $r['id'];
             $q = $quoted[(int) ($r['reply_to_message_id'] ?? 0)] ?? null;
+            // #2535: never leak pre-floor or cross-conversation quoted messages.
+            if ($q !== null && ((int) $q['id'] <= $floorId || (int) $q['conversation_id'] !== (int) $r['conversation_id'])) {
+                $q = null;
+            }
             $mine = !$viewer->isAgent() && !$r['by_agent'] && $r['author_profile_id'] !== null
                 && (int) $r['author_profile_id'] === $viewer->profileId && $source === 'chat.person';
             $sent = strtotime((string) $r['created_at'] . ' UTC');
@@ -1229,11 +1234,12 @@ final class ChatService
             $root = $this->messageInChat($tenantId, $viewer, (int) $root['thread_root_id']);
         }
         [, , $me] = $this->open($tenantId, $viewer, (int) $root['conversation_id']);
-        $replies = $this->repo->threadMessages($tenantId, (int) $root['conversation_id'], (int) $root['id'], (int) $me['reads_after_message_id']);
+        $floor = (int) $me['reads_after_message_id'];
+        $replies = $this->repo->threadMessages($tenantId, (int) $root['conversation_id'], (int) $root['id'], $floor);
 
         return [
-            'root' => $this->presentMessages($tenantId, [$root], $viewer)[0],
-            'replies' => $this->presentMessages($tenantId, $replies, $viewer),
+            'root' => $this->presentMessages($tenantId, [$root], $viewer, $floor)[0],
+            'replies' => $this->presentMessages($tenantId, $replies, $viewer, $floor),
         ];
     }
 
@@ -1245,13 +1251,14 @@ final class ChatService
     public function search(int $tenantId, ChatViewer $viewer, int $chatId, string $q, ?int $authorProfileId): array
     {
         [, , $me] = $this->open($tenantId, $viewer, $chatId);
+        $floor = (int) $me['reads_after_message_id'];
         $q = trim(mb_substr($q, 0, 100));
         if ($q === '' && $authorProfileId === null) {
             return [];
         }
-        $rows = $this->repo->search($tenantId, $chatId, (int) $me['reads_after_message_id'], $q, $authorProfileId);
+        $rows = $this->repo->search($tenantId, $chatId, $floor, $q, $authorProfileId);
 
-        return $this->presentMessages($tenantId, $rows, $viewer);
+        return $this->presentMessages($tenantId, $rows, $viewer, $floor);
     }
 
     /** The person is typing in this chat (a beat every few seconds while they type). */
@@ -1282,11 +1289,11 @@ final class ChatService
         }
 
         return [
-            'messages' => $this->presentMessages($tenantId, $new, $viewer),
-            'changed' => $this->presentMessages($tenantId, $changed, $viewer),
+            'messages' => $this->presentMessages($tenantId, $new, $viewer, $floor),
+            'changed' => $this->presentMessages($tenantId, $changed, $viewer, $floor),
             'read_marks' => $this->repo->readMarks($tenantId, $chatId),
             'typing' => $this->typingNames($tenantId, $chatId, $members, $viewer),
-            'pinned' => $this->presentMessages($tenantId, $this->repo->pinnedMessages($tenantId, $chatId, $floor), $viewer),
+            'pinned' => $this->presentMessages($tenantId, $this->repo->pinnedMessages($tenantId, $chatId, $floor), $viewer, $floor),
             'now' => self::iso($now),
         ];
     }
