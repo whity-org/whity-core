@@ -2,7 +2,7 @@
 
 /**
  * /sales (design section 42 §7.1, CR.18): Operations › Sales opens the first
- * tab this person may see: Deals, then Quotes.
+ * tab this person may see: Pipeline (the board), then Quotes.
  */
 
 import { useEffect } from 'react';
