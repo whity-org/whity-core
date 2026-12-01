@@ -336,7 +336,14 @@ final class Waitlist
         $claim = $this->db->prepare("UPDATE calendar_waitlist_offers SET status = 'accepting' WHERE tenant_id = :tenant_id AND id = :id AND status = 'open'");
         $claim->execute([':tenant_id' => $tenantId, ':id' => $id]);
         if ($claim->rowCount() === 0) {
-            return $this->accept($token);
+            // #2526: re-read once; never recurse if still 'accepting'.
+            $fresh = $this->offerByToken($token);
+            $freshState = $this->stateOf($fresh);
+            if ($freshState === 'booked') {
+                return ['outcome' => 'booked', 'booking' => $this->booking->bookingOrFail($tenantId, (int) $fresh['booking_id']), 'tenant_id' => $tenantId];
+            }
+
+            return ['outcome' => ($freshState === 'taken' || $freshState === self::OFFER_ACCEPTING) ? 'taken_first' : $freshState, 'booking' => null, 'tenant_id' => $tenantId];
         }
         $start = Interval::fromDb((string) $offer['starts_at']);
         try {
@@ -353,7 +360,8 @@ final class Waitlist
                 'created_by_profile_id' => null,
                 'enforce_hours' => false,
                 'within_hours' => true,
-                'public' => false,
+                // #2518: public waitlist acceptance must honour deposit & approval gates.
+                'public' => true,
                 'notify' => true,
             ]);
         } catch (CalendarRejectedException $e) {
@@ -503,6 +511,7 @@ final class Waitlist
     {
         return match (true) {
             $offer['status'] === self::OFFER_TAKEN => 'booked',
+            $offer['status'] === self::OFFER_ACCEPTING => self::OFFER_ACCEPTING,
             $offer['status'] === self::OFFER_LOST => 'taken',
             $offer['status'] === self::OFFER_CLOSED || $offer['entry_status'] === self::REMOVED => 'closed',
             Interval::fromDb((string) $offer['expires_at']) <= $this->booking->now() => 'expired',
