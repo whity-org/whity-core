@@ -1614,6 +1614,8 @@
         "deals.win.hint": "Check the final value. You can reopen the deal later if this was a mistake.",
         "deals.win.title": "Mark “{title}” won",
         "deals.win.value": "Final value",
+        "deals.winPending": "Marked won and waiting for approval. The deal stays open until someone approves it in Approvals.",
+        "deals.winSentForApproval": "Sent for approval. It counts as won once approved.",
         "deals.won": "Won",
         "deals.wonToast": "Marked won. Well done.",
         "delegations.action.revoke": "Revoke",

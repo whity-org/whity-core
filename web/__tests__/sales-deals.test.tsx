@@ -234,3 +234,12 @@ it('offers nothing that changes a deal to someone who only reads', async () => {
   expect(screen.queryByTestId('deal-edit')).not.toBeInTheDocument();
   expect(screen.getByTestId('deal-stage-3')).toBeDisabled();
 });
+
+it('says a win is waiting for approval and does not offer Won again', async () => {
+  respond({ win_pending: true, win_route_id: 77, win_value_minor: 550000 });
+  await openDeal();
+
+  expect(await screen.findByTestId('deal-win-pending')).toHaveTextContent('waiting for approval');
+  expect(screen.getByTestId('deal-win')).toBeDisabled();
+  expect(screen.getByTestId('deal-lose')).not.toBeDisabled();
+});
