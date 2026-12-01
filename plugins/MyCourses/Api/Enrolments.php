@@ -41,6 +41,31 @@ final class Enrolments
             ->execute([':done' => $done, ':id' => $id, ':tenant' => $workspaceId]);
     }
 
+    /**
+     * Atomically advance lessons_done by 1 up to lessons (#2570).
+     */
+    public function incrementDone(int $workspaceId, int $id): int
+    {
+        $this->db->prepare(
+            'UPDATE mycourses_enrolments
+                SET lessons_done = CASE WHEN lessons_done < lessons THEN lessons_done + 1 ELSE lessons END
+              WHERE id = :id AND tenant_id = :tenant'
+        )->execute([':id' => $id, ':tenant' => $workspaceId]);
+
+        $stmt = $this->db->prepare('SELECT lessons_done FROM mycourses_enrolments WHERE id = :id AND tenant_id = :tenant');
+        $stmt->execute([':id' => $id, ':tenant' => $workspaceId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function contactExists(int $workspaceId, int $contactId): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM contacts WHERE id = :id AND tenant_id = :tenant LIMIT 1');
+        $stmt->execute([':id' => $contactId, ':tenant' => $workspaceId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     /** @return list<array<string, mixed>> */
     public function all(int $workspaceId): array
     {

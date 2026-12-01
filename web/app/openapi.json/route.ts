@@ -33,8 +33,9 @@ export async function GET(): Promise<Response> {
       },
     });
   } catch (error) {
+    console.error('[openapi.json] Failed to reach backend OpenAPI document:', error);
     return Response.json(
-      { error: `Failed to reach backend OpenAPI document: ${String(error)}` },
+      { error: 'Upstream request failed' },
       { status: 502 }
     );
   }

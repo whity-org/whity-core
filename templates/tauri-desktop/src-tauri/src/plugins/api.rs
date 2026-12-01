@@ -5,6 +5,7 @@
 
 use reqwest::blocking::Client;
 use serde::Deserialize;
+use std::io::Read;
 
 use super::CatalogEntry;
 use crate::config::Config;
@@ -83,8 +84,11 @@ pub fn download_package(
         }
     }
 
-    let bytes = resp
-        .bytes()
+    // #2569: stream with a hard byte cap so chunked responses without
+    // Content-Length cannot exhaust memory before the size check runs.
+    let mut bytes = Vec::new();
+    std::io::Read::take(resp, max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
         .map_err(|e| format!("plugin download: failed to read response: {e}"))?;
     if bytes.len() as u64 > max_bytes {
         return Err(format!(
@@ -92,7 +96,7 @@ pub fn download_package(
         ));
     }
 
-    Ok(bytes.to_vec())
+    Ok(bytes)
 }
 
 fn net_err(e: reqwest::Error) -> String {
@@ -100,9 +104,12 @@ fn net_err(e: reqwest::Error) -> String {
 }
 
 fn truncate(s: &str) -> String {
-    if s.len() > 200 {
-        format!("{}…", &s[..200])
+    // #2569: slice on UTF-8 char boundaries so multi-byte characters never panic.
+    let mut chars = s.chars();
+    let head: String = chars.by_ref().take(200).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
     } else {
-        s.to_string()
+        head
     }
 }

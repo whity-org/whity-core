@@ -223,8 +223,7 @@ final class MyCoursesPlugin implements PluginInterface, PluginRequirementsInterf
         if ($row === null) {
             return Response::error('Not found', 404);
         }
-        $done = min((int) $row['lessons'], (int) $row['lessons_done'] + 1);
-        $this->enrolments()->setDone((int) $row['tenant_id'], (int) $row['id'], $done);
+        $done = $this->enrolments()->incrementDone((int) $row['tenant_id'], (int) $row['id']);
 
         return Response::json(['data' => $this->present(['lessons_done' => $done] + $row)]);
     }
@@ -284,6 +283,9 @@ final class MyCoursesPlugin implements PluginInterface, PluginRequirementsInterf
         $lessons = is_array($body) && is_int($body['lessons'] ?? null) ? max(1, min(200, $body['lessons'])) : 8;
         if ($tenant === null || $contactId <= 0 || $course === '' || mb_strlen($course) > 200) {
             return Response::error('Choose a contact and name the course', 422);
+        }
+        if (!$this->enrolments()->contactExists($tenant, $contactId)) {
+            return Response::error('Contact not found', 404);
         }
         $this->enrolments()->enrol($tenant, $contactId, $course, $lessons);
 

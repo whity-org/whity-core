@@ -92,10 +92,25 @@ fn send(
     let http_method: reqwest::Method = method
         .parse()
         .map_err(|_| format!("invalid HTTP method: {method}"))?;
-    let url = format!("{backend_url}{path}");
+    // #2566: reject authority-rewriting or header-injecting paths before
+    // attaching the device's live Bearer token.
+    if !path.starts_with('/') || path.starts_with("//") || path.contains('\r') || path.contains('\n') {
+        return Err("invalid request path: must start with a single '/'".to_string());
+    }
+    let base = reqwest::Url::parse(backend_url)
+        .map_err(|e| format!("invalid backend URL: {e}"))?;
+    let url_str = format!("{backend_url}{path}");
+    let parsed = reqwest::Url::parse(&url_str)
+        .map_err(|e| format!("invalid request URL: {e}"))?;
+    if parsed.scheme() != base.scheme()
+        || parsed.host_str() != base.host_str()
+        || parsed.port_or_known_default() != base.port_or_known_default()
+    {
+        return Err("request path escaped backend origin".to_string());
+    }
 
     let mut request = client
-        .request(http_method, url)
+        .request(http_method, parsed)
         .header("X-Requested-With", "XMLHttpRequest")
         .bearer_auth(token);
     if let Some(extra) = headers {

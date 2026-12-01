@@ -22,11 +22,42 @@ final class StreamPushHttpClient implements PushHttpClient
 
     public function post(string $url, array $headers, string $body): int
     {
-        if (!HttpFetcher::isPubliclyRoutableUrl($url)) {
+        $parts = parse_url($url);
+        if (
+            !is_array($parts)
+            || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
+            || isset($parts['user'])
+            || isset($parts['pass'])
+        ) {
             return 0;
         }
-        $lines = [];
+        $host = (string) ($parts['host'] ?? '');
+        $bare = trim($host, '[]');
+        if ($bare === '') {
+            return 0;
+        }
+        // #2564: resolve once through AddressPolicy and pin the validated IP
+        // into the connection URL so DNS rebinding cannot occur between check
+        // and connect.
+        try {
+            $address = \Whity\Sdk\Http\Outbound\AddressPolicy::publicOnly()->resolve($bare);
+        } catch (\Whity\Sdk\Http\Outbound\HttpFailure) {
+            return 0;
+        }
+        $port = isset($parts['port']) ? ':' . $parts['port'] : '';
+        $target = str_contains($address, ':') ? '[' . $address . ']' : $address;
+        $at = strpos($url, $host, strlen('https://'));
+        if ($at === false) {
+            return 0;
+        }
+        $pinnedUrl = substr($url, 0, $at) . $target . substr($url, $at + strlen($host));
+        $hostHeader = (str_contains($bare, ':') ? '[' . $bare . ']' : $bare) . $port;
+
+        $lines = ['Host: ' . $hostHeader];
         foreach ($headers + ['Content-Length' => (string) strlen($body)] as $name => $value) {
+            if (strtolower($name) === 'host') {
+                continue;
+            }
             $lines[] = $name . ': ' . str_replace(["\r", "\n"], '', $value);
         }
         $context = stream_context_create([
@@ -39,10 +70,15 @@ final class StreamPushHttpClient implements PushHttpClient
                 'follow_location' => 0,
                 'max_redirects'   => 0,
             ],
-            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+            'ssl' => [
+                'verify_peer'      => true,
+                'verify_peer_name' => true,
+                'peer_name'        => $bare,
+                'SNI_enabled'      => true,
+            ],
         ]);
 
-        $result = @file_get_contents($url, false, $context, 0, 65536);
+        $result = @file_get_contents($pinnedUrl, false, $context, 0, 65536);
         if ($result === false) {
             return 0;
         }
