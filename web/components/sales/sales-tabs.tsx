@@ -5,17 +5,17 @@
  * deals, the quotes and, for people who manage deals, the pipeline settings.
  * Each tab is its own page, so a link or a reload lands on the same one, and
  * a person sees only the tabs their permissions open. The board (Pipeline,
- * P2) comes first; leads (P4) and reports (P5) add their tabs here.
+ * P2) comes first, then deals and leads (P4); reports (P5) add their tab here.
  */
 
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { DEALS_MANAGE, DEALS_READ } from '@/lib/crm/api';
+import { DEALS_MANAGE, DEALS_READ, LEADS_READ } from '@/lib/crm/api';
 import { QUOTES_READ } from '@/lib/sales/api';
 
-export type SalesTab = 'pipeline' | 'deals' | 'quotes' | 'settings';
+export type SalesTab = 'pipeline' | 'deals' | 'leads' | 'quotes' | 'settings';
 
 interface TabDef {
   id: SalesTab;
@@ -26,6 +26,7 @@ interface TabDef {
 const TABS: TabDef[] = [
   { id: 'pipeline', href: '/sales/pipeline', permission: DEALS_READ },
   { id: 'deals', href: '/sales/deals', permission: DEALS_READ },
+  { id: 'leads', href: '/sales/leads', permission: LEADS_READ },
   { id: 'quotes', href: '/sales/quotes', permission: QUOTES_READ },
   { id: 'settings', href: '/sales/settings', permission: DEALS_MANAGE },
 ];
@@ -44,6 +45,7 @@ export function SalesTabs({ current }: { current: SalesTab }) {
   const label: Record<SalesTab, string> = {
     pipeline: t('sales.tab.pipeline', 'Pipeline'),
     deals: t('sales.tab.deals', 'Deals'),
+    leads: t('sales.tab.leads', 'Leads'),
     quotes: t('sales.tab.quotes', 'Quotes'),
     settings: t('sales.tab.settings', 'Settings'),
   };

@@ -29,6 +29,18 @@ export type CrmTimeline = Schemas['CrmTimeline'];
 export type CrmDealLinks = Schemas['CrmDealLinks'];
 export type CrmDealQuote = Schemas['CrmDealQuote'];
 export type CrmDealInvoice = Schemas['CrmDealInvoice'];
+export type CrmLead = Schemas['CrmLead'];
+export type CrmLeadRequest = Schemas['CrmLeadRequest'];
+export type CrmLeadUpdateRequest = Schemas['CrmLeadUpdateRequest'];
+export type CrmLeadConvertRequest = Schemas['CrmLeadConvertRequest'];
+export type LeadStatus = 'new' | 'contacted' | 'converted' | 'disqualified';
+export const LEAD_STATUSES: LeadStatus[] = ['new', 'contacted', 'converted', 'disqualified'];
+export interface LeadConversion {
+  lead: CrmLead;
+  contact_id: number;
+  company_id: number | null;
+  deal_id: number | null;
+}
 export type ActivityKind = 'note' | 'call' | 'email' | 'meeting' | 'task';
 export const ACTIVITY_KINDS: ActivityKind[] = ['note', 'call', 'email', 'meeting', 'task'];
 
@@ -36,6 +48,8 @@ export const DEALS_READ = 'deals:read';
 export const DEALS_WRITE = 'deals:write';
 export const DEALS_MANAGE = 'deals:manage';
 export const SETTINGS_WRITE = 'settings:write';
+export const LEADS_READ = 'leads:read';
+export const LEADS_WRITE = 'leads:write';
 
 export const DEAL_STATUSES: DealStatus[] = ['open', 'won', 'lost'];
 export type DealSort = 'updated' | 'created' | 'value' | 'expected_close' | 'title' | 'board';
@@ -91,6 +105,15 @@ export interface DealFilter {
   closeTo?: string | null;
   sort?: DealSort;
   direction?: 'asc' | 'desc';
+  limit?: number;
+  offset?: number;
+}
+
+export interface LeadFilter {
+  status?: LeadStatus | null;
+  owner?: 'me' | number | null;
+  source?: string | null;
+  q?: string;
   limit?: number;
   offset?: number;
 }
@@ -194,12 +217,37 @@ export const crmApi = {
     ),
   archive: async (id: number, archived: boolean) =>
     send<CrmDeal>(await api.POST('/api/v1/crm/deals/{id}/archive', { params: { path: { id } }, body: { archived } }), 'The deal could not be changed'),
-  timeline: async (subject: 'deal' | 'contact', id: number, only: string[] = []) => {
+  timeline: async (subject: 'deal' | 'contact' | 'lead', id: number, only: string[] = []) => {
     const query = only.length > 0 ? { only: only.join(',') } : {};
+    if (subject === 'lead') {
+      return read<CrmTimeline>(await api.GET('/api/v1/crm/leads/{id}/timeline', { params: { path: { id }, query } }), 'The timeline could not be loaded');
+    }
     return subject === 'deal'
       ? read<CrmTimeline>(await api.GET('/api/v1/crm/deals/{id}/timeline', { params: { path: { id }, query } }), 'The timeline could not be loaded')
       : read<CrmTimeline>(await api.GET('/api/v1/crm/contacts/{id}/timeline', { params: { path: { id }, query } }), 'The timeline could not be loaded');
   },
+  leads: async (f: LeadFilter = {}): Promise<{ data: CrmLead[]; total: number }> => {
+    const query: Record<string, string | number> = { limit: f.limit ?? 50 };
+    if (f.offset) query.offset = f.offset;
+    if (f.status) query.status = f.status;
+    if (f.owner) query.owner = String(f.owner);
+    if (f.source) query.source = f.source;
+    if (f.q && f.q.trim() !== '') query.q = f.q.trim();
+    const result = await api.GET('/api/v1/crm/leads', { params: { query } });
+    if (result.response.status === 403) throw new ForbiddenError();
+    if (!result.response.ok) throw refused(result, 'The leads could not be loaded');
+    return result.data as { data: CrmLead[]; total: number };
+  },
+  lead: async (id: number) => read<CrmLead>(await api.GET('/api/v1/crm/leads/{id}', { params: { path: { id } } }), 'The lead could not be loaded'),
+  createLead: async (body: CrmLeadRequest) => send<CrmLead>(await api.POST('/api/v1/crm/leads', { body }), 'The lead could not be added'),
+  updateLead: async (id: number, body: CrmLeadUpdateRequest) =>
+    send<CrmLead>(await api.PATCH('/api/v1/crm/leads/{id}', { params: { path: { id } }, body }), 'The lead could not be saved'),
+  convertLead: async (id: number, body: CrmLeadConvertRequest) =>
+    send<LeadConversion>(await api.POST('/api/v1/crm/leads/{id}/convert', { params: { path: { id } }, body }), 'The lead could not be converted'),
+  disqualifyLead: async (id: number, reason: string) =>
+    send<CrmLead>(await api.POST('/api/v1/crm/leads/{id}/disqualify', { params: { path: { id } }, body: { reason } }), 'The lead could not be closed'),
+  logLeadActivity: async (id: number, body: Schemas['CrmLeadActivityRequest']) =>
+    send<CrmActivity>(await api.POST('/api/v1/crm/leads/{id}/activities', { params: { path: { id } }, body }), 'It could not be saved'),
   logActivity: async (body: CrmActivityRequest) =>
     send<CrmActivity>(await api.POST('/api/v1/crm/activities', { body }), 'It could not be saved'),
   updateActivity: async (id: number, body: Schemas['CrmActivityUpdateRequest']) =>

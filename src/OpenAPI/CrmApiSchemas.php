@@ -578,7 +578,7 @@ final class CrmApiSchemas
                     'type' => self::str() + ['description' => '`contact` or `lead`.'], 'id' => self::int(), 'name' => self::str(),
                     'match' => self::str() + ['description' => '`email` or `mobile`.'],
                 ], ['type', 'id', 'name', 'match'])],
-            ], ['id', 'name', 'currency', 'source', 'status', 'created_at']),
+            ], ['id', 'name', 'company_name', 'email', 'mobile', 'phone', 'interest', 'estimated_value_minor', 'currency', 'source', 'source_ref', 'status', 'owner_profile_id', 'owner_name', 'disqualify_reason', 'contact_id', 'deal_id', 'converted_at', 'created_at', 'updated_at']),
             'CrmLeadRequest' => self::object($leadFields + [
                 'source' => self::str() + ['description' => 'Where it came from: manual (the default), form, import, or a plugin\'s key.'],
                 'source_ref' => self::str(true) + ['maxLength' => 128, 'description' => 'What it came from, such as a form submission.'],
