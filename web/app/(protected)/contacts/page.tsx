@@ -42,7 +42,7 @@ import {
   type CustomField,
 } from '@/lib/contacts/api';
 
-type Kind = 'all' | 'customer' | 'supplier';
+type Kind = 'all' | 'customer' | 'supplier' | 'company';
 const PER_PAGE = 50;
 
 export default function ContactsPage() {
@@ -72,12 +72,13 @@ export default function ContactsPage() {
   }, [search]);
 
   const meta = useFetch(async () => {
-    const [tags, fields, everyone, customers, suppliers] = await Promise.all([
+    const [tags, fields, everyone, customers, suppliers, companies] = await Promise.all([
       contactsApi.tags(),
       customFieldsApi.list('contact'),
       contactsApi.list({ perPage: 1 }),
       contactsApi.list({ kind: 'customer', perPage: 1 }),
       contactsApi.list({ kind: 'supplier', perPage: 1 }),
+      contactsApi.list({ kind: 'company', perPage: 1 }),
     ]);
     return {
       tags,
@@ -86,6 +87,7 @@ export default function ContactsPage() {
         all: everyone.pagination.total,
         customer: customers.pagination.total,
         supplier: suppliers.pagination.total,
+        company: companies.pagination.total,
       },
     };
   }, []);
@@ -127,7 +129,13 @@ export default function ContactsPage() {
           <Avatar name={row.name} pattern={`contact-${row.id}`} size={32} />
           <div className="min-w-0">
             <div className="truncate font-medium">{row.name}</div>
-            <div className="text-xs text-muted-foreground">{kindWord(row)}</div>
+            <div className="text-xs text-muted-foreground">
+              {row.kind === 'company'
+                ? `${t('contacts.kind.companyWord', 'Company')} · ${kindWord(row)}`
+                : row.company_name
+                  ? [row.job_title, row.company_name].filter((x) => x).join(t('contacts.atCompany', ' at '))
+                  : kindWord(row)}
+            </div>
           </div>
         </div>
       ),
@@ -217,6 +225,10 @@ export default function ContactsPage() {
           <TabsTrigger value="supplier">
             {t('contacts.tab.suppliers', 'Suppliers')}
             {counts && <span className="ms-2 font-mono text-xs">{counts.supplier}</span>}
+          </TabsTrigger>
+          <TabsTrigger value="company" data-testid="contacts-tab-companies">
+            {t('contacts.tab.companies', 'Companies')}
+            {counts && <span className="ms-2 font-mono text-xs">{counts.company}</span>}
           </TabsTrigger>
         </TabsList>
       </Tabs>

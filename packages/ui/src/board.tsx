@@ -43,6 +43,8 @@ export interface BoardColumnProps extends Omit<React.ComponentProps<"section">, 
   /** Shown at the foot as "Add task"; omit to hide. */
   addLabel?: string
   onAdd?: () => void
+  /** A line under the title, such as a deal column's totals (design section 42 §7.2). */
+  summary?: React.ReactNode
 }
 
 function BoardColumn({
@@ -53,6 +55,7 @@ function BoardColumn({
   menu,
   addLabel,
   onAdd,
+  summary,
   className,
   children,
   ...props
@@ -74,6 +77,7 @@ function BoardColumn({
         {count != null && <span className="font-medium text-muted-foreground tabular-nums">{count}</span>}
         {menu && <span className="ms-auto text-muted-foreground">{menu}</span>}
       </header>
+      {summary && <div className="-mt-1 px-1 pb-1 text-sm text-muted-foreground">{summary}</div>}
       <div role="list" className="grid gap-2">
         {children}
       </div>
@@ -127,6 +131,8 @@ export interface BoardCardProps extends Omit<React.ComponentProps<"article">, "t
   assignee?: { name: string; kind?: ActorKind; src?: string; pattern?: string; hue?: number }
   /** Being dragged: on the plane, tilted. */
   lifted?: boolean
+  /** More lines under the title, such as a deal's company, value and next step. */
+  details?: React.ReactNode
   /** Opens the task. */
   onOpen?: () => void
 }
@@ -139,6 +145,7 @@ function BoardCard({
   due,
   assignee,
   lifted = false,
+  details,
   onOpen,
   className,
   ...props
@@ -169,6 +176,7 @@ function BoardCard({
       ) : (
         <b className="text-[0.9375rem] leading-snug font-medium">{title}</b>
       )}
+      {details}
       {(labels.length > 0 || checks) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {labels.map((label) => (

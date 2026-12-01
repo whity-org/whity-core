@@ -810,8 +810,12 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         // Operations › Sales, for every workspace, inventory or not.
         'group' => 'operations',
         'order' => 3,
-        // Mirrors GET /api/sales/quotes.
-        'requiredPermission' => \Whity\Core\RBAC\CorePermissions::QUOTES_READ,
+        // Quotes and, since WHIT-1452, deals (design section 42 §7.1): either
+        // opens it; /sales opens the first tab the person may see.
+        'requiredAnyPermission' => [
+            \Whity\Core\RBAC\CorePermissions::DEALS_READ,
+            \Whity\Core\RBAC\CorePermissions::QUOTES_READ,
+        ],
     ];
     $items[] = [
         'id' => 'money',

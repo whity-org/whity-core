@@ -355,6 +355,42 @@ final class DealsRealEngineTest extends TestCase
         self::assertSame('Due', $deal['stage_name']);
     }
 
+    /**
+     * Design section 42 §4.2: the board reads a pipeline's open deals one
+     * column at a time and the totals in one grouped query. With 2,000 open
+     * deals it stays well inside the time a person waits for a board.
+     */
+    public function testTheBoardStaysQuickWithTwoThousandOpenDeals(): void
+    {
+        $stages = $this->stageIds();
+        $pipelineId = $this->pipelines->defaultId(1);
+        $insert = $this->pdo->prepare(
+            "INSERT INTO crm_deals (tenant_id, number, title, pipeline_id, stage_id, status, value_minor, currency, owner_profile_id, rank)
+             VALUES (1, :number, :title, :pipeline_id, :stage_id, 'open', :value, :currency, 11, :rank)"
+        );
+        $this->pdo->beginTransaction();
+        for ($i = 0; $i < 2000; $i++) {
+            $insert->execute([
+                ':number' => sprintf('DEAL-L%04d', $i), ':title' => "Deal {$i}", ':pipeline_id' => $pipelineId,
+                ':stage_id' => $stages[$i % 4], ':value' => 1000 + $i, ':currency' => $i % 5 === 0 ? 'JOD' : 'USD',
+                ':rank' => sprintf('%04d', $i),
+            ]);
+        }
+        $this->pdo->commit();
+
+        $started = microtime(true);
+        $summary = $this->deals->summary(1, DealViewer::everyone(), $pipelineId);
+        foreach ($stages as $stageId) {
+            $column = $this->deals->list(1, DealViewer::everyone(), ['pipeline_id' => $pipelineId, 'stage_id' => $stageId, 'status' => 'open', 'sort' => 'board'], 50);
+            self::assertCount(50, $column['data']);
+            self::assertSame(500, $column['total']);
+        }
+        $elapsed = microtime(true) - $started;
+
+        self::assertSame(2000, array_sum(array_column($summary['stages'], 'count')));
+        self::assertLessThan(2.0, $elapsed, 'the board (four columns and the totals) for 2,000 deals');
+    }
+
     public function testAnotherWorkspaceCannotReachADeal(): void
     {
         $deal = $this->create(['title' => 'Ours']);

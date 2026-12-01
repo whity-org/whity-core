@@ -408,6 +408,11 @@ function WaitingForMe() {
               router.push(`/chat?c=${encodeURIComponent(row.resource_id)}&k=customer`);
               return;
             }
+            // The sales pipeline (WHIT-1456): a next step or an accepted quote opens its deal or contact.
+            if ((row.resource_type === 'crm_deal' || row.resource_type === 'contact') && row.resource_id) {
+              router.push(row.resource_type === 'crm_deal' ? `/sales/deals/${encodeURIComponent(row.resource_id)}` : `/contacts/${encodeURIComponent(row.resource_id)}`);
+              return;
+            }
             // C3: an agent's line held for you opens its chat, where you decide it.
             if (row.resource_type === 'chat' && row.resource_id) {
               router.push(`/chat?c=${encodeURIComponent(row.resource_id)}`);
