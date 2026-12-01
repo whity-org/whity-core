@@ -132866,6 +132866,20 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "win_pending": {
+                        "type": "boolean",
+                        "description": "A win waiting for the crm.deal_won route's approval; the deal stays open meanwhile."
+                    },
+                    "win_route_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The route a pending win is waiting on."
+                    },
+                    "win_value_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The value the pending win was put forward with."
+                    },
                     "created_at": {
                         "type": "string"
                     },
