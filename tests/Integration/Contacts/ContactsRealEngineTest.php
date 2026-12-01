@@ -74,6 +74,36 @@ final class ContactsRealEngineTest extends TestCase
         $this->contacts->create(1, ['name' => 'Nobody', 'is_customer' => false], 11);
     }
 
+    public function testACompanyHasPeopleWhoWorkThere(): void
+    {
+        $company = $this->contacts->create(1, ['name' => 'Example Café', 'kind' => 'company', 'website' => 'example.com', 'owner_profile_id' => 11], 11);
+        $person = $this->contacts->create(1, ['name' => 'Awss Haddad', 'company_id' => $company['id'], 'job_title' => 'Purchasing manager'], 11);
+
+        self::assertSame('company', $company['kind']);
+        self::assertSame('person', $person['kind'], 'a person unless said otherwise');
+        self::assertSame('Example Café', $person['company_name']);
+        self::assertSame('p11', $company['owner']['display_name']);
+        $shown = $this->contacts->show(1, $company['id']);
+        self::assertSame(['Awss Haddad'], array_column($shown['people'], 'name'));
+        self::assertSame('Purchasing manager', $shown['people'][0]['job_title']);
+        self::assertSame(['Awss Haddad'], array_column($this->contacts->list(1, ['company_id' => $company['id']], 50, 0)['data'], 'name'));
+        self::assertSame(['Example Café'], array_column($this->contacts->list(1, ['kind' => 'company'], 50, 0)['data'], 'name'));
+
+        // A person can't work at a person, and a company with people stays a company.
+        foreach ([
+            fn () => $this->contacts->create(1, ['name' => 'Wrong', 'company_id' => $person['id']], 11),
+            fn () => $this->contacts->update(1, $company['id'], ['kind' => 'person']),
+            fn () => $this->contacts->update(1, $company['id'], ['owner_profile_id' => 21]),
+        ] as $attempt) {
+            try {
+                $attempt();
+                self::fail('refused');
+            } catch (ContactRejectedException $e) {
+                self::assertContains($e->status, [409, 422]);
+            }
+        }
+    }
+
     public function testANewContactIsLinkedToThePersonWithThatEmail(): void
     {
         $linked = $this->contacts->create(1, ['name' => 'Ibrahim Mansour', 'email' => 'Ibrahim@example.com'], 11);

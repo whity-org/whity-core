@@ -114,6 +114,11 @@ final class CoreToolsets
             'titleAr'     => 'المبيعات',
             'description' => 'Quotes to customers: drafting, sending, the customer\'s answer and turning them into orders or invoices.',
         ],
+        'core.crm' => [
+            'title'       => 'Sales pipeline',
+            'titleAr'     => 'مسار المبيعات',
+            'description' => 'Deals and their pipelines: adding, moving through stages, winning and losing, and the stages and lost reasons.',
+        ],
         'core.convening' => [
             'title'       => 'Meetings',
             'titleAr'     => 'الاجتماعات',
@@ -188,6 +193,7 @@ final class CoreToolsets
         'custom-fields'            => 'core.contacts',
         'inventory'                => 'core.inventory',
         'sales'                    => 'core.sales',
+        'crm'                      => 'core.crm',
         'accounting'               => 'core.accounting',
         'chat'                     => 'core.chat',
         'taxonomy'                 => 'core.taxonomy',

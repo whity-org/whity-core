@@ -2812,6 +2812,102 @@
     "en": "Change the sales settings",
     "ar": "تعديل إعدادات المبيعات"
   },
+  "get_api_crm_pipelines": {
+    "en": "List pipelines and their stages",
+    "ar": "عرض مسارات المبيعات ومراحلها"
+  },
+  "post_api_crm_pipelines": {
+    "en": "Add a pipeline",
+    "ar": "إضافة مسار مبيعات"
+  },
+  "patch_api_crm_pipelines_id": {
+    "en": "Change a pipeline",
+    "ar": "تعديل مسار مبيعات"
+  },
+  "post_api_crm_pipelines_id_archive": {
+    "en": "Archive a pipeline",
+    "ar": "أرشفة مسار مبيعات"
+  },
+  "post_api_crm_pipelines_id_restore": {
+    "en": "Bring back a pipeline",
+    "ar": "استعادة مسار مبيعات"
+  },
+  "get_api_crm_pipelines_id_summary": {
+    "en": "Sum up a pipeline by stage",
+    "ar": "ملخص مسار المبيعات حسب المرحلة"
+  },
+  "post_api_crm_pipelines_id_stages": {
+    "en": "Add a stage",
+    "ar": "إضافة مرحلة"
+  },
+  "post_api_crm_pipelines_id_stages_order": {
+    "en": "Reorder the stages",
+    "ar": "إعادة ترتيب المراحل"
+  },
+  "patch_api_crm_stages_id": {
+    "en": "Change a stage",
+    "ar": "تعديل مرحلة"
+  },
+  "post_api_crm_stages_id_archive": {
+    "en": "Archive a stage",
+    "ar": "أرشفة مرحلة"
+  },
+  "get_api_crm_lost_reasons": {
+    "en": "List the lost reasons",
+    "ar": "عرض أسباب خسارة الصفقات"
+  },
+  "post_api_crm_lost_reasons": {
+    "en": "Add a lost reason",
+    "ar": "إضافة سبب خسارة"
+  },
+  "patch_api_crm_lost_reasons_id": {
+    "en": "Change a lost reason",
+    "ar": "تعديل سبب خسارة"
+  },
+  "get_api_crm_deals": {
+    "en": "List deals",
+    "ar": "عرض الصفقات"
+  },
+  "post_api_crm_deals": {
+    "en": "Add a deal",
+    "ar": "إضافة صفقة"
+  },
+  "get_api_crm_deals_id": {
+    "en": "Show a deal",
+    "ar": "عرض صفقة"
+  },
+  "patch_api_crm_deals_id": {
+    "en": "Change a deal",
+    "ar": "تعديل صفقة"
+  },
+  "post_api_crm_deals_id_move": {
+    "en": "Move a deal to another stage",
+    "ar": "نقل صفقة إلى مرحلة أخرى"
+  },
+  "post_api_crm_deals_id_win": {
+    "en": "Mark a deal won",
+    "ar": "تسجيل الصفقة كصفقة تمت"
+  },
+  "post_api_crm_deals_id_lose": {
+    "en": "Mark a deal lost",
+    "ar": "تسجيل الصفقة كصفقة لم تتم"
+  },
+  "post_api_crm_deals_id_reopen": {
+    "en": "Reopen a deal",
+    "ar": "إعادة فتح صفقة"
+  },
+  "post_api_crm_deals_id_archive": {
+    "en": "Hide or bring back a deal",
+    "ar": "إخفاء صفقة أو استعادتها"
+  },
+  "get_api_crm_settings": {
+    "en": "Show the pipeline settings",
+    "ar": "عرض إعدادات مسار المبيعات"
+  },
+  "patch_api_crm_settings": {
+    "en": "Change the pipeline settings",
+    "ar": "تعديل إعدادات مسار المبيعات"
+  },
   "get_api_imports_kinds": {
     "en": "List what you may import",
     "ar": "عرض ما يمكنك استيراده"
