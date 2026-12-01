@@ -1204,15 +1204,39 @@ final class BookingService
                 if (!$settings->autoNoShow) {
                     continue;
                 }
-                $midnight = $this->now()->setTimezone($settings->zone)->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'));
-                $from = $midnight->modify('-2 days');
+                $now = $this->now();
+                $workspaceMidnight = $now->setTimezone($settings->zone)->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'));
+                // #2542: widen candidate window to cover branches ahead/behind workspace TZ,
+                // then evaluate each booking against its own branch timezone midnight.
+                $windowEnd = $workspaceMidnight > $now ? $workspaceMidnight : $now;
+                $from = $workspaceMidnight->modify('-3 days');
                 $on = $onSince !== '' ? Interval::fromDb($onSince) : $from;
                 if ($on > $from) {
                     $from = $on;
                 }
-                foreach ($this->attendanceRepository()->unmarkedIds($tenantId, $from, $midnight) as $id) {
+                foreach ($this->attendanceRepository()->unmarkedIds($tenantId, $from, $windowEnd) as $id) {
                     $row = $this->bookings->find($tenantId, $id);
-                    if ($row !== null && $row['attendance'] === null && $this->recordAttendance($tenantId, $row, BookingRepository::NO_SHOW, null, true)) {
+                    if ($row === null || $row['attendance'] !== null) {
+                        continue;
+                    }
+                    $branchTzName = is_string($row['branch_time_zone'] ?? null) && $row['branch_time_zone'] !== ''
+                        ? $row['branch_time_zone']
+                        : $settings->zone->getName();
+                    try {
+                        $branchZone = new DateTimeZone($branchTzName);
+                    } catch (Throwable) {
+                        $branchZone = $settings->zone;
+                    }
+                    $branchMidnight = $now->setTimezone($branchZone)->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'));
+                    $branchFrom = $branchMidnight->modify('-2 days');
+                    if ($on > $branchFrom) {
+                        $branchFrom = $on;
+                    }
+                    $bookingStart = Interval::fromDb((string) $row['starts_at']);
+                    if ($bookingStart < $branchFrom || $bookingStart >= $branchMidnight) {
+                        continue;
+                    }
+                    if ($this->recordAttendance($tenantId, $row, BookingRepository::NO_SHOW, null, true)) {
                         $marked++;
                     }
                 }
@@ -1867,18 +1891,30 @@ final class BookingService
             return $done;
         }
         $service = self::asBooked($service, $row);
-        $done = $this->settleHeld(fn (): bool => $this->underLock([[$tenantId, (int) $row['profile_id']]], function () use ($tenantId, $bookingId, $row, $service, $settings, $start, $paymentRef): bool {
-            if ($this->whyNotFree($tenantId, (int) $row['profile_id'], $service, $settings, $start, $this->now(), $bookingId, false) !== null) {
+        // #2541: scope resource-group selection to the booking's branch/staff.
+        $service['for_profile_id'] = (int) $row['profile_id'];
+        $block = new Interval(Interval::fromDb((string) $row['blocks_from']), Interval::fromDb((string) $row['blocks_until']));
+        $done = $this->settleHeld(fn (): bool => $this->underLock([[$tenantId, (int) $row['profile_id']]], function () use ($tenantId, $bookingId, $row, $service, $settings, $start, $block, $paymentRef): bool {
+            $now = $this->now();
+            if ($this->whyNotFree($tenantId, (int) $row['profile_id'], $service, $settings, $start, $now, $bookingId, false) !== null) {
                 return false;
             }
-
-            return $this->bookings->transition(
+            $chosen = $this->chooseFor($tenantId, $service, $start, $now, $bookingId, $this->bookings->resourcesOf($tenantId, $bookingId)[0] ?? []);
+            if ($chosen === null) {
+                return false;
+            }
+            $transitioned = $this->bookings->transition(
                 $tenantId,
                 $bookingId,
                 [BookingRepository::STATUS_PENDING_PAYMENT, BookingRepository::STATUS_EXPIRED],
                 BookingRepository::STATUS_CONFIRMED,
                 ['payment_ref' => mb_substr($paymentRef, 0, 255)],
             );
+            if ($transitioned && $chosen !== []) {
+                $this->bookings->setResources($tenantId, $bookingId, self::resourceRows([$chosen], [$block]));
+            }
+
+            return $transitioned;
         }, $this->roomLock($tenantId, $service)));
         if (!$done) {
             return false;

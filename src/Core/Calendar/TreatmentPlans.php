@@ -339,29 +339,63 @@ final class TreatmentPlans
      */
     private function bookStep(int $tenantId, array $plan, array $step, DateTimeImmutable $start, ?int $actor): void
     {
-        // The booking keeps what the customer was told, as every booking does.
-        $booking = $this->booking->book($tenantId, [
-            'service_id' => $step['service_id'],
-            'profile_id' => $plan['staff']['profile_id'],
-            'starts_at' => $start,
-            'customer_profile_id' => null,
-            'customer_name' => $plan['customer']['name'],
-            'customer_email' => $plan['customer']['email'],
-            'customer_phone' => $plan['customer']['phone'],
-            'customer_note' => '',
-            'source' => BookingRepository::SOURCE_STAFF,
-            'created_by_profile_id' => $actor !== null && $actor > 0 ? $actor : null,
-            'enforce_hours' => false,
-            'within_hours' => true,
-            'public' => false,
-            'notify' => true,
-        ]);
-        $this->db->prepare('UPDATE calendar_plan_steps SET booking_id = :booking_id WHERE tenant_id = :tenant_id AND id = :id')
-            ->execute([':booking_id' => (int) $booking['id'], ':tenant_id' => $tenantId, ':id' => $step['id']]);
-        // The booking belongs to the plan's customer, even when their email
-        // or phone would not have found them.
-        $this->db->prepare('UPDATE calendar_bookings SET contact_id = :contact_id WHERE tenant_id = :tenant_id AND id = :id')
-            ->execute([':contact_id' => $plan['customer']['contact_id'], ':tenant_id' => $tenantId, ':id' => (int) $booking['id']]);
+        // #2540: lock the step row (PostgreSQL) and verify booking_id IS NULL
+        // before booking so concurrent bookNext()/bookAll() cannot double-book
+        // or orphan a confirmed booking.
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $sql = 'SELECT booking_id FROM calendar_plan_steps WHERE tenant_id = :tenant_id AND id = :id';
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $sql .= ' FOR UPDATE';
+            }
+            $check = $this->db->prepare($sql);
+            $check->execute([':tenant_id' => $tenantId, ':id' => $step['id']]);
+            $existingBookingId = $check->fetchColumn();
+            if ($existingBookingId !== false && $existingBookingId !== null) {
+                throw new CalendarRejectedException('This step is already booked.', 409);
+            }
+
+            // The booking keeps what the customer was told, as every booking does.
+            $booking = $this->booking->book($tenantId, [
+                'service_id' => $step['service_id'],
+                'profile_id' => $plan['staff']['profile_id'],
+                'starts_at' => $start,
+                'customer_profile_id' => null,
+                'customer_name' => $plan['customer']['name'],
+                'customer_email' => $plan['customer']['email'],
+                'customer_phone' => $plan['customer']['phone'],
+                'customer_note' => '',
+                'source' => BookingRepository::SOURCE_STAFF,
+                'created_by_profile_id' => $actor !== null && $actor > 0 ? $actor : null,
+                'enforce_hours' => false,
+                'within_hours' => true,
+                'public' => false,
+                'notify' => true,
+            ]);
+            $link = $this->db->prepare(
+                'UPDATE calendar_plan_steps SET booking_id = :booking_id WHERE tenant_id = :tenant_id AND id = :id AND booking_id IS NULL'
+            );
+            $link->execute([':booking_id' => (int) $booking['id'], ':tenant_id' => $tenantId, ':id' => $step['id']]);
+            if ($link->rowCount() !== 1) {
+                throw new CalendarRejectedException('This step is already booked.', 409);
+            }
+            // The booking belongs to the plan's customer, even when their email
+            // or phone would not have found them.
+            $this->db->prepare('UPDATE calendar_bookings SET contact_id = :contact_id WHERE tenant_id = :tenant_id AND id = :id')
+                ->execute([':contact_id' => $plan['customer']['contact_id'], ':tenant_id' => $tenantId, ':id' => (int) $booking['id']]);
+
+            if ($ownTx) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

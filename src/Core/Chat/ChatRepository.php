@@ -415,8 +415,59 @@ final class ChatRepository
     /** @param array<string, mixed> $meta */
     public function updateMessage(int $tenantId, int $id, array $meta, string $status): void
     {
-        $this->db->prepare('UPDATE messages SET chat_meta = :meta, status = :status WHERE tenant_id = :tid AND id = :id')
+        $this->db->prepare('UPDATE messages SET chat_meta = :meta, status = :status, changed_at = NOW() WHERE tenant_id = :tid AND id = :id')
             ->execute([':tid' => $tenantId, ':id' => $id, ':meta' => self::encode($meta), ':status' => $status]);
+    }
+
+    /**
+     * Atomically lock and decide a held message so concurrent approve/decline
+     * calls cannot both fire or overwrite each other (#2538).
+     *
+     * @param callable(array<string, mixed>): array{0: array<string, mixed>, 1: string} $transition
+     * @return array<string, mixed>|null Updated meta on success, or null if no longer held.
+     */
+    public function decideHeldMessage(int $tenantId, int $id, callable $transition): ?array
+    {
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $sql = 'SELECT id, status, chat_meta FROM messages WHERE tenant_id = :tid AND id = :id';
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $sql .= ' FOR UPDATE';
+            }
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([':tid' => $tenantId, ':id' => $id]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row) || (string) $row['status'] !== 'noted') {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+            $meta = is_string($row['chat_meta'] ?? null) ? json_decode($row['chat_meta'], true) : $row['chat_meta'];
+            if (!is_array($meta) || !is_array($meta['held'] ?? null)) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+            [$newMeta, $newStatus] = $transition($meta);
+            $this->updateMessage($tenantId, $id, $newMeta, $newStatus);
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $newMeta;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

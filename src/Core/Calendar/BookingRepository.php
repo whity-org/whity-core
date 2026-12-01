@@ -741,12 +741,16 @@ final class BookingRepository
      */
     public function openForEmail(int $tenantId, string $email, DateTimeImmutable $now): int
     {
+        $nowDb = Interval::toDb($now);
         $stmt = $this->db->prepare(
             "SELECT COUNT(*) FROM calendar_bookings
               WHERE tenant_id = :tenant_id AND LOWER(customer_email) = :email AND starts_at > :now
-                AND status IN ('confirmed', 'pending_payment', 'requested')"
+                AND (
+                    status IN ('confirmed', 'requested')
+                    OR (status = 'pending_payment' AND (hold_expires_at IS NULL OR hold_expires_at > :now_hold))
+                )"
         );
-        $stmt->execute([':tenant_id' => $tenantId, ':email' => strtolower($email), ':now' => Interval::toDb($now)]);
+        $stmt->execute([':tenant_id' => $tenantId, ':email' => strtolower($email), ':now' => $nowDb, ':now_hold' => $nowDb]);
 
         return (int) $stmt->fetchColumn();
     }

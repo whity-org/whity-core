@@ -158,6 +158,57 @@ final class MessageRepository
     }
 
     /**
+     * Check whether an external message ID already exists anywhere in the tenant
+     * (prevents duplicate conversations on concurrent webhook retries, #2537).
+     */
+    public function hasExternalIdInTenant(int $tenantId, string $externalId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM messages WHERE tenant_id = :tid AND external_id = :e LIMIT 1'
+        );
+        $stmt->execute([':tid' => $tenantId, ':e' => $externalId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * Serialize concurrent inbound webhook deliveries sharing (tenantId, externalId)
+     * on PostgreSQL via a transaction-scoped advisory lock (#2537).
+     *
+     * @template T
+     * @param callable(): T $fn
+     * @return T
+     */
+    public function withInboundExternalLock(int $tenantId, string $externalId, callable $fn): mixed
+    {
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $key = crc32('inbound:' . $externalId);
+                if ($key > 2147483647) {
+                    $key -= 4294967296;
+                }
+                $stmt = $this->db->prepare('SELECT pg_advisory_xact_lock(:t, :k)');
+                $stmt->execute([':t' => $tenantId, ':k' => $key]);
+            }
+            $result = $fn();
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $result;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * The channel ids already in a conversation, oldest first, for an email's
      * References header and the id of the message being answered.
      *

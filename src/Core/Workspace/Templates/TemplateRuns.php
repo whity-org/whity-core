@@ -84,20 +84,24 @@ final class TemplateRuns implements TemplateLedger
     /** The run for this template, made now or brought up to this version. */
     public function start(int $tenantId, string $templateKey, ?string $pluginName, int $version, int $profileId): int
     {
-        $existing = $this->find($tenantId, $templateKey);
-        if ($existing !== null) {
-            $stmt = $this->db->prepare('UPDATE workspace_template_runs SET version = ?, plugin_name = ?, applied_at = CURRENT_TIMESTAMP, applied_by_profile_id = ? WHERE id = ? AND tenant_id = ?');
-            $stmt->execute([$version, $pluginName, $profileId, $existing['id'], $tenantId]);
-
-            return $existing['id'];
-        }
+        // #2585: atomic upsert avoids concurrent apply() unique-constraint 500s.
         $stmt = $this->db->prepare(
             'INSERT INTO workspace_template_runs (tenant_id, template_key, plugin_name, version, applied_by_profile_id)
-             VALUES (?, ?, ?, ?, ?)'
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (tenant_id, template_key) DO UPDATE SET
+                 version = EXCLUDED.version,
+                 plugin_name = EXCLUDED.plugin_name,
+                 applied_at = CURRENT_TIMESTAMP,
+                 applied_by_profile_id = EXCLUDED.applied_by_profile_id'
         );
         $stmt->execute([$tenantId, $templateKey, $pluginName, $version, $profileId]);
 
-        return (int) $this->db->lastInsertId();
+        $row = $this->find($tenantId, $templateKey);
+        if ($row === null) {
+            throw new \RuntimeException('Failed to resolve workspace template run after upsert.');
+        }
+
+        return $row['id'];
     }
 
     /** Close the guided setup or the offer (`setup` or `offer`). */

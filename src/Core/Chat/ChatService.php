@@ -642,12 +642,23 @@ final class ChatService
         if ((int) ($held['by']['id'] ?? 0) !== $viewer->profileId) {
             throw new ChatException('Only ' . (string) ($held['by']['name'] ?? 'the person it works for') . ' can decide this.', 403);
         }
-        unset($meta['held']);
-        $meta['decided'] = ['by' => $this->who($viewer->profileId), 'approved' => $approve];
-        $this->repo->updateMessage($tenantId, $messageId, $meta, $approve ? 'noted' : 'cancelled');
+        $decider = $this->who($viewer->profileId);
+        $updatedMeta = $this->repo->decideHeldMessage(
+            $tenantId,
+            $messageId,
+            static function (array $currentMeta) use ($decider, $approve): array {
+                unset($currentMeta['held']);
+                $currentMeta['decided'] = ['by' => $decider, 'approved' => $approve];
+
+                return [$currentMeta, $approve ? 'noted' : 'cancelled'];
+            }
+        );
+        if ($updatedMeta === null) {
+            throw new ChatException('This message is not waiting for anyone.', 409);
+        }
         if ($approve) {
-            $agentName = is_array($meta['agent'] ?? null) ? (string) ($meta['agent']['name'] ?? '') : '';
-            $mentioned = is_array($meta['mentions'] ?? null) ? array_values(array_filter($meta['mentions'], 'is_array')) : [];
+            $agentName = is_array($updatedMeta['agent'] ?? null) ? (string) ($updatedMeta['agent']['name'] ?? '') : '';
+            $mentioned = is_array($updatedMeta['mentions'] ?? null) ? array_values(array_filter($updatedMeta['mentions'], 'is_array')) : [];
             $this->pushLine($tenantId, (int) $message['conversation_id'], $messageId, null, $agentName, (string) $message['body_text'], $mentioned);
         }
 
