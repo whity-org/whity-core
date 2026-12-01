@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.181
+
+LEADS (design section 42 §5, CR.3-CR.5; owner, 1 Dec 2026, Q1: a separate Leads list): `Crm\Leads`, a host service from the container, captures a lead as a person with `leads:write` (`capture()`, idempotent by your `externalRef`, with where it came from), reads and lists them (`get()`, `list()`), converts one into a contact, a company and a deal (`convert()`, a deal needs `deals:write` too) and marks one not a fit (`disqualify()`), as `Crm\Lead`; possible duplicates by email or mobile come back on the lead, never merged. New filter hook `crm.lead.converting` (veto with `HookVetoException`; the caller gets 409) and events `crm.lead.created`, `converted` and `disqualified`, each with its `.async` twin. Core: `crm_leads`, routes under `/api/crm/leads`, activities on a lead (a call, email or meeting marks it contacted), and its activities moving to the deal and the person when it converts (WHIT-1457).
+
+Purely additive: one new interface only the host implements, one new class, one new filter hook and three new events.
+
 ## 1.180
 
 ACTIVITIES ON DEALS AND CONTACTS (design section 42 §8, CR.22-CR.23): `Crm\Activities`, a host service from the container, logs a note, call, email, meeting or task on a deal or a contact as a person with `deals:write` (`log()`), plans a next step when `due_at` is given, marks one done (`complete()`), and reads them (`get()`, `forDeal()`), as `Crm\Activity`. New event `crm.activity.logged`, with its `.async` twin. Core: `crm_activities`, the timeline of a deal or a contact (activities, stage changes, quotes, invoices and bookings), a deal's quotes and invoices, and due next steps and accepted quotes in Waiting for you (WHIT-1455).

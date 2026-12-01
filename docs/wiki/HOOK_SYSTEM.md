@@ -429,6 +429,13 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `crm.deal.owner_changed.async` | `CRM_DEAL_OWNER_CHANGED_ASYNC` | queued | 1.179 |  |  |
 | `crm.activity.logged` | `CRM_ACTIVITY_LOGGED` | observe | 1.180 | `tenant_id`, `activity_id`, `kind`, `deal_id`, `contact_id`, `planned`, `due_at`, `assignee_profile_id`, `acting_profile_id` | An activity was logged or planned on a deal or a contact, or a planned one marked done (SDK 1.180). |
 | `crm.activity.logged.async` | `CRM_ACTIVITY_LOGGED_ASYNC` | queued | 1.180 |  |  |
+| `crm.lead.converting` | `CRM_LEAD_CONVERTING` | veto | 1.181 | `tenant_id`, `lead_id`, `source`, `owner_profile_id`, `acting_profile_id` | Before a lead is converted; refuse with HookVetoException and the caller gets 409 with your reason (SDK 1.181). |
+| `crm.lead.created` | `CRM_LEAD_CREATED` | observe | 1.181 | `tenant_id`, `lead_id`, `source`, `status`, `owner_profile_id`, `contact_id`, `deal_id`, `acting_profile_id` | A lead was captured by a person, a form, a plugin or an accepted proposal (SDK 1.181). |
+| `crm.lead.created.async` | `CRM_LEAD_CREATED_ASYNC` | queued | 1.181 |  |  |
+| `crm.lead.converted` | `CRM_LEAD_CONVERTED` | observe | 1.181 | `tenant_id`, `lead_id`, `source`, `status`, `owner_profile_id`, `contact_id`, `company_id`, `deal_id`, `acting_profile_id` | A lead became a contact, a company and (unless asked not to) a deal (SDK 1.181). |
+| `crm.lead.converted.async` | `CRM_LEAD_CONVERTED_ASYNC` | queued | 1.181 |  |  |
+| `crm.lead.disqualified` | `CRM_LEAD_DISQUALIFIED` | observe | 1.181 | `tenant_id`, `lead_id`, `source`, `status`, `owner_profile_id`, `contact_id`, `deal_id`, `reason`, `acting_profile_id` | A lead was marked not a fit, with a short reason (SDK 1.181). |
+| `crm.lead.disqualified.async` | `CRM_LEAD_DISQUALIFIED_ASYNC` | queued | 1.181 |  |  |
 
 ### Accounting
 

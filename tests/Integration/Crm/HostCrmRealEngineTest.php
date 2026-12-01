@@ -10,6 +10,8 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Crm\Deals as CoreDeals;
 use Whity\Core\Crm\Host\HostCrmGuard;
 use Whity\Core\Crm\Host\HostDeals;
+use Whity\Core\Crm\Host\HostLeads;
+use Whity\Core\Crm\Leads as CoreLeads;
 use Whity\Core\Crm\Host\HostPipelines;
 use Whity\Core\Crm\Pipelines as CorePipelines;
 use Whity\Core\Inventory\InventoryDb;
@@ -33,6 +35,7 @@ final class HostCrmRealEngineTest extends TestCase
     private array $granted = [CorePermissions::DEALS_WRITE];
     private HostDeals $deals;
     private HostPipelines $pipelines;
+    private HostLeads $leads;
 
     protected function setUp(): void
     {
@@ -56,7 +59,9 @@ final class HostCrmRealEngineTest extends TestCase
             fn (): ?int => $this->workspace,
         );
         $this->pipelines = new HostPipelines($pipelines, $guard);
-        $this->deals = new HostDeals(new CoreDeals($db, $pipelines, new SequenceCounters($this->pdo), static fn (int $t): string => 'USD'), $guard);
+        $coreDeals = new CoreDeals($db, $pipelines, new SequenceCounters($this->pdo), static fn (int $t): string => 'USD');
+        $this->deals = new HostDeals($coreDeals, $guard);
+        $this->leads = new HostLeads(new CoreLeads($db, $coreDeals, static fn (int $t): string => 'USD'), $guard);
     }
 
     public function testAPluginAddsMovesAndWinsADealAsAPerson(): void
@@ -74,6 +79,34 @@ final class HostCrmRealEngineTest extends TestCase
         self::assertSame('won', $this->deals->win(self::AMRO, $deal->id, 1500)->status);
         self::assertSame(1500, $this->deals->get($deal->id)->valueMinor);
         self::assertCount(1, $this->deals->list(['status' => 'won']));
+    }
+
+    public function testAPluginCapturesAndConvertsALead(): void
+    {
+        $this->granted = [CorePermissions::LEADS_WRITE];
+        $lead = $this->leads->capture(self::AMRO, ['name' => 'Ibrahim Mansour', 'interest' => 'Office breakfasts'], 'chat-plugin', 'chat:812', 'chat:812');
+        self::assertSame('chat-plugin', $lead->source);
+        self::assertSame('chat:812', $lead->sourceRef);
+        self::assertSame($lead->id, $this->leads->capture(self::AMRO, ['name' => 'Again'], 'chat-plugin', null, 'chat:812')->id, 'the ref makes it once');
+        self::assertCount(1, $this->leads->list());
+
+        try {
+            $this->leads->convert(self::AMRO, $lead->id);
+            self::fail('a deal needs deals:write');
+        } catch (CrmRejected $e) {
+            self::assertSame(CrmRejected::FORBIDDEN, $e->reason);
+        }
+        $result = $this->leads->convert(self::AMRO, $lead->id, ['create_deal' => false]);
+        self::assertSame('converted', $result['lead']->status);
+        self::assertNull($result['deal_id']);
+        self::assertSame($result['contact_id'], $this->leads->get($lead->id)->contactId);
+
+        try {
+            $this->leads->disqualify(self::AMRO, $lead->id, 'Too late');
+            self::fail('closed');
+        } catch (CrmRejected $e) {
+            self::assertSame(CrmRejected::CONFLICT, $e->reason);
+        }
     }
 
     public function testRefusalsCarryAStableReason(): void

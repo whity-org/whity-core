@@ -20,6 +20,7 @@ final class CrmApiSchemas
         $tags = ['crm'];
         $deal = self::data(SchemaBuilder::ref('CrmDeal'));
         $pipeline = self::data(SchemaBuilder::ref('CrmPipeline'));
+        $lead = self::data(SchemaBuilder::ref('CrmLead'));
         $reasons = self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('CrmLostReason')]], ['data']);
         $notFound = [404 => self::error('Not found, or not yours to see')];
         $refused = [409 => self::error('Not possible in its state, or a rule refused it'), 422 => self::error('A value that doesn\'t look right')];
@@ -260,6 +261,74 @@ final class CrmApiSchemas
                 'tags' => $tags,
                 'responses' => [200 => self::json('The deal\'s invoices', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('CrmDealInvoice')]], ['data']))] + $refused + $notFound + self::auth(),
             ]),
+            self::route('GET', '/api/crm/leads', 'leads:read', [
+                'summary' => 'List leads',
+                'description' => 'Open leads (new and contacted), newest first, or those with `status`. With own-deals-only on, a person who doesn\'t manage deals sees the leads they own.',
+                'tags' => $tags,
+                'parameters' => [
+                    self::param('status', 'string', 'new, contacted, converted or disqualified.'),
+                    self::param('owner', 'string', '`me`, or a profile id.'),
+                    self::param('source', 'string', 'Where they came from: manual, form, import, or a plugin\'s key.'),
+                    self::param('q', 'string', 'Words in the name, company, email or mobile.'),
+                    self::param('limit', 'integer', 'At most this many (50 by default, up to 500).'),
+                    self::param('offset', 'integer', 'Skip this many, for the next page.'),
+                ],
+                'responses' => [200 => self::json('The leads', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('CrmLead')], 'total' => self::int()], ['data', 'total']))] + [422 => self::error('A value that doesn\'t look right')] + self::auth(),
+            ]),
+            self::route('POST', '/api/crm/leads', 'leads:write', [
+                'summary' => 'Add a lead',
+                'description' => 'Someone interested who is not a customer yet. Numbers are tidied and the email checked; contacts and open leads with the same email or mobile come back in `duplicates`, never merged. '
+                    . 'The same `external_ref` returns the lead made before (200).',
+                'tags' => $tags,
+                'request' => 'CrmLeadRequest',
+                'responses' => [201 => self::json('The lead', $lead), 200 => self::json('The lead made before with this external_ref', $lead)] + $refused + self::auth(),
+            ]),
+            self::route('GET', '/api/crm/leads/{id:\d+}', 'leads:read', [
+                'summary' => 'Get a lead',
+                'description' => 'With `duplicates`: contacts and open leads with the same email or mobile.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The lead', $lead)] + $notFound + self::auth(),
+            ]),
+            self::route('PATCH', '/api/crm/leads/{id:\d+}', 'leads:write', [
+                'summary' => 'Change an open lead',
+                'description' => 'Its details, its owner (its owner or a manager), or its status between new and contacted.',
+                'tags' => $tags,
+                'request' => 'CrmLeadUpdateRequest',
+                'responses' => [200 => self::json('The lead', $lead)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/crm/leads/{id:\d+}/convert', 'leads:write', [
+                'summary' => 'Convert a lead into a contact, a company and a deal',
+                'description' => 'In one step: the person (`contact_id`, or a match by email or mobile, or a new contact), the company when there is a company name (`company_id`, or one by name, or a new one), '
+                    . 'and a deal unless `create_deal` is false (that needs deals:write too). The lead\'s activities move to the deal and the person. A plugin may refuse (409, `vetoed`).',
+                'tags' => $tags,
+                'request' => 'CrmLeadConvertRequest',
+                'responses' => [200 => self::json('What it became', self::data(self::object([
+                    'lead' => SchemaBuilder::ref('CrmLead'), 'contact_id' => self::int(), 'company_id' => self::int(true), 'deal_id' => self::int(true),
+                ], ['lead', 'contact_id', 'company_id', 'deal_id'])))] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/crm/leads/{id:\d+}/disqualify', 'leads:write', [
+                'summary' => 'Mark a lead not a fit',
+                'tags' => $tags,
+                'request' => 'CrmLeadDisqualifyRequest',
+                'responses' => [200 => self::json('The lead', $lead)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('GET', '/api/crm/leads/{id:\d+}/timeline', 'leads:read', [
+                'summary' => 'A lead\'s timeline',
+                'description' => 'Its notes, calls, emails, meetings and tasks: planned ones in `next`, the rest in `items`, newest first.',
+                'tags' => $tags,
+                'parameters' => [
+                    self::param('only', 'string', 'Comma-separated item types to keep.'),
+                    self::param('before', 'string', 'Only items before this time (ISO 8601).'),
+                ],
+                'responses' => [200 => self::json('The timeline', self::data(SchemaBuilder::ref('CrmTimeline')))] + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/crm/leads/{id:\d+}/activities', 'leads:write', [
+                'summary' => 'Log or plan an activity on a lead',
+                'description' => 'As on a deal. A call, email or meeting that happened marks a new lead contacted.',
+                'tags' => $tags,
+                'request' => 'CrmLeadActivityRequest',
+                'responses' => [201 => self::json('The activity', self::data(SchemaBuilder::ref('CrmActivity')))] + $refused + $notFound + self::auth(),
+            ]),
             self::route('GET', '/api/crm/people', 'deals:read', [
                 'summary' => 'Who can own a deal',
                 'description' => 'The workspace\'s staff, by name, for choosing an owner. Never its customers.',
@@ -285,6 +354,17 @@ final class CrmApiSchemas
     /** @return array<string, array<string, mixed>> */
     public static function components(): array
     {
+        $leadFields = [
+            'name' => self::str() + ['maxLength' => 200, 'description' => 'Who they are.'],
+            'company_name' => self::str() + ['maxLength' => 200, 'description' => 'Where they work, if they said.'],
+            'email' => self::str() + ['maxLength' => 320, 'description' => 'Their email address.'],
+            'mobile' => self::str() + ['maxLength' => 40, 'description' => 'Their mobile number; tidied.'],
+            'phone' => self::str() + ['maxLength' => 40, 'description' => 'Another number; tidied.'],
+            'interest' => self::str() + ['maxLength' => 1000, 'description' => 'What they asked about.'],
+            'estimated_value_minor' => self::int() + ['description' => 'A guess at its worth, in the currency\'s smallest unit.'],
+            'currency' => self::str() + ['description' => 'A three-letter code; the workspace\'s by default.'],
+            'owner_profile_id' => self::int(true) + ['description' => 'Who follows it up; you by default.'],
+        ];
         $names = self::object(['en' => self::str(), 'ar' => self::str()], []);
         $name = ['description' => 'Text, or {"en": …, "ar": …}. Text alone sets the English and keeps the Arabic.', 'oneOf' => [self::str(), $names]];
         $stageFields = [
@@ -478,6 +558,62 @@ final class CrmApiSchemas
             ], []),
             'CrmDealQuoteRequest' => self::object(['quote_id' => self::int() + ['description' => 'The quote to put on the deal.']], ['quote_id']),
             'CrmDealInvoiceRequest' => self::object(['invoice_id' => self::int() + ['description' => 'The sales invoice or credit note to put on the deal.']], ['invoice_id']),
+            'CrmLead' => self::object([
+                'id' => self::int(), 'name' => self::str(), 'company_name' => self::str(), 'email' => self::str(), 'mobile' => self::str(), 'phone' => self::str(),
+                'interest' => self::str() + ['description' => 'What they asked about.'],
+                'estimated_value_minor' => self::int() + ['description' => 'A guess at its worth, in the currency\'s smallest unit.'],
+                'currency' => self::str(),
+                'source' => self::str() + ['description' => 'Where it came from: manual, form, import, or a plugin\'s key.'],
+                'source_ref' => self::str(true) + ['description' => 'What it came from, such as a form submission or a conversation.'],
+                'status' => self::str() + ['description' => '`new`, `contacted`, `converted` or `disqualified`.'],
+                'owner_profile_id' => self::int(true), 'owner_name' => self::str(true),
+                'disqualify_reason' => self::str(),
+                'contact_id' => self::int(true) + ['description' => 'Once converted: the person it became.'],
+                'deal_id' => self::int(true) + ['description' => 'Once converted: its deal, if one was made.'],
+                'converted_at' => self::str(true),
+                'created_by_profile_id' => self::int(true), 'agent_id' => self::int(true), 'on_behalf_of_profile_id' => self::int(true),
+                'external_ref' => self::str(true), 'owner_plugin' => self::str(true),
+                'created_at' => self::str(), 'updated_at' => self::str(),
+                'duplicates' => ['type' => 'array', 'description' => 'Contacts and open leads with the same email or mobile (on a single lead).', 'items' => self::object([
+                    'type' => self::str() + ['description' => '`contact` or `lead`.'], 'id' => self::int(), 'name' => self::str(),
+                    'match' => self::str() + ['description' => '`email` or `mobile`.'],
+                ], ['type', 'id', 'name', 'match'])],
+            ], ['id', 'name', 'currency', 'source', 'status', 'created_at']),
+            'CrmLeadRequest' => self::object($leadFields + [
+                'source' => self::str() + ['description' => 'Where it came from: manual (the default), form, import, or a plugin\'s key.'],
+                'source_ref' => self::str(true) + ['maxLength' => 128, 'description' => 'What it came from, such as a form submission.'],
+                'external_ref' => self::str(true) + ['maxLength' => 128, 'description' => 'Your own reference: the same one returns the lead made before.'],
+            ], ['name']),
+            'CrmLeadUpdateRequest' => self::object($leadFields + [
+                'status' => self::str() + ['description' => '`new` or `contacted`. Convert it, or mark it not a fit, with their own calls.'],
+            ], []),
+            'CrmLeadConvertRequest' => self::object([
+                'contact_id' => self::int(true) + ['description' => 'The person it is; otherwise a contact with its email or mobile, or a new one.'],
+                'company_id' => self::int(true) + ['description' => 'The company; otherwise one with its company name, or a new one.'],
+                'create_deal' => self::bool() + ['description' => 'False to convert without a deal. True by default.'],
+                'deal' => self::object([
+                    'title' => self::str() + ['description' => 'The deal\'s title; the lead\'s interest by default.'],
+                    'pipeline_id' => self::int(true) + ['description' => 'The pipeline; the first one by default.'],
+                    'stage_id' => self::int(true) + ['description' => 'The stage; the pipeline\'s first by default.'],
+                    'value_minor' => self::int() + ['description' => 'Its value; the lead\'s estimate by default.'],
+                    'currency' => self::str() + ['description' => 'Its currency; the lead\'s by default.'],
+                    'expected_close_on' => self::str(true) + ['description' => 'When it should close (YYYY-MM-DD).'],
+                    'owner_profile_id' => self::int(true) + ['description' => 'Its owner; the lead\'s by default.'],
+                ], []) + ['description' => 'The deal to make, when one is made; every field has a default.'],
+            ], []),
+            'CrmLeadDisqualifyRequest' => self::object(['reason' => self::str() + ['maxLength' => 500, 'description' => 'Why it is not a fit, in a few words.']], ['reason']),
+            'CrmLeadActivityRequest' => self::object([
+                'kind' => self::str() + ['description' => '`note` (the default), `call`, `email`, `meeting` or `task`.'],
+                'subject' => self::str() + ['maxLength' => 200, 'description' => 'A short line, such as "Called back".'],
+                'body' => self::str() + ['maxLength' => 10000, 'description' => 'The note, or what was said.'],
+                'outcome' => self::str() + ['description' => 'For a call: reached, no_answer, left_message or busy.'],
+                'direction' => self::str() + ['description' => 'in or out, for calls and emails.'],
+                'duration_minutes' => self::int(true) + ['description' => 'How long it took, 0 to 1440.'],
+                'occurred_at' => self::str(true) + ['description' => 'When it happened (ISO 8601); now by default.'],
+                'due_at' => self::str(true) + ['description' => 'When it is due (ISO 8601): makes it a planned next step.'],
+                'assignee_profile_id' => self::int(true) + ['description' => 'Who does a planned one; you by default.'],
+                'mentions' => ['type' => 'array', 'items' => self::int(), 'description' => 'Profile ids of the people the text mentions; they are told.'],
+            ], []),
             'CrmSettings' => self::object([
                 'own_deals_only' => self::bool() + ['description' => 'True: people who don\'t manage deals see and change only their own.'],
             ], []),
