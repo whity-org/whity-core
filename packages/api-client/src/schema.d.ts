@@ -21372,6 +21372,12 @@ export interface components {
             external_ref?: string | null;
             owner_plugin?: string | null;
             archived_at?: string | null;
+            /** @description A win waiting for the crm.deal_won route's approval; the deal stays open meanwhile. */
+            win_pending?: boolean;
+            /** @description The route a pending win is waiting on. */
+            win_route_id?: number | null;
+            /** @description The value the pending win was put forward with. */
+            win_value_minor?: number | null;
             created_at: string;
             updated_at: string;
             people?: {

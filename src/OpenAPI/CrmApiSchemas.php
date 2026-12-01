@@ -509,6 +509,9 @@ final class CrmApiSchemas
                 'rank' => self::str(),
                 'created_by_profile_id' => self::int(true), 'agent_id' => self::int(true), 'on_behalf_of_profile_id' => self::int(true),
                 'external_ref' => self::str(true), 'owner_plugin' => self::str(true), 'archived_at' => self::str(true),
+                'win_pending' => self::bool() + ['description' => 'A win waiting for the crm.deal_won route\'s approval; the deal stays open meanwhile.'],
+                'win_route_id' => self::int(true) + ['description' => 'The route a pending win is waiting on.'],
+                'win_value_minor' => self::int(true) + ['description' => 'The value the pending win was put forward with.'],
                 'created_at' => self::str(), 'updated_at' => self::str(),
                 'people' => ['type' => 'array', 'items' => self::object([
                     'contact_id' => self::int(), 'name' => self::str(), 'kind' => self::str(), 'job_title' => self::str(),
