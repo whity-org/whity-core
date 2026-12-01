@@ -606,6 +606,50 @@ final class Events
     public const SALES_QUOTE_CANCELLED = 'sales.quote.cancelled';
     public const SALES_QUOTE_CANCELLED_ASYNC = 'sales.quote.cancelled.async';
 
+    // ---- the sales pipeline (SDK 1.179, WHIT-1451, design section 42 §11.2) ----
+    /**
+     * FILTER hook, before an open deal moves to another stage (by a person,
+     * a drag, an accepted proposal or a plugin). Payload: `tenant_id`,
+     * `deal_id`, `number`, `pipeline_id`, `from_stage_id`, `to_pipeline_id`,
+     * `to_stage_id`, `value_minor`, `currency`, `acting_profile_id`. Return
+     * the payload unchanged; refuse with {@see HookVetoException} ("Proposal
+     * sent needs a sent quote"): the caller gets 409 and your reason.
+     */
+    public const CRM_DEAL_STAGE_CHANGING = 'crm.deal.stage_changing';
+    /**
+     * FILTER hook, before a deal is marked won or lost. Payload as
+     * `crm.deal.stage_changing` without the `to_*` keys, plus `to_status`
+     * (`won` or `lost`) and, when lost, `lost_reason_id`. Refuse with
+     * {@see HookVetoException}: the caller gets 409 and your reason.
+     */
+    public const CRM_DEAL_CLOSING = 'crm.deal.closing';
+    /**
+     * A deal was added. This and every `crm.deal.*` notification below carry
+     * `tenant_id`, `deal_id`, `number`, `title`, `pipeline_id`, `stage_id`,
+     * `status` (`open`, `won`, `lost`), `value_minor`, `currency`,
+     * `owner_profile_id`, `contact_id`, `company_id` and `acting_profile_id`.
+     */
+    public const CRM_DEAL_CREATED = 'crm.deal.created';
+    public const CRM_DEAL_CREATED_ASYNC = 'crm.deal.created.async';
+    /** Its title, value, close date, chance or people changed. Also carries `changed` (the field names). */
+    public const CRM_DEAL_UPDATED = 'crm.deal.updated';
+    public const CRM_DEAL_UPDATED_ASYNC = 'crm.deal.updated.async';
+    /** Moved to another stage or pipeline. Also carries `from_pipeline_id` and `from_stage_id`. */
+    public const CRM_DEAL_STAGE_CHANGED = 'crm.deal.stage_changed';
+    public const CRM_DEAL_STAGE_CHANGED_ASYNC = 'crm.deal.stage_changed.async';
+    /** Marked won. */
+    public const CRM_DEAL_WON = 'crm.deal.won';
+    public const CRM_DEAL_WON_ASYNC = 'crm.deal.won.async';
+    /** Marked lost. Also carries `lost_reason_id` and `lost_note`. */
+    public const CRM_DEAL_LOST = 'crm.deal.lost';
+    public const CRM_DEAL_LOST_ASYNC = 'crm.deal.lost.async';
+    /** A won or lost deal was opened again, back in its stage. Also carries `from_status`. */
+    public const CRM_DEAL_REOPENED = 'crm.deal.reopened';
+    public const CRM_DEAL_REOPENED_ASYNC = 'crm.deal.reopened.async';
+    /** Handed to another person. Also carries `from_owner_profile_id`. */
+    public const CRM_DEAL_OWNER_CHANGED = 'crm.deal.owner_changed';
+    public const CRM_DEAL_OWNER_CHANGED_ASYNC = 'crm.deal.owner_changed.async';
+
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**
      * An owner closed a commission period: its totals are frozen. Payload:

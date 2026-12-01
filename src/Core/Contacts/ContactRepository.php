@@ -27,13 +27,19 @@ final class ContactRepository
         'payment_terms' => 200,
         'address' => 1000,
         'notes' => 4000,
+        'job_title' => 150,
+        'website' => 300,
     ];
+
+    /** What a contact is (migration 375, design section 42 §4.3): a person or a company. */
+    public const KINDS = ['person', 'company'];
 
     /** The keys an import or a lookup may match an existing contact on. */
     public const MATCH_KEYS = ['tax_number', 'mobile', 'email', 'name'];
 
     private const COLUMNS = 'id, tenant_id, is_customer, is_supplier, name, contact_person, email, mobile, phone,
-        tax_number, payment_terms, address, notes, profile_id, created_by_profile_id, archived_at, created_at, updated_at';
+        tax_number, payment_terms, address, notes, profile_id, created_by_profile_id, archived_at, created_at, updated_at,
+        kind, company_id, job_title, website, owner_profile_id';
 
     public function __construct(private readonly PDO $db)
     {
@@ -286,7 +292,7 @@ final class ContactRepository
     }
 
     /**
-     * @param array{kind?: ?string, tag_id?: ?int, q?: ?string, archived?: bool, ids?: ?list<int>, extra?: list<array{0: string, 1: array<string, mixed>}>} $filter
+     * @param array{kind?: ?string, company_id?: ?int, tag_id?: ?int, q?: ?string, archived?: bool, ids?: ?list<int>, extra?: list<array{0: string, 1: array<string, mixed>}>} $filter
      * @return array{0: string, 1: array<string, mixed>}
      */
     private function where(int $tenantId, array $filter): array
@@ -299,6 +305,14 @@ final class ContactRepository
             $where[] = 'c.is_customer = TRUE';
         } elseif ($kind === 'supplier') {
             $where[] = 'c.is_supplier = TRUE';
+        } elseif ($kind === 'person' || $kind === 'company') {
+            $where[] = 'c.kind = :contact_kind';
+            $params[':contact_kind'] = $kind;
+        }
+        $companyId = $filter['company_id'] ?? null;
+        if (is_int($companyId) && $companyId > 0) {
+            $where[] = 'c.company_id = :company_id';
+            $params[':company_id'] = $companyId;
         }
         $tagId = $filter['tag_id'] ?? null;
         if (is_int($tagId) && $tagId > 0) {
@@ -358,8 +372,76 @@ final class ContactRepository
         if (array_key_exists('profile_id', $fields)) {
             $out['profile_id'] = $fields['profile_id'] === null ? null : (int) $fields['profile_id'];
         }
+        if (array_key_exists('kind', $fields)) {
+            $out['kind'] = (string) $fields['kind'];
+        }
+        foreach (['company_id', 'owner_profile_id'] as $column) {
+            if (array_key_exists($column, $fields)) {
+                $out[$column] = $fields[$column] === null ? null : (int) $fields[$column];
+            }
+        }
 
         return $out;
+    }
+
+    /**
+     * Names of contacts in this workspace, by id (for a company's name on its people).
+     *
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    public function namesFor(int $tenantId, array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $in = [];
+        $params = [':tenant_id' => $tenantId];
+        foreach ($ids as $i => $id) {
+            $in[] = ':n' . $i;
+            $params[':n' . $i] = $id;
+        }
+        $stmt = $this->db->prepare('SELECT id, name FROM contacts WHERE tenant_id = :tenant_id AND id IN (' . implode(', ', $in) . ')');
+        $this->bind($stmt, $params);
+        $stmt->execute();
+        $names = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $names[(int) $row['id']] = (string) $row['name'];
+        }
+
+        return $names;
+    }
+
+    /**
+     * The people who work at a company, by name.
+     *
+     * @return list<array{id: int, name: string, job_title: string, email: string, mobile: string}>
+     */
+    public function peopleAt(int $tenantId, int $companyId, int $limit = 200): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, name, job_title, email, mobile FROM contacts
+              WHERE tenant_id = :tenant_id AND company_id = :company_id AND archived_at IS NULL
+              ORDER BY LOWER(name), id LIMIT ' . max(1, min(500, $limit))
+        );
+        $this->bind($stmt, [':tenant_id' => $tenantId, ':company_id' => $companyId]);
+        $stmt->execute();
+
+        return array_values(array_map(static fn (array $r): array => [
+            'id' => (int) $r['id'], 'name' => (string) $r['name'], 'job_title' => (string) $r['job_title'],
+            'email' => (string) $r['email'], 'mobile' => (string) $r['mobile'],
+        ], $stmt->fetchAll(PDO::FETCH_ASSOC)));
+    }
+
+    /** How many contacts say they work at this company. */
+    public function countPeopleAt(int $tenantId, int $companyId): int
+    {
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM contacts WHERE tenant_id = :tenant_id AND company_id = :company_id');
+        $this->bind($stmt, [':tenant_id' => $tenantId, ':company_id' => $companyId]);
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn();
     }
 
     /** @param array<string, mixed> $params */

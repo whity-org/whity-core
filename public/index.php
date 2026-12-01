@@ -6032,6 +6032,62 @@ $router->register('PATCH',  '/api/sales/settings',                   [$salesQuot
 $router->register('GET',    '/api/public/quotes/{token:[a-f0-9]{64}}',         [$salesQuotesHandler, 'publicShow'],    null);
 $router->register('POST',   '/api/public/quotes/{token:[a-f0-9]{64}}/accept',  [$salesQuotesHandler, 'publicAccept'],  null);
 $router->register('POST',   '/api/public/quotes/{token:[a-f0-9]{64}}/decline', [$salesQuotesHandler, 'publicDecline'], null);
+// WHIT-1451: the sales pipeline (design section 42, CR.7-CR.17). Pipelines
+// and their stages, lost reasons and deals; with crm.own_deals_only on, a
+// person without deals:manage sees only their own deals.
+$crmPipelines = new \Whity\Core\Crm\Pipelines($inventoryDb);
+$crmDeals = new \Whity\Core\Crm\Deals(
+    $inventoryDb,
+    $crmPipelines,
+    new \Whity\Database\SequenceCounters($db->getPdo()),
+    $inventoryItems->currencyFor(...),
+    $hookManager,
+);
+\Whity\register_service(\Whity\Core\Crm\Pipelines::class, $crmPipelines); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Core\Crm\Deals::class, $crmDeals); // @phpstan-ignore-line
+$customFieldRecordTypes->register(new \Whity\Core\CustomFields\CustomFieldRecordType(
+    \Whity\Core\Crm\Deals::RECORD_TYPE,
+    'Deals',
+    'الصفقات',
+    CorePermissions::DEALS_READ,
+    CorePermissions::DEALS_WRITE,
+    static fn (int $tenantId, int $id): bool => $inventoryDb->one('SELECT id FROM crm_deals WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]) !== null,
+    \Whity\Core\Crm\Deals::RESERVED_KEYS,
+));
+$crmOwnDealsOnly = static fn (int $tenantId): bool => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::CRM_OWN_DEALS_ONLY] ?? 'false') === 'true';
+$crmGuard = new \Whity\Core\Crm\Host\HostCrmGuard(
+    $inventoryDb,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    $crmOwnDealsOnly,
+);
+\Whity\register_service(\Whity\Sdk\Crm\Pipelines::class, new \Whity\Core\Crm\Host\HostPipelines($crmPipelines, $crmGuard)); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Crm\Deals::class, new \Whity\Core\Crm\Host\HostDeals($crmDeals, $crmGuard)); // @phpstan-ignore-line
+$crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker);
+$router->register('GET',    '/api/crm/pipelines',                        [$crmHandler, 'pipelines'],        null, null, CorePermissions::DEALS_READ);
+$router->register('POST',   '/api/crm/pipelines',                        [$crmHandler, 'createPipeline'],   null, null, CorePermissions::DEALS_MANAGE);
+$router->register('PATCH',  '/api/crm/pipelines/{id:\d+}',               [$crmHandler, 'updatePipeline'],   null, null, CorePermissions::DEALS_MANAGE);
+$router->register('POST',   '/api/crm/pipelines/{id:\d+}/archive',       [$crmHandler, 'archivePipeline'],  null, null, CorePermissions::DEALS_MANAGE);
+$router->register('POST',   '/api/crm/pipelines/{id:\d+}/restore',       [$crmHandler, 'restorePipeline'],  null, null, CorePermissions::DEALS_MANAGE);
+$router->register('GET',    '/api/crm/pipelines/{id:\d+}/summary',       [$crmHandler, 'summary'],          null, null, CorePermissions::DEALS_READ);
+$router->register('POST',   '/api/crm/pipelines/{id:\d+}/stages',        [$crmHandler, 'addStage'],         null, null, CorePermissions::DEALS_MANAGE);
+$router->register('POST',   '/api/crm/pipelines/{id:\d+}/stages/order',  [$crmHandler, 'orderStages'],      null, null, CorePermissions::DEALS_MANAGE);
+$router->register('PATCH',  '/api/crm/stages/{id:\d+}',                  [$crmHandler, 'updateStage'],      null, null, CorePermissions::DEALS_MANAGE);
+$router->register('POST',   '/api/crm/stages/{id:\d+}/archive',          [$crmHandler, 'archiveStage'],     null, null, CorePermissions::DEALS_MANAGE);
+$router->register('GET',    '/api/crm/lost-reasons',                     [$crmHandler, 'lostReasons'],      null, null, CorePermissions::DEALS_READ);
+$router->register('POST',   '/api/crm/lost-reasons',                     [$crmHandler, 'addLostReason'],    null, null, CorePermissions::DEALS_MANAGE);
+$router->register('PATCH',  '/api/crm/lost-reasons/{id:\d+}',            [$crmHandler, 'updateLostReason'], null, null, CorePermissions::DEALS_MANAGE);
+$router->register('GET',    '/api/crm/deals',                            [$crmHandler, 'deals'],            null, null, CorePermissions::DEALS_READ);
+$router->register('POST',   '/api/crm/deals',                            [$crmHandler, 'createDeal'],       null, null, CorePermissions::DEALS_WRITE);
+$router->register('GET',    '/api/crm/deals/{id:\d+}',                   [$crmHandler, 'deal'],             null, null, CorePermissions::DEALS_READ);
+$router->register('PATCH',  '/api/crm/deals/{id:\d+}',                   [$crmHandler, 'updateDeal'],       null, null, CorePermissions::DEALS_WRITE);
+$router->register('POST',   '/api/crm/deals/{id:\d+}/move',              [$crmHandler, 'moveDeal'],         null, null, CorePermissions::DEALS_WRITE);
+$router->register('POST',   '/api/crm/deals/{id:\d+}/win',               [$crmHandler, 'winDeal'],          null, null, CorePermissions::DEALS_WRITE);
+$router->register('POST',   '/api/crm/deals/{id:\d+}/lose',              [$crmHandler, 'loseDeal'],         null, null, CorePermissions::DEALS_WRITE);
+$router->register('POST',   '/api/crm/deals/{id:\d+}/reopen',            [$crmHandler, 'reopenDeal'],       null, null, CorePermissions::DEALS_WRITE);
+$router->register('POST',   '/api/crm/deals/{id:\d+}/archive',           [$crmHandler, 'archiveDeal'],      null, null, CorePermissions::DEALS_WRITE);
+$router->register('GET',    '/api/crm/people',                           [$crmHandler, 'people'],           null, null, CorePermissions::DEALS_READ);
+$router->register('GET',    '/api/crm/settings',                         [$crmHandler, 'showSettings'],     null, null, CorePermissions::DEALS_READ);
+$router->register('PATCH',  '/api/crm/settings',                         [$crmHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);
 $inventoryGuard = new \Whity\Core\Inventory\Host\HostInventoryGuard(
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),

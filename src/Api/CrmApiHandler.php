@@ -1,0 +1,365 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Api;
+
+use Whity\Auth\RoleChecker;
+use Whity\Core\Crm\CrmRejectedException;
+use Whity\Core\Crm\Deals;
+use Whity\Core\Crm\DealViewer;
+use Whity\Core\Crm\Pipelines;
+use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Request;
+use Whity\Core\Response;
+use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Tenant\TenantContext;
+use Whity\Http\JsonBody;
+
+/**
+ * The sales pipeline (WHIT-1451, design section 42, register CR.7-CR.17),
+ * under `/api/crm`: pipelines and their stages, lost reasons, deals (list,
+ * add, change, move, win, lose, reopen, archive), a pipeline's summary per
+ * stage, and the pipeline settings.
+ *
+ * Every route is gated in the router (`deals:read`, `deals:write`,
+ * `deals:manage`, `settings:write`). On top of that, with
+ * `crm.own_deals_only` on, a person without `deals:manage` sees and changes
+ * only the deals they own ({@see DealViewer}); another deal answers 404.
+ */
+final class CrmApiHandler
+{
+    private const MAX_PER_PAGE = 500;
+
+    public function __construct(
+        private readonly Pipelines $pipelines,
+        private readonly Deals $deals,
+        private readonly SettingsService $settings,
+        private readonly ?RoleChecker $roleChecker = null,
+    ) {
+    }
+
+    // ── pipelines ────────────────────────────────────────────────────────
+
+    public function pipelines(Request $request): Response
+    {
+        return $this->run($request, 'pipelines', function (int $tenantId) use ($request): Response {
+            $all = (self::query($request)['archived'] ?? '') === 'true';
+
+            return Response::json(['data' => $this->pipelines->list($tenantId, $all)]);
+        });
+    }
+
+    public function createPipeline(Request $request): Response
+    {
+        return $this->run($request, 'pipelines', fn (int $tenantId): Response => Response::json(['data' => $this->pipelines->create($tenantId, JsonBody::parsed($request))], 201));
+    }
+
+    /** @param array<string, string> $params */
+    public function updatePipeline(Request $request, array $params): Response
+    {
+        return $this->run($request, 'pipelines', fn (int $tenantId): Response => Response::json(['data' => $this->pipelines->update($tenantId, (int) $params['id'], JsonBody::parsed($request))]));
+    }
+
+    /** @param array<string, string> $params */
+    public function archivePipeline(Request $request, array $params): Response
+    {
+        return $this->run($request, 'pipelines', fn (int $tenantId): Response => Response::json(['data' => $this->pipelines->archive($tenantId, (int) $params['id'])]));
+    }
+
+    /** @param array<string, string> $params */
+    public function restorePipeline(Request $request, array $params): Response
+    {
+        return $this->run($request, 'pipelines', fn (int $tenantId): Response => Response::json(['data' => $this->pipelines->restore($tenantId, (int) $params['id'])]));
+    }
+
+    /** @param array<string, string> $params */
+    public function summary(Request $request, array $params): Response
+    {
+        return $this->run($request, 'summary', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $q = self::query($request);
+            $owner = null;
+            if (isset($q['owner'])) {
+                $owner = $q['owner'] === 'me' ? $actor : self::intParam($q['owner'], 'owner');
+            }
+
+            return Response::json(['data' => $this->deals->summary($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], $owner)]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function addStage(Request $request, array $params): Response
+    {
+        return $this->run($request, 'stages', fn (int $tenantId): Response => Response::json(['data' => $this->pipelines->addStage($tenantId, (int) $params['id'], JsonBody::parsed($request))], 201));
+    }
+
+    /** @param array<string, string> $params */
+    public function orderStages(Request $request, array $params): Response
+    {
+        return $this->run($request, 'stages', fn (int $tenantId): Response => Response::json([
+            'data' => $this->pipelines->reorderStages($tenantId, (int) $params['id'], JsonBody::parsed($request)['stage_ids'] ?? null),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function updateStage(Request $request, array $params): Response
+    {
+        return $this->run($request, 'stages', fn (int $tenantId): Response => Response::json(['data' => $this->pipelines->updateStage($tenantId, (int) $params['id'], JsonBody::parsed($request))]));
+    }
+
+    /** @param array<string, string> $params */
+    public function archiveStage(Request $request, array $params): Response
+    {
+        return $this->run($request, 'stages', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $to = JsonBody::parsed($request)['move_to_stage_id'] ?? null;
+            if ($to !== null && !is_int($to)) {
+                throw CrmRejectedException::field('move_to_stage_id', 'move_to_stage_id is a stage id');
+            }
+
+            return Response::json(['data' => $this->pipelines->archiveStage($tenantId, (int) $params['id'], $to, $actor)]);
+        });
+    }
+
+    // ── lost reasons ─────────────────────────────────────────────────────
+
+    public function lostReasons(Request $request): Response
+    {
+        return $this->run($request, 'lost reasons', function (int $tenantId) use ($request): Response {
+            $all = (self::query($request)['archived'] ?? '') === 'true';
+
+            return Response::json(['data' => $this->pipelines->lostReasons($tenantId, $all)]);
+        });
+    }
+
+    public function addLostReason(Request $request): Response
+    {
+        return $this->run($request, 'lost reasons', fn (int $tenantId): Response => Response::json([
+            'data' => $this->pipelines->addLostReason($tenantId, JsonBody::parsed($request)['name'] ?? null),
+        ], 201));
+    }
+
+    /** @param array<string, string> $params */
+    public function updateLostReason(Request $request, array $params): Response
+    {
+        return $this->run($request, 'lost reasons', fn (int $tenantId): Response => Response::json([
+            'data' => $this->pipelines->updateLostReason($tenantId, (int) $params['id'], JsonBody::parsed($request)),
+        ]));
+    }
+
+    // ── deals ────────────────────────────────────────────────────────────
+
+    public function deals(Request $request): Response
+    {
+        return $this->run($request, 'deals', function (int $tenantId, ?int $actor) use ($request): Response {
+            $q = self::query($request);
+            $filter = [];
+            foreach (['pipeline_id', 'stage_id', 'contact_id', 'company_id'] as $key) {
+                if (isset($q[$key])) {
+                    $filter[$key] = self::intParam($q[$key], $key);
+                }
+            }
+            if (isset($q['owner'])) {
+                $filter['owner_profile_id'] = $q['owner'] === 'me' ? ($actor ?? 0) : self::intParam($q['owner'], 'owner');
+            }
+            foreach (['status', 'q', 'close_from', 'close_to', 'sort', 'direction'] as $key) {
+                if (isset($q[$key]) && $q[$key] !== '') {
+                    $filter[$key] = $q[$key];
+                }
+            }
+            if (($q['archived'] ?? '') === 'true') {
+                $filter['archived'] = true;
+            }
+            $result = $this->deals->list(
+                $tenantId,
+                $this->viewer($tenantId, $actor),
+                $filter,
+                max(1, min(self::MAX_PER_PAGE, (int) ($q['limit'] ?? 50))),
+                max(0, (int) ($q['offset'] ?? 0)),
+            );
+
+            return Response::json($result);
+        });
+    }
+
+    public function createDeal(Request $request): Response
+    {
+        return $this->run($request, 'deal', function (int $tenantId, ?int $actor) use ($request): Response {
+            $body = JsonBody::parsed($request);
+            $result = $this->deals->create($tenantId, $this->viewer($tenantId, $actor), $actor, $body, [
+                'external_ref' => is_string($body['external_ref'] ?? null) && $body['external_ref'] !== '' ? $body['external_ref'] : null,
+            ]);
+
+            return Response::json(['data' => $result['deal']], $result['repeated'] ? 200 : 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function deal(Request $request, array $params): Response
+    {
+        return $this->run($request, 'deal', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->deals->get($tenantId, $this->viewer($tenantId, $actor), (int) $params['id']),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function updateDeal(Request $request, array $params): Response
+    {
+        return $this->run($request, 'deal', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->deals->update($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], JsonBody::parsed($request), $actor),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function moveDeal(Request $request, array $params): Response
+    {
+        return $this->run($request, 'deal', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->deals->move($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], JsonBody::parsed($request), $actor),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function winDeal(Request $request, array $params): Response
+    {
+        return $this->run($request, 'deal', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->deals->win($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], JsonBody::parsed($request), $actor),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function loseDeal(Request $request, array $params): Response
+    {
+        return $this->run($request, 'deal', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->deals->lose($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], JsonBody::parsed($request), $actor),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function reopenDeal(Request $request, array $params): Response
+    {
+        return $this->run($request, 'deal', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->deals->reopen($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], $actor),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function archiveDeal(Request $request, array $params): Response
+    {
+        return $this->run($request, 'deal', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $archived = JsonBody::parsed($request)['archived'] ?? true;
+            if (!is_bool($archived)) {
+                throw CrmRejectedException::field('archived', 'archived is true (hide it) or false (bring it back)');
+            }
+
+            return Response::json(['data' => $this->deals->archive($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], $archived)]);
+        });
+    }
+
+    /** The people who can own a deal, for the owner picker. */
+    public function people(Request $request): Response
+    {
+        return $this->run($request, 'people', fn (int $tenantId): Response => Response::json(['data' => $this->deals->owners($tenantId)]));
+    }
+
+    // ── settings ─────────────────────────────────────────────────────────
+
+    public function showSettings(Request $request): Response
+    {
+        return $this->run($request, 'settings', fn (int $tenantId): Response => Response::json(['data' => $this->settingsFor($tenantId)]));
+    }
+
+    public function updateSettings(Request $request): Response
+    {
+        return $this->run($request, 'settings', function (int $tenantId) use ($request): Response {
+            foreach (JsonBody::parsed($request) as $field => $value) {
+                if ($field !== 'own_deals_only') {
+                    throw CrmRejectedException::field((string) $field, $field . ' is not a pipeline setting');
+                }
+                if (!is_bool($value)) {
+                    throw CrmRejectedException::field('own_deals_only', 'own_deals_only is true or false');
+                }
+                $this->settings->setTenant($tenantId, SettingsRegistry::CRM_OWN_DEALS_ONLY, $value ? 'true' : 'false');
+            }
+
+            return Response::json(['data' => $this->settingsFor($tenantId)]);
+        });
+    }
+
+    // ── helpers ──────────────────────────────────────────────────────────
+
+    /** @return array{own_deals_only: bool} */
+    private function settingsFor(int $tenantId): array
+    {
+        return ['own_deals_only' => $this->ownDealsOnly($tenantId)];
+    }
+
+    private function ownDealsOnly(int $tenantId): bool
+    {
+        $effective = $this->settings->effective($tenantId);
+
+        return (string) ($effective[SettingsRegistry::CRM_OWN_DEALS_ONLY] ?? 'false') === 'true';
+    }
+
+    private function viewer(int $tenantId, ?int $actor): DealViewer
+    {
+        if ($actor === null) {
+            // An API key or a system call with no person: the router already checked deals:read.
+            return DealViewer::everyone();
+        }
+        $canManage = $this->roleChecker !== null && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::DEALS_MANAGE, $tenantId);
+
+        return DealViewer::person($actor, $this->ownDealsOnly($tenantId), $canManage);
+    }
+
+    private function run(Request $request, string $area, callable $work): Response
+    {
+        try {
+            $tenantId = TenantContext::getTenantId();
+            if ($tenantId === null || $tenantId === 0) {
+                return Response::error('A workspace is needed for the sales pipeline', 403);
+            }
+            $user = $request->user;
+            $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
+
+            return $work($tenantId, $actor);
+        } catch (CrmRejectedException $e) {
+            return Response::error($e->clientMessage, $e->status, $e->extra);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[CrmApiHandler] ' . $area . ' failed', $e);
+
+            return Response::error('Something went wrong with the sales pipeline. Try again.', 500);
+        }
+    }
+
+    private static function intParam(string $value, string $field): int
+    {
+        if (preg_match('/^[1-9][0-9]{0,9}$/', $value) !== 1) {
+            throw CrmRejectedException::field($field, "{$field} is an id");
+        }
+
+        return (int) $value;
+    }
+
+    /** @return array<string, string> */
+    private static function query(Request $request): array
+    {
+        $query = [];
+        foreach ($_GET as $k => $v) {
+            if (is_string($k) && is_string($v)) {
+                $query[$k] = $v;
+            }
+        }
+        $qs = parse_url($request->getPath(), PHP_URL_QUERY);
+        if (is_string($qs) && $qs !== '') {
+            parse_str($qs, $parsed);
+            foreach ($parsed as $k => $v) {
+                if (is_string($k) && is_string($v)) {
+                    $query[$k] = $v;
+                }
+            }
+        }
+
+        return $query;
+    }
+}

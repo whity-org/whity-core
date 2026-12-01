@@ -104,6 +104,9 @@ final class ContactService
         $api = self::toApi($row, $tags[$id] ?? []);
         $profileId = $row['profile_id'] === null ? null : (int) $row['profile_id'];
         $api['profile'] = $profileId === null ? null : ['id' => $profileId, 'display_name' => $this->contacts->profileName($profileId) ?? ''];
+        $api['company_name'] = $api['company_id'] === null ? null : ($this->contacts->namesFor($tenantId, [$api['company_id']])[$api['company_id']] ?? null);
+        $api['owner'] = $api['owner_profile_id'] === null ? null : ['id' => $api['owner_profile_id'], 'display_name' => $this->contacts->profileName($api['owner_profile_id']) ?? ''];
+        $api['people'] = $api['kind'] === 'company' ? $this->contacts->peopleAt($tenantId, $id) : [];
 
         $api['fields'] = $this->customFields?->values($tenantId, self::RECORD_TYPE, [$id])[$id] ?? (object) [];
 
@@ -113,7 +116,7 @@ final class ContactService
     /**
      * `$fieldFilters` are field key => value, from `field[<key>]=value` in the query string.
      *
-     * @param array{kind?: ?string, tag_id?: ?int, q?: ?string, archived?: bool, ids?: ?list<int>, extra?: list<array{0: string, 1: array<string, mixed>}>} $filter
+     * @param array{kind?: ?string, company_id?: ?int, tag_id?: ?int, q?: ?string, archived?: bool, ids?: ?list<int>, extra?: list<array{0: string, 1: array<string, mixed>}>} $filter
      * @param array<string, string> $fieldFilters
      * @return array{data: list<array<string, mixed>>, total: int}
      */
@@ -129,9 +132,11 @@ final class ContactService
         $ids = array_map(static fn (array $r): int => (int) $r['id'], $rows);
         $tags = $this->contacts->tagsFor($tenantId, $ids);
         $values = $this->customFields?->values($tenantId, self::RECORD_TYPE, $ids) ?? [];
+        $companies = $this->contacts->namesFor($tenantId, array_map(static fn (array $r): int => (int) ($r['company_id'] ?? 0), $rows));
         $data = [];
         foreach ($rows as $row) {
             $api = self::toApi($row, $tags[(int) $row['id']] ?? []);
+            $api['company_name'] = $api['company_id'] === null ? null : ($companies[$api['company_id']] ?? null);
             $api['fields'] = $values[(int) $row['id']] ?? (object) [];
             $data[] = $api;
         }
@@ -207,6 +212,44 @@ final class ContactService
                 $fields['profile_id'] = $profileId;
             }
         }
+        // Companies inside contacts (WHIT-1451, design section 42 §4.3, CR.6).
+        // `customer` and `supplier` are the list filter's words for is_customer
+        // and is_supplier; a body carrying them was always accepted and the
+        // word ignored, so it still is.
+        if (array_key_exists('kind', $input) && !in_array($input['kind'], ['customer', 'supplier'], true)) {
+            if (!in_array($input['kind'], ContactRepository::KINDS, true)) {
+                throw new ContactRejectedException('kind is person or company', 422, ['field' => 'kind']);
+            }
+            $fields['kind'] = $input['kind'];
+            if ($current !== null && $current['kind'] === 'company' && $input['kind'] === 'person') {
+                $people = $this->contacts->countPeopleAt($tenantId, (int) $current['id']);
+                if ($people > 0) {
+                    throw new ContactRejectedException("{$people} people work at this company. Move them first.", 409, ['field' => 'kind']);
+                }
+            }
+        }
+        if (array_key_exists('company_id', $input)) {
+            $companyId = $input['company_id'];
+            if ($companyId === null) {
+                $fields['company_id'] = null;
+            } else {
+                $company = is_int($companyId) && $companyId > 0 ? $this->contacts->find($tenantId, $companyId) : null;
+                if ($company === null || $company['kind'] !== 'company' || ($current !== null && (int) $current['id'] === $companyId)) {
+                    throw new ContactRejectedException('Choose a company in this workspace', 422, ['field' => 'company_id']);
+                }
+                $fields['company_id'] = $companyId;
+            }
+        }
+        if (array_key_exists('owner_profile_id', $input)) {
+            $owner = $input['owner_profile_id'];
+            if ($owner === null) {
+                $fields['owner_profile_id'] = null;
+            } elseif (!is_int($owner) || $owner <= 0 || !$this->contacts->isMemberProfile($tenantId, $owner)) {
+                throw new ContactRejectedException('That person is not in this workspace', 422, ['field' => 'owner_profile_id']);
+            } else {
+                $fields['owner_profile_id'] = $owner;
+            }
+        }
 
         return $fields;
     }
@@ -248,6 +291,9 @@ final class ContactService
         $api['is_customer'] = DbBool::of($row['is_customer']);
         $api['is_supplier'] = DbBool::of($row['is_supplier']);
         $api['profile_id'] = $row['profile_id'] === null ? null : (int) $row['profile_id'];
+        $api['kind'] = (string) ($row['kind'] ?? 'person');
+        $api['company_id'] = ($row['company_id'] ?? null) === null ? null : (int) $row['company_id'];
+        $api['owner_profile_id'] = ($row['owner_profile_id'] ?? null) === null ? null : (int) $row['owner_profile_id'];
         $api['tags'] = $tags;
         $api['archived'] = $row['archived_at'] !== null;
         $api['created_at'] = (string) $row['created_at'];

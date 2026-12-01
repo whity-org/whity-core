@@ -407,6 +407,27 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `calendar.commission.closed` | `CALENDAR_COMMISSION_CLOSED` | observe | 1.148 | `tenant_id`, `close_id`, `from`, `to`, `acting_profile_id`, `lines` | An owner closed a commission period (WHIT-1334). Carries `tenant_id`, `close_id`, `from`, `to`, `acting_profile_id` and `lines` (`profile_id`, `currency`, `bookings`, `sales_minor`, `commission_minor`). |
 | `calendar.commission.closed.async` | `CALENDAR_COMMISSION_CLOSED_ASYNC` | queued | 1.148 |  |  |
 
+### Sales pipeline
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `crm.deal.stage_changing` | `CRM_DEAL_STAGE_CHANGING` | veto | 1.179 | `tenant_id`, `deal_id`, `number`, `pipeline_id`, `from_stage_id`, `to_pipeline_id`, `to_stage_id`, `value_minor`, `currency`, `acting_profile_id` | Before an open deal moves to another stage (SDK 1.179). Throw `HookVetoException` to refuse it ("Proposal sent needs a sent quote"); the caller gets 409 with your reason. |
+| `crm.deal.closing` | `CRM_DEAL_CLOSING` | veto | 1.179 | `tenant_id`, `deal_id`, `number`, `pipeline_id`, `from_stage_id`, `to_status`, `lost_reason_id`, `value_minor`, `currency`, `acting_profile_id` | Before a deal is marked won or lost (`to_status`). Throw `HookVetoException` to refuse it (409 with your reason). |
+| `crm.deal.created` | `CRM_DEAL_CREATED` | observe | 1.179 | `tenant_id`, `deal_id`, `number`, `title`, `pipeline_id`, `stage_id`, `status`, `value_minor`, `currency`, `owner_profile_id`, `contact_id`, `company_id`, `acting_profile_id` | A deal was added. Every `crm.deal.*` notification carries this payload. |
+| `crm.deal.created.async` | `CRM_DEAL_CREATED_ASYNC` | queued | 1.179 |  |  |
+| `crm.deal.updated` | `CRM_DEAL_UPDATED` | observe | 1.179 |  | Its title, value, close date, chance or people changed. Also `changed` (the field names). |
+| `crm.deal.updated.async` | `CRM_DEAL_UPDATED_ASYNC` | queued | 1.179 |  |  |
+| `crm.deal.stage_changed` | `CRM_DEAL_STAGE_CHANGED` | observe | 1.179 |  | Moved to another stage or pipeline. Also `from_pipeline_id`, `from_stage_id`. |
+| `crm.deal.stage_changed.async` | `CRM_DEAL_STAGE_CHANGED_ASYNC` | queued | 1.179 |  |  |
+| `crm.deal.won` | `CRM_DEAL_WON` | observe | 1.179 |  | Marked won. |
+| `crm.deal.won.async` | `CRM_DEAL_WON_ASYNC` | queued | 1.179 |  |  |
+| `crm.deal.lost` | `CRM_DEAL_LOST` | observe | 1.179 |  | Marked lost. Also `lost_reason_id`, `lost_note`. |
+| `crm.deal.lost.async` | `CRM_DEAL_LOST_ASYNC` | queued | 1.179 |  |  |
+| `crm.deal.reopened` | `CRM_DEAL_REOPENED` | observe | 1.179 |  | A won or lost deal was opened again. Also `from_status`. |
+| `crm.deal.reopened.async` | `CRM_DEAL_REOPENED_ASYNC` | queued | 1.179 |  |  |
+| `crm.deal.owner_changed` | `CRM_DEAL_OWNER_CHANGED` | observe | 1.179 |  | Handed to another person. Also `from_owner_profile_id`. |
+| `crm.deal.owner_changed.async` | `CRM_DEAL_OWNER_CHANGED_ASYNC` | queued | 1.179 |  |  |
+
 ### Accounting
 
 | Event | Constant | Kind | Since | Payload | Notes |

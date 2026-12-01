@@ -179,6 +179,12 @@ final class CoreTables
         'sales_quotes' => '330_create_sales_quotes.php',
         'sales_quote_lines' => '330_create_sales_quotes.php',
         'sales_quote_conversions' => '330_create_sales_quotes.php',
+        'crm_pipelines' => '374_create_crm_pipeline.php',
+        'crm_stages' => '374_create_crm_pipeline.php',
+        'crm_lost_reasons' => '374_create_crm_pipeline.php',
+        'crm_deals' => '374_create_crm_pipeline.php',
+        'crm_deal_contacts' => '374_create_crm_pipeline.php',
+        'crm_deal_moves' => '374_create_crm_pipeline.php',
         // Company stamps (#1729).
         'company_stamps' => '336_create_company_stamps.php',
         'company_stamp_holders' => '336_create_company_stamps.php',

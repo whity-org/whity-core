@@ -536,6 +536,16 @@ final class CorePermissions
     // the target's own permission; approving is the route, never a permission.
     public const QUOTES_READ = 'quotes:read';
     public const QUOTES_WRITE = 'quotes:write';
+    // The sales pipeline (migration 374, WHIT-1451, design section 42, CR.17).
+    // Read and write go to every staff role that sees customers (anchor
+    // contacts:read); manage and reports to the roles that run the workspace.
+    // With crm.own_deals_only on, deals:manage is also what sees everyone's.
+    public const DEALS_READ = 'deals:read';
+    public const DEALS_WRITE = 'deals:write';
+    public const DEALS_MANAGE = 'deals:manage';
+    public const DEALS_REPORTS = 'deals:reports';
+    public const LEADS_READ = 'leads:read';
+    public const LEADS_WRITE = 'leads:write';
     // ACCOUNTING (migrations 344-346, WHIT-1318, design section 32). Read goes
     // to the roles that run the workspace; posting, closing and the settings
     // to the roles holding settings:write, and to each workspace's Accountant
@@ -719,6 +729,12 @@ final class CorePermissions
             self::PURCHASES_WRITE,
             self::QUOTES_READ,
             self::QUOTES_WRITE,
+            self::DEALS_READ,
+            self::DEALS_WRITE,
+            self::DEALS_MANAGE,
+            self::DEALS_REPORTS,
+            self::LEADS_READ,
+            self::LEADS_WRITE,
             self::ACCOUNTING_READ,
             self::ACCOUNTING_POST,
             self::ACCOUNTING_CLOSE,

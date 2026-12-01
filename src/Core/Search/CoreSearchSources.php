@@ -28,6 +28,7 @@ final class CoreSearchSources
             new PeopleSearchSource($db),
             new OusSearchSource($db),
             new ItemsSearchSource($db),
+            new DealsSearchSource($db),
         ];
     }
 

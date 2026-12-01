@@ -700,6 +700,12 @@ final class TenantOwnedTables
         'sales_quotes' => '330_create_sales_quotes.php',
         'sales_quote_lines' => '330_create_sales_quotes.php',
         'sales_quote_conversions' => '330_create_sales_quotes.php',
+        'crm_pipelines' => '374_create_crm_pipeline.php',
+        'crm_stages' => '374_create_crm_pipeline.php',
+        'crm_lost_reasons' => '374_create_crm_pipeline.php',
+        'crm_deals' => '374_create_crm_pipeline.php',
+        'crm_deal_contacts' => '374_create_crm_pipeline.php',
+        'crm_deal_moves' => '374_create_crm_pipeline.php',
         // Accounting (WHIT-1318, design section 32). Every query binds tenant_id;
         // acc_entries and acc_lines are append-only (a trigger refuses UPDATE and DELETE).
         'acc_books' => '344_create_accounting_chart.php',

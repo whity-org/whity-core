@@ -59,14 +59,15 @@ final class ContactsApiHandler
         return $this->run($request, 'list', function (int $tenantId) use ($request): Response {
             $q = self::query($request);
             $kind = $q['kind'] ?? null;
-            if ($kind !== null && !in_array($kind, ['customer', 'supplier'], true)) {
-                throw new ContactRejectedException('kind must be customer or supplier', 422, ['field' => 'kind']);
+            if ($kind !== null && !in_array($kind, ['customer', 'supplier', 'person', 'company'], true)) {
+                throw new ContactRejectedException('kind must be customer, supplier, person or company', 422, ['field' => 'kind']);
             }
             $page = max(1, (int) ($q['page'] ?? 1));
             $perPage = min(self::MAX_PER_PAGE, max(1, (int) ($q['per_page'] ?? 50)));
             $filter = [
                 'kind' => $kind,
                 'tag_id' => isset($q['tag_id']) ? (int) $q['tag_id'] : null,
+                'company_id' => isset($q['company_id']) ? (int) $q['company_id'] : null,
                 'q' => $q['q'] ?? null,
                 'archived' => ($q['archived'] ?? '') === 'true',
             ];
