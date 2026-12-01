@@ -245,7 +245,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
                 $byRoute[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
             }
         }
-        self::assertCount(10, $byRoute);
+        self::assertCount(11, $byRoute);
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         foreach ($byRoute as $route => $permission) {
             $expected = str_starts_with($route, 'GET ') ? 'accounting:read' : 'accounting:close';
@@ -319,7 +319,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
     {
         return str_contains($path, '/overview') || str_contains($path, '/profit-and-loss') || str_contains($path, '/balance-sheet')
             || str_contains($path, '/cash-flow') || str_contains($path, '/checklist') || str_contains($path, '/accounting/years')
-            || str_contains($path, '/accounting/export/');
+            || str_contains($path, '/accounting/export/') || str_contains($path, '/accounting/branches');
     }
 
     private static function isStockRoute(string $path): bool
