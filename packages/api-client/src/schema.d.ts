@@ -20721,11 +20721,8 @@ export interface components {
             is_supplier?: boolean;
             /** @description Link to a person in the workspace; null unlinks. */
             profile_id?: number | null;
-            /**
-             * @description A person or a company. A new contact is a person unless you say so.
-             * @enum {string}
-             */
-            kind?: "person" | "company";
+            /** @description `person` or `company`. A new contact is a person unless you say so. (`customer` and `supplier` are ignored here; use is_customer and is_supplier.) */
+            kind?: string;
             /** @description For a person: the company (a contact of kind company) they work at; null for none. */
             company_id?: number | null;
             /** @description Their role at the company, such as "Purchasing manager". */

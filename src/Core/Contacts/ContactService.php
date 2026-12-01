@@ -213,7 +213,10 @@ final class ContactService
             }
         }
         // Companies inside contacts (WHIT-1451, design section 42 §4.3, CR.6).
-        if (array_key_exists('kind', $input)) {
+        // `customer` and `supplier` are the list filter's words for is_customer
+        // and is_supplier; a body carrying them was always accepted and the
+        // word ignored, so it still is.
+        if (array_key_exists('kind', $input) && !in_array($input['kind'], ['customer', 'supplier'], true)) {
             if (!in_array($input['kind'], ContactRepository::KINDS, true)) {
                 throw new ContactRejectedException('kind is person or company', 422, ['field' => 'kind']);
             }

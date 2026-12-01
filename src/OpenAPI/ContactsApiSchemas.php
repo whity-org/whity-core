@@ -329,7 +329,7 @@ final class ContactsApiSchemas
                 'is_customer' => self::bool() + ['description' => 'They buy from the workspace. Default true on a new contact.'],
                 'is_supplier' => self::bool() + ['description' => 'The workspace buys from them. A contact can be both.'],
                 'profile_id' => self::int(true) + ['description' => 'Link to a person in the workspace; null unlinks.'],
-                'kind' => self::str() + ['enum' => ['person', 'company'], 'description' => 'A person or a company. A new contact is a person unless you say so.'],
+                'kind' => self::str() + ['description' => '`person` or `company`. A new contact is a person unless you say so. (`customer` and `supplier` are ignored here; use is_customer and is_supplier.)'],
                 'company_id' => self::int(true) + ['description' => 'For a person: the company (a contact of kind company) they work at; null for none.'],
                 'job_title' => self::str() + ['maxLength' => 150, 'description' => 'Their role at the company, such as "Purchasing manager".'],
                 'website' => self::str() + ['maxLength' => 300, 'description' => 'A company\'s website, such as example.com.'],

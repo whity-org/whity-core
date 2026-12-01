@@ -129280,11 +129280,7 @@
                     },
                     "kind": {
                         "type": "string",
-                        "enum": [
-                            "person",
-                            "company"
-                        ],
-                        "description": "A person or a company. A new contact is a person unless you say so."
+                        "description": "`person` or `company`. A new contact is a person unless you say so. (`customer` and `supplier` are ignored here; use is_customer and is_supplier.)"
                     },
                     "company_id": {
                         "type": "integer",

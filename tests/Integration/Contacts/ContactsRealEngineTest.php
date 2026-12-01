@@ -89,6 +89,9 @@ final class ContactsRealEngineTest extends TestCase
         self::assertSame(['Awss Haddad'], array_column($this->contacts->list(1, ['company_id' => $company['id']], 50, 0)['data'], 'name'));
         self::assertSame(['Example Café'], array_column($this->contacts->list(1, ['kind' => 'company'], 50, 0)['data'], 'name'));
 
+        // The list filter's words in `kind` are ignored, as they always were.
+        self::assertSame('person', $this->contacts->create(1, ['name' => 'Old client', 'kind' => 'customer'], 11)['kind']);
+
         // A person can't work at a person, and a company with people stays a company.
         foreach ([
             fn () => $this->contacts->create(1, ['name' => 'Wrong', 'company_id' => $person['id']], 11),

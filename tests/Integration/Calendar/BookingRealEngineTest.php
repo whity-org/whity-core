@@ -252,7 +252,9 @@ final class BookingRealEngineTest extends TestCase
     public function testConfirmedBookingsCountCustomersOncePerPersonAndNeverStaff(): void
     {
         $usage = new CustomerUsage($this->pdo, new EntitlementService(new TenantEntitlementRepository($this->pdo)), $this->settings);
-        $now = new DateTimeImmutable('2026-11-15 10:00:00', new DateTimeZone('UTC'));
+        // The month the bookings are served in: serving records the real month,
+        // so a fixed date here stopped matching on 1 December 2026.
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         foreach ([
             $this->service->book(1, $this->request('2026-11-16T10:00:00+03:00', 11)),
             $this->service->book(1, $this->request('2026-11-16T12:00:00+03:00', 11, ['customer_email' => 'LINA@example.com'])),
@@ -269,7 +271,9 @@ final class BookingRealEngineTest extends TestCase
     public function testAPhoneOnlyBookingCountsOncePerNumber(): void
     {
         $usage = new CustomerUsage($this->pdo, new EntitlementService(new TenantEntitlementRepository($this->pdo)), $this->settings);
-        $now = new DateTimeImmutable('2026-11-15 10:00:00', new DateTimeZone('UTC'));
+        // The month the bookings are served in: serving records the real month,
+        // so a fixed date here stopped matching on 1 December 2026.
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         foreach ([
             ['customer_email' => '', 'customer_phone' => '+962 79 000 0001', 'customer_name' => 'Ahmad Khalil'],
             ['customer_email' => '', 'customer_phone' => '962790000001', 'customer_name' => 'Ahmad'],
