@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Crm\Activities;
 use Whity\Core\Crm\CrmRejectedException;
+use Whity\Core\Crm\DealLinks;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Crm\Pipelines;
@@ -38,6 +40,8 @@ final class CrmApiHandler
         private readonly Deals $deals,
         private readonly SettingsService $settings,
         private readonly ?RoleChecker $roleChecker = null,
+        private readonly ?Activities $activities = null,
+        private readonly ?DealLinks $links = null,
     ) {
     }
 
@@ -256,6 +260,129 @@ final class CrmApiHandler
         });
     }
 
+    // ── activities and the timeline (WHIT-1455) ──────────────────────────
+
+    /** @param array<string, string> $params */
+    public function dealTimeline(Request $request, array $params): Response
+    {
+        return $this->run($request, 'timeline', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->activities()->timeline($tenantId, $this->viewer($tenantId, $actor), 'deal', (int) $params['id'], $this->can($tenantId, $actor), self::only($request), self::query($request)['before'] ?? null),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function contactTimeline(Request $request, array $params): Response
+    {
+        return $this->run($request, 'timeline', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->activities()->timeline($tenantId, $this->viewer($tenantId, $actor), 'contact', (int) $params['id'], $this->can($tenantId, $actor), self::only($request), self::query($request)['before'] ?? null),
+        ]));
+    }
+
+    public function createActivity(Request $request): Response
+    {
+        return $this->run($request, 'activity', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->activities()->log($tenantId, $this->viewer($tenantId, $actor), $actor, JsonBody::parsed($request)),
+        ], 201));
+    }
+
+    /** @param array<string, string> $params */
+    public function updateActivity(Request $request, array $params): Response
+    {
+        return $this->run($request, 'activity', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->activities()->update($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], JsonBody::parsed($request), $actor),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function completeActivity(Request $request, array $params): Response
+    {
+        return $this->run($request, 'activity', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->activities()->complete($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], JsonBody::parsed($request), $actor),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function deleteActivity(Request $request, array $params): Response
+    {
+        return $this->run($request, 'activity', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->activities()->delete($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], $actor);
+
+            return Response::json(['data' => ['deleted' => true]]);
+        });
+    }
+
+    // ── a deal's quotes and invoices (WHIT-1455) ─────────────────────────
+
+    /** @param array<string, string> $params */
+    public function dealLinks(Request $request, array $params): Response
+    {
+        return $this->run($request, 'links', function (int $tenantId, ?int $actor) use ($params): Response {
+            $dealId = (int) $params['id'];
+            $this->deals->get($tenantId, $this->viewer($tenantId, $actor), $dealId);
+            $can = $this->can($tenantId, $actor);
+
+            return Response::json(['data' => [
+                'quotes' => $can(CorePermissions::QUOTES_READ) ? $this->links()->quotes($tenantId, $dealId) : null,
+                'invoices' => $can(CorePermissions::INVOICES_READ) ? $this->links()->invoices($tenantId, $dealId) : null,
+                'accepted_quote' => $this->links()->acceptedQuote($tenantId, $dealId),
+            ]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function linkQuote(Request $request, array $params): Response
+    {
+        return $this->run($request, 'links', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $this->needs($tenantId, $actor, CorePermissions::QUOTES_WRITE);
+            $quoteId = JsonBody::parsed($request)['quote_id'] ?? null;
+            if (!is_int($quoteId)) {
+                throw CrmRejectedException::field('quote_id', 'quote_id is the id of a quote');
+            }
+            $this->links()->setQuoteDeal($tenantId, $this->viewer($tenantId, $actor), $quoteId, (int) $params['id']);
+
+            return Response::json(['data' => $this->links()->quotes($tenantId, (int) $params['id'])]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function unlinkQuote(Request $request, array $params): Response
+    {
+        return $this->run($request, 'links', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->needs($tenantId, $actor, CorePermissions::QUOTES_WRITE);
+            $this->deals->get($tenantId, $this->viewer($tenantId, $actor), (int) $params['id']);
+            $this->links()->setQuoteDeal($tenantId, $this->viewer($tenantId, $actor), (int) $params['quote_id'], null);
+
+            return Response::json(['data' => $this->links()->quotes($tenantId, (int) $params['id'])]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function linkInvoice(Request $request, array $params): Response
+    {
+        return $this->run($request, 'links', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $this->needs($tenantId, $actor, CorePermissions::INVOICES_WRITE);
+            $invoiceId = JsonBody::parsed($request)['invoice_id'] ?? null;
+            if (!is_int($invoiceId)) {
+                throw CrmRejectedException::field('invoice_id', 'invoice_id is the id of an invoice');
+            }
+            $this->links()->setInvoiceDeal($tenantId, $this->viewer($tenantId, $actor), $invoiceId, (int) $params['id']);
+
+            return Response::json(['data' => $this->links()->invoices($tenantId, (int) $params['id'])]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function unlinkInvoice(Request $request, array $params): Response
+    {
+        return $this->run($request, 'links', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->needs($tenantId, $actor, CorePermissions::INVOICES_WRITE);
+            $this->deals->get($tenantId, $this->viewer($tenantId, $actor), (int) $params['id']);
+            $this->links()->setInvoiceDeal($tenantId, $this->viewer($tenantId, $actor), (int) $params['invoice_id'], null);
+
+            return Response::json(['data' => $this->links()->invoices($tenantId, (int) $params['id'])]);
+        });
+    }
+
     /** The people who can own a deal, for the owner picker. */
     public function people(Request $request): Response
     {
@@ -299,6 +426,40 @@ final class CrmApiHandler
         $effective = $this->settings->effective($tenantId);
 
         return (string) ($effective[SettingsRegistry::CRM_OWN_DEALS_ONLY] ?? 'false') === 'true';
+    }
+
+    private function activities(): Activities
+    {
+        return $this->activities ?? throw new CrmRejectedException('Activities are not available here', 503);
+    }
+
+    private function links(): DealLinks
+    {
+        return $this->links ?? throw new CrmRejectedException('Deal links are not available here', 503);
+    }
+
+    /** @return \Closure(string): bool whether the caller holds a permission here */
+    private function can(int $tenantId, ?int $actor): \Closure
+    {
+        $checker = $this->roleChecker;
+
+        return static fn (string $permission): bool => $actor === null
+            || ($checker !== null && $checker->hasPermissionForProfile($actor, $permission, $tenantId));
+    }
+
+    private function needs(int $tenantId, ?int $actor, string $permission): void
+    {
+        if (!($this->can($tenantId, $actor))($permission)) {
+            throw new CrmRejectedException('You can not change these here', 403, ['code' => 'forbidden']);
+        }
+    }
+
+    /** @return list<string> */
+    private static function only(Request $request): array
+    {
+        $raw = self::query($request)['only'] ?? '';
+
+        return $raw === '' ? [] : array_values(array_filter(explode(',', $raw), static fn (string $t): bool => preg_match('/^[a-z0-9_.-]{1,40}$/', $t) === 1));
     }
 
     private function viewer(int $tenantId, ?int $actor): DealViewer
