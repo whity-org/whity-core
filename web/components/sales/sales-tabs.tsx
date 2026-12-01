@@ -15,7 +15,7 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { DEALS_MANAGE, DEALS_READ, LEADS_READ } from '@/lib/crm/api';
 import { QUOTES_READ } from '@/lib/sales/api';
 
-export type SalesTab = 'pipeline' | 'deals' | 'leads' | 'quotes' | 'settings';
+export type SalesTab = 'pipeline' | 'deals' | 'leads' | 'quotes' | 'reports' | 'settings';
 
 interface TabDef {
   id: SalesTab;
@@ -28,6 +28,7 @@ const TABS: TabDef[] = [
   { id: 'deals', href: '/sales/deals', permission: DEALS_READ },
   { id: 'leads', href: '/sales/leads', permission: LEADS_READ },
   { id: 'quotes', href: '/sales/quotes', permission: QUOTES_READ },
+  { id: 'reports', href: '/sales/reports', permission: DEALS_READ },
   { id: 'settings', href: '/sales/settings', permission: DEALS_MANAGE },
 ];
 
@@ -47,6 +48,7 @@ export function SalesTabs({ current }: { current: SalesTab }) {
     deals: t('sales.tab.deals', 'Deals'),
     leads: t('sales.tab.leads', 'Leads'),
     quotes: t('sales.tab.quotes', 'Quotes'),
+    reports: t('sales.tab.reports', 'Reports'),
     settings: t('sales.tab.settings', 'Settings'),
   };
   const visible = TABS.filter((tab) => has(tab.permission) || tab.id === current);
