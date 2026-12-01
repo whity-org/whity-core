@@ -82,7 +82,7 @@ export function DealFormDialog({
     }
     let chance: number | null = null;
     if (probability.trim() !== '') {
-      chance = Number(probability.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace('%', ''));
+      chance = Number(probability.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/%/g, '').trim());
       if (!Number.isInteger(chance) || chance < 0 || chance > 100) {
         setProblem(t('deals.form.badChance', 'The chance is a whole percentage from 0 to 100, or empty to follow the stage.'));
         return;
