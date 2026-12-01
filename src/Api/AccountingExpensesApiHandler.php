@@ -108,7 +108,9 @@ final class AccountingExpensesApiHandler
 
     private function seesAll(int $tenantId, ?int $actor): bool
     {
-        return $actor !== null && ($this->can)($actor, CorePermissions::BILLS_READ, $tenantId);
+        return $actor !== null
+            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), CorePermissions::BILLS_READ, true)
+            && ($this->can)($actor, CorePermissions::BILLS_READ, $tenantId);
     }
 
     /** @param callable(int, ?int): Response $work */

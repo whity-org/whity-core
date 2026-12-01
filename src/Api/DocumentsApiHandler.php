@@ -656,6 +656,7 @@ final class DocumentsApiHandler
             default => 'The PDF was not made when this document was issued',
         };
         $operator = $tenantId === SettingsService::SYSTEM_TENANT_ID
+            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), CorePermissions::SETTINGS_MANAGE, true)
             && $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::SETTINGS_MANAGE, $tenantId);
         $fix = null;
         if ($operator) {
@@ -1034,11 +1035,12 @@ final class DocumentsApiHandler
         // same reason rather than by analogy. A caller without it being told
         // "this needs 'documents:render'" would be reading the RBAC catalogue
         // through a denial message.
-        $includeDetail = $this->roleChecker->hasPermissionForProfile(
-            $callerId,
-            CorePermissions::PERMISSIONS_READ,
-            $tenantId
-        );
+        $includeDetail = \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), CorePermissions::PERMISSIONS_READ, true)
+            && $this->roleChecker->hasPermissionForProfile(
+                $callerId,
+                CorePermissions::PERMISSIONS_READ,
+                $tenantId
+            );
 
         $predicates = [
             'document' => $this->documentIsReissuable($tenantId, $callerId, $document),

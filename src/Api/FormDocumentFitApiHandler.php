@@ -252,7 +252,8 @@ final class FormDocumentFitApiHandler
 
     private function can(int $callerId, int $tenantId, string $permission): bool
     {
-        return ScopedPermissionSet::forProfile($this->roles, $callerId, $tenantId)($permission);
+        return \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, false)
+            && ScopedPermissionSet::forProfile($this->roles, $callerId, $tenantId)($permission);
     }
 
     /** @param list<string> $taken */

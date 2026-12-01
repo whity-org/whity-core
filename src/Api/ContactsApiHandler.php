@@ -268,8 +268,10 @@ final class ContactsApiHandler
     private function permissions(int $tenantId, ?int $actor): callable
     {
         $checker = $this->roleChecker;
+        $mcpUser = \Whity\Mcp\Auth\McpCallerScope::active();
 
         return static fn (string $permission): bool => $checker !== null && $actor !== null
+            && \Whity\Mcp\Auth\McpCallerScope::permits($mcpUser, $permission, true)
             && $checker->hasPermissionForProfile($actor, $permission, $tenantId);
     }
 
