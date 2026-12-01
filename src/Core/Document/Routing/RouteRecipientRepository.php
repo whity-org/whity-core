@@ -118,6 +118,11 @@ final class RouteRecipientRepository
                      :parent_recipient_id, :created_by_event_id, :role, NOW())'
         );
 
+        $useSavepoint = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' && $this->db->inTransaction();
+        if ($useSavepoint) {
+            $this->db->exec('SAVEPOINT whity_route_recipient_create');
+        }
+
         try {
             $stmt->execute([
                 ':tenant_id' => $tenantId,
@@ -131,7 +136,14 @@ final class RouteRecipientRepository
                 // WHIT-919: `author` only for the item a send-back opens.
                 ':role' => $rec['role'] ?? self::ROLE_STEP,
             ]);
+            if ($useSavepoint) {
+                $this->db->exec('RELEASE SAVEPOINT whity_route_recipient_create');
+            }
         } catch (PDOException $e) {
+            if ($useSavepoint) {
+                $this->db->exec('ROLLBACK TO SAVEPOINT whity_route_recipient_create');
+                $this->db->exec('RELEASE SAVEPOINT whity_route_recipient_create');
+            }
             // SQLSTATE 23505 on PostgreSQL, 23000 on SQLite: unique violation.
             // Only the open-item index can produce one on this statement — every
             // other column is either nullable or a foreign key, whose violation

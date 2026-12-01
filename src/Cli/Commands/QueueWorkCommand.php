@@ -64,6 +64,7 @@ final class QueueWorkCommand implements CliCommand
      * has run that long. Null: never, as when a test injects its own deps.
      */
     private ?int $connectionMaxAge = null;
+    private ?Database $database = null;
 
     public function recycleAfterConnectionAge(?int $seconds): void
     {
@@ -89,6 +90,7 @@ final class QueueWorkCommand implements CliCommand
             // One connection for both, as in a request.
             $kernel = \Whity\Core\Kernel\HostKernel::boot();
             $database = $kernel['db'];
+            $this->database = $database;
             $pdo = $database->getPdo();
             $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
             // A plugin builds its own job handlers and resolves what they need
@@ -366,7 +368,13 @@ final class QueueWorkCommand implements CliCommand
                 $lastReclaim = time();
             }
 
-            $ran = $this->runner->processNext($opts['queue']);
+            try {
+                $ran = $this->runner->processNext($opts['queue']);
+            } finally {
+                // #2575: reset DB session state between jobs so dangling
+                // transactions or session settings never leak across tenants.
+                $this->database?->resetSessionState();
+            }
 
             if ($ran) {
                 $processed++;
