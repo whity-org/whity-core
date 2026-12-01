@@ -175,6 +175,7 @@ final class SettingsRegistryTest extends TestCase
              'sales.email_quote', 'sales.email_invoice', 'sales.email_receipt', 'sales.email_reminder',
              // WHIT-1451: the sales pipeline.
              'crm.own_deals_only',
+            'crm.won_route_template_id',
              'accounting.invoice_route_template_id', 'accounting.invoice_payment_terms_days', 'accounting.prices_include_tax',
              'accounting.bill_route_template_id',
              // WHIT-1416: the customer area.
@@ -549,7 +550,8 @@ final class SettingsRegistryTest extends TestCase
         // 180 since WHIT-1438: customer_area.hidden_screens.
         // 185 since WHIT-1447: Approve their online bookings and its threshold.
         // 186 since WHIT-1451: crm.own_deals_only.
-        self::assertCount(186, $describe);
+        // 187 since WHIT-1459: crm.won_route_template_id.
+        self::assertCount(187, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

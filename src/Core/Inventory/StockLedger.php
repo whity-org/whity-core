@@ -183,44 +183,47 @@ final class StockLedger
      */
     public function reverse(int $tenantId, string $batchKey, ?int $actor, string $note = '', string $sourceType = 'reversal'): array
     {
-        $original = $this->db->all(
-            'SELECT id, variant_id, lot_id, from_location_id, to_location_id, quantity, entered_unit_id, entered_quantity,
-                    unit_cost_minor, currency, value_minor, source_type, reverses_move_id
-               FROM inv_moves WHERE tenant_id = :tenant_id AND batch_key = :batch_key ORDER BY id',
-            [':tenant_id' => $tenantId, ':batch_key' => $batchKey]
-        );
-        if ($original === []) {
-            throw InventoryRejectedException::notFound('Stock batch');
-        }
-        foreach ($original as $move) {
-            if ($move['reverses_move_id'] !== null) {
-                throw new InventoryRejectedException('This is already an undo; post the stock again instead', 409);
+        return $this->db->transaction(function () use ($tenantId, $batchKey, $actor, $note, $sourceType): array {
+            $forUpdate = $this->db->isPostgres() ? ' FOR UPDATE' : '';
+            $original = $this->db->all(
+                'SELECT id, variant_id, lot_id, from_location_id, to_location_id, quantity, entered_unit_id, entered_quantity,
+                        unit_cost_minor, currency, value_minor, source_type, reverses_move_id
+                   FROM inv_moves WHERE tenant_id = :tenant_id AND batch_key = :batch_key ORDER BY id' . $forUpdate,
+                [':tenant_id' => $tenantId, ':batch_key' => $batchKey]
+            );
+            if ($original === []) {
+                throw InventoryRejectedException::notFound('Stock batch');
             }
-        }
-        $ids = array_map(static fn (array $m): int => (int) $m['id'], $original);
-        $already = $this->db->one(
-            'SELECT batch_key FROM inv_moves WHERE tenant_id = :tenant_id AND reverses_move_id = :first LIMIT 1',
-            [':tenant_id' => $tenantId, ':first' => $ids[0]]
-        );
-        if ($already !== null) {
-            throw new InventoryRejectedException('This stock change was already undone', 409, ['batch_key' => (string) $already['batch_key']]);
-        }
-        $lines = array_map(static fn (array $m): array => [
-            'variant_id' => (int) $m['variant_id'],
-            'lot_id' => InventoryDb::int($m['lot_id']),
-            'from_location_id' => (int) $m['to_location_id'],
-            'to_location_id' => (int) $m['from_location_id'],
-            'steps' => (int) $m['quantity'],
-            'entered_unit_id' => InventoryDb::int($m['entered_unit_id']),
-            'entered_quantity' => InventoryDb::int($m['entered_quantity']),
-            'unit_cost_minor' => InventoryDb::int($m['unit_cost_minor']),
-            'currency' => is_string($m['currency']) ? $m['currency'] : null,
-            'value_minor' => InventoryDb::int($m['value_minor']),
-            'note' => '',
-            'reverses_move_id' => (int) $m['id'],
-        ], $original);
+            foreach ($original as $move) {
+                if ($move['reverses_move_id'] !== null) {
+                    throw new InventoryRejectedException('This is already an undo; post the stock again instead', 409);
+                }
+            }
+            $ids = array_map(static fn (array $m): int => (int) $m['id'], $original);
+            $already = $this->db->one(
+                'SELECT batch_key FROM inv_moves WHERE tenant_id = :tenant_id AND reverses_move_id = :first LIMIT 1',
+                [':tenant_id' => $tenantId, ':first' => $ids[0]]
+            );
+            if ($already !== null) {
+                throw new InventoryRejectedException('This stock change was already undone', 409, ['batch_key' => (string) $already['batch_key']]);
+            }
+            $lines = array_map(static fn (array $m): array => [
+                'variant_id' => (int) $m['variant_id'],
+                'lot_id' => InventoryDb::int($m['lot_id']),
+                'from_location_id' => (int) $m['to_location_id'],
+                'to_location_id' => (int) $m['from_location_id'],
+                'steps' => (int) $m['quantity'],
+                'entered_unit_id' => InventoryDb::int($m['entered_unit_id']),
+                'entered_quantity' => InventoryDb::int($m['entered_quantity']),
+                'unit_cost_minor' => InventoryDb::int($m['unit_cost_minor']),
+                'currency' => is_string($m['currency']) ? $m['currency'] : null,
+                'value_minor' => InventoryDb::int($m['value_minor']),
+                'note' => '',
+                'reverses_move_id' => (int) $m['id'],
+            ], $original);
 
-        return $this->write($tenantId, $actor, $lines, ['source_type' => $sourceType, 'note' => $note]);
+            return $this->write($tenantId, $actor, $lines, ['source_type' => $sourceType, 'note' => $note]);
+        });
     }
 
     /**

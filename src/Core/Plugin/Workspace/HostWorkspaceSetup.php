@@ -92,8 +92,11 @@ final class HostWorkspaceSetup implements WorkspaceSetup
 
         $permission = $matched['requiredPermission'] ?? null;
         $role = $matched['requiredRole'] ?? null;
+        $mcpUser = \Whity\Mcp\Auth\McpCallerScope::active();
+        $readOnly = $method === 'GET';
         if (is_string($permission) && $permission !== '') {
-            if (!$this->roles->hasPermissionForProfile($profileId, $permission, $tenantId)) {
+            if (!\Whity\Mcp\Auth\McpCallerScope::permits($mcpUser, $permission, $readOnly)
+                || !$this->roles->hasPermissionForProfile($profileId, $permission, $tenantId)) {
                 return self::refused(403, 'Forbidden');
             }
         } elseif (is_string($role) && $role !== '') {
@@ -115,6 +118,14 @@ final class HostWorkspaceSetup implements WorkspaceSetup
             'tenant_id' => $tenantId,
             'type' => 'setup',
         ];
+        // #2573: when invoked inside an MCP dispatch, preserve MCP caller identity
+        // and scope so downstream handlers still enforce McpCallerScope.
+        if (is_object($mcpUser) && ($mcpUser->type ?? null) === 'mcp') {
+            $claims['type'] = 'mcp';
+            $claims['scope'] = $mcpUser->scope ?? [];
+            $claims['principal_kind'] = $mcpUser->principal_kind ?? null;
+            $claims['agent_principal_id'] = $mcpUser->agent_principal_id ?? null;
+        }
         $request->setAttribute(Request::ATTR_JWT_CLAIMS, $claims);
         $request->user = (object) $claims;
 
@@ -147,8 +158,10 @@ final class HostWorkspaceSetup implements WorkspaceSetup
         }
         $permission = $matched['requiredPermission'] ?? null;
         $role = $matched['requiredRole'] ?? null;
+        $mcpUser = \Whity\Mcp\Auth\McpCallerScope::active();
         if (is_string($permission) && $permission !== '') {
-            return $this->roles->hasPermissionForProfile($profileId, $permission, $tenantId);
+            return \Whity\Mcp\Auth\McpCallerScope::permits($mcpUser, $permission, $method === 'GET')
+                && $this->roles->hasPermissionForProfile($profileId, $permission, $tenantId);
         }
         if (is_string($role) && $role !== '') {
             return $this->roles->hasRoleForProfile($profileId, $role, $tenantId);

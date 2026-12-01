@@ -222,6 +222,10 @@ final class ReportsApiHandler
      */
     private function permissionResolver(int $callerId, int $tenantId): callable
     {
-        return ScopedPermissionSet::forProfile($this->roleChecker, $callerId, $tenantId);
+        $rbac = ScopedPermissionSet::forProfile($this->roleChecker, $callerId, $tenantId);
+        $mcpUser = \Whity\Mcp\Auth\McpCallerScope::active();
+
+        return static fn (string $permission, ?int $ouId = null): bool =>
+            \Whity\Mcp\Auth\McpCallerScope::permits($mcpUser, $permission, true) && $rbac($permission, $ouId);
     }
 }

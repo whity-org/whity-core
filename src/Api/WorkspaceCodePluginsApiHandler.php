@@ -89,7 +89,9 @@ final class WorkspaceCodePluginsApiHandler
             $templates = $this->templateOnboardings !== null ? ($this->templateOnboardings)($tenantId) : [];
             foreach ([...$this->loader->getOnboardings(), ...$templates] as $onboarding) {
                 $permission = (string) $onboarding['permission'];
-                if ($this->roles !== null && ($profileId === null || !$this->roles->hasPermissionForProfile($profileId, $permission, $tenantId))) {
+                if ($this->roles !== null && ($profileId === null
+                    || !\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $permission, true)
+                    || !$this->roles->hasPermissionForProfile($profileId, $permission, $tenantId))) {
                     continue;
                 }
                 $steps = [];

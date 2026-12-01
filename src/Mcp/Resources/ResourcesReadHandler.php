@@ -175,7 +175,10 @@ final class ResourcesReadHandler implements MethodHandler
 
         // 7. Invoke the route handler.
         try {
-            $response = ($matched['handler'])($httpRequest, $matched['params']);
+            $response = \Whity\Mcp\Auth\McpCallerScope::runAs(
+                $httpRequest->user,
+                static fn () => ($matched['handler'])($httpRequest, $matched['params']),
+            );
         } catch (\Throwable) {
             return [
                 'contents' => [[

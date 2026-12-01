@@ -228,6 +228,11 @@ final class Payments
 
     private function settle(int $tenantId, int $paymentId, int $invoiceId, ?int $amount, ?int $actor, string $field): void
     {
+        // #2553: serialize concurrent allocations on the same payment or invoice.
+        if ($this->db->isPostgres()) {
+            $this->db->one('SELECT id FROM acc_payments WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $paymentId]);
+            $this->db->one('SELECT id FROM acc_invoices WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $invoiceId]);
+        }
         $payment = $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
         if (!in_array($payment['direction'], ['in', 'out'], true) || $payment['status'] !== 'posted') {
             throw new AccountingRejectedException('Only a payment that stands can settle an invoice or a bill', 409);

@@ -222,7 +222,7 @@ final class Invoices
             : null;
 
         $this->db->transaction(function () use ($tenantId, $id, $head, $lines, $supplierNumber): void {
-            $this->db->run(
+            $updated = $this->db->run(
                 'UPDATE acc_invoices SET contact_id = :contact_id, issue_date = :issue_date, supply_date = :supply_date, due_date = :due_date,
                         payment_terms_days = :terms, prices_include_tax = :inclusive, notes = :notes, supplier_number = :supplier_number,
                         updated_at = CURRENT_TIMESTAMP
@@ -233,6 +233,9 @@ final class Invoices
                     ':notes' => $head['notes'], ':supplier_number' => $supplierNumber, ':tenant_id' => $tenantId, ':id' => $id,
                 ]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new AccountingRejectedException('Only a draft invoice can be changed; credit an issued one instead', 409);
+            }
             $this->db->run('DELETE FROM acc_invoice_lines WHERE tenant_id = :tenant_id AND invoice_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
             $this->writeLines($tenantId, $id, $lines);
         });
@@ -334,22 +337,28 @@ final class Invoices
         if ($external !== null && ($done = $this->idByExternal($tenantId, $external)) !== null) {
             return ['invoice' => $this->get($tenantId, $done), 'repeated' => true];
         }
-        $original = $this->row($tenantId, $invoiceId) ?? throw AccountingRejectedException::notFound('Invoice');
-        if (!in_array($original['kind'], ['sale', 'purchase'], true) || !in_array($original['status'], ['issued', 'partly_paid', 'paid'], true)) {
-            throw new AccountingRejectedException(
-                !in_array($original['kind'], ['sale', 'purchase'], true) ? 'A credit is made from an invoice or a bill, not from another credit' : 'Only an issued invoice or a posted bill can be credited; change or cancel a draft instead',
-                409
-            );
-        }
-        $creditKind = $original['kind'] . '_credit';
         $date = isset($data['issue_date']) ? Periods::date($data['issue_date'], 'issue_date') : $this->today();
-        if ($date < substr((string) $original['issue_date'], 0, 10)) {
-            throw AccountingRejectedException::field('issue_date', 'A credit note cannot be dated before its invoice (' . substr((string) $original['issue_date'], 0, 10) . ')');
-        }
         $reason = is_string($data['reason'] ?? null) ? mb_substr(trim($data['reason']), 0, 2000) : '';
-        $lines = $this->creditLines($tenantId, $invoiceId, $data['lines'] ?? null, DbBool::of($original['prices_include_tax']));
 
-        $id = $this->db->transaction(function () use ($tenantId, $actor, $original, $invoiceId, $date, $reason, $lines, $meta, $external, $creditKind): int {
+        $id = $this->db->transaction(function () use ($tenantId, $actor, $invoiceId, $date, $reason, $data, $meta, $external): int {
+            // #2554: lock the original invoice row BEFORE reading remaining
+            // creditable quantities so concurrent credit() calls serialize.
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM acc_invoices WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $invoiceId]);
+            }
+            $original = $this->row($tenantId, $invoiceId) ?? throw AccountingRejectedException::notFound('Invoice');
+            if (!in_array($original['kind'], ['sale', 'purchase'], true) || !in_array($original['status'], ['issued', 'partly_paid', 'paid'], true)) {
+                throw new AccountingRejectedException(
+                    !in_array($original['kind'], ['sale', 'purchase'], true) ? 'A credit is made from an invoice or a bill, not from another credit' : 'Only an issued invoice or a posted bill can be credited; change or cancel a draft instead',
+                    409
+                );
+            }
+            if ($date < substr((string) $original['issue_date'], 0, 10)) {
+                throw AccountingRejectedException::field('issue_date', 'A credit note cannot be dated before its invoice (' . substr((string) $original['issue_date'], 0, 10) . ')');
+            }
+            $creditKind = $original['kind'] . '_credit';
+            $lines = $this->creditLines($tenantId, $invoiceId, $data['lines'] ?? null, DbBool::of($original['prices_include_tax']));
+
             $id = $this->db->insert(
                 'INSERT INTO acc_invoices (tenant_id, kind, contact_id, issue_date, supply_date, due_date, status, currency,
                         prices_include_tax, credits_invoice_id, notes, external_ref, created_by_profile_id, agent_id,
@@ -373,6 +382,14 @@ final class Invoices
         $this->afterIssue($tenantId, $id);
 
         return ['invoice' => $this->get($tenantId, $id), 'repeated' => false];
+    }
+
+    /** The workspace's accounting base currency (e.g. 'JOD', 'USD'). */
+    public function baseCurrency(int $tenantId): string
+    {
+        $this->workspace->ensure($tenantId);
+
+        return (string) $this->workspace->books($tenantId)['base_currency'];
     }
 
     /**

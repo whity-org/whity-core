@@ -295,7 +295,7 @@ final class CalendarApiHandler
             $rows = $this->calendar->exceptions($tenantId, $profileId, $from, $to);
             // WHIT-1285 (#2237): why someone is away is theirs, and for the
             // people who manage the calendar; colleagues see only that they are.
-            $manages = $actor > 0 && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::CALENDAR_MANAGE, $tenantId);
+            $manages = $this->callerHas($actor, CorePermissions::CALENDAR_MANAGE, $tenantId, true, $request->user);
 
             return Response::json(['data' => array_map(static fn (array $r): array => [
                 'id' => $r['id'],
@@ -401,8 +401,8 @@ final class CalendarApiHandler
      */
     public function busyChecks(Request $request): Response
     {
-        return $this->run($request, 'busy checks', function (int $tenantId, int $actor): Response {
-            $manages = $actor > 0 && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::CALENDAR_MANAGE, $tenantId);
+        return $this->run($request, 'busy checks', function (int $tenantId, int $actor) use ($request): Response {
+            $manages = $this->callerHas($actor, CorePermissions::CALENDAR_MANAGE, $tenantId, true, $request->user);
             $since = (new DateTimeImmutable('now', new \DateTimeZone('UTC')))->modify('-1 day');
 
             return Response::json(['data' => (new BusyCheckFailures($this->calendar->db()))->recent($tenantId, $since, $manages ? null : $actor)]);
@@ -557,11 +557,11 @@ final class CalendarApiHandler
     /** @param array<string, string> $params */
     public function showBooking(Request $request, array $params): Response
     {
-        return $this->run($request, 'bookings', function (int $tenantId, int $actor) use ($params): Response {
+        return $this->run($request, 'bookings', function (int $tenantId, int $actor) use ($request, $params): Response {
             $booking = $this->booking->bookingOrFail($tenantId, (int) $params['id']);
             // WHIT-1449: its invoice, for someone who may read invoices.
-            if ($this->bookingInvoices !== null && $actor > 0
-                && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::INVOICES_READ, $tenantId)) {
+            if ($this->bookingInvoices !== null
+                && $this->callerHas($actor, CorePermissions::INVOICES_READ, $tenantId, true, $request->user)) {
                 $booking['invoice'] = $this->bookingInvoices->invoiceFor($tenantId, (int) $params['id']);
             }
 
@@ -1188,7 +1188,7 @@ final class CalendarApiHandler
     private function visitAllowed(Request $request, int $tenantId, int $actor, int $bookingId): int
     {
         $booking = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
-        $has = $actor > 0 && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::CALENDAR_VISIT_NOTES, $tenantId);
+        $has = $this->callerHas($actor, CorePermissions::CALENDAR_VISIT_NOTES, $tenantId, strtoupper($request->getMethod()) === 'GET', $request->user);
         if (!VisitRecords::may($booking, $actor, $has, self::isAgent($request))) {
             throw new CalendarRejectedException('Only the person treating them, or someone allowed to see visit records, can open this.', 403, ['required' => CorePermissions::CALENDAR_VISIT_NOTES]);
         }
@@ -1251,7 +1251,7 @@ final class CalendarApiHandler
             [$from, $to] = $this->longRange($request);
             $profileId = $this->optionalInt($request, 'profile_id');
             $own = $profileId !== null && $profileId === $actor;
-            if (!$own && !($actor > 0 && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::CALENDAR_REPORTS, $tenantId))) {
+            if (!$own && !$this->callerHas($actor, CorePermissions::CALENDAR_REPORTS, $tenantId, true, $request->user)) {
                 throw new CalendarRejectedException('Seeing these rates needs the calendar:reports permission. You can always see your own.', 403);
             }
             $q = $this->query($request);
@@ -1293,7 +1293,7 @@ final class CalendarApiHandler
                 [$from, $to, $previousFrom] = AttendanceReport::period($name, $now, $settings);
             }
             $profileId = $this->optionalInt($request, 'profile_id');
-            $reports = $actor > 0 && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::CALENDAR_REPORTS, $tenantId);
+            $reports = $this->callerHas($actor, CorePermissions::CALENDAR_REPORTS, $tenantId, true, $request->user);
             if (!$reports) {
                 if ($profileId !== null && $profileId !== $actor) {
                     throw new CalendarRejectedException('Seeing other people\'s rates needs the calendar:reports permission. You can always see your own.', 403);
@@ -1410,7 +1410,7 @@ final class CalendarApiHandler
             // off by default) and only for someone who may read tasks.
             $withTasks = in_array(TaskDueDates::KIND, $kinds, true);
             $kinds = array_values(array_diff($kinds, [TaskDueDates::KIND]));
-            $manages = $actor > 0 && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::CALENDAR_MANAGE, $tenantId);
+            $manages = $this->callerHas($actor, CorePermissions::CALENDAR_MANAGE, $tenantId, true, $request->user);
             // Asking for tasks due alone reads nothing else.
             $items = $withTasks && $kinds === [] ? [] : (new CalendarItems($this->bookings, $this->calendar))->between(
                 $tenantId,
@@ -1437,8 +1437,8 @@ final class CalendarApiHandler
                 }
             }
             $unavailable = [];
-            if ($withTasks && $this->taskDueDates !== null && $actor > 0
-                && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::TASKS_READ, $tenantId)) {
+            if ($withTasks && $this->taskDueDates !== null
+                && $this->callerHas($actor, CorePermissions::TASKS_READ, $tenantId, true, $request->user)) {
                 $zone = CalendarSettings::fromSettings($this->settings->effective($tenantId))->zone;
                 $tasks = $this->taskDueDates->between($tenantId, $from, $to, $zone, $people);
                 if ($tasks === null) {
@@ -1739,9 +1739,16 @@ final class CalendarApiHandler
      *  - your own extra open hours (`open`), which make you bookable: `calendar:write`;
      *  - anybody else's: `calendar:write` and `calendar:manage`, as before.
      */
+    private function callerHas(int $actor, string $permission, int $tenantId, bool $readOnly = true, mixed $user = null): bool
+    {
+        return $actor > 0
+            && \Whity\Mcp\Auth\McpCallerScope::permits($user ?? \Whity\Mcp\Auth\McpCallerScope::active(), $permission, $readOnly)
+            && $this->roleChecker->hasPermissionForProfile($actor, $permission, $tenantId);
+    }
+
     private function assertMayChangeTimeOff(int $tenantId, int $actor, int $profileId, string $kind): void
     {
-        $write = $actor > 0 && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::CALENDAR_WRITE, $tenantId);
+        $write = $this->callerHas($actor, CorePermissions::CALENDAR_WRITE, $tenantId, false);
         if ($actor > 0 && $actor === $profileId && ($write || ($kind === 'off' && $this->roleChecker->isActiveStaff($actor, $tenantId)))) {
             return;
         }
@@ -1756,7 +1763,7 @@ final class CalendarApiHandler
         if ($actor === $profileId) {
             return;
         }
-        if ($actor <= 0 || !$this->roleChecker->hasPermissionForProfile($actor, CorePermissions::CALENDAR_MANAGE, $tenantId)) {
+        if (!$this->callerHas($actor, CorePermissions::CALENDAR_MANAGE, $tenantId, false)) {
             throw new CalendarRejectedException('Only someone who manages the calendar can change another person\'s calendar.', 403, ['required' => CorePermissions::CALENDAR_MANAGE]);
         }
     }

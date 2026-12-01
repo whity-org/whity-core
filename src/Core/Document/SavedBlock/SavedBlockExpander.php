@@ -45,10 +45,10 @@ final class SavedBlockExpander
      * @param array<mixed> $blocks
      * @return list<mixed>
      */
-    public function expand(int $tenantId, array $blocks, string $lang = 'en'): array
+    public function expand(int $tenantId, array $blocks, string $lang = 'en', ?int $viewerProfileId = null): array
     {
         $cache = [];
-        $expanded = $this->walk($tenantId, array_values($blocks), $cache, true);
+        $expanded = $this->walk($tenantId, array_values($blocks), $cache, true, $viewerProfileId);
 
         return $this->plugins?->lower($tenantId, $expanded, $lang) ?? $expanded;
     }
@@ -69,7 +69,7 @@ final class SavedBlockExpander
      * @param array<int, list<mixed>|null>         $cache  library blocks by id, null when absent
      * @return list<mixed>
      */
-    private function walk(int $tenantId, array $blocks, array &$cache, bool $expandRefs): array
+    private function walk(int $tenantId, array $blocks, array &$cache, bool $expandRefs, ?int $viewerProfileId): array
     {
         $out = [];
         foreach ($blocks as $block) {
@@ -79,21 +79,21 @@ final class SavedBlockExpander
             }
             $type = $block['type'] ?? null;
             if ($type === 'savedBlock' && $expandRefs) {
-                $content = $this->library($tenantId, $block['savedBlockId'] ?? null, $cache);
+                $content = $this->library($tenantId, $block['savedBlockId'] ?? null, $cache, $viewerProfileId);
                 if ($content === null) {
                     $out[] = $block;
                     continue;
                 }
                 $overrides = is_array($block['overrides'] ?? null) ? $block['overrides'] : [];
-                array_push($out, ...self::fill($this->walk($tenantId, $content, $cache, false), $overrides));
+                array_push($out, ...self::fill($this->walk($tenantId, $content, $cache, false, $viewerProfileId), $overrides));
                 continue;
             }
             if ($type === 'toggle' && is_array($block['children'] ?? null)) {
-                $block['children'] = $this->walk($tenantId, array_values($block['children']), $cache, $expandRefs);
+                $block['children'] = $this->walk($tenantId, array_values($block['children']), $cache, $expandRefs, $viewerProfileId);
             }
             if ($type === 'columns' && is_array($block['columns'] ?? null)) {
                 $block['columns'] = array_map(
-                    fn (mixed $column): mixed => is_array($column) ? $this->walk($tenantId, array_values($column), $cache, $expandRefs) : $column,
+                    fn (mixed $column): mixed => is_array($column) ? $this->walk($tenantId, array_values($column), $cache, $expandRefs, $viewerProfileId) : $column,
                     $block['columns'],
                 );
             }
@@ -163,7 +163,7 @@ final class SavedBlockExpander
      * @param array<int, list<mixed>|null> $cache
      * @return list<mixed>|null
      */
-    private function library(int $tenantId, mixed $id, array &$cache): ?array
+    private function library(int $tenantId, mixed $id, array &$cache, ?int $viewerProfileId): ?array
     {
         if (!(is_int($id) || (is_string($id) && ctype_digit($id)))) {
             return null;
@@ -171,9 +171,14 @@ final class SavedBlockExpander
         $id = (int) $id;
         if (!array_key_exists($id, $cache)) {
             $row = $this->repo->find($id, $tenantId);
-            $cache[$id] = $row !== null && $row['archived_at'] === null && is_array($row['blocks'])
-                ? array_values($row['blocks'])
-                : null;
+            // #2577: a private (`sharing = 'me'`) saved block belongs only to its
+            // owner — never expand it for another caller or an anonymous context.
+            $visible = $row !== null
+                && $row['archived_at'] === null
+                && is_array($row['blocks'])
+                && (($row['sharing'] ?? 'workspace') !== 'me'
+                    || ($viewerProfileId !== null && (int) ($row['owner_profile_id'] ?? 0) === $viewerProfileId));
+            $cache[$id] = $visible ? array_values($row['blocks']) : null;
         }
 
         return $cache[$id];

@@ -126,15 +126,15 @@ final class Deposits
         if (($booking['deposit_paid_at'] ?? null) === null) {
             return $status === BookingRepository::STATUS_PENDING_PAYMENT ? self::DUE : self::NOT_PAID;
         }
-        if ($status === BookingRepository::STATUS_CANCELLED) {
-            return ($booking['cancel_kind'] ?? null) === BookingRepository::CANCEL_LATE ? self::KEPT : self::TO_REFUND;
-        }
         $attendance = $booking['attendance'] ?? null;
         if ($attendance === BookingRepository::NO_SHOW) {
             return self::KEPT;
         }
         if ($attendance === BookingRepository::ATTENDED || ($booking['finished_at'] ?? null) !== null) {
             return self::APPLIED;
+        }
+        if ($status === BookingRepository::STATUS_CANCELLED) {
+            return ($booking['cancel_kind'] ?? null) === BookingRepository::CANCEL_LATE ? self::KEPT : self::TO_REFUND;
         }
 
         return self::PAID;

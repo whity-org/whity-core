@@ -555,6 +555,9 @@ final class UserGroupsApiHandler
         if ($sample === []) {
             return [];
         }
+        if (!\Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), CorePermissions::USERS_READ, true)) {
+            return [];
+        }
         $permissions = $this->roleChecker->getEffectivePermissionsForProfile($callerId, $tenantId);
         if (!in_array(CorePermissions::USERS_READ, $permissions, true)) {
             return [];

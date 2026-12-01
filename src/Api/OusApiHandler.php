@@ -331,6 +331,22 @@ class OusApiHandler
                 if (!$checkStmt->fetch()) {
                     return Response::error('Parent organizational unit does not belong to current tenant', 403);
                 }
+
+                // #2513: creating a child OU under a parent inherits every role on
+                // that parent chain, so the caller must hold those permissions.
+                if ($this->grantGuard !== null) {
+                    $actor = $request->user;
+                    $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+                        ? $actor->profile_id
+                        : null;
+                    if ($actorId === null) {
+                        return RoleGrantGuard::refusal([], 'You may not place an organizational unit under this parent');
+                    }
+                    $missing = $this->grantGuard->ouNotHeld($actorId, (int)$tenantId, (int)$parentId);
+                    if ($missing !== []) {
+                        return RoleGrantGuard::refusal($missing, 'This parent organizational unit has permissions you do not hold');
+                    }
+                }
             }
 
             // Type resolution (#822). Accepts either the FK or the stable key;
@@ -560,6 +576,23 @@ class OusApiHandler
                     // independently of the UI's move-picker (defense in depth).
                     if ($this->wouldCreateCycle((int)$id, (int)$newParentId, $tenantId)) {
                         throw OuHierarchyCycleException::forMove((int)$id, (int)$newParentId);
+                    }
+
+                    // #2513: moving an OU under a parent grants its subtree every
+                    // role assigned to that parent chain, so the caller must hold
+                    // those permissions.
+                    if ($this->grantGuard !== null) {
+                        $actor = $request->user;
+                        $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+                            ? $actor->profile_id
+                            : null;
+                        if ($actorId === null) {
+                            return RoleGrantGuard::refusal([], 'You may not move an organizational unit under this parent');
+                        }
+                        $missing = $this->grantGuard->ouNotHeld($actorId, (int)$tenantId, (int)$newParentId);
+                        if ($missing !== []) {
+                            return RoleGrantGuard::refusal($missing, 'This parent organizational unit has permissions you do not hold');
+                        }
                     }
                 }
 

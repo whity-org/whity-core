@@ -31,6 +31,7 @@ final class InvoiceQuoteConversion implements WorkspaceQuoteConversion
         private readonly Invoices $invoices,
         private readonly UnitCatalog $units,
         ?\Closure $workspace = null,
+        private readonly ?\Whity\Auth\RoleChecker $roles = null,
     ) {
         $this->workspace = $workspace ?? static fn (): ?int => TenantContext::getTenantId();
     }
@@ -47,7 +48,22 @@ final class InvoiceQuoteConversion implements WorkspaceQuoteConversion
 
     public function canConvert(QuoteSnapshot $quote, int $actingProfileId): ConversionCheck
     {
-        return $quote->lines === [] ? ConversionCheck::no('The quote has no lines to invoice') : ConversionCheck::yes();
+        if ($quote->lines === []) {
+            return ConversionCheck::no('The quote has no lines to invoice');
+        }
+        $tenantId = ($this->workspace)();
+        if ($tenantId !== null) {
+            if ($this->roles !== null
+                && !$this->roles->hasPermissionForProfile($actingProfileId, \Whity\Core\RBAC\CorePermissions::INVOICES_WRITE, $tenantId)) {
+                return ConversionCheck::no('You need permission to create invoices');
+            }
+            $base = strtoupper($this->invoices->baseCurrency($tenantId));
+            if ($quote->currency !== '' && strtoupper($quote->currency) !== $base) {
+                return ConversionCheck::no("This quote is in {$quote->currency}, but the workspace's books are in {$base}");
+            }
+        }
+
+        return ConversionCheck::yes();
     }
 
     public function convert(QuoteSnapshot $quote, int $actingProfileId): ConversionResult
@@ -55,6 +71,14 @@ final class InvoiceQuoteConversion implements WorkspaceQuoteConversion
         $tenantId = ($this->workspace)();
         if ($tenantId === null) {
             throw new HookVetoException(self::EVENT, 'There is no workspace to invoice in');
+        }
+        if ($this->roles !== null
+            && !$this->roles->hasPermissionForProfile($actingProfileId, \Whity\Core\RBAC\CorePermissions::INVOICES_WRITE, $tenantId)) {
+            throw new HookVetoException(self::EVENT, 'You need permission to create invoices');
+        }
+        $base = strtoupper($this->invoices->baseCurrency($tenantId));
+        if ($quote->currency !== '' && strtoupper($quote->currency) !== $base) {
+            throw new HookVetoException(self::EVENT, "This quote is in {$quote->currency}, but the workspace's books are in {$base}");
         }
         $lines = [];
         foreach ($quote->lines as $l) {
