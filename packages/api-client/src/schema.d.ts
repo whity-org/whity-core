@@ -478,6 +478,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The branches to report on
+         * @description The workspace's branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch.
+         */
+        get: operations["get_api_v1_accounting_branches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/customers/{id}/statement": {
         parameters: {
             query?: never;
@@ -14133,6 +14153,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{source}/spreadsheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run a report as an Excel workbook
+         * @description The same table the report document prints, as one .xlsx sheet: amounts are numbers in the currency's own decimals, a heading row, right to left in Arabic. Gated on the source's own permission (WHIT-1461), not documents:render: a workbook spends no render and stores nothing. A source that takes choices reads them from the query string (`from`, `to`, `as_of`, `ou_id`, `basis`, as its catalogue entry lists). Bounded by `documents.flow_max_table_rows`; a cut workbook says so in its last row.
+         */
+        get: operations["get_api_v1_reports_source_spreadsheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resource-role-grants": {
         parameters: {
             query?: never;
@@ -17182,6 +17222,8 @@ export interface components {
         };
         AccountingAgedReceivables: {
             as_of: string;
+            /** @enum {string} */
+            basis: "due_date" | "invoice_date";
             currency: string;
             rows: {
                 contact_id: number;
@@ -17352,6 +17394,7 @@ export interface components {
             from: string;
             to: string;
             currency: string;
+            ou_id?: number | null;
             opening_minor: number;
             in_minor: number;
             out_minor: number;
@@ -34351,6 +34394,77 @@ export interface operations {
             };
         };
     };
+    get_api_v1_accounting_branches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: number;
+                            name: string;
+                            in_books: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_accounting_customers_id_statement: {
         parameters: {
             query?: {
@@ -37833,6 +37947,8 @@ export interface operations {
                 as_of?: string;
                 /** @description One supplier only. */
                 contact_id?: number;
+                /** @description `due_date` (default): by days past due. `invoice_date`: by days since the invoice date (0-30, 31-60, 61-90, over 90; nothing is not due). */
+                basis?: string;
             };
             header?: never;
             path?: never;
@@ -37905,6 +38021,8 @@ export interface operations {
                 as_of?: string;
                 /** @description One customer only. */
                 contact_id?: number;
+                /** @description `due_date` (default): by days past due. `invoice_date`: by days since the invoice date (0-30, 31-60, 61-90, over 90; nothing is not due). */
+                basis?: string;
             };
             header?: never;
             path?: never;
@@ -38069,6 +38187,8 @@ export interface operations {
                 from?: string;
                 /** @description Last day, YYYY-MM-DD. Default: today. */
                 to?: string;
+                /** @description Only lines of this branch (organisational unit). */
+                ou_id?: number;
             };
             header?: never;
             path?: never;
@@ -105386,6 +105506,7 @@ export interface operations {
                             label: string;
                             origin: string;
                             required_permission: string;
+                            query: ("from" | "to" | "as_of" | "ou_id" | "basis")[];
                         }[];
                     };
                 };
@@ -105446,7 +105567,24 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    query?: {
+                        /** @description YYYY-MM-DD */
+                        from?: string;
+                        /** @description YYYY-MM-DD */
+                        to?: string;
+                        /** @description YYYY-MM-DD */
+                        as_of?: string;
+                        /** @description A branch id */
+                        ou_id?: string;
+                        /** @enum {string} */
+                        basis?: "due_date" | "invoice_date";
+                    };
+                };
+            };
+        };
         responses: {
             /** @description The issued document */
             201: {
@@ -105469,6 +105607,15 @@ export interface operations {
             };
             /** @description The document was recorded but no artifact was stored */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -105531,6 +105678,97 @@ export interface operations {
                 };
             };
             /** @description The report could not be run, or rendering is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_reports_source_spreadsheet: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                as_of?: string;
+                ou_id?: number;
+                basis?: "due_date" | "invoice_date";
+            };
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workbook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report, or the caller may not read its data */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A choice the report cannot use (a date, a branch, a basis) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The report could not be run */
             503: {
                 headers: {
                     [name: string]: unknown;

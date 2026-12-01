@@ -239,6 +239,33 @@ final class PaymentsRealEngineTest extends TestCase
         self::assertSame(['payment', 'invoice'], array_column($statement['lines'], 'source_type'));
     }
 
+    public function testAgedByInvoiceDateCountsFromTheDayItWasIssued(): void
+    {
+        $this->today = '2026-08-01';
+        $old = $this->invoice(41, 10000);
+        $this->today = '2026-10-15';
+        $this->invoice(41, 20000);
+        $this->today = '2026-11-22';
+        $this->payments->receive(1, self::AMRO, ['contact_id' => 41, 'amount_minor' => 5000, 'invoice_id' => $old['id'], 'paid_on' => '2026-09-01']);
+
+        $aged = $this->receivables->aged(1, '2026-11-22', null, 'sale', 'invoice_date');
+        self::assertSame('invoice_date', $aged['basis']);
+        $cafe = array_column($aged['rows'], null, 'contact_name')['Example Cafe'];
+        // Issued 1 Aug: 113 days old; issued 15 Oct: 38 days old. By due date
+        // the same two are 83 and 8 days late.
+        self::assertSame(6600, $cafe['days_over_90']);
+        self::assertSame(23200, $cafe['days_31_60']);
+        self::assertSame(0, $cafe['not_due'], 'nothing is "not due" by invoice date');
+        self::assertSame(29800, $cafe['balance_minor'], 'the same total either way');
+
+        $byDue = $this->receivables->aged(1, '2026-11-22');
+        self::assertSame('due_date', $byDue['basis']);
+        self::assertSame($byDue['totals']['balance_minor'], $aged['totals']['balance_minor']);
+
+        $this->expectException(AccountingRejectedException::class);
+        $this->receivables->aged(1, '2026-11-22', null, 'sale', 'paid_date');
+    }
+
     public function testRefusals(): void
     {
         $invoice = $this->invoice(41, 1000);

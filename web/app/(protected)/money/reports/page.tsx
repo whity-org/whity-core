@@ -12,6 +12,11 @@
  *   over 90 days).
  * - Export for your accountant: the entries and the trial balance as CSV for
  *   the same dates; the trial balance also has its own page.
+ * - Every report saves as PDF (the workspace's report layout, needs
+ *   `documents:render` too) or Excel, for the choices on screen (WHIT-1461).
+ * - A branch picker when the workspace has more than one branch (profit and
+ *   loss, balance sheet, cash flow), and the aged reports count from the due
+ *   date or from the invoice date (WHIT-1461).
  *
  * Every account opens its statement. Reading needs `accounting:read`.
  */
@@ -42,8 +47,12 @@ import {
   accountingErrorText,
   isoDay,
   today,
+  saveFile,
+  type AgedBasis,
   type AgedReceivables,
   type BalanceSheet,
+  type MoneyReportKey,
+  type MoneyReportQuery,
   type ProfitAndLoss,
 } from '@/lib/accounting/api';
 
@@ -55,6 +64,11 @@ export default function ReportsPage() {
   const t = useTranslation('admin');
   const { has, loading: accessLoading } = useCapabilities();
   const [report, setReport] = useState<Report>('pl');
+  const [branch, setBranch] = useState<number | null>(null);
+  const canRead = !accessLoading && has(ACCOUNTING_READ);
+  const branches = useFetch(() => (canRead ? accountingApi.branches() : Promise.resolve([])), [canRead]);
+  const branchList = branches.data ?? [];
+  const byBranch = report === 'pl' || report === 'bs' || report === 'cash';
 
   if (!accessLoading && !has(ACCOUNTING_READ)) {
     return <NoAccess area={t('money.reports.area', 'the money reports')} permission={ACCOUNTING_READ} />;
@@ -81,9 +95,29 @@ export default function ReportsPage() {
           <TabsTrigger value="owing">{t('money.report.owing', 'Whom you owe')}</TabsTrigger>
         </TabsList>
       </Tabs>
-      {report === 'pl' && <ProfitAndLossReport />}
-      {report === 'bs' && <BalanceSheetReport />}
-      {report === 'cash' && <CashFlowReport />}
+      {byBranch && branchList.length > 1 && (
+        <div className="w-full space-y-1.5 sm:w-72">
+          <label htmlFor="report-branch" className="text-sm font-medium">
+            {t('money.report.branch', 'Branch')}
+          </label>
+          <Select value={branch === null ? 'all' : String(branch)} onValueChange={(v) => setBranch(v === 'all' ? null : Number(v))}>
+            <SelectTrigger id="report-branch" className="w-full" data-testid="report-branch">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t('money.report.allBranches', 'All branches')}</SelectItem>
+              {branchList.map((b) => (
+                <SelectItem key={b.id} value={String(b.id)}>
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {report === 'pl' && <ProfitAndLossReport ouId={branch} />}
+      {report === 'bs' && <BalanceSheetReport ouId={branch} />}
+      {report === 'cash' && <CashFlowReport ouId={branch} />}
       {report === 'owed' && <AgedReport side="sale" />}
       {report === 'owing' && <AgedReport side="purchase" />}
     </div>
@@ -92,11 +126,11 @@ export default function ReportsPage() {
 
 // ── profit and loss ────────────────────────────────────────────────────────
 
-function ProfitAndLossReport() {
+function ProfitAndLossReport({ ouId }: { ouId: number | null }) {
   const t = useTranslation('admin');
   const [range, setRange] = useState(thisMonth);
   const [compare, setCompare] = useState<Compare>('previous_period');
-  const pl = useFetch(() => accountingApi.profitAndLoss({ ...range, compare: compare === 'none' ? null : compare }), [range.from, range.to, compare]);
+  const pl = useFetch(() => accountingApi.profitAndLoss({ ...range, compare: compare === 'none' ? null : compare, ouId }), [range.from, range.to, compare, ouId]);
   const d = pl.data;
   const withCompare = d?.compare !== undefined;
   const label: Record<string, string> = {
@@ -124,6 +158,7 @@ function ProfitAndLossReport() {
             </SelectContent>
           </Select>
         </div>
+        <SaveButtons report="profit_and_loss" query={{ ...range, ouId }} />
         <ExportButtons range={range} />
       </div>
       {pl.error ? (
@@ -153,11 +188,11 @@ function ProfitAndLossReport() {
 
 // ── balance sheet ──────────────────────────────────────────────────────────
 
-function BalanceSheetReport() {
+function BalanceSheetReport({ ouId }: { ouId: number | null }) {
   const t = useTranslation('admin');
   const [asOf, setAsOf] = useState(today());
   const [compare, setCompare] = useState(true);
-  const bs = useFetch(() => accountingApi.balanceSheet({ asOf, compare }), [asOf, compare]);
+  const bs = useFetch(() => accountingApi.balanceSheet({ asOf, compare, ouId }), [asOf, compare, ouId]);
   const d: BalanceSheet | null = bs.data;
   const label: Record<string, string> = {
     assets: t('money.accountType.asset', 'What we own'),
@@ -175,6 +210,7 @@ function BalanceSheetReport() {
           <Checkbox checked={compare} onCheckedChange={(v) => setCompare(v === true)} />
           {t('money.report.besideYearEarlier', 'Beside a year earlier')}
         </label>
+        <SaveButtons report="balance_sheet" query={{ asOf, ouId }} />
       </div>
       {bs.error ? (
         <LoadProblem forbidden={bs.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={bs.refetch} area={t('money.reports.area', 'the money reports')} />
@@ -208,7 +244,7 @@ function BalanceSheetReport() {
 
 // ── cash flow ──────────────────────────────────────────────────────────────
 
-function CashFlowReport() {
+function CashFlowReport({ ouId }: { ouId: number | null }) {
   const t = useTranslation('admin');
   const dates = useDateDisplay();
   const [range, setRange] = useState(() => {
@@ -216,12 +252,15 @@ function CashFlowReport() {
     const from = new Date(now.getFullYear(), now.getMonth() - 5, 1);
     return { from: `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-01`, to: today() };
   });
-  const cf = useFetch(() => accountingApi.cashFlow(range), [range.from, range.to]);
+  const cf = useFetch(() => accountingApi.cashFlow({ ...range, ouId }), [range.from, range.to, ouId]);
   const d = cf.data;
 
   return (
     <div className="space-y-4">
-      <DateRange from={range.from} to={range.to} onChange={setRange} />
+      <div className="flex flex-wrap items-end gap-3">
+        <DateRange from={range.from} to={range.to} onChange={setRange} />
+        <SaveButtons report="cash_flow" query={{ ...range, ouId }} />
+      </div>
       {cf.error ? (
         <LoadProblem forbidden={cf.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={cf.refetch} area={t('money.reports.area', 'the money reports')} />
       ) : (
@@ -287,73 +326,104 @@ function AgedReport({ side }: { side: 'sale' | 'purchase' }) {
   const t = useTranslation('admin');
   const { has } = useCapabilities();
   const allowed = has(side === 'sale' ? 'invoices:read' : 'bills:read');
-  const aged = useFetch(() => (allowed ? (side === 'sale' ? accountingApi.agedReceivables() : accountingApi.agedPayables()) : Promise.resolve(null)), [allowed, side]);
+  const [basis, setBasis] = useState<AgedBasis>('due_date');
+  const aged = useFetch(
+    () => (allowed ? (side === 'sale' ? accountingApi.agedReceivables({ basis }) : accountingApi.agedPayables({ basis })) : Promise.resolve(null)),
+    [allowed, side, basis]
+  );
   const d: AgedReceivables | null = aged.data;
   if (!allowed) {
     return <NoAccess area={side === 'sale' ? t('money.invoices.area', 'invoices') : t('money.bills.area', 'bills')} permission={side === 'sale' ? 'invoices:read' : 'bills:read'} />;
   }
+  const byInvoiceDate = basis === 'invoice_date';
   const buckets: { key: keyof AgedReceivables['totals']; label: string }[] = [
-    { key: 'not_due', label: t('money.aged.notDue', 'Not due yet') },
-    { key: 'days_1_30', label: t('money.aged.d1', '1–30 days') },
+    ...(byInvoiceDate ? [] : [{ key: 'not_due' as const, label: t('money.aged.notDue', 'Not due yet') }]),
+    { key: 'days_1_30', label: byInvoiceDate ? t('money.aged.d0', '0–30 days') : t('money.aged.d1', '1–30 days') },
     { key: 'days_31_60', label: t('money.aged.d31', '31–60 days') },
     { key: 'days_61_90', label: t('money.aged.d61', '61–90 days') },
     { key: 'days_over_90', label: t('money.aged.d90', 'Over 90 days') },
     { key: 'balance_minor', label: t('money.invoice.total', 'Total') },
   ];
 
+  const controls = (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="w-full space-y-1.5 sm:w-60">
+        <label htmlFor={`aged-basis-${side}`} className="text-sm font-medium">
+          {t('money.aged.countFrom', 'Count from')}
+        </label>
+        <Select value={basis} onValueChange={(v) => setBasis(v as AgedBasis)}>
+          <SelectTrigger id={`aged-basis-${side}`} className="w-full" data-testid="aged-basis">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="due_date">{t('money.aged.fromDueDate', 'The due date')}</SelectItem>
+            <SelectItem value="invoice_date">{t('money.aged.fromInvoiceDate', 'The invoice date')}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <SaveButtons report={side === 'sale' ? 'aged_receivables' : 'aged_payables'} query={{ basis }} />
+    </div>
+  );
+
   return aged.error ? (
-    <LoadProblem forbidden={aged.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={aged.refetch} area={t('money.reports.area', 'the money reports')} />
+    <div className="space-y-4">
+      {controls}
+      <LoadProblem forbidden={aged.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={aged.refetch} area={t('money.reports.area', 'the money reports')} />
+    </div>
   ) : d ? (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-sm" data-testid={side === 'sale' ? 'aged-receivables' : 'aged-payables'}>
-        <thead className="bg-muted/50">
-          <tr>
-            <th className="px-4 py-3 text-start font-medium">{side === 'sale' ? t('money.column.customer', 'Customer') : t('money.column.supplier', 'Supplier')}</th>
-            {buckets.map((b) => (
-              <th key={b.key} className="px-4 py-3 text-end font-medium">
-                {b.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {d.rows.length === 0 && (
-            <tr className="h-12">
-              <td className="px-4 text-muted-foreground" colSpan={buckets.length + 1}>
-                {side === 'sale' ? t('money.aged.noneOwed', 'Nobody owes you anything.') : t('money.aged.noneOwing', 'You owe nobody anything.')}
-              </td>
+    <div className="space-y-4">
+      {controls}
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full text-sm" data-testid={side === 'sale' ? 'aged-receivables' : 'aged-payables'}>
+          <thead className="bg-muted/50">
+            <tr>
+              <th className="px-4 py-3 text-start font-medium">{side === 'sale' ? t('money.column.customer', 'Customer') : t('money.column.supplier', 'Supplier')}</th>
+              {buckets.map((b) => (
+                <th key={b.key} className="px-4 py-3 text-end font-medium">
+                  {b.label}
+                </th>
+              ))}
             </tr>
-          )}
-          {d.rows.map((r) => (
-            <tr key={r.contact_id} className="h-12">
-              <td className="px-4">
-                <Link href={`/contacts/${r.contact_id}`} className="hover:underline">
-                  <UserText>{r.contact_name}</UserText>
-                </Link>
-              </td>
-              {buckets.map((b) => {
-                const v = (r as Record<string, unknown>)[b.key];
-                const minor = typeof v === 'number' ? v : 0;
-                return (
-                  <td key={b.key} className={`px-4 text-end ${b.key !== 'not_due' && b.key !== 'balance_minor' && minor > 0 ? 'text-destructive' : ''}`}>
-                    {minor !== 0 ? <Money minor={minor} currency={d.currency} className={b.key === 'balance_minor' ? 'font-semibold' : undefined} /> : null}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-        <tfoot className="border-t border-border">
-          <tr className="h-12 font-semibold">
-            <td className="px-4">{t('money.invoice.total', 'Total')}</td>
-            {buckets.map((b) => (
-              <td key={b.key} className="px-4 text-end">
-                <Money minor={d.totals[b.key] ?? 0} currency={d.currency} />
-              </td>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {d.rows.length === 0 && (
+              <tr className="h-12">
+                <td className="px-4 text-muted-foreground" colSpan={buckets.length + 1}>
+                  {side === 'sale' ? t('money.aged.noneOwed', 'Nobody owes you anything.') : t('money.aged.noneOwing', 'You owe nobody anything.')}
+                </td>
+              </tr>
+            )}
+            {d.rows.map((r) => (
+              <tr key={r.contact_id} className="h-12">
+                <td className="px-4">
+                  <Link href={`/contacts/${r.contact_id}`} className="hover:underline">
+                    <UserText>{r.contact_name}</UserText>
+                  </Link>
+                </td>
+                {buckets.map((b) => {
+                  const v = (r as Record<string, unknown>)[b.key];
+                  const minor = typeof v === 'number' ? v : 0;
+                  return (
+                    <td key={b.key} className={`px-4 text-end ${b.key !== 'not_due' && b.key !== 'balance_minor' && minor > 0 ? 'text-destructive' : ''}`}>
+                      {minor !== 0 ? <Money minor={minor} currency={d.currency} className={b.key === 'balance_minor' ? 'font-semibold' : undefined} /> : null}
+                    </td>
+                  );
+                })}
+              </tr>
             ))}
-          </tr>
-        </tfoot>
-      </table>
+          </tbody>
+          <tfoot className="border-t border-border">
+            <tr className="h-12 font-semibold">
+              <td className="px-4">{t('money.invoice.total', 'Total')}</td>
+              {buckets.map((b) => (
+                <td key={b.key} className="px-4 text-end">
+                  <Money minor={d.totals[b.key] ?? 0} currency={d.currency} />
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     </div>
   ) : null;
 }
@@ -486,6 +556,54 @@ function Change({ now, then }: { now: number; then: number }) {
         {pct}%
       </bdi>
     </td>
+  );
+}
+
+/**
+ * Save the report on screen as PDF (the workspace's report layout) or Excel,
+ * for the same choices. PDF prints through the documents, so it shows only to
+ * people who may render documents; Excel needs nothing more than the report.
+ */
+function SaveButtons({ report, query }: { report: MoneyReportKey; query: MoneyReportQuery }) {
+  const t = useTranslation('admin');
+  const { has } = useCapabilities();
+  const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null);
+  const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null);
+  const name = `${report.replace(/_/g, '-')}-${query.to ?? query.asOf ?? today()}`;
+  const save = async (kind: 'pdf' | 'xlsx') => {
+    setBusy(kind);
+    setNote(null);
+    try {
+      if (kind === 'xlsx') {
+        saveFile(await accountingApi.reportWorkbook(report, query), `${name}.xlsx`);
+      } else {
+        const pdf = await accountingApi.reportPdf(report, query);
+        if (pdf) {
+          saveFile(pdf, `${name}.pdf`);
+        } else {
+          setNote({ text: t('money.report.pdfLater', 'The PDF is being made. You’ll find it in Documents in a moment.'), problem: false });
+        }
+      }
+    } catch (e) {
+      setNote({ text: accountingErrorText(e), problem: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {has('documents:render') && (
+        <Button variant="outline" loading={busy === 'pdf'} onClick={() => void save('pdf')} data-testid={`save-pdf-${report}`}>
+          <Icon name="download" />
+          {t('money.report.savePdf', 'PDF')}
+        </Button>
+      )}
+      <Button variant="outline" loading={busy === 'xlsx'} onClick={() => void save('xlsx')} data-testid={`save-xlsx-${report}`}>
+        <Icon name="download" />
+        {t('money.report.saveExcel', 'Excel')}
+      </Button>
+      {note && <p className={`text-sm ${note.problem ? 'text-destructive' : 'text-muted-foreground'}`}>{note.text}</p>}
+    </div>
   );
 }
 

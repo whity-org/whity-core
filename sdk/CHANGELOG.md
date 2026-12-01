@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.183
+
+WORKSPACE REPORTS (design section 32 §8, §10.3): `Contribute\WorkspaceReports` adds money reports to the workspace's Reports. Core binds at most one from the container and lists its reports beside core's own (profit and loss, balance sheet, cash flow, who owes you, whom you owe, trial balance), which come through the same point: each is listed by `GET /api/reports`, printed to PDF through the report document and written to Excel by `GET /api/reports/{source}/spreadsheet`. A report answers an `Accounting\ReportSheet` (columns typed text, number, amount or date; amounts as exact decimals) for an `Accounting\ReportQuery` (dates, a branch, and for aged reports the basis: due date or invoice date). Core: the branch picker on Money › Reports and aged reports by invoice date (WHIT-1461).
+
+Purely additive: one new interface a plugin may implement and two new value objects.
+
 ## 1.182
 
 PIPELINE REPORTS (design section 42 §9, §11.1): `Crm\PipelineReports`, a host service from the container, reads the figures Sales › Reports shows, in the workspace the call runs in: open deals per stage (`byStage()`), the forecast by expected close month (`forecast()`) and the win rate in a period (`winRate()`), as plain arrays with money per currency, never added across currencies. Reads only. Core: Sales › Reports (pipeline by stage, forecast, win rate, lost reasons, sales cycle, stage conversion, activity, leads) under `/api/crm/reports/{key}` with CSV, the dashboard card, the going-quiet notice, the `crm.deal_won` route subject and the Sales assistant preset (WHIT-1459).

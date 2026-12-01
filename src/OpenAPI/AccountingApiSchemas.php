@@ -416,6 +416,7 @@ final class AccountingApiSchemas
                 'parameters' => [
                     self::param('as_of', 'string', 'YYYY-MM-DD. Default: today.'),
                     self::param('contact_id', 'integer', 'One supplier only.'),
+                    self::param('basis', 'string', '`due_date` (default): by days past due. `invoice_date`: by days since the invoice date (0-30, 31-60, 61-90, over 90; nothing is not due).'),
                 ],
                 'responses' => [200 => self::json('Aged payables', self::data(SchemaBuilder::ref('AccountingAgedReceivables')))] + self::auth(),
             ]),
@@ -523,6 +524,7 @@ final class AccountingApiSchemas
                 'parameters' => [
                     self::param('as_of', 'string', 'YYYY-MM-DD. Default: today.'),
                     self::param('contact_id', 'integer', 'One customer only.'),
+                    self::param('basis', 'string', '`due_date` (default): by days past due. `invoice_date`: by days since the invoice date (0-30, 31-60, 61-90, over 90; nothing is not due).'),
                 ],
                 'responses' => [200 => self::json('Aged receivables', self::data(SchemaBuilder::ref('AccountingAgedReceivables')))] + self::auth(),
             ]),
@@ -682,6 +684,16 @@ final class AccountingApiSchemas
                 'tags' => $tags,
                 'responses' => [200 => self::json('The overview', self::data(SchemaBuilder::ref('AccountingOverview')))] + self::auth(),
             ]),
+            self::route('GET', '/api/accounting/branches', 'accounting:read', [
+                'summary' => 'The branches to report on',
+                'description' => 'The workspace\'s branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The branches', self::data(['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'name' => self::str(),
+                    'in_books' => ['type' => 'boolean'],
+                ], ['id', 'name', 'in_books'])]))] + self::auth(),
+            ]),
             self::route('GET', '/api/accounting/reports/profit-and-loss', 'accounting:read', [
                 'summary' => 'Profit and loss',
                 'description' => 'Income, cost of sales, gross profit, running costs and net profit for the dates, by account. A year\'s closing entry is left out, so a closed year still shows its income and costs.',
@@ -712,6 +724,7 @@ final class AccountingApiSchemas
                 'parameters' => [
                     self::param('from', 'string', 'First day, YYYY-MM-DD. Default: six months back.'),
                     self::param('to', 'string', 'Last day, YYYY-MM-DD. Default: today.'),
+                    $ou,
                 ],
                 'responses' => [200 => self::json('Cash flow', self::data(SchemaBuilder::ref('AccountingCashFlow')))] + $refused + self::auth(),
             ]),
@@ -839,6 +852,7 @@ final class AccountingApiSchemas
                 'from' => self::str(),
                 'to' => self::str(),
                 'currency' => self::str(),
+                'ou_id' => ['type' => 'integer', 'nullable' => true],
                 'opening_minor' => self::int(),
                 'in_minor' => self::int(),
                 'out_minor' => self::int(),
@@ -1357,13 +1371,14 @@ final class AccountingApiSchemas
             ], ['from_account_id', 'to_account_id']),
             'AccountingAgedReceivables' => self::object([
                 'as_of' => self::str(),
+                'basis' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']],
                 'currency' => self::str(),
                 'rows' => ['type' => 'array', 'items' => self::object([
                     'contact_id' => self::int(),
                     'contact_name' => self::str(),
                 ] + $buckets, ['contact_id', 'contact_name', 'not_due', 'balance_minor'])],
                 'totals' => self::object($buckets, ['balance_minor']),
-            ], ['as_of', 'currency', 'rows', 'totals']),
+            ], ['as_of', 'basis', 'currency', 'rows', 'totals']),
             'AccountingCustomerStatement' => self::object([
                 'contact' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']),
                 'from' => self::str(),

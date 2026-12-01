@@ -3191,5 +3191,13 @@
   "get_api_accounting_export_trial_balance": {
     "en": "Export the trial balance",
     "ar": "تصدير ميزان المراجعة"
+  },
+  "get_api_accounting_branches": {
+    "en": "List the branches to report money on",
+    "ar": "عرض الفروع لتقارير المال"
+  },
+  "get_api_reports_source_spreadsheet": {
+    "en": "Save a report as an Excel workbook",
+    "ar": "حفظ تقرير كملف Excel"
   }
 }

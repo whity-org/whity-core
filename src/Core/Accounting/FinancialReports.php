@@ -150,18 +150,18 @@ final class FinancialReports
     }
 
     /** @return array<string, mixed> */
-    public function cashFlow(int $tenantId, string $from, string $to): array
+    public function cashFlow(int $tenantId, string $from, string $to, ?int $ouId = null): array
     {
         [$from, $to] = self::range($from, $to);
         $this->workspace->ensure($tenantId);
         $money = $this->moneyAccountIds($tenantId);
-        $opening = $this->moneyBalance($tenantId, $money, self::dayBefore($from));
+        $opening = $this->moneyBalance($tenantId, $money, self::dayBefore($from), $ouId);
         $months = [];
         $running = $opening;
         $totalIn = 0;
         $totalOut = 0;
         foreach (self::monthsIn($from, $to) as [$mFrom, $mTo]) {
-            [$in, $out] = $this->moneyMoves($tenantId, $money, $mFrom, $mTo);
+            [$in, $out] = $this->moneyMoves($tenantId, $money, $mFrom, $mTo, $ouId);
             $months[] = [
                 'month' => substr($mFrom, 0, 7), 'from' => $mFrom, 'to' => $mTo,
                 'opening_minor' => $running, 'in_minor' => $in, 'out_minor' => $out, 'net_minor' => $in - $out,
@@ -176,12 +176,47 @@ final class FinancialReports
             'from' => $from,
             'to' => $to,
             'currency' => $this->currency($tenantId),
+            'ou_id' => $ouId,
             'opening_minor' => $opening,
             'in_minor' => $totalIn,
             'out_minor' => $totalOut,
             'closing_minor' => $running,
             'months' => $months,
         ];
+    }
+
+    /**
+     * The workspace's branches (organisational units) for the branch picker
+     * on Money › Reports (WHIT-1461), by name. `in_books` says whether any
+     * line names the branch, so the picker can put those first.
+     *
+     * @return list<array{id: int, name: string, in_books: bool}>
+     */
+    public function branches(int $tenantId): array
+    {
+        $rows = $this->db->all(
+            'SELECT ou.id, ou.name,
+                    CASE WHEN EXISTS (SELECT 1 FROM acc_lines l WHERE l.tenant_id = ou.tenant_id AND l.ou_id = ou.id) THEN 1 ELSE 0 END AS in_books
+               FROM organizational_units ou
+              WHERE ou.tenant_id = :tenant_id
+              ORDER BY ou.name, ou.id',
+            [':tenant_id' => $tenantId]
+        );
+
+        return array_map(static fn (array $r): array => [
+            'id' => (int) $r['id'],
+            'name' => (string) $r['name'],
+            'in_books' => (int) $r['in_books'] === 1,
+        ], $rows);
+    }
+
+    /** Whether a unit id is one of this workspace's branches. */
+    public function isBranch(int $tenantId, int $ouId): bool
+    {
+        return $this->db->one(
+            'SELECT id FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id',
+            [':tenant_id' => $tenantId, ':id' => $ouId]
+        ) !== null;
     }
 
     /**
@@ -361,15 +396,21 @@ final class FinancialReports
     }
 
     /** @param list<int> $ids */
-    private function moneyBalance(int $tenantId, array $ids, string $asOf): int
+    private function moneyBalance(int $tenantId, array $ids, string $asOf, ?int $ouId = null): int
     {
         if ($ids === []) {
             return 0;
         }
+        $params = [':tenant_id' => $tenantId, ':as_of' => $asOf];
+        $branch = '';
+        if ($ouId !== null) {
+            $branch = ' AND ou_id = :ou_id';
+            $params[':ou_id'] = $ouId;
+        }
         $row = $this->db->one(
             'SELECT COALESCE(SUM(debit_minor), 0) - COALESCE(SUM(credit_minor), 0) AS net FROM acc_lines
-              WHERE tenant_id = :tenant_id AND entry_date <= :as_of AND account_id IN (' . implode(', ', array_map('intval', $ids)) . ')',
-            [':tenant_id' => $tenantId, ':as_of' => $asOf]
+              WHERE tenant_id = :tenant_id AND entry_date <= :as_of AND account_id IN (' . implode(', ', array_map('intval', $ids)) . ')' . $branch,
+            $params
         );
 
         return (int) ($row['net'] ?? 0);
@@ -382,19 +423,25 @@ final class FinancialReports
      * @param list<int> $ids
      * @return array{0: int, 1: int}
      */
-    private function moneyMoves(int $tenantId, array $ids, string $from, string $to): array
+    private function moneyMoves(int $tenantId, array $ids, string $from, string $to, ?int $ouId = null): array
     {
         if ($ids === []) {
             return [0, 0];
         }
         $in = 0;
         $out = 0;
+        $params = [':tenant_id' => $tenantId, ':from' => $from, ':to' => $to];
+        $branch = '';
+        if ($ouId !== null) {
+            $branch = ' AND ou_id = :ou_id';
+            $params[':ou_id'] = $ouId;
+        }
         foreach ($this->db->all(
             'SELECT entry_id, SUM(debit_minor) - SUM(credit_minor) AS net FROM acc_lines
               WHERE tenant_id = :tenant_id AND entry_date >= :from AND entry_date <= :to
-                AND account_id IN (' . implode(', ', array_map('intval', $ids)) . ')
+                AND account_id IN (' . implode(', ', array_map('intval', $ids)) . ')' . $branch . '
               GROUP BY entry_id',
-            [':tenant_id' => $tenantId, ':from' => $from, ':to' => $to]
+            $params
         ) as $r) {
             $net = (int) $r['net'];
             if ($net > 0) {

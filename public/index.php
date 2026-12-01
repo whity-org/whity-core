@@ -4225,6 +4225,11 @@ $reportsHandler = new \Whity\Api\ReportsApiHandler(
 );
 $router->register('GET',  '/api/reports',                            [$reportsHandler, 'index'],    null, null, CorePermissions::DOCUMENTS_RENDER);
 $router->register('POST', '/api/reports/{source:[a-z][a-z0-9_]*}/document', [$reportsHandler, 'document'], null, null, CorePermissions::DOCUMENTS_RENDER);
+// WHIT-1461. A report as an Excel workbook. Registered without a route
+// permission because it depends on the source (accounting:read for the money
+// reports, documents:read for documents), and the handler checks it: a
+// workbook spends no render, so documents:render does not apply.
+$router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet', [$reportsHandler, 'spreadsheet'], null);
 
 // #1019. The names of a few units and roles, for a screen that holds their ids.
 // Registered without a route permission because the permission depends on the
@@ -6463,6 +6468,19 @@ $router->register('POST',   '/api/accounting/stock/costs',                      
 $accountingClosing = new \Whity\Core\Accounting\BooksClosing($accountingDb, $accountingWorkspace, $accountingPeriods, $accountingLedger, $accountingReports, $accountingStock, $hookManager);
 $accountingReportsHandler = new \Whity\Api\AccountingReportsApiHandler($accountingFinancial, $accountingClosing, $accountingReports, $accountingDb, $accountingWorkspace);
 $router->register('GET',    '/api/accounting/overview',                           [$accountingReportsHandler, 'overview'],           null, null, CorePermissions::ACCOUNTING_READ);
+$router->register('GET',    '/api/accounting/branches',                           [$accountingReportsHandler, 'branches'],           null, null, CorePermissions::ACCOUNTING_READ);
+// WHIT-1461: the money reports are workspace reports, through the same
+// WorkspaceReports point a plugin uses (core's are the default, a plugin's
+// are added beside them after the plugins load). Listed by GET /api/reports,
+// printed to PDF by the report document and written to Excel.
+$moneyReports = new \Whity\Core\Accounting\MoneyReports($accountingFinancial, $accountingReceivables, $accountingReports, $serverLabels);
+$moneyBranchExists = static fn (int $tenantId, int $ouId): bool => $accountingFinancial->isBranch($tenantId, $ouId);
+foreach ($moneyReports->keys() as $moneyReportKey) {
+    $reportSourceRegistry->registerCoreSource(
+        'money_' . $moneyReportKey,
+        new \Whity\Core\Report\WorkspaceReportSource($moneyReports, $moneyReportKey, 'money_' . $moneyReportKey, $moneyBranchExists)
+    );
+}
 $router->register('GET',    '/api/accounting/reports/profit-and-loss',            [$accountingReportsHandler, 'profitAndLoss'],      null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('GET',    '/api/accounting/reports/balance-sheet',              [$accountingReportsHandler, 'balanceSheet'],       null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('GET',    '/api/accounting/reports/cash-flow',                  [$accountingReportsHandler, 'cashFlow'],           null, null, CorePermissions::ACCOUNTING_READ);
@@ -8018,6 +8036,13 @@ $pluginLoader->setLicenceSales($hostLicenceSales);
 // Code plugins' template slots and record types as merge fields (SDK 1.56, WHIT-742).
 $pluginLoader->setDocumentRegistries($templateSlotRegistry, $documentFieldRegistry, $documentBlockRegistry);
 $pluginLoader->load();
+// WHIT-1461: a plugin's WorkspaceReports, listed beside core's money reports.
+$boundWorkspaceReports = $GLOBALS['whity_services'][\Whity\Sdk\Contribute\WorkspaceReports::class] ?? null;
+if ($boundWorkspaceReports instanceof \Whity\Sdk\Contribute\WorkspaceReports) {
+    foreach (\Whity\Core\Report\WorkspaceReportsRegistration::register($reportSourceRegistry, $boundWorkspaceReports, $moneyBranchExists) as $workspaceReportRefused) {
+        error_log('[WorkspaceReports] report left out: ' . $workspaceReportRefused);
+    }
+}
 $pluginLoader->collectMcpPrompts($promptRegistry, $agentContextGrantedNow());
 $pluginLoader->collectMcpResources($pluginResources, $agentContextGrantedNow());
 // SDK 1.43. Collect FIRST, then hand the deriver the suppressions: a plugin

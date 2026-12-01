@@ -18703,8 +18703,9 @@ final class CoreApiSchemas
                                 'label' => ['type' => 'string'],
                                 'origin' => ['type' => 'string'],
                                 'required_permission' => ['type' => 'string'],
+                                'query' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['from', 'to', 'as_of', 'ou_id', 'basis']]],
                             ],
-                            ['key', 'label', 'origin', 'required_permission']
+                            ['key', 'label', 'origin', 'required_permission', 'query']
                         )]],
                         ['data']
                     )),
@@ -18712,6 +18713,15 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/reports/{source:[a-z][a-z0-9_]*}/document', 'documents:render', [
                 'summary' => 'Run a report and issue it as a document',
+                'request' => ['required' => false, 'content' => ['application/json' => ['schema' => self::object([
+                    'query' => self::object([
+                        'from' => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
+                        'to' => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
+                        'as_of' => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
+                        'ou_id' => ['type' => 'string', 'description' => 'A branch id'],
+                        'basis' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']],
+                    ], []),
+                ], [])]]],
                 'description' => 'Runs the named source and renders its rows as a flowing, paginated '
                     . 'document — a real `documents` record with an immutable artifact, so routing, '
                     . 'verification and the organizer all apply to it. Bounded by '
@@ -18738,6 +18748,29 @@ final class CoreApiSchemas
                     404 => self::errorResponse('No such report, or the caller may not read its data'),
                     422 => self::errorResponse('The document was refused (a tenant ceiling, or a tree the renderer would not accept)'),
                     503 => self::errorResponse('The report could not be run, or rendering is unavailable'),
+                ] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet', [
+                'summary' => 'Run a report as an Excel workbook',
+                'description' => 'The same table the report document prints, as one .xlsx sheet: amounts are numbers '
+                    . 'in the currency\'s own decimals, a heading row, right to left in Arabic. Gated on the '
+                    . 'source\'s own permission (WHIT-1461), not documents:render: a workbook spends no render '
+                    . 'and stores nothing. A source that takes choices reads them from the query string '
+                    . '(`from`, `to`, `as_of`, `ou_id`, `basis`, as its catalogue entry lists). Bounded by '
+                    . '`documents.flow_max_table_rows`; a cut workbook says so in its last row.',
+                'tags' => ['reports'],
+                'parameters' => [
+                    ['name' => 'from', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'to', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'as_of', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'ou_id', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer']],
+                    ['name' => 'basis', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']]],
+                ],
+                'responses' => [
+                    200 => ['description' => 'The workbook', 'content' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    404 => self::errorResponse('No such report, or the caller may not read its data'),
+                    422 => self::errorResponse('A choice the report cannot use (a date, a branch, a basis)'),
+                    503 => self::errorResponse('The report could not be run'),
                 ] + self::authErrors(),
             ]),
         ];

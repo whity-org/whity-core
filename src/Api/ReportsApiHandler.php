@@ -8,7 +8,13 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\i18n\LanguageRegistry;
 use Whity\Core\Ou\OuReachResolver;
 use Whity\Core\RBAC\ScopedPermissionSet;
+use Whity\Core\Report\InvalidReportQueryException;
+use Whity\Core\Report\QueryableReportSource;
 use Whity\Core\Report\ReportAssembler;
+use Whity\Core\Report\ReportSourceInterface;
+use Whity\Core\Report\SpreadsheetWriter;
+use Whity\Core\Report\WorkspaceReportSource;
+use Whity\Http\JsonBody;
 use Whity\Core\Report\ReportSourceRegistry;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -21,8 +27,15 @@ use Whity\Sdk\Render\RenderUnavailableException;
 /**
  * Tabular reports, emitted as documents (#947 item 6):
  *
- *   GET  /api/reports                     — what may be run (documents:render)
- *   POST /api/reports/{source}/document   — run one, issue the document
+ *   GET  /api/reports                       — what may be run (documents:render)
+ *   POST /api/reports/{source}/document     — run one, issue the document
+ *   GET  /api/reports/{source}/spreadsheet  — run one, as an Excel workbook
+ *                                             (the source's own permission;
+ *                                             WHIT-1461)
+ *
+ * A source that takes the reader's choices ({@see QueryableReportSource}:
+ * the money reports' dates, branch and basis) reads them from the body's
+ * `query` object for a document and from the query string for a workbook.
  *
  * TWO GATES, AND BOTH MEAN SOMETHING DIFFERENT
  * ---------------------------------------------
@@ -124,8 +137,12 @@ final class ReportsApiHandler
         $reach = $this->ouReach->reachFor($tenantId, $callerId);
 
         try {
+            $body = JsonBody::parsed($request);
+            $source = $this->bound($source, is_array($body['query'] ?? null) ? $body['query'] : [], $language);
             $rows = $source->rows($tenantId, $callerId, $can, $reach, $limit);
             $total = $source->total($tenantId, $callerId, $can, $reach);
+        } catch (InvalidReportQueryException $e) {
+            return Response::error($e->getMessage(), 422, ['field' => $e->field]);
         } catch (\Throwable $e) {
             error_log('[ReportsApiHandler] running report ' . $source->key() . ' failed: ' . $e->getMessage());
 
@@ -134,7 +151,7 @@ final class ReportsApiHandler
 
         try {
             $issued = $this->assembler->issue(
-                $source->label($language),
+                $source instanceof WorkspaceReportSource ? $source->title($language) : $source->label($language),
                 $source->columns($language),
                 $rows,
                 $total,
@@ -165,6 +182,111 @@ final class ReportsApiHandler
                 'content_url' => $issued->contentUrl,
             ],
         ], $issued->hasArtifact() ? 201 : 202);
+    }
+
+    /**
+     * Run a report and answer it as an Excel workbook (WHIT-1461).
+     *
+     * Gated on the source's own permission only: a workbook spends no render
+     * and stores nothing, so `documents:render` would refuse a reader for a
+     * reason that does not apply. A source the caller may not read is a 404,
+     * as for a document. Bounded by the same row ceiling, and a workbook that
+     * was cut says so in its last row rather than ending quietly.
+     *
+     * @param array<string, string> $params
+     */
+    public function spreadsheet(Request $request, array $params): Response
+    {
+        $ctx = $this->context($request);
+        if ($ctx instanceof Response) {
+            return $ctx;
+        }
+        [$tenantId, $callerId] = $ctx;
+
+        $source = $this->sources->get((string) ($params['source'] ?? ''));
+        $can = $this->permissionResolver($callerId, $tenantId);
+        if ($source === null || !$can($source->requiredPermission())) {
+            return Response::error('Report not found', 404);
+        }
+
+        $effective = $this->settings->effective($tenantId);
+        $limit = (int) ($effective[SettingsRegistry::DOCUMENTS_FLOW_MAX_TABLE_ROWS]
+            ?? SettingsRegistry::defaultFor(SettingsRegistry::DOCUMENTS_FLOW_MAX_TABLE_ROWS));
+        $language = $this->language();
+        $reach = $this->ouReach->reachFor($tenantId, $callerId);
+
+        try {
+            $source = $this->bound($source, self::queryString($request), $language);
+            $rows = $source->rows($tenantId, $callerId, $can, $reach, $limit);
+            $total = $source->total($tenantId, $callerId, $can, $reach);
+            $columns = $source->columns($language);
+            $title = $source instanceof WorkspaceReportSource ? $source->title($language) : $source->label($language);
+            if (count($rows) < $total && $columns !== []) {
+                $rows[] = [$columns[0]->key => strtr(
+                    'Showing {shown} of {total} matching records. This report was limited; it is not the full set.',
+                    ['{shown}' => (string) count($rows), '{total}' => (string) $total]
+                )];
+            }
+            $bytes = SpreadsheetWriter::xlsx($title, $columns, $rows, $this->isRightToLeft($language));
+        } catch (InvalidReportQueryException $e) {
+            return Response::error($e->getMessage(), 422, ['field' => $e->field]);
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[ReportsApiHandler] workbook for ' . $source->key() . ' failed', $e);
+
+            return Response::error('The report could not be run', 503);
+        }
+
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', $source->key()) . '-' . gmdate('Y-m-d') . '.xlsx';
+
+        return new Response(200, $bytes, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="' . $name . '"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * A per-request copy of a source bound to the reader's choices; a source
+     * that takes none is returned as it is.
+     *
+     * @param array<mixed> $query
+     */
+    private function bound(ReportSourceInterface $source, array $query, string $language): ReportSourceInterface
+    {
+        if (!$source instanceof QueryableReportSource) {
+            return $source;
+        }
+        $strings = [];
+        foreach ($query as $k => $v) {
+            if (is_string($k) && (is_string($v) || is_int($v))) {
+                $strings[$k] = (string) $v;
+            }
+        }
+
+        return $source->withQuery($strings, $language);
+    }
+
+    /** @return array<string, string> */
+    private static function queryString(Request $request): array
+    {
+        $query = [];
+        foreach ($_GET as $k => $v) {
+            if (is_string($k) && is_string($v)) {
+                $query[$k] = $v;
+            }
+        }
+        $qs = parse_url($request->getPath(), PHP_URL_QUERY);
+        if (is_string($qs) && $qs !== '') {
+            parse_str($qs, $parsed);
+            foreach ($parsed as $k => $v) {
+                if (is_string($k) && is_string($v)) {
+                    $query[$k] = $v;
+                }
+            }
+        }
+
+        return $query;
     }
 
     /**
