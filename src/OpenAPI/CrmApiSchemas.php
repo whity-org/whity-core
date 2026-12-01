@@ -182,6 +182,14 @@ final class CrmApiSchemas
                 'request' => 'CrmDealArchiveRequest',
                 'responses' => [200 => self::json('The deal', $deal)] + $refused + $notFound + self::auth(),
             ]),
+            self::route('GET', '/api/crm/people', 'deals:read', [
+                'summary' => 'Who can own a deal',
+                'description' => 'The workspace\'s staff, by name, for choosing an owner. Never its customers.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The people', self::object(['data' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(), 'display_name' => self::str(),
+                ], ['id', 'display_name'])]], ['data']))] + self::auth(),
+            ]),
             self::route('GET', '/api/crm/settings', 'deals:read', [
                 'summary' => 'The pipeline settings',
                 'tags' => $tags,

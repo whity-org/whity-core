@@ -72,7 +72,7 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         ];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $routes = CrmApiSchemas::routes();
-        self::assertCount(24, $routes);
+        self::assertCount(25, $routes);
         foreach ($routes as $route) {
             $key = $route['method'] . ' ' . $route['path'];
             // Design 42 §10.1: reading is deals:read; deals change with
@@ -117,6 +117,8 @@ final class CrmApiHandlerRealEngineTest extends TestCase
 
         $list = $this->call('deals', 'GET', '/api/crm/deals?status=won');
         self::assertSame(1, $list['body']['total']);
+
+        self::assertSame(['Ahmad Khalil', 'Amro Saleh'], array_column($this->call('people', 'GET', '/api/crm/people')['body']['data'], 'display_name'));
     }
 
     public function testRefusalsArePlain(): void

@@ -256,6 +256,12 @@ final class CrmApiHandler
         });
     }
 
+    /** The people who can own a deal, for the owner picker. */
+    public function people(Request $request): Response
+    {
+        return $this->run($request, 'people', fn (int $tenantId): Response => Response::json(['data' => $this->deals->owners($tenantId)]));
+    }
+
     // ── settings ─────────────────────────────────────────────────────────
 
     public function showSettings(Request $request): Response

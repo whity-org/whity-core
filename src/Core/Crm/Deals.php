@@ -224,6 +224,22 @@ final class Deals
         return $deal;
     }
 
+    /**
+     * The people who can own a deal: the workspace's staff, by name (never
+     * its customers).
+     *
+     * @return list<array{id: int, display_name: string}>
+     */
+    public function owners(int $tenantId): array
+    {
+        return array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'display_name' => (string) $r['display_name']], $this->db->all(
+            "SELECT DISTINCT p.id, p.display_name FROM memberships m JOIN profiles p ON p.id = m.profile_id
+              WHERE m.tenant_id = :tenant_id AND m.status = 'active' AND m.kind <> 'customer'
+              ORDER BY p.display_name, p.id LIMIT 500",
+            [':tenant_id' => $tenantId]
+        ));
+    }
+
     /** @return list<array<string, mixed>> newest first */
     public function moves(int $tenantId, int $dealId): array
     {
@@ -788,7 +804,7 @@ final class Deals
     {
         $id = self::id($profileId, $field);
         $row = $this->db->one(
-            "SELECT 1 AS ok FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' LIMIT 1",
+            "SELECT 1 AS ok FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' AND kind <> 'customer' LIMIT 1",
             [':tenant_id' => $tenantId, ':profile_id' => $id]
         );
         if ($row === null) {

@@ -2900,6 +2900,10 @@
     "en": "Hide or bring back a deal",
     "ar": "إخفاء صفقة أو استعادتها"
   },
+  "get_api_crm_people": {
+    "en": "List who can own a deal",
+    "ar": "عرض من يمكنه تولي صفقة"
+  },
   "get_api_crm_settings": {
     "en": "Show the pipeline settings",
     "ar": "عرض إعدادات مسار المبيعات"

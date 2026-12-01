@@ -6085,6 +6085,7 @@ $router->register('POST',   '/api/crm/deals/{id:\d+}/win',               [$crmHa
 $router->register('POST',   '/api/crm/deals/{id:\d+}/lose',              [$crmHandler, 'loseDeal'],         null, null, CorePermissions::DEALS_WRITE);
 $router->register('POST',   '/api/crm/deals/{id:\d+}/reopen',            [$crmHandler, 'reopenDeal'],       null, null, CorePermissions::DEALS_WRITE);
 $router->register('POST',   '/api/crm/deals/{id:\d+}/archive',           [$crmHandler, 'archiveDeal'],      null, null, CorePermissions::DEALS_WRITE);
+$router->register('GET',    '/api/crm/people',                           [$crmHandler, 'people'],           null, null, CorePermissions::DEALS_READ);
 $router->register('GET',    '/api/crm/settings',                         [$crmHandler, 'showSettings'],     null, null, CorePermissions::DEALS_READ);
 $router->register('PATCH',  '/api/crm/settings',                         [$crmHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);
 $inventoryGuard = new \Whity\Core\Inventory\Host\HostInventoryGuard(
