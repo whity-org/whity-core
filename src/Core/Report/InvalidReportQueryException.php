@@ -10,8 +10,8 @@ namespace Whity\Core\Report;
  */
 final class InvalidReportQueryException extends \InvalidArgumentException
 {
-    public function __construct(string $message, public readonly string $field)
+    public function __construct(public readonly string $clientMessage, public readonly string $field)
     {
-        parent::__construct($message);
+        parent::__construct($clientMessage);
     }
 }

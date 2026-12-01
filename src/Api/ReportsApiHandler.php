@@ -142,7 +142,7 @@ final class ReportsApiHandler
             $rows = $source->rows($tenantId, $callerId, $can, $reach, $limit);
             $total = $source->total($tenantId, $callerId, $can, $reach);
         } catch (InvalidReportQueryException $e) {
-            return Response::error($e->getMessage(), 422, ['field' => $e->field]);
+            return Response::error($e->clientMessage, 422, ['field' => $e->field]);
         } catch (\Throwable $e) {
             error_log('[ReportsApiHandler] running report ' . $source->key() . ' failed: ' . $e->getMessage());
 
@@ -229,7 +229,7 @@ final class ReportsApiHandler
             }
             $bytes = SpreadsheetWriter::xlsx($title, $columns, $rows, $this->isRightToLeft($language));
         } catch (InvalidReportQueryException $e) {
-            return Response::error($e->getMessage(), 422, ['field' => $e->field]);
+            return Response::error($e->clientMessage, 422, ['field' => $e->field]);
         } catch (\Throwable $e) {
             \Whity\Core\Log\ScrubbedErrorLog::failure('[ReportsApiHandler] workbook for ' . $source->key() . ' failed', $e);
 
