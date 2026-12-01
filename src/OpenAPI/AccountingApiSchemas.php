@@ -752,6 +752,13 @@ final class AccountingApiSchemas
                 'tags' => $tags,
                 'responses' => [200 => self::json('The year', self::data(SchemaBuilder::ref('AccountingYear')))] + $notFound + $refused + self::auth(),
             ]),
+            self::route('POST', '/api/accounting/years/{id:\d+}/reopen', 'accounting:close', [
+                'summary' => 'Reopen a closed year, saying why',
+                'description' => 'Owners of the workspace only (403, code `owner_only`, for anyone else, even with accounting:close). Reverses the year\'s closing entry with a mirror entry dated the same day, opens the year again and puts its months back from locked to closed: posting into one still needs that month reopened. The reason goes to the audit log and to the `accounting.year.reopened` event. Refused (409) when the year is not closed, when a later year is closed (code `later_year_closed`) or when the lock date covers it (code `lock_date`). Closing the year again posts a new closing entry.',
+                'tags' => $tags,
+                'request' => 'AccountingReopenRequest',
+                'responses' => [200 => self::json('The year', self::data(SchemaBuilder::ref('AccountingYear')))] + $notFound + $refused + self::auth(),
+            ]),
             self::route('GET', '/api/accounting/export/entries', 'accounting:read', [
                 'summary' => 'Export the entries for your accountant',
                 'description' => 'Every line of every entry in the dates as CSV: date, entry, journal, account code and name, debit, credit (decimals in the books\' currency), notes and where it came from. At most 100,000 lines.',

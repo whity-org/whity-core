@@ -3199,5 +3199,9 @@
   "get_api_reports_source_spreadsheet": {
     "en": "Save a report as an Excel workbook",
     "ar": "حفظ تقرير كملف Excel"
+  },
+  "post_api_accounting_years_id_reopen": {
+    "en": "Reopen a closed year",
+    "ar": "إعادة فتح سنة مقفلة"
   }
 }

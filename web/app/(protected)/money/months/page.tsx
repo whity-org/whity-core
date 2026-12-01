@@ -13,7 +13,11 @@
  *   when there is one.
  * - Close the year, once it has ended: its checklist, the profit (or loss)
  *   that moves to Profit kept from past years, and a confirmation, because
- *   it posts the closing entry and locks the year's months for good.
+ *   it posts the closing entry and locks the year's months.
+ * - Reopen a closed year (WHIT-1462): owners of the workspace only, with a
+ *   reason and a warning that figures already given to an accountant or a
+ *   tax office change. The closing entry is reversed, the months stay
+ *   closed, and the year can be closed again.
  *
  * Closing and reopening need `accounting:close`.
  */
@@ -27,6 +31,7 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
+import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
@@ -51,6 +56,9 @@ export default function MonthsPage() {
   const years = useFetch(() => (allowed ? accountingApi.years() : Promise.resolve(null)), [allowed]);
   const [closing, setClosing] = useState<Period | null>(null);
   const [closingYear, setClosingYear] = useState<Year | null>(null);
+  const [reopeningYear, setReopeningYear] = useState<Year | null>(null);
+  const { user, memberships } = useAuth();
+  const isOwner = memberships.some((m) => m.tenant_id === user?.tenant_id && m.is_owner === true);
   const [reopening, setReopening] = useState<Period | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -170,6 +178,11 @@ export default function MonthsPage() {
                     {t('money.years.close', 'Close the year')}
                   </Button>
                 )}
+                {canClose && isOwner && y.status === 'closed' && (
+                  <Button variant="outline" size="sm" onClick={() => setReopeningYear(y)} data-testid={`year-reopen-${y.id}`}>
+                    {t('money.years.reopen', 'Reopen the year')}
+                  </Button>
+                )}
               </span>
             </li>
           ))}
@@ -196,6 +209,19 @@ export default function MonthsPage() {
           onClosed={() => {
             setClosingYear(null);
             toast.addToast(t('money.years.closedToast', 'Year closed.'), 'success');
+            years.refetch();
+            periods.refetch();
+          }}
+        />
+      )}
+      {reopeningYear && (
+        <YearReopenDialog
+          year={reopeningYear}
+          name={yearName(reopeningYear)}
+          onOpenChange={(open) => !open && setReopeningYear(null)}
+          onReopened={() => {
+            setReopeningYear(null);
+            toast.addToast(t('money.years.reopenedToast', 'Year reopened. Its months stay closed until you reopen one.'), 'success');
             years.refetch();
             periods.refetch();
           }}
@@ -240,6 +266,68 @@ export default function MonthsPage() {
         </Dialog>
       )}
     </div>
+  );
+}
+
+/**
+ * Reopening a closed year: a warning first, because the year's figures may
+ * already be with an accountant or a tax office, then the reason, which goes
+ * to the activity log. Typing the year's name is not asked; the reason is
+ * the deliberate step.
+ */
+function YearReopenDialog({ year, name, onOpenChange, onReopened }: { year: Year; name: string; onOpenChange: (open: boolean) => void; onReopened: () => void }) {
+  const t = useTranslation('admin');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent data-testid="year-reopen-dialog">
+        <DialogHeader>
+          <DialogTitle>{t('money.years.reopenTitle', 'Reopen {year}?', { year: name })}</DialogTitle>
+          <DialogDescription>
+            {t('money.years.reopenBody', 'The closing entry is reversed, so the year’s profit leaves Profit kept from past years and the year is open again. Its months stay closed: reopen a month to post in it, then close the year again.')}
+          </DialogDescription>
+        </DialogHeader>
+        <Alert variant="destructive">
+          <AlertDescription>
+            {t('money.years.reopenWarning', 'If you’ve already given this year’s figures to your accountant or a tax office, anything you change will no longer match them. Only owners can do this, and it is recorded with your reason.')}
+          </AlertDescription>
+        </Alert>
+        <div className="space-y-1.5">
+          <label htmlFor="year-reopen-reason" className="text-sm font-medium">
+            {t('money.years.reopenReason', 'Why are you reopening it?')}
+          </label>
+          <Textarea id="year-reopen-reason" dir="auto" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="year-reopen-reason" />
+        </div>
+        {problem && <p className="text-sm text-destructive">{problem}</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            {t('action.cancel', 'Cancel')}
+          </Button>
+          <Button
+            variant="destructive"
+            loading={busy}
+            disabled={reason.trim() === ''}
+            data-testid="year-reopen-confirm"
+            onClick={async () => {
+              setBusy(true);
+              setProblem(null);
+              try {
+                await accountingApi.reopenYear(year.id, reason.trim());
+                onReopened();
+              } catch (e) {
+                setProblem(accountingErrorText(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t('money.years.reopen', 'Reopen the year')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

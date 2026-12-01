@@ -20,6 +20,10 @@ jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn()
 jest.mock('@/lib/branding-context', () => ({ useWorkspaceCurrency: () => 'JOD' }));
 
 let permissions: string[] = [];
+let owner = false;
+jest.mock('@/lib/auth-context', () => ({
+  useAuth: () => ({ user: { tenant_id: 1 }, memberships: [{ tenant_id: 1, tenant_name: 'Example Bakery', role: 'admin', is_owner: owner }] }),
+}));
 jest.mock('@/hooks/useCapabilities', () => ({
   useCapabilities: () => ({ has: (p: string) => permissions.includes(p), hasPermission: (p: string) => permissions.includes(p), loading: false }),
 }));
@@ -250,6 +254,34 @@ it('closes a month only for accounting:close, after its checklist', async () => 
   await waitFor(() => expect(screen.getAllByTestId('months')).toHaveLength(2));
   expect(screen.getAllByTestId('month-close-11')).toHaveLength(1);
   expect(screen.getAllByTestId('year-close-3')).toHaveLength(1);
+});
+
+it('lets only an owner reopen a closed year, with a warning and a reason (WHIT-1462)', async () => {
+  routes({
+    '/api/v1/accounting/periods': [{ id: 11, starts_on: '2025-12-01', ends_on: '2025-12-31', status: 'locked' }],
+    '/api/v1/accounting/years': [{ id: 3, starts_on: '2025-01-01', ends_on: '2025-12-31', status: 'closed', closing_entry_id: 90 }],
+  });
+  permissions = ['accounting:read', 'accounting:close'];
+  owner = false;
+  await renderAsync(<MonthsPage />);
+  await screen.findByTestId('years');
+  expect(screen.queryByTestId('year-reopen-3')).not.toBeInTheDocument();
+
+  owner = true;
+  POST.mockResolvedValue(ok({ data: { id: 3, starts_on: '2025-01-01', ends_on: '2025-12-31', status: 'open', closing_entry_id: null } }));
+  await renderAsync(<MonthsPage />);
+  fireEvent.click(await screen.findByTestId('year-reopen-3'));
+  const dialog = await screen.findByTestId('year-reopen-dialog');
+  expect(dialog).toHaveTextContent('tax office');
+  expect(within(dialog).getByTestId('year-reopen-confirm')).toBeDisabled();
+  fireEvent.change(within(dialog).getByTestId('year-reopen-reason'), { target: { value: 'A missing invoice' } });
+  await act(async () => {
+    fireEvent.click(within(dialog).getByTestId('year-reopen-confirm'));
+  });
+  await waitFor(() =>
+    expect(POST).toHaveBeenCalledWith('/api/v1/accounting/years/{id}/reopen', { params: { path: { id: 3 } }, body: { reason: 'A missing invoice' } })
+  );
+  owner = false;
 });
 
 it('will not close a month while a blocking line is open', async () => {

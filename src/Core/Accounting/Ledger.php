@@ -129,7 +129,15 @@ final class Ledger
     public function postClosing(int $tenantId, ?int $actor, int $fiscalYearId, string $date, string $memo, array $lines): array
     {
         $this->workspace->ensure($tenantId);
-        $key = 'year_close:' . $fiscalYearId;
+        // WHIT-1462: a year reopened n times closes again under its (n+1)th
+        // key, so re-closing posts a new entry instead of finding the old
+        // one, which the reopen reversed.
+        $reopened = $this->db->one(
+            "SELECT COUNT(*) AS n FROM acc_entries WHERE tenant_id = :tenant_id AND source_type = 'year_reopen' AND source_id = :year",
+            [':tenant_id' => $tenantId, ':year' => $fiscalYearId]
+        );
+        $times = (int) ($reopened['n'] ?? 0);
+        $key = 'year_close:' . $fiscalYearId . ($times > 0 ? ':' . ($times + 1) : '');
         if (($done = $this->entryIdByKey($tenantId, $key)) !== null) {
             return ['entry' => $this->entry($tenantId, $done), 'repeated' => true];
         }
@@ -149,6 +157,47 @@ final class Ledger
             'agent_id' => null,
             'on_behalf_of' => null,
             'reverses_entry_id' => null,
+            'closing' => true,
+        ]);
+    }
+
+    /**
+     * Reverses a year's closing entry when an owner reopens the year
+     * (WHIT-1462): the mirror of every line, dated the closing entry's own
+     * day, so the year's income and costs come back and its profit leaves
+     * Profit kept from past years. Posted like the closing entry (closed,
+     * not locked, months accept it); the caller unlocks them first.
+     * Idempotent per closing entry.
+     *
+     * @return array{entry: array<string, mixed>, repeated: bool}
+     */
+    public function reverseClosing(int $tenantId, ?int $actor, int $fiscalYearId, int $closingEntryId, string $memo): array
+    {
+        $original = $this->entry($tenantId, $closingEntryId);
+        if ($original['source_type'] !== 'year_close') {
+            throw new AccountingRejectedException('This entry did not close a year', 409);
+        }
+        $key = 'year_reopen:' . $fiscalYearId . ':' . $closingEntryId;
+        if (($done = $this->entryIdByKey($tenantId, $key)) !== null) {
+            return ['entry' => $this->entry($tenantId, $done), 'repeated' => true];
+        }
+        $lines = [];
+        foreach ($original['lines'] as $i => $line) {
+            $lines[] = $this->line($tenantId, [
+                'account_id' => (int) $line['account_id'],
+                'debit_minor' => (int) $line['credit_minor'],
+                'credit_minor' => (int) $line['debit_minor'],
+                'description' => 'Year reopened',
+            ], 'lines[' . $i . ']', false);
+        }
+
+        return $this->write($tenantId, $actor, $this->journal($tenantId, (int) $original['journal_id']), (string) $original['date'], mb_substr($memo, 0, 500), $lines, [
+            'source_type' => 'year_reopen',
+            'source_id' => $fiscalYearId,
+            'idempotency_key' => $key,
+            'agent_id' => null,
+            'on_behalf_of' => null,
+            'reverses_entry_id' => $closingEntryId,
             'closing' => true,
         ]);
     }

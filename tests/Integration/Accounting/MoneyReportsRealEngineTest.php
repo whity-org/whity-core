@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Accounting\AccountingDb;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\AccountingReports;
 use Whity\Core\Accounting\AccountingWorkspace;
@@ -44,6 +45,10 @@ final class MoneyReportsRealEngineTest extends TestCase
     private BooksClosing $closing;
     /** @var list<array<string, mixed>> */
     private array $yearsClosed = [];
+    /** @var list<array<string, mixed>> */
+    private array $yearsReopened = [];
+    /** @var AuditLoggerInterface&object{records: list<array{0: string, 1: array<string, mixed>}>} */
+    private AuditLoggerInterface $audit;
 
     protected function setUp(): void
     {
@@ -60,6 +65,11 @@ final class MoneyReportsRealEngineTest extends TestCase
 
             return $payload;
         });
+        $hooks->listen(Events::ACCOUNTING_YEAR_REOPENED, function (array $payload): array {
+            $this->yearsReopened[] = $payload;
+
+            return $payload;
+        });
         $books = new AccountingWorkspace($db, static fn (int $t): string => 'JOD');
         $this->periods = new Periods($db, $books, $hooks);
         $this->ledger = new Ledger($db, $books, $this->periods, new SequenceCounters($this->pdo), $hooks);
@@ -67,7 +77,16 @@ final class MoneyReportsRealEngineTest extends TestCase
         $this->manual = new ManualEntries($db, $books, $this->ledger);
         $trial = new AccountingReports($db, $books, $this->periods);
         $this->reports = new FinancialReports($db, $books, $this->periods, new Receivables($db, $books));
-        $this->closing = new BooksClosing($db, $books, $this->periods, $this->ledger, $trial, null, $hooks);
+        $this->audit = new class implements AuditLoggerInterface {
+            /** @var list<array{0: string, 1: array<string, mixed>}> */
+            public array $records = [];
+
+            public function record(string $action, array $options = []): void
+            {
+                $this->records[] = [$action, $options];
+            }
+        };
+        $this->closing = new BooksClosing($db, $books, $this->periods, $this->ledger, $trial, null, $hooks, $this->audit);
     }
 
     public function testProfitAndLossBalanceSheetAndCashFlow(): void
@@ -198,6 +217,99 @@ final class MoneyReportsRealEngineTest extends TestCase
         self::assertTrue($next['balanced']);
         $lines = array_column(array_filter($next['sections'][2]['rows'], static fn (array $r): bool => isset($r['line'])), 'amount_minor', 'line');
         self::assertSame(['profit_this_year' => 50000], $lines);
+    }
+
+    public function testAnOwnerReopensAClosedYearAndClosesItAgain(): void
+    {
+        $this->year2025();
+        $y2025 = array_values(array_filter($this->closing->years(1), static fn (array $y): bool => $y['starts_on'] === '2025-01-01'))[0];
+        $closed = $this->closing->closeYear(1, $y2025['id'], self::AMRO, '2026-02-01');
+        $firstClosing = (int) $closed['closing_entry_id'];
+
+        foreach ([
+            'a reason' => fn () => $this->closing->reopenYear(1, $y2025['id'], self::AMRO, '  '),
+        ] as $what => $attempt) {
+            try {
+                $attempt();
+                self::fail("reopened without {$what}");
+            } catch (AccountingRejectedException $e) {
+                self::assertSame('reason', $e->extra['field'] ?? null);
+            }
+        }
+
+        $reopened = $this->closing->reopenYear(1, $y2025['id'], self::AMRO, 'The accountant found a missing invoice');
+        self::assertSame('open', $reopened['status']);
+        self::assertNull($reopened['closing_entry_id']);
+        self::assertSame('The accountant found a missing invoice', $this->yearsReopened[0]['reason'] ?? null);
+        self::assertSame($firstClosing, $this->yearsReopened[0]['closing_entry_id'] ?? null);
+        self::assertSame(BooksClosing::AUDIT_YEAR_REOPENED, $this->audit->records[0][0] ?? null, 'the reopening is audited');
+        self::assertSame(self::AMRO, $this->audit->records[0][1]['actor_user_id'] ?? null);
+        self::assertSame('The accountant found a missing invoice', $this->audit->records[0][1]['metadata']['reason'] ?? null);
+
+        $reversal = $this->ledger->entry(1, (int) $this->yearsReopened[0]['reversal_entry_id']);
+        self::assertSame('year_reopen', $reversal['source_type']);
+        self::assertSame('2025-12-31', $reversal['date']);
+        self::assertSame($firstClosing, $reversal['reverses_entry_id']);
+        $retained = array_values(array_filter($reversal['lines'], static fn (array $l): bool => $l['account_code'] === '3300'))[0];
+        self::assertSame(500000, $retained['debit_minor'], 'the profit leaves retained earnings');
+
+        foreach ($this->periods->list(1, 2025) as $month) {
+            self::assertSame('closed', $month['status'], 'months go from locked to closed, not open');
+        }
+        // The year reads as before it was closed: profit this year again, and P&L unchanged.
+        self::assertSame(500000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31')['totals']['net_profit_minor']);
+        $sheet = $this->reports->balanceSheet(1, '2025-12-31');
+        self::assertTrue($sheet['balanced']);
+        $lines = array_column(array_filter($sheet['sections'][2]['rows'], static fn (array $r): bool => isset($r['line'])), 'amount_minor', 'line');
+        self::assertSame(['profit_this_year' => 500000], $lines);
+
+        try {
+            $this->closing->reopenYear(1, $y2025['id'], self::AMRO, 'again');
+            self::fail('reopened an open year');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+
+        // A correction in December, then the year closes again with a new entry.
+        $december = $this->periods->periodFor(1, '2025-12-31');
+        $this->periods->reopen(1, $december['id'], self::AMRO, 'The missing invoice');
+        $this->post('2025-12-20', '1110', '4100', 100000);
+        $again = $this->closing->closeYear(1, $y2025['id'], self::AMRO, '2026-02-01');
+        self::assertSame('closed', $again['status']);
+        self::assertNotSame($firstClosing, $again['closing_entry_id'], 're-closing posts a new closing entry');
+        $second = $this->ledger->entry(1, (int) $again['closing_entry_id']);
+        $retained = array_values(array_filter($second['lines'], static fn (array $l): bool => $l['account_code'] === '3300'))[0];
+        self::assertSame(600000, $retained['credit_minor'], 'the corrected profit');
+        self::assertSame(600000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31')['totals']['net_profit_minor']);
+        self::assertSame([], array_values(array_filter($this->reports->balanceSheet(1, '2025-12-31')['sections'][2]['rows'], static fn (array $r): bool => isset($r['line']))));
+        foreach ($this->periods->list(1, 2025) as $month) {
+            self::assertSame('locked', $month['status']);
+        }
+    }
+
+    public function testAYearDoesNotReopenUnderALaterClosedYear(): void
+    {
+        $this->post('2024-06-01', '1110', '4100', 10000);
+        $this->year2025();
+        $years = array_column($this->closing->years(1), null, 'starts_on');
+        $this->closing->closeYear(1, $years['2024-01-01']['id'], self::AMRO, '2026-02-01');
+        $this->closing->closeYear(1, $years['2025-01-01']['id'], self::AMRO, '2026-02-01');
+
+        try {
+            $this->closing->reopenYear(1, $years['2024-01-01']['id'], self::AMRO, 'Late correction');
+            self::fail('reopened a year under a later closed one');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(409, $e->status);
+            self::assertSame('later_year_closed', $e->extra['code'] ?? null);
+        }
+        try {
+            $this->closing->reopenYear(2, $years['2025-01-01']['id'], self::AMRO, 'Not mine');
+            self::fail('another workspace reopened the year');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(404, $e->status);
+        }
+        self::assertSame('open', $this->closing->reopenYear(1, $years['2025-01-01']['id'], self::AMRO, 'Newest first')['status']);
+        self::assertSame('open', $this->closing->reopenYear(1, $years['2024-01-01']['id'], self::AMRO, 'Then the one before')['status']);
     }
 
     public function testAnotherWorkspaceSeesNoneOfIt(): void

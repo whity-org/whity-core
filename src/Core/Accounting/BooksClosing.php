@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\Hooks\Events;
@@ -40,8 +41,12 @@ final class BooksClosing
         private readonly AccountingReports $reports,
         private readonly ?StockBooks $stock = null,
         private readonly ?HookManager $hooks = null,
+        private readonly ?AuditLoggerInterface $audit = null,
     ) {
     }
+
+    /** The audit action recorded when a closed year is reopened (WHIT-1462). */
+    public const AUDIT_YEAR_REOPENED = 'accounting.year.reopened';
 
     // ── months ─────────────────────────────────────────────────────────────
 
@@ -197,6 +202,94 @@ final class BooksClosing
             $this->hooks?->dispatchAsync(Events::ACCOUNTING_YEAR_CLOSED_ASYNC, $payload);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[accounting] ' . Events::ACCOUNTING_YEAR_CLOSED_ASYNC . ' could not be queued', $e);
+        }
+
+        return $this->yearShape($tenantId, $this->year($tenantId, $yearId));
+    }
+
+    /**
+     * Reopens a closed year (WHIT-1462). Only an owner may, which the caller
+     * checks; this needs the reason, writes it to the audit log and fires
+     * `accounting.year.reopened`.
+     *
+     * The closing entry is reversed (never deleted: the ledger only grows),
+     * the year is open again, and its months go from locked back to closed,
+     * so posting into one still needs that month reopened, on purpose and
+     * with its own reason. Closing the year again posts a new closing entry.
+     *
+     * Refused when a later year is closed (its opening rests on this one's
+     * profit) and when the lock date covers the year.
+     *
+     * @return array<string, mixed> the reopened year
+     */
+    public function reopenYear(int $tenantId, int $yearId, ?int $actor, string $reason): array
+    {
+        $reason = trim($reason);
+        if ($reason === '' || mb_strlen($reason) > 500) {
+            throw AccountingRejectedException::field('reason', 'Say why the year is reopened, in up to 500 characters');
+        }
+        $year = $this->year($tenantId, $yearId);
+        if ($year['status'] !== 'closed') {
+            throw new AccountingRejectedException('This year is not closed', 409);
+        }
+        $later = $this->db->one(
+            "SELECT COUNT(*) AS n FROM acc_fiscal_years WHERE tenant_id = :tenant_id AND starts_on > :ends AND status = 'closed'",
+            [':tenant_id' => $tenantId, ':ends' => $year['ends_on']]
+        );
+        if ((int) ($later['n'] ?? 0) > 0) {
+            throw AccountingRejectedException::coded('later_year_closed', 'A later year is closed. Reopen the later years first, newest first.', 409);
+        }
+        $lock = $this->workspace->books($tenantId)['lock_date'];
+        if ($lock !== null && $lock >= $year['starts_on']) {
+            throw AccountingRejectedException::coded('lock_date', 'The books are locked up to ' . $lock . '; move the lock date before reopening this year.', 409);
+        }
+
+        $closingId = $year['closing_entry_id'];
+        $reversalId = $this->db->transaction(function () use ($tenantId, $yearId, $year, $actor, $reason, $closingId): ?int {
+            // Locked months take no entry at all; the reversal goes in as the
+            // closing entry did, into closed months.
+            $this->db->run(
+                "UPDATE acc_periods SET status = 'closed' WHERE tenant_id = :tenant_id AND fiscal_year_id = :year AND status = 'locked'",
+                [':tenant_id' => $tenantId, ':year' => $yearId]
+            );
+            $reversal = null;
+            if ($closingId !== null) {
+                $posted = $this->ledger->reverseClosing(
+                    $tenantId,
+                    $actor,
+                    $yearId,
+                    $closingId,
+                    'Year ' . $year['starts_on'] . ' to ' . $year['ends_on'] . ' reopened: ' . $reason
+                );
+                $reversal = (int) $posted['entry']['id'];
+            }
+            $this->db->run(
+                "UPDATE acc_fiscal_years SET status = 'open', closing_entry_id = NULL WHERE tenant_id = :tenant_id AND id = :id AND status = 'closed'",
+                [':tenant_id' => $tenantId, ':id' => $yearId]
+            );
+
+            return $reversal;
+        });
+
+        $payload = [
+            'tenant_id' => $tenantId, 'fiscal_year_id' => $yearId, 'starts_on' => $year['starts_on'], 'ends_on' => $year['ends_on'],
+            'closing_entry_id' => $closingId, 'reversal_entry_id' => $reversalId, 'reason' => $reason, 'acting_profile_id' => $actor,
+        ];
+        $this->audit?->record(self::AUDIT_YEAR_REOPENED, [
+            'tenant_id' => $tenantId,
+            'actor_user_id' => $actor,
+            'target_type' => 'accounting.fiscal_year',
+            'target_id' => $yearId,
+            'metadata' => [
+                'starts_on' => $year['starts_on'], 'ends_on' => $year['ends_on'], 'reason' => $reason,
+                'closing_entry_id' => $closingId, 'reversal_entry_id' => $reversalId,
+            ],
+        ]);
+        $this->hooks?->dispatch(Events::ACCOUNTING_YEAR_REOPENED, $payload);
+        try {
+            $this->hooks?->dispatchAsync(Events::ACCOUNTING_YEAR_REOPENED_ASYNC, $payload);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[accounting] ' . Events::ACCOUNTING_YEAR_REOPENED_ASYNC . ' could not be queued', $e);
         }
 
         return $this->yearShape($tenantId, $this->year($tenantId, $yearId));

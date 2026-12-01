@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.184
+
+REOPENING A YEAR (design section 32 §3.4): new event `accounting.year.reopened`, with an `.async` twin, when an owner of the workspace reopens a closed year: its closing entry is reversed by a mirror entry dated the same day, the year is open again and its months go back from locked to closed. The payload carries the closing entry reversed, the reversal and the reason. Core: `POST /api/accounting/years/{id}/reopen` (owners only, audited), and closing the year again posts a new closing entry (WHIT-1462).
+
+Purely additive: one new event and its async twin.
+
 ## 1.183
 
 WORKSPACE REPORTS (design section 32 §8, §10.3): `Contribute\WorkspaceReports` adds money reports to the workspace's Reports. Core binds at most one from the container and lists its reports beside core's own (profit and loss, balance sheet, cash flow, who owes you, whom you owe, trial balance), which come through the same point: each is listed by `GET /api/reports`, printed to PDF through the report document and written to Excel by `GET /api/reports/{source}/spreadsheet`. A report answers an `Accounting\ReportSheet` (columns typed text, number, amount or date; amounts as exact decimals) for an `Accounting\ReportQuery` (dates, a branch, and for aged reports the basis: due date or invoice date). Core: the branch picker on Money › Reports and aged reports by invoice date (WHIT-1461).
