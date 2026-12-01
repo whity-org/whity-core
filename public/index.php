@@ -8027,6 +8027,7 @@ if (defined('WHITY_HOST_KERNEL_BOOT')) {
             $tenantManifestHost->resetRequest();
             $codePluginActivation->resetRequest();
             $documentFieldRegistry->resetRequest();
+            \Whity\Mcp\Auth\McpCallerScope::reset();
         },
     ];
 }
