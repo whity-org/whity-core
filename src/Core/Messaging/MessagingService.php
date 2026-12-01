@@ -234,53 +234,68 @@ final class MessagingService implements HostWiredService
             return null;
         }
 
-        $customerProfileId ??= $channelKey === 'email' ? $this->conversations->customerByEmail($tenantId, $in->from) : null;
-        $contactId = $this->contacts->contactFor($tenantId, $in->from);
-        // C5 (owner Q35.2): a reply's own ids first; then who the customer is,
-        // on any channel (a conversation closed within 30 days reopens, Q11);
-        // then the older per-channel matches.
-        $conversationId ??= $this->threadByIds($tenantId, $in)
-            ?? $this->contacts->conversationFor($tenantId, $channelKey, $in->from, $contactId, $customerProfileId)
-            ?? $this->threadFor($tenantId, $channelKey, $in);
-        $isNew = $conversationId === null;
-        if ($conversationId === null) {
-            $subject = $in->subject !== null ? InboundEmailParser::baseSubject($in->subject) : null;
-            $conversationId = $this->conversations->create(
-                $tenantId,
-                $channelKey,
-                $in->from,
-                $in->fromName,
-                $subject !== '' ? $subject : null,
-                $customerProfileId
-            );
-        } elseif ($customerProfileId !== null) {
-            $this->conversations->linkCustomer($tenantId, $conversationId, $customerProfileId);
-        }
+        $recordInbound = function () use ($tenantId, $channelKey, $in, $customerProfileId, $conversationId): ?array {
+            if ($in->externalId !== null && $this->messages->hasExternalIdInTenant($tenantId, $in->externalId)) {
+                return null;
+            }
 
-        if ($in->externalId !== null && $this->messages->hasExternalId($tenantId, $conversationId, $in->externalId)) {
+            $customerProfileId ??= $channelKey === 'email' ? $this->conversations->customerByEmail($tenantId, $in->from) : null;
+            $contactId = $this->contacts->contactFor($tenantId, $in->from);
+            // C5 (owner Q35.2): a reply's own ids first; then who the customer is,
+            // on any channel (a conversation closed within 30 days reopens, Q11);
+            // then the older per-channel matches.
+            $conversationId ??= $this->threadByIds($tenantId, $in)
+                ?? $this->contacts->conversationFor($tenantId, $channelKey, $in->from, $contactId, $customerProfileId)
+                ?? $this->threadFor($tenantId, $channelKey, $in);
+            $isNew = $conversationId === null;
+            if ($conversationId === null) {
+                $subject = $in->subject !== null ? InboundEmailParser::baseSubject($in->subject) : null;
+                $conversationId = $this->conversations->create(
+                    $tenantId,
+                    $channelKey,
+                    $in->from,
+                    $in->fromName,
+                    $subject !== '' ? $subject : null,
+                    $customerProfileId
+                );
+            } elseif ($customerProfileId !== null) {
+                $this->conversations->linkCustomer($tenantId, $conversationId, $customerProfileId);
+            }
+
+            if ($in->externalId !== null && $this->messages->hasExternalId($tenantId, $conversationId, $in->externalId)) {
+                return null;
+            }
+
+            $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
+            $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
+
+            $id = $this->messages->insert($tenantId, $conversationId, [
+                'channel' => $channelKey,
+                'channel_address' => $in->from,
+                'kind' => MessageRepository::KIND_INBOUND,
+                'status' => 'received',
+                'body_text' => self::cleanBody($in->body, InboundEmailParser::MAX_BODY_CHARS, true),
+                'body_html' => $in->htmlBody,
+                'external_id' => $in->externalId,
+                'in_reply_to' => $in->inReplyTo,
+                'attachments_not_shown' => max(0, $in->attachmentsNotShown),
+                'source' => 'customer',
+            ]);
+            $this->conversations->touch($tenantId, $conversationId, true);
+
+            return ['message' => $this->messages->find($tenantId, $id), 'conversation_id' => $conversationId, 'is_new' => $isNew];
+        };
+
+        $recorded = $in->externalId !== null
+            ? $this->messages->withInboundExternalLock($tenantId, $in->externalId, $recordInbound)
+            : $recordInbound();
+        if ($recorded === null) {
             return null;
         }
-
-        $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
-        $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
-
-        $id = $this->messages->insert($tenantId, $conversationId, [
-            'channel' => $channelKey,
-            'channel_address' => $in->from,
-            'kind' => MessageRepository::KIND_INBOUND,
-            'status' => 'received',
-            'body_text' => self::cleanBody($in->body, InboundEmailParser::MAX_BODY_CHARS, true),
-            'body_html' => $in->htmlBody,
-            'external_id' => $in->externalId,
-            'in_reply_to' => $in->inReplyTo,
-            'attachments_not_shown' => max(0, $in->attachmentsNotShown),
-            'source' => 'customer',
-        ]);
-        $this->conversations->touch($tenantId, $conversationId, true);
-        $filed = $this->messages->find($tenantId, $id);
+        $filed = $recorded['message'];
         if ($this->afterInbound !== null) {
             try {
-                ($this->afterInbound)($this, $tenantId, $conversationId, $isNew);
+                ($this->afterInbound)($this, $tenantId, $recorded['conversation_id'], $recorded['is_new']);
             } catch (\Throwable) {
                 // The customer's message is filed whatever a bot does.
             }
