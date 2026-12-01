@@ -37677,6 +37677,1072 @@
                 ]
             }
         },
+        "/api/v1/crm/leads": {
+            "get": {
+                "operationId": "get_api_v1_crm_leads",
+                "summary": "List leads",
+                "tags": [
+                    "crm"
+                ],
+                "description": "Open leads (new and contacted), newest first, or those with `status`. With own-deals-only on, a person who doesn't manage deals sees the leads they own.",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "new, contacted, converted or disqualified.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "owner",
+                        "in": "query",
+                        "required": false,
+                        "description": "`me`, or a profile id.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "source",
+                        "in": "query",
+                        "required": false,
+                        "description": "Where they came from: manual, form, import, or a plugin's key.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "description": "Words in the name, company, email or mobile.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "At most this many (50 by default, up to 500).",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "description": "Skip this many, for the next page.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The leads",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/CrmLead"
+                                            }
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "total"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_crm_leads",
+                "summary": "Add a lead",
+                "tags": [
+                    "crm"
+                ],
+                "description": "Someone interested who is not a customer yet. Numbers are tidied and the email checked; contacts and open leads with the same email or mobile come back in `duplicates`, never merged. The same `external_ref` returns the lead made before (200).",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CrmLeadRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The lead made before with this external_ref",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CrmLead"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The lead",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CrmLead"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/crm/leads/{id}": {
+            "get": {
+                "operationId": "get_api_v1_crm_leads_id",
+                "summary": "Get a lead",
+                "tags": [
+                    "crm"
+                ],
+                "description": "With `duplicates`: contacts and open leads with the same email or mobile.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The lead",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CrmLead"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_api_v1_crm_leads_id",
+                "summary": "Change an open lead",
+                "tags": [
+                    "crm"
+                ],
+                "description": "Its details, its owner (its owner or a manager), or its status between new and contacted.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CrmLeadUpdateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The lead",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CrmLead"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/crm/leads/{id}/activities": {
+            "post": {
+                "operationId": "post_api_v1_crm_leads_id_activities",
+                "summary": "Log or plan an activity on a lead",
+                "tags": [
+                    "crm"
+                ],
+                "description": "As on a deal. A call, email or meeting that happened marks a new lead contacted.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CrmLeadActivityRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The activity",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CrmActivity"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/crm/leads/{id}/convert": {
+            "post": {
+                "operationId": "post_api_v1_crm_leads_id_convert",
+                "summary": "Convert a lead into a contact, a company and a deal",
+                "tags": [
+                    "crm"
+                ],
+                "description": "In one step: the person (`contact_id`, or a match by email or mobile, or a new contact), the company when there is a company name (`company_id`, or one by name, or a new one), and a deal unless `create_deal` is false (that needs deals:write too). The lead's activities move to the deal and the person. A plugin may refuse (409, `vetoed`).",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CrmLeadConvertRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What it became",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "lead": {
+                                                    "$ref": "#/components/schemas/CrmLead"
+                                                },
+                                                "contact_id": {
+                                                    "type": "integer"
+                                                },
+                                                "company_id": {
+                                                    "type": "integer",
+                                                    "nullable": true
+                                                },
+                                                "deal_id": {
+                                                    "type": "integer",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            "required": [
+                                                "lead",
+                                                "contact_id",
+                                                "company_id",
+                                                "deal_id"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/crm/leads/{id}/disqualify": {
+            "post": {
+                "operationId": "post_api_v1_crm_leads_id_disqualify",
+                "summary": "Mark a lead not a fit",
+                "tags": [
+                    "crm"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CrmLeadDisqualifyRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The lead",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CrmLead"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/crm/leads/{id}/timeline": {
+            "get": {
+                "operationId": "get_api_v1_crm_leads_id_timeline",
+                "summary": "A lead's timeline",
+                "tags": [
+                    "crm"
+                ],
+                "description": "Its notes, calls, emails, meetings and tasks: planned ones in `next`, the rest in `items`, newest first.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "only",
+                        "in": "query",
+                        "required": false,
+                        "description": "Comma-separated item types to keep.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only items before this time (ISO 8601).",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The timeline",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CrmTimeline"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/crm/lost-reasons": {
             "get": {
                 "operationId": "get_api_v1_crm_lost_reasons",
@@ -131916,6 +132982,384 @@
                     "value_minor": {
                         "type": "integer",
                         "description": "The final value, when it changed."
+                    }
+                }
+            },
+            "CrmLead": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "company_name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "mobile": {
+                        "type": "string"
+                    },
+                    "phone": {
+                        "type": "string"
+                    },
+                    "interest": {
+                        "type": "string",
+                        "description": "What they asked about."
+                    },
+                    "estimated_value_minor": {
+                        "type": "integer",
+                        "description": "A guess at its worth, in the currency's smallest unit."
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string",
+                        "description": "Where it came from: manual, form, import, or a plugin's key."
+                    },
+                    "source_ref": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What it came from, such as a form submission or a conversation."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`new`, `contacted`, `converted` or `disqualified`."
+                    },
+                    "owner_profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "owner_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "disqualify_reason": {
+                        "type": "string"
+                    },
+                    "contact_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Once converted: the person it became."
+                    },
+                    "deal_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Once converted: its deal, if one was made."
+                    },
+                    "converted_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "created_by_profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "agent_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "on_behalf_of_profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "external_ref": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "owner_plugin": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "duplicates": {
+                        "type": "array",
+                        "description": "Contacts and open leads with the same email or mobile (on a single lead).",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "type": {
+                                    "type": "string",
+                                    "description": "`contact` or `lead`."
+                                },
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "match": {
+                                    "type": "string",
+                                    "description": "`email` or `mobile`."
+                                }
+                            },
+                            "required": [
+                                "type",
+                                "id",
+                                "name",
+                                "match"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "currency",
+                    "source",
+                    "status",
+                    "created_at"
+                ]
+            },
+            "CrmLeadActivityRequest": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "description": "`note` (the default), `call`, `email`, `meeting` or `task`."
+                    },
+                    "subject": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "A short line, such as \"Called back\"."
+                    },
+                    "body": {
+                        "type": "string",
+                        "maxLength": 10000,
+                        "description": "The note, or what was said."
+                    },
+                    "outcome": {
+                        "type": "string",
+                        "description": "For a call: reached, no_answer, left_message or busy."
+                    },
+                    "direction": {
+                        "type": "string",
+                        "description": "in or out, for calls and emails."
+                    },
+                    "duration_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How long it took, 0 to 1440."
+                    },
+                    "occurred_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When it happened (ISO 8601); now by default."
+                    },
+                    "due_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When it is due (ISO 8601): makes it a planned next step."
+                    },
+                    "assignee_profile_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Who does a planned one; you by default."
+                    },
+                    "mentions": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "Profile ids of the people the text mentions; they are told."
+                    }
+                }
+            },
+            "CrmLeadConvertRequest": {
+                "type": "object",
+                "properties": {
+                    "contact_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The person it is; otherwise a contact with its email or mobile, or a new one."
+                    },
+                    "company_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The company; otherwise one with its company name, or a new one."
+                    },
+                    "create_deal": {
+                        "type": "boolean",
+                        "description": "False to convert without a deal. True by default."
+                    },
+                    "deal": {
+                        "type": "object",
+                        "properties": {
+                            "title": {
+                                "type": "string",
+                                "description": "The deal's title; the lead's interest by default."
+                            },
+                            "pipeline_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The pipeline; the first one by default."
+                            },
+                            "stage_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The stage; the pipeline's first by default."
+                            },
+                            "value_minor": {
+                                "type": "integer",
+                                "description": "Its value; the lead's estimate by default."
+                            },
+                            "currency": {
+                                "type": "string",
+                                "description": "Its currency; the lead's by default."
+                            },
+                            "expected_close_on": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "When it should close (YYYY-MM-DD)."
+                            },
+                            "owner_profile_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "Its owner; the lead's by default."
+                            }
+                        },
+                        "description": "The deal to make, when one is made; every field has a default."
+                    }
+                }
+            },
+            "CrmLeadDisqualifyRequest": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "description": "Why it is not a fit, in a few words."
+                    }
+                },
+                "required": [
+                    "reason"
+                ]
+            },
+            "CrmLeadRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Who they are."
+                    },
+                    "company_name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Where they work, if they said."
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 320,
+                        "description": "Their email address."
+                    },
+                    "mobile": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "Their mobile number; tidied."
+                    },
+                    "phone": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "Another number; tidied."
+                    },
+                    "interest": {
+                        "type": "string",
+                        "maxLength": 1000,
+                        "description": "What they asked about."
+                    },
+                    "estimated_value_minor": {
+                        "type": "integer",
+                        "description": "A guess at its worth, in the currency's smallest unit."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "description": "A three-letter code; the workspace's by default."
+                    },
+                    "owner_profile_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Who follows it up; you by default."
+                    },
+                    "source": {
+                        "type": "string",
+                        "description": "Where it came from: manual (the default), form, import, or a plugin's key."
+                    },
+                    "source_ref": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 128,
+                        "description": "What it came from, such as a form submission."
+                    },
+                    "external_ref": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 128,
+                        "description": "Your own reference: the same one returns the lead made before."
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            },
+            "CrmLeadUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Who they are."
+                    },
+                    "company_name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Where they work, if they said."
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 320,
+                        "description": "Their email address."
+                    },
+                    "mobile": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "Their mobile number; tidied."
+                    },
+                    "phone": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "Another number; tidied."
+                    },
+                    "interest": {
+                        "type": "string",
+                        "maxLength": 1000,
+                        "description": "What they asked about."
+                    },
+                    "estimated_value_minor": {
+                        "type": "integer",
+                        "description": "A guess at its worth, in the currency's smallest unit."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "description": "A three-letter code; the workspace's by default."
+                    },
+                    "owner_profile_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Who follows it up; you by default."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`new` or `contacted`. Convert it, or mark it not a fit, with their own calls."
                     }
                 }
             },

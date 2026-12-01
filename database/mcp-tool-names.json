@@ -2944,6 +2944,38 @@
     "en": "Take an invoice off a deal",
     "ar": "فك ربط فاتورة بصفقة"
   },
+  "get_api_crm_leads": {
+    "en": "List leads",
+    "ar": "عرض العملاء المحتملين"
+  },
+  "post_api_crm_leads": {
+    "en": "Add a lead",
+    "ar": "إضافة عميل محتمل"
+  },
+  "get_api_crm_leads_id": {
+    "en": "Show a lead",
+    "ar": "عرض عميل محتمل"
+  },
+  "patch_api_crm_leads_id": {
+    "en": "Change a lead",
+    "ar": "تعديل عميل محتمل"
+  },
+  "post_api_crm_leads_id_convert": {
+    "en": "Convert a lead into a contact and a deal",
+    "ar": "تحويل عميل محتمل إلى جهة اتصال وصفقة"
+  },
+  "post_api_crm_leads_id_disqualify": {
+    "en": "Mark a lead not a fit",
+    "ar": "تسجيل عميل محتمل كغير مناسب"
+  },
+  "get_api_crm_leads_id_timeline": {
+    "en": "Show a lead’s timeline",
+    "ar": "عرض سجل نشاط عميل محتمل"
+  },
+  "post_api_crm_leads_id_activities": {
+    "en": "Log or plan an activity on a lead",
+    "ar": "تسجيل نشاط على عميل محتمل أو التخطيط له"
+  },
   "get_api_crm_people": {
     "en": "List who can own a deal",
     "ar": "عرض من يمكنه تولي صفقة"

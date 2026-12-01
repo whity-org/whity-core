@@ -658,6 +658,28 @@ final class Events
      */
     public const CRM_ACTIVITY_LOGGED = 'crm.activity.logged';
     public const CRM_ACTIVITY_LOGGED_ASYNC = 'crm.activity.logged.async';
+    /**
+     * FILTER hook, before a lead is converted (SDK 1.181, WHIT-1457).
+     * Payload: `tenant_id`, `lead_id`, `source`, `owner_profile_id`,
+     * `acting_profile_id`. Return the payload unchanged; refuse with
+     * {@see HookVetoException}: the caller gets 409 and your reason.
+     */
+    public const CRM_LEAD_CONVERTING = 'crm.lead.converting';
+    /**
+     * A lead was captured (by a person, a form, a plugin or an accepted
+     * proposal). This and every `crm.lead.*` notification below carry
+     * `tenant_id`, `lead_id`, `source`, `status` (`new`, `contacted`,
+     * `converted`, `disqualified`), `owner_profile_id`, `contact_id`,
+     * `deal_id` and `acting_profile_id`.
+     */
+    public const CRM_LEAD_CREATED = 'crm.lead.created';
+    public const CRM_LEAD_CREATED_ASYNC = 'crm.lead.created.async';
+    /** Converted: `contact_id` is the person, `deal_id` the new deal (or null). Also carries `company_id`. */
+    public const CRM_LEAD_CONVERTED = 'crm.lead.converted';
+    public const CRM_LEAD_CONVERTED_ASYNC = 'crm.lead.converted.async';
+    /** Marked not a fit. Also carries `reason`. */
+    public const CRM_LEAD_DISQUALIFIED = 'crm.lead.disqualified';
+    public const CRM_LEAD_DISQUALIFIED_ASYNC = 'crm.lead.disqualified.async';
 
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**

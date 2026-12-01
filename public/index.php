@@ -6083,8 +6083,12 @@ $crmActivities = new \Whity\Core\Crm\Activities(
 );
 $crmLinks = new \Whity\Core\Crm\DealLinks($inventoryDb, $crmDeals);
 \Whity\register_service(\Whity\Core\Crm\Activities::class, $crmActivities); // @phpstan-ignore-line
-$crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker, $crmActivities, $crmLinks);
+// WHIT-1457: leads, converted into a contact, a company and a deal.
+$crmLeads = new \Whity\Core\Crm\Leads($inventoryDb, $crmDeals, $inventoryItems->currencyFor(...), $hookManager);
+\Whity\register_service(\Whity\Core\Crm\Leads::class, $crmLeads); // @phpstan-ignore-line
+$crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker, $crmActivities, $crmLinks, $crmLeads);
 \Whity\register_service(\Whity\Sdk\Crm\Activities::class, new \Whity\Core\Crm\Host\HostActivities($crmActivities, $crmGuard)); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Crm\Leads::class, new \Whity\Core\Crm\Host\HostLeads($crmLeads, $crmGuard)); // @phpstan-ignore-line
 // Due next steps and accepted quotes wait in Waiting for you.
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Crm\CrmInboxSource::KEY,
@@ -6127,6 +6131,14 @@ $router->register('POST',   '/api/crm/deals/{id:\d+}/quotes',            [$crmHa
 $router->register('DELETE', '/api/crm/deals/{id:\d+}/quotes/{quote_id:\d+}', [$crmHandler, 'unlinkQuote'], null, null, CorePermissions::DEALS_WRITE);
 $router->register('POST',   '/api/crm/deals/{id:\d+}/invoices',          [$crmHandler, 'linkInvoice'],      null, null, CorePermissions::DEALS_WRITE);
 $router->register('DELETE', '/api/crm/deals/{id:\d+}/invoices/{invoice_id:\d+}', [$crmHandler, 'unlinkInvoice'], null, null, CorePermissions::DEALS_WRITE);
+$router->register('GET',    '/api/crm/leads',                              [$crmHandler, 'leadsList'],        null, null, CorePermissions::LEADS_READ);
+$router->register('POST',   '/api/crm/leads',                              [$crmHandler, 'createLead'],       null, null, CorePermissions::LEADS_WRITE);
+$router->register('GET',    '/api/crm/leads/{id:\d+}',                     [$crmHandler, 'lead'],             null, null, CorePermissions::LEADS_READ);
+$router->register('PATCH',  '/api/crm/leads/{id:\d+}',                     [$crmHandler, 'updateLead'],       null, null, CorePermissions::LEADS_WRITE);
+$router->register('POST',   '/api/crm/leads/{id:\d+}/convert',             [$crmHandler, 'convertLead'],      null, null, CorePermissions::LEADS_WRITE);
+$router->register('POST',   '/api/crm/leads/{id:\d+}/disqualify',          [$crmHandler, 'disqualifyLead'],   null, null, CorePermissions::LEADS_WRITE);
+$router->register('GET',    '/api/crm/leads/{id:\d+}/timeline',            [$crmHandler, 'leadTimeline'],     null, null, CorePermissions::LEADS_READ);
+$router->register('POST',   '/api/crm/leads/{id:\d+}/activities',          [$crmHandler, 'createLeadActivity'], null, null, CorePermissions::LEADS_WRITE);
 $router->register('GET',    '/api/crm/people',                           [$crmHandler, 'people'],           null, null, CorePermissions::DEALS_READ);
 $router->register('GET',    '/api/crm/settings',                         [$crmHandler, 'showSettings'],     null, null, CorePermissions::DEALS_READ);
 $router->register('PATCH',  '/api/crm/settings',                         [$crmHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);

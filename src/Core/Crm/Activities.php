@@ -70,7 +70,7 @@ final class Activities
      * Logs a done activity, or plans one when `due_at` is given and `done` is
      * not true.
      *
-     * @param array<string, mixed> $data `kind`, `deal_id` and/or `contact_id`, `subject`, `body`, `outcome`, `direction`, `duration_minutes`, `occurred_at`, `due_at`, `done`, `assignee_profile_id`, `booking_id`, `taskaat_task_ref`, `mentions` (profile ids)
+     * @param array<string, mixed> $data `kind`, `deal_id` and/or `contact_id`, or `lead_id`, `subject`, `body`, `outcome`, `direction`, `duration_minutes`, `occurred_at`, `due_at`, `done`, `assignee_profile_id`, `booking_id`, `taskaat_task_ref`, `mentions` (profile ids)
      * @param array<string, mixed> $meta `agent_id`, `on_behalf_of`, `owner_plugin`
      * @return array<string, mixed>
      */
@@ -80,7 +80,7 @@ final class Activities
         if (!is_string($kind) || (!in_array($kind, self::KINDS, true) && !in_array($kind, $this->pluginKinds, true))) {
             throw CrmRejectedException::field('kind', 'kind is note, call, email, meeting or task');
         }
-        [$dealId, $contactId] = $this->subject($tenantId, $viewer, $data['deal_id'] ?? null, $data['contact_id'] ?? null);
+        [$dealId, $contactId, $leadId] = $this->subject($tenantId, $viewer, $data['deal_id'] ?? null, $data['contact_id'] ?? null, $data['lead_id'] ?? null);
         $fields = $this->fields($tenantId, $data, $kind);
         $due = array_key_exists('due_at', $data) && $data['due_at'] !== null ? self::moment($data['due_at'], 'due_at') : null;
         $planned = $due !== null && ($data['done'] ?? false) !== true;
@@ -93,16 +93,16 @@ final class Activities
         }
         $mentions = $this->mentions($tenantId, $data['mentions'] ?? []);
 
-        $id = $this->db->transaction(function () use ($tenantId, $actor, $kind, $dealId, $contactId, $fields, $due, $occurred, $planned, $assignee, $mentions, $meta): int {
+        $id = $this->db->transaction(function () use ($tenantId, $actor, $kind, $dealId, $contactId, $leadId, $fields, $due, $occurred, $planned, $assignee, $mentions, $meta): int {
             $id = $this->db->insert(
-                'INSERT INTO crm_activities (tenant_id, kind, deal_id, contact_id, subject, body, outcome, direction, duration_minutes,
+                'INSERT INTO crm_activities (tenant_id, kind, deal_id, contact_id, lead_id, subject, body, outcome, direction, duration_minutes,
                         occurred_at, due_at, done_at, assignee_profile_id, booking_id, taskaat_task_ref, mentions,
                         created_by_profile_id, agent_id, on_behalf_of_profile_id, owner_plugin)
-                 VALUES (:tenant_id, :kind, :deal_id, :contact_id, :subject, :body, :outcome, :direction, :duration,
+                 VALUES (:tenant_id, :kind, :deal_id, :contact_id, :lead_id, :subject, :body, :outcome, :direction, :duration,
                         :occurred_at, :due_at, :done_at, :assignee, :booking_id, :task_ref, :mentions,
                         :actor, :agent_id, :on_behalf_of, :owner_plugin)',
                 [
-                    ':tenant_id' => $tenantId, ':kind' => $kind, ':deal_id' => $dealId, ':contact_id' => $contactId,
+                    ':tenant_id' => $tenantId, ':kind' => $kind, ':deal_id' => $dealId, ':contact_id' => $contactId, ':lead_id' => $leadId,
                     ':subject' => $fields['subject'], ':body' => $fields['body'], ':outcome' => $fields['outcome'], ':direction' => $fields['direction'],
                     ':duration' => $fields['duration_minutes'], ':occurred_at' => $occurred, ':due_at' => $due,
                     ':done_at' => $planned ? null : $occurred, ':assignee' => $assignee, ':booking_id' => $fields['booking_id'],
@@ -114,6 +114,13 @@ final class Activities
             );
             if ($dealId !== null) {
                 $this->project($tenantId, $dealId);
+            }
+            // A call, email or meeting that happened marks a new lead contacted.
+            if ($leadId !== null && !$planned && in_array($kind, ['call', 'email', 'meeting'], true)) {
+                $this->db->run(
+                    "UPDATE crm_leads SET status = 'contacted', updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id AND status = 'new'",
+                    [':tenant_id' => $tenantId, ':id' => $leadId]
+                );
             }
 
             return $id;
@@ -255,7 +262,7 @@ final class Activities
      * the planned activities (`next`, soonest first) and everything that
      * happened (`items`, newest first).
      *
-     * @param 'deal'|'contact' $subject
+     * @param 'deal'|'contact'|'lead' $subject
      * @param \Closure(string): bool $can whether the reader holds a permission
      * @param list<string> $only item types to keep (`note`, `call`, `email`, `meeting`, `task`, `stage`, `quote`, `invoice`, `booking`); empty for all
      * @return array{next: list<array<string, mixed>>, items: list<array<string, mixed>>}
@@ -267,8 +274,8 @@ final class Activities
         $items = [];
         $next = [];
 
-        // Stored activities: on these deals, or on these contacts.
-        [$where, $params] = self::inClause('a', $dealIds, $contactIds);
+        // Stored activities: on these deals, or on these contacts, or on the lead.
+        [$where, $params] = $subject === 'lead' ? ['a.lead_id = :al', [':al' => $id]] : self::inClause('a', $dealIds, $contactIds);
         if ($where !== '') {
             foreach ($this->db->all(
                 'SELECT a.*, p.display_name AS author_name, s.display_name AS assignee_name, d.title AS deal_title, c.name AS contact_name
@@ -416,12 +423,27 @@ final class Activities
 
     /**
      * The deal and contact an activity belongs to. A deal's activity also
-     * names the deal's contact, so the contact's timeline has it.
+     * names the deal's contact, so the contact's timeline has it. A lead's
+     * activity is on the lead alone until it converts.
      *
-     * @return array{0: ?int, 1: ?int}
+     * @return array{0: ?int, 1: ?int, 2: ?int}
      */
-    private function subject(int $tenantId, DealViewer $viewer, mixed $dealId, mixed $contactId): array
+    private function subject(int $tenantId, DealViewer $viewer, mixed $dealId, mixed $contactId, mixed $leadId = null): array
     {
+        if ($leadId !== null) {
+            if (!is_int($leadId) || $leadId <= 0) {
+                throw CrmRejectedException::field('lead_id', 'lead_id is the id of a lead');
+            }
+            if ($dealId !== null || $contactId !== null) {
+                throw CrmRejectedException::field('lead_id', 'An activity is on a lead, or on a deal or contact, not both');
+            }
+            $lead = $this->lead($tenantId, $viewer, $leadId);
+            if (!in_array($lead['status'], ['new', 'contacted'], true)) {
+                throw new CrmRejectedException('This lead is closed; log it on its contact or deal', 409, ['code' => 'closed']);
+            }
+
+            return [null, null, $leadId];
+        }
         $deal = null;
         if ($dealId !== null) {
             if (!is_int($dealId) || $dealId <= 0) {
@@ -443,7 +465,18 @@ final class Activities
             throw CrmRejectedException::field('deal_id', 'Say which deal or contact this is about');
         }
 
-        return [$deal['id'] ?? null, $contactId];
+        return [$deal['id'] ?? null, $contactId, null];
+    }
+
+    /** @return array<string, mixed> the lead, if this viewer sees it (its owner, unless they see every deal) */
+    private function lead(int $tenantId, DealViewer $viewer, int $id): array
+    {
+        $row = $this->db->one('SELECT id, status, owner_profile_id FROM crm_leads WHERE tenant_id = :tenant_id AND id = :id AND archived_at IS NULL', [':tenant_id' => $tenantId, ':id' => $id]);
+        if ($row === null || (!$viewer->seesAll && InventoryDb::int($row['owner_profile_id']) !== $viewer->profileId)) {
+            throw CrmRejectedException::notFound('Lead');
+        }
+
+        return $row;
     }
 
     /**
@@ -454,6 +487,11 @@ final class Activities
      */
     private function scope(int $tenantId, DealViewer $viewer, string $subject, int $id): array
     {
+        if ($subject === 'lead') {
+            $this->lead($tenantId, $viewer, $id);
+
+            return [[], []];
+        }
         if ($subject === 'deal') {
             $this->deals->get($tenantId, $viewer, $id);
 
@@ -529,6 +567,8 @@ final class Activities
             ?? throw CrmRejectedException::notFound('Activity');
         if ($row['deal_id'] !== null) {
             $this->deals->get($tenantId, $viewer, (int) $row['deal_id']);
+        } elseif ($row['lead_id'] !== null && $row['contact_id'] === null) {
+            $this->lead($tenantId, $viewer, (int) $row['lead_id']);
         }
 
         return $row;
@@ -694,6 +734,7 @@ final class Activities
             'deal_id' => InventoryDb::int($r['deal_id']),
             'deal_title' => is_string($r['deal_title'] ?? null) ? $r['deal_title'] : null,
             'contact_id' => InventoryDb::int($r['contact_id']),
+            'lead_id' => InventoryDb::int($r['lead_id'] ?? null),
             'contact_name' => is_string($r['contact_name'] ?? null) ? $r['contact_name'] : null,
             'subject' => $deleted === null ? (string) $r['subject'] : '',
             'body' => $deleted === null ? (string) $r['body'] : '',

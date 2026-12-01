@@ -10,6 +10,7 @@ use Whity\Core\Crm\CrmRejectedException;
 use Whity\Core\Crm\DealLinks;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\DealViewer;
+use Whity\Core\Crm\Leads;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\RBAC\CorePermissions;
@@ -42,6 +43,7 @@ final class CrmApiHandler
         private readonly ?RoleChecker $roleChecker = null,
         private readonly ?Activities $activities = null,
         private readonly ?DealLinks $links = null,
+        private readonly ?Leads $leads = null,
     ) {
     }
 
@@ -311,6 +313,104 @@ final class CrmApiHandler
         });
     }
 
+    // ── leads (WHIT-1457) ────────────────────────────────────────────────
+
+    public function leadsList(Request $request): Response
+    {
+        return $this->run($request, 'leads', function (int $tenantId, ?int $actor) use ($request): Response {
+            $q = self::query($request);
+            $filter = [];
+            if (isset($q['owner'])) {
+                $filter['owner_profile_id'] = $q['owner'] === 'me' ? ($actor ?? 0) : self::intParam($q['owner'], 'owner');
+            }
+            foreach (['status', 'source', 'q'] as $key) {
+                if (isset($q[$key]) && $q[$key] !== '') {
+                    $filter[$key] = $q[$key];
+                }
+            }
+
+            return Response::json($this->leads()->list(
+                $tenantId,
+                $this->viewer($tenantId, $actor),
+                $filter,
+                max(1, min(self::MAX_PER_PAGE, (int) ($q['limit'] ?? 50))),
+                max(0, (int) ($q['offset'] ?? 0)),
+            ));
+        });
+    }
+
+    public function createLead(Request $request): Response
+    {
+        return $this->run($request, 'lead', function (int $tenantId, ?int $actor) use ($request): Response {
+            $body = JsonBody::parsed($request);
+            $result = $this->leads()->capture($tenantId, $this->viewer($tenantId, $actor), $actor, $body, [
+                'external_ref' => is_string($body['external_ref'] ?? null) && $body['external_ref'] !== '' ? $body['external_ref'] : null,
+                'source' => is_string($body['source'] ?? null) && $body['source'] !== '' ? $body['source'] : 'manual',
+                'source_ref' => is_string($body['source_ref'] ?? null) && $body['source_ref'] !== '' ? $body['source_ref'] : null,
+            ]);
+
+            return Response::json(['data' => $result['lead']], $result['repeated'] ? 200 : 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function lead(Request $request, array $params): Response
+    {
+        return $this->run($request, 'lead', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->leads()->get($tenantId, $this->viewer($tenantId, $actor), (int) $params['id']),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function updateLead(Request $request, array $params): Response
+    {
+        return $this->run($request, 'lead', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->leads()->update($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], JsonBody::parsed($request), $actor),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function convertLead(Request $request, array $params): Response
+    {
+        return $this->run($request, 'lead', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $body = JsonBody::parsed($request);
+            if (($body['create_deal'] ?? true) !== false) {
+                // Converting with a deal adds a deal: that needs deals:write too.
+                $this->needs($tenantId, $actor, CorePermissions::DEALS_WRITE);
+            }
+
+            return Response::json(['data' => $this->leads()->convert($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], $body, $actor)]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function disqualifyLead(Request $request, array $params): Response
+    {
+        return $this->run($request, 'lead', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $reason = JsonBody::parsed($request)['reason'] ?? '';
+
+            return Response::json(['data' => $this->leads()->disqualify($tenantId, $this->viewer($tenantId, $actor), (int) $params['id'], is_string($reason) ? $reason : '', $actor)]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function leadTimeline(Request $request, array $params): Response
+    {
+        return $this->run($request, 'timeline', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->activities()->timeline($tenantId, $this->viewer($tenantId, $actor), 'lead', (int) $params['id'], $this->can($tenantId, $actor), self::only($request), self::query($request)['before'] ?? null),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function createLeadActivity(Request $request, array $params): Response
+    {
+        return $this->run($request, 'activity', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $body = ['lead_id' => (int) $params['id']] + array_diff_key(JsonBody::parsed($request), array_flip(['deal_id', 'contact_id', 'lead_id']));
+
+            return Response::json(['data' => $this->activities()->log($tenantId, $this->viewer($tenantId, $actor), $actor, $body)], 201);
+        });
+    }
+
     // ── a deal's quotes and invoices (WHIT-1455) ─────────────────────────
 
     /** @param array<string, string> $params */
@@ -431,6 +531,11 @@ final class CrmApiHandler
     private function activities(): Activities
     {
         return $this->activities ?? throw new CrmRejectedException('Activities are not available here', 503);
+    }
+
+    private function leads(): Leads
+    {
+        return $this->leads ?? throw new CrmRejectedException('Leads are not available here', 503);
     }
 
     private function links(): DealLinks

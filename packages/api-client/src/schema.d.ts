@@ -5398,6 +5398,131 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/crm/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List leads
+         * @description Open leads (new and contacted), newest first, or those with `status`. With own-deals-only on, a person who doesn't manage deals sees the leads they own.
+         */
+        get: operations["get_api_v1_crm_leads"];
+        put?: never;
+        /**
+         * Add a lead
+         * @description Someone interested who is not a customer yet. Numbers are tidied and the email checked; contacts and open leads with the same email or mobile come back in `duplicates`, never merged. The same `external_ref` returns the lead made before (200).
+         */
+        post: operations["post_api_v1_crm_leads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a lead
+         * @description With `duplicates`: contacts and open leads with the same email or mobile.
+         */
+        get: operations["get_api_v1_crm_leads_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change an open lead
+         * @description Its details, its owner (its owner or a manager), or its status between new and contacted.
+         */
+        patch: operations["patch_api_v1_crm_leads_id"];
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log or plan an activity on a lead
+         * @description As on a deal. A call, email or meeting that happened marks a new lead contacted.
+         */
+        post: operations["post_api_v1_crm_leads_id_activities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Convert a lead into a contact, a company and a deal
+         * @description In one step: the person (`contact_id`, or a match by email or mobile, or a new contact), the company when there is a company name (`company_id`, or one by name, or a new one), and a deal unless `create_deal` is false (that needs deals:write too). The lead's activities move to the deal and the person. A plugin may refuse (409, `vetoed`).
+         */
+        post: operations["post_api_v1_crm_leads_id_convert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}/disqualify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a lead not a fit */
+        post: operations["post_api_v1_crm_leads_id_disqualify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/leads/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A lead's timeline
+         * @description Its notes, calls, emails, meetings and tasks: planned ones in `next`, the rest in `items`, newest first.
+         */
+        get: operations["get_api_v1_crm_leads_id_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/crm/lost-reasons": {
         parameters: {
             query?: never;
@@ -21337,6 +21462,148 @@ export interface components {
         CrmDealWinRequest: {
             /** @description The final value, when it changed. */
             value_minor?: number;
+        };
+        CrmLead: {
+            id: number;
+            name: string;
+            company_name?: string;
+            email?: string;
+            mobile?: string;
+            phone?: string;
+            /** @description What they asked about. */
+            interest?: string;
+            /** @description A guess at its worth, in the currency's smallest unit. */
+            estimated_value_minor?: number;
+            currency: string;
+            /** @description Where it came from: manual, form, import, or a plugin's key. */
+            source: string;
+            /** @description What it came from, such as a form submission or a conversation. */
+            source_ref?: string | null;
+            /** @description `new`, `contacted`, `converted` or `disqualified`. */
+            status: string;
+            owner_profile_id?: number | null;
+            owner_name?: string | null;
+            disqualify_reason?: string;
+            /** @description Once converted: the person it became. */
+            contact_id?: number | null;
+            /** @description Once converted: its deal, if one was made. */
+            deal_id?: number | null;
+            converted_at?: string | null;
+            created_by_profile_id?: number | null;
+            agent_id?: number | null;
+            on_behalf_of_profile_id?: number | null;
+            external_ref?: string | null;
+            owner_plugin?: string | null;
+            created_at: string;
+            updated_at?: string;
+            /** @description Contacts and open leads with the same email or mobile (on a single lead). */
+            duplicates?: {
+                /** @description `contact` or `lead`. */
+                type: string;
+                id: number;
+                name: string;
+                /** @description `email` or `mobile`. */
+                match: string;
+            }[];
+        };
+        CrmLeadActivityRequest: {
+            /** @description `note` (the default), `call`, `email`, `meeting` or `task`. */
+            kind?: string;
+            /** @description A short line, such as "Called back". */
+            subject?: string;
+            /** @description The note, or what was said. */
+            body?: string;
+            /** @description For a call: reached, no_answer, left_message or busy. */
+            outcome?: string;
+            /** @description in or out, for calls and emails. */
+            direction?: string;
+            /** @description How long it took, 0 to 1440. */
+            duration_minutes?: number | null;
+            /** @description When it happened (ISO 8601); now by default. */
+            occurred_at?: string | null;
+            /** @description When it is due (ISO 8601): makes it a planned next step. */
+            due_at?: string | null;
+            /** @description Who does a planned one; you by default. */
+            assignee_profile_id?: number | null;
+            /** @description Profile ids of the people the text mentions; they are told. */
+            mentions?: number[];
+        };
+        CrmLeadConvertRequest: {
+            /** @description The person it is; otherwise a contact with its email or mobile, or a new one. */
+            contact_id?: number | null;
+            /** @description The company; otherwise one with its company name, or a new one. */
+            company_id?: number | null;
+            /** @description False to convert without a deal. True by default. */
+            create_deal?: boolean;
+            /** @description The deal to make, when one is made; every field has a default. */
+            deal?: {
+                /** @description The deal's title; the lead's interest by default. */
+                title?: string;
+                /** @description The pipeline; the first one by default. */
+                pipeline_id?: number | null;
+                /** @description The stage; the pipeline's first by default. */
+                stage_id?: number | null;
+                /** @description Its value; the lead's estimate by default. */
+                value_minor?: number;
+                /** @description Its currency; the lead's by default. */
+                currency?: string;
+                /** @description When it should close (YYYY-MM-DD). */
+                expected_close_on?: string | null;
+                /** @description Its owner; the lead's by default. */
+                owner_profile_id?: number | null;
+            };
+        };
+        CrmLeadDisqualifyRequest: {
+            /** @description Why it is not a fit, in a few words. */
+            reason: string;
+        };
+        CrmLeadRequest: {
+            /** @description Who they are. */
+            name: string;
+            /** @description Where they work, if they said. */
+            company_name?: string;
+            /** @description Their email address. */
+            email?: string;
+            /** @description Their mobile number; tidied. */
+            mobile?: string;
+            /** @description Another number; tidied. */
+            phone?: string;
+            /** @description What they asked about. */
+            interest?: string;
+            /** @description A guess at its worth, in the currency's smallest unit. */
+            estimated_value_minor?: number;
+            /** @description A three-letter code; the workspace's by default. */
+            currency?: string;
+            /** @description Who follows it up; you by default. */
+            owner_profile_id?: number | null;
+            /** @description Where it came from: manual (the default), form, import, or a plugin's key. */
+            source?: string;
+            /** @description What it came from, such as a form submission. */
+            source_ref?: string | null;
+            /** @description Your own reference: the same one returns the lead made before. */
+            external_ref?: string | null;
+        };
+        CrmLeadUpdateRequest: {
+            /** @description Who they are. */
+            name?: string;
+            /** @description Where they work, if they said. */
+            company_name?: string;
+            /** @description Their email address. */
+            email?: string;
+            /** @description Their mobile number; tidied. */
+            mobile?: string;
+            /** @description Another number; tidied. */
+            phone?: string;
+            /** @description What they asked about. */
+            interest?: string;
+            /** @description A guess at its worth, in the currency's smallest unit. */
+            estimated_value_minor?: number;
+            /** @description A three-letter code; the workspace's by default. */
+            currency?: string;
+            /** @description Who follows it up; you by default. */
+            owner_profile_id?: number | null;
+            /** @description `new` or `contacted`. Convert it, or mark it not a fit, with their own calls. */
+            status?: string;
         };
         CrmLostReason: {
             id: number;
@@ -59512,6 +59779,753 @@ export interface operations {
             };
             /** @description A value that doesn't look right */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_crm_leads: {
+        parameters: {
+            query?: {
+                /** @description new, contacted, converted or disqualified. */
+                status?: string;
+                /** @description `me`, or a profile id. */
+                owner?: string;
+                /** @description Where they came from: manual, form, import, or a plugin's key. */
+                source?: string;
+                /** @description Words in the name, company, email or mobile. */
+                q?: string;
+                /** @description At most this many (50 by default, up to 500). */
+                limit?: number;
+                /** @description Skip this many, for the next page. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The leads */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmLead"][];
+                        total: number;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_crm_leads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmLeadRequest"];
+            };
+        };
+        responses: {
+            /** @description The lead made before with this external_ref */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmLead"];
+                    };
+                };
+            };
+            /** @description The lead */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmLead"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_crm_leads_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lead */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmLead"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_crm_leads_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmLeadUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The lead */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmLead"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_crm_leads_id_activities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmLeadActivityRequest"];
+            };
+        };
+        responses: {
+            /** @description The activity */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmActivity"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_crm_leads_id_convert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmLeadConvertRequest"];
+            };
+        };
+        responses: {
+            /** @description What it became */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            lead: components["schemas"]["CrmLead"];
+                            contact_id: number;
+                            company_id: number | null;
+                            deal_id: number | null;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_crm_leads_id_disqualify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrmLeadDisqualifyRequest"];
+            };
+        };
+        responses: {
+            /** @description The lead */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmLead"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_crm_leads_id_timeline: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated item types to keep. */
+                only?: string;
+                /** @description Only items before this time (ISO 8601). */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The timeline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmTimeline"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -8,7 +8,9 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\CrmApiHandler;
+use Whity\Core\Crm\Activities;
 use Whity\Core\Crm\Deals;
+use Whity\Core\Crm\Leads;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Request;
@@ -49,10 +51,15 @@ final class CrmApiHandlerRealEngineTest extends TestCase
 
         $db = new InventoryDb($this->pdo);
         $pipelines = new Pipelines($db);
+        $deals = new Deals($db, $pipelines, new SequenceCounters($this->pdo), static fn (int $t): string => 'USD');
         $this->handler = new CrmApiHandler(
             $pipelines,
-            new Deals($db, $pipelines, new SequenceCounters($this->pdo), static fn (int $t): string => 'USD'),
+            $deals,
             new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            null,
+            new Activities($db, $deals),
+            null,
+            new Leads($db, $deals, static fn (int $t): string => 'USD'),
         );
         TenantContext::setTenantId(1);
     }
@@ -69,16 +76,19 @@ final class CrmApiHandlerRealEngineTest extends TestCase
             'deals:write' => 'DEALS_WRITE',
             'deals:manage' => 'DEALS_MANAGE',
             'settings:write' => 'SETTINGS_WRITE',
+            'leads:read' => 'LEADS_READ',
+            'leads:write' => 'LEADS_WRITE',
         ];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $routes = CrmApiSchemas::routes();
-        self::assertCount(36, $routes);
+        self::assertCount(44, $routes);
         foreach ($routes as $route) {
             $key = $route['method'] . ' ' . $route['path'];
             // Design 42 §10.1: reading is deals:read; deals change with
             // deals:write; pipelines, stages and reasons with deals:manage;
-            // the switch is a workspace setting.
+            // the switch is a workspace setting; leads have their own (§5).
             $expected = match (true) {
+                str_starts_with($route['path'], '/api/crm/leads') => $route['method'] === 'GET' ? 'leads:read' : 'leads:write',
                 $route['method'] === 'GET' => 'deals:read',
                 str_ends_with($route['path'], '/settings') => 'settings:write',
                 str_starts_with($route['path'], '/api/crm/deals'), str_starts_with($route['path'], '/api/crm/activities') => 'deals:write',
@@ -151,6 +161,30 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         self::assertSame(['Ahmad\'s'], array_column($list['body']['data'], 'title'));
         self::assertSame(404, $this->call('deal', 'GET', '/api/crm/deals/' . $mine['id'], null, ['id' => (string) $mine['id']])['status']);
         self::assertSame(422, $this->call('updateSettings', 'PATCH', '/api/crm/settings', ['own_deals_only' => 'yes'])['status']);
+    }
+
+    public function testALeadFromTheFormToAContact(): void
+    {
+        $created = $this->call('createLead', 'POST', '/api/crm/leads', ['name' => 'Emad Nasser', 'email' => 'emad@example.com', 'source' => 'form', 'external_ref' => 'form-1']);
+        self::assertSame(201, $created['status']);
+        $lead = $created['body']['data'];
+        self::assertSame('form', $lead['source']);
+        self::assertSame(200, $this->call('createLead', 'POST', '/api/crm/leads', ['name' => 'Again', 'external_ref' => 'form-1'])['status']);
+        self::assertSame(422, $this->call('createLead', 'POST', '/api/crm/leads', ['email' => 'nobody@example.com'])['status']);
+
+        $id = ['id' => (string) $lead['id']];
+        $call = $this->call('createLeadActivity', 'POST', '/api/crm/leads/' . $lead['id'] . '/activities', ['kind' => 'call', 'subject' => 'Called back', 'deal_id' => 999], $id);
+        self::assertSame(201, $call['status'], 'a deal_id in the body is ignored');
+        self::assertSame($lead['id'], $call['body']['data']['lead_id']);
+        self::assertSame('contacted', $this->call('lead', 'GET', '/api/crm/leads/' . $lead['id'], null, $id)['body']['data']['status']);
+        self::assertCount(1, $this->call('leadTimeline', 'GET', '/api/crm/leads/' . $lead['id'] . '/timeline', null, $id)['body']['data']['items']);
+
+        self::assertSame(403, $this->call('convertLead', 'POST', '/api/crm/leads/' . $lead['id'] . '/convert', [], $id)['status'], 'a deal needs deals:write');
+        $converted = $this->call('convertLead', 'POST', '/api/crm/leads/' . $lead['id'] . '/convert', ['create_deal' => false], $id);
+        self::assertSame(200, $converted['status']);
+        self::assertSame('converted', $converted['body']['data']['lead']['status']);
+        self::assertSame(1, $this->call('leadsList', 'GET', '/api/crm/leads?status=converted')['body']['total']);
+        self::assertSame(409, $this->call('disqualifyLead', 'POST', '/api/crm/leads/' . $lead['id'] . '/disqualify', ['reason' => 'Late'], $id)['status']);
     }
 
     public function testAnotherWorkspaceGets404(): void
