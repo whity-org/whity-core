@@ -738,6 +738,15 @@ final class Events
      */
     public const ACCOUNTING_YEAR_CLOSED = 'accounting.year.closed';
     public const ACCOUNTING_YEAR_CLOSED_ASYNC = 'accounting.year.closed.async';
+    /**
+     * An owner reopened a closed year (SDK 1.184, WHIT-1462): its closing
+     * entry was reversed and the year is open again; its months stay closed.
+     * Payload: `tenant_id`, `fiscal_year_id`, `starts_on`, `ends_on`,
+     * `closing_entry_id` (the entry reversed, or null), `reversal_entry_id`,
+     * `reason`, `acting_profile_id`.
+     */
+    public const ACCOUNTING_YEAR_REOPENED = 'accounting.year.reopened';
+    public const ACCOUNTING_YEAR_REOPENED_ASYNC = 'accounting.year.reopened.async';
 
     // ---- accounting: sales invoices (SDK 1.155, WHIT-1318, design section 32 §5.2) ----
     /**

@@ -17,6 +17,9 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\CsvCell;
+use Whity\Http\JsonBody;
+use Whity\Http\Validation\Field;
+use Whity\Http\Validation\FieldValidator;
 
 /**
  * The money reports and closing of phase A5 (WHIT-1318, design section 32
@@ -33,6 +36,7 @@ use Whity\Http\CsvCell;
  * - GET  /api/accounting/years                         accounting:read
  * - GET  /api/accounting/years/{id}/checklist          accounting:read
  * - POST /api/accounting/years/{id}/close              accounting:close
+ * - POST /api/accounting/years/{id}/reopen             accounting:close, and an owner of the workspace (WHIT-1462)
  * - GET  /api/accounting/export/entries                accounting:read (CSV for your accountant)
  * - GET  /api/accounting/export/trial-balance          accounting:read (CSV)
  *
@@ -50,6 +54,7 @@ final class AccountingReportsApiHandler
         private readonly AccountingReports $reports,
         private readonly AccountingDb $db,
         private readonly AccountingWorkspace $workspace,
+        private readonly ?\Closure $isOwner = null,
     ) {
     }
 
@@ -134,6 +139,28 @@ final class AccountingReportsApiHandler
     public function closeYear(Request $request, array $params): Response
     {
         return $this->run($request, 'close year', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->closing->closeYear($tenantId, (int) $params['id'], $actor)]));
+    }
+
+    /**
+     * Reopen a closed year (WHIT-1462): owners only, with a reason, which
+     * goes to the audit log. A manager who may close years still may not
+     * reopen one: it changes figures an accountant may already have filed.
+     *
+     * @param array<string, string> $params
+     */
+    public function reopenYear(Request $request, array $params): Response
+    {
+        return $this->run($request, 'reopen year', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            if ($actor === null || $this->isOwner === null || ($this->isOwner)($tenantId, $actor) !== true) {
+                return Response::error('Only an owner of the workspace can reopen a closed year', 403, ['code' => 'owner_only']);
+            }
+            $checked = FieldValidator::check(JsonBody::parsed($request), ['reason' => Field::text()->required()->max(500)]);
+            if (!$checked->ok()) {
+                return $checked->refusal('Say why the year is reopened');
+            }
+
+            return Response::json(['data' => $this->closing->reopenYear($tenantId, (int) $params['id'], $actor, $checked->value('reason'))]);
+        });
     }
 
     /**

@@ -8,13 +8,17 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\AccountingApiHandler;
+use Whity\Api\AccountingReportsApiHandler;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingReports;
 use Whity\Core\Accounting\AccountingWorkspace;
+use Whity\Core\Accounting\BooksClosing;
 use Whity\Core\Accounting\ChartOfAccounts;
+use Whity\Core\Accounting\FinancialReports;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\ManualEntries;
 use Whity\Core\Accounting\Periods;
+use Whity\Core\Accounting\Receivables;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\SequenceCounters;
@@ -245,7 +249,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
                 $byRoute[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
             }
         }
-        self::assertCount(11, $byRoute);
+        self::assertCount(12, $byRoute);
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         foreach ($byRoute as $route => $permission) {
             $expected = str_starts_with($route, 'GET ') ? 'accounting:read' : 'accounting:close';
@@ -302,6 +306,52 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
         TenantContext::setTenantId(2);
         self::assertSame(404, $this->call('showEntry', 'GET', '/api/accounting/entries/x', null, ['id' => $entryId])['status']);
         self::assertSame(404, $this->call('showAccount', 'GET', '/api/accounting/accounts/x', null, ['id' => (string) $accounts['6200']])['status']);
+    }
+
+    /**
+     * WHIT-1462: reopening a closed year is for owners only, on top of
+     * accounting:close, and needs a reason.
+     */
+    public function testOnlyAnOwnerReopensAClosedYear(): void
+    {
+        TenantContext::setTenantId(1);
+        $db = new AccountingDb($this->pdo);
+        $books = new AccountingWorkspace($db, static fn (int $t): string => 'JOD');
+        $periods = new Periods($db, $books);
+        $ledger = new Ledger($db, $books, $periods, new SequenceCounters($this->pdo));
+        $reports = new AccountingReports($db, $books, $periods);
+        $closing = new BooksClosing($db, $books, $periods, $ledger, $reports);
+        $financial = new FinancialReports($db, $books, $periods, new Receivables($db, $books));
+        $handler = fn (bool $owner): AccountingReportsApiHandler => new AccountingReportsApiHandler(
+            $financial,
+            $closing,
+            $reports,
+            $db,
+            $books,
+            static fn (int $tenantId, int $profileId): bool => $owner && $tenantId === 1 && $profileId === 11,
+        );
+        $books->ensure(1);
+        $periods->periodFor(1, gmdate('Y-m-d'));
+        $year = $closing->years(1)[0];
+        $closing->closeYear(1, $year['id'], 11, '2099-01-01');
+
+        $call = static function (AccountingReportsApiHandler $h, array $body) use ($year): array {
+            $request = new Request('POST', '/api/accounting/years/x/reopen', ['Content-Type' => 'application/json'], (string) json_encode($body));
+            $request->user = (object) ['profile_id' => 11];
+            $response = $h->reopenYear($request, ['id' => (string) $year['id']]);
+            $decoded = json_decode($response->getBody(), true);
+
+            return ['status' => $response->getStatusCode(), 'body' => is_array($decoded) ? $decoded : []];
+        };
+
+        $notOwner = $call($handler(false), ['reason' => 'Correction']);
+        self::assertSame(403, $notOwner['status'], 'accounting:close alone does not reopen a year');
+        self::assertSame('closed', $closing->years(1)[0]['status']);
+
+        self::assertSame(422, $call($handler(true), ['reason' => ''])['status']);
+        $done = $call($handler(true), ['reason' => 'Correction']);
+        self::assertSame(200, $done['status']);
+        self::assertSame('open', $done['body']['data']['status']);
     }
 
     private static function isInvoiceRoute(string $path): bool

@@ -493,6 +493,9 @@ export const accountingApi = {
     read<YearChecklist>(await api.GET('/api/v1/accounting/years/{id}/checklist', { params: { path: { id } } }), 'The checklist could not be loaded'),
   closeYear: async (id: number) =>
     send<Year>(await api.POST('/api/v1/accounting/years/{id}/close', { params: { path: { id } }, body: none }), 'The year could not be closed'),
+  /** Owners only (WHIT-1462): reverses the closing entry and opens the year again. */
+  reopenYear: async (id: number, reason: string) =>
+    send<Year>(await api.POST('/api/v1/accounting/years/{id}/reopen', { params: { path: { id } }, body: { reason } }), 'The year could not be reopened'),
   /** A CSV for the accountant, as a file to save. */
   exportCsv: async (kind: 'entries' | 'trial-balance', range: { from: string; to: string }): Promise<Blob> => {
     const path = kind === 'entries' ? '/api/v1/accounting/export/entries' : '/api/v1/accounting/export/trial-balance';

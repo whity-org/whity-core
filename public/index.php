@@ -6465,8 +6465,17 @@ $router->register('POST',   '/api/accounting/stock/costs',                      
 // WHIT-1318 A5: reports and closing. Closing a month reads its checklist
 // first (drafts waiting, the books balance); closing a year posts one
 // closing entry and locks its months.
-$accountingClosing = new \Whity\Core\Accounting\BooksClosing($accountingDb, $accountingWorkspace, $accountingPeriods, $accountingLedger, $accountingReports, $accountingStock, $hookManager);
-$accountingReportsHandler = new \Whity\Api\AccountingReportsApiHandler($accountingFinancial, $accountingClosing, $accountingReports, $accountingDb, $accountingWorkspace);
+$accountingClosing = new \Whity\Core\Accounting\BooksClosing($accountingDb, $accountingWorkspace, $accountingPeriods, $accountingLedger, $accountingReports, $accountingStock, $hookManager, $auditLogger);
+// WHIT-1462: reopening a closed year is for the workspace's owners only.
+$accountingYearOwners = new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo());
+$accountingReportsHandler = new \Whity\Api\AccountingReportsApiHandler(
+    $accountingFinancial,
+    $accountingClosing,
+    $accountingReports,
+    $accountingDb,
+    $accountingWorkspace,
+    static fn (int $tenantId, int $profileId): bool => $accountingYearOwners->isOwner($tenantId, $profileId),
+);
 $router->register('GET',    '/api/accounting/overview',                           [$accountingReportsHandler, 'overview'],           null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('GET',    '/api/accounting/branches',                           [$accountingReportsHandler, 'branches'],           null, null, CorePermissions::ACCOUNTING_READ);
 // WHIT-1461: the money reports are workspace reports, through the same
@@ -6489,6 +6498,7 @@ $router->register('POST',   '/api/accounting/periods/{id:\d+}/close',           
 $router->register('GET',    '/api/accounting/years',                              [$accountingReportsHandler, 'years'],              null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('GET',    '/api/accounting/years/{id:\d+}/checklist',           [$accountingReportsHandler, 'yearChecklist'],      null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('POST',   '/api/accounting/years/{id:\d+}/close',               [$accountingReportsHandler, 'closeYear'],          null, null, CorePermissions::ACCOUNTING_CLOSE);
+$router->register('POST',   '/api/accounting/years/{id:\d+}/reopen',              [$accountingReportsHandler, 'reopenYear'],         null, null, CorePermissions::ACCOUNTING_CLOSE);
 $router->register('GET',    '/api/accounting/export/entries',                     [$accountingReportsHandler, 'exportEntries'],      null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('GET',    '/api/accounting/export/trial-balance',               [$accountingReportsHandler, 'exportTrialBalance'], null, null, CorePermissions::ACCOUNTING_READ);
 // Stock with no cost waits in the Inbox for the people who set accounting up.
