@@ -155,16 +155,19 @@ final class Quotes
         $lines = array_key_exists('lines', $changes) ? $this->lines($tenantId, $changes['lines']) : null;
 
         $this->db->transaction(function () use ($tenantId, $id, $head, $lines): void {
-            $this->db->run(
-                'UPDATE sales_quotes SET contact_id = :contact_id, valid_until = :valid_until, currency = :currency, prices_include_tax = :inclusive,
+            $updated = $this->db->run(
+                "UPDATE sales_quotes SET contact_id = :contact_id, valid_until = :valid_until, currency = :currency, prices_include_tax = :inclusive,
                         notes = :notes, terms = :terms, updated_at = CURRENT_TIMESTAMP
-                  WHERE tenant_id = :tenant_id AND id = :id',
+                  WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'",
                 [
                     ':contact_id' => $head['contact_id'], ':valid_until' => $head['valid_until'], ':currency' => $head['currency'],
                     ':inclusive' => $head['prices_include_tax'], ':notes' => $head['notes'], ':terms' => $head['terms'],
                     ':tenant_id' => $tenantId, ':id' => $id,
                 ]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new SalesRejectedException('Only a draft can be changed. To change a sent quote, make a new revision.', 409);
+            }
             if ($lines === null) {
                 $lines = $this->storedLines($tenantId, $id);
             }
@@ -245,11 +248,14 @@ final class Quotes
         }
 
         return $this->db->transaction(function () use ($tenantId, $id, $actor, $quote): array {
-            $this->db->run(
+            $updated = $this->db->run(
                 "UPDATE sales_quotes SET status = 'waiting_approval', submitted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
                   WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'",
                 [':tenant_id' => $tenantId, ':id' => $id]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new SalesRejectedException('Only a draft can be sent for approval', 409);
+            }
             $routeId = $this->approvals?->issue($tenantId, $actor, [
                 'id' => $id, 'number' => $quote['number'], 'contact_name' => $this->contactName($tenantId, (int) $quote['contact_id']),
             ]);
@@ -326,17 +332,27 @@ final class Quotes
         }
 
         $token = PublicToken::make(32);
-        $this->db->transaction(function () use ($tenantId, $id, $actor, $quote, $token): void {
-            $number = $quote['number'] ?? null;
+        $this->db->transaction(function () use ($tenantId, $id, $actor, $token): void {
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM sales_quotes WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
+            }
+            $fresh = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+            if (!in_array($fresh['status'], ['draft', 'ready'], true)) {
+                throw new SalesRejectedException('This quote has already gone out; make a new revision to change it', 409);
+            }
+            $number = $fresh['number'] ?? null;
             if (!is_string($number) || $number === '') {
                 $number = sprintf('QUO-%04d', $this->sequences->next($tenantId, 'sales:quote'));
             }
-            $this->db->run(
+            $updated = $this->db->run(
                 "UPDATE sales_quotes SET status = 'sent', number = :number, issue_date = :today, public_token_hash = :hash,
                         sent_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
                   WHERE tenant_id = :tenant_id AND id = :id AND status IN ('draft', 'ready')",
                 [':number' => $number, ':today' => $this->today()->format('Y-m-d'), ':hash' => PublicToken::hash($token), ':tenant_id' => $tenantId, ':id' => $id]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new SalesRejectedException('This quote has already gone out; make a new revision to change it', 409);
+            }
             $this->db->run(
                 "UPDATE sales_quotes SET status = 'replaced', updated_at = CURRENT_TIMESTAMP
                   WHERE tenant_id = :tenant_id AND number = :number AND id <> :id AND status IN ('sent', 'declined', 'expired')",
@@ -395,7 +411,7 @@ final class Quotes
             throw SalesRejectedException::field('name', 'Type the name of the person accepting, up to 200 characters');
         }
         $reason = mb_substr(trim($reason), 0, 1000);
-        $this->db->run(
+        $updated = $this->db->run(
             "UPDATE sales_quotes SET status = :status, decided_by_name = :name, decided_by_profile_id = :actor, decided_online = :online,
                     decline_reason = :reason, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
               WHERE tenant_id = :tenant_id AND id = :id AND status = 'sent'",
@@ -404,6 +420,10 @@ final class Quotes
                 ':reason' => $accepted ? '' : $reason, ':tenant_id' => $tenantId, ':id' => $id,
             ]
         );
+        if ($updated->rowCount() !== 1) {
+            $latestStatus = (string) ($this->row($tenantId, $id)['status'] ?? 'decided');
+            throw new SalesRejectedException('This quote has already been decided', 409, ['code' => $latestStatus]);
+        }
         $this->event($accepted ? Events::SALES_QUOTE_ACCEPTED : Events::SALES_QUOTE_DECLINED, $tenantId, $id, $actor, [
             'decided_by_name' => $name, 'online' => $online,
         ] + ($accepted ? [] : ['reason' => $reason]));
@@ -422,11 +442,15 @@ final class Quotes
         if (!in_array($quote['status'], ['draft', 'waiting_approval', 'ready', 'sent'], true)) {
             throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', (string) $quote['status']), 409);
         }
-        $this->db->run(
+        $updated = $this->db->run(
             "UPDATE sales_quotes SET status = 'cancelled', public_token_hash = NULL, cancelled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-              WHERE tenant_id = :tenant_id AND id = :id",
+              WHERE tenant_id = :tenant_id AND id = :id AND status IN ('draft', 'waiting_approval', 'ready', 'sent')",
             [':tenant_id' => $tenantId, ':id' => $id]
         );
+        if ($updated->rowCount() !== 1) {
+            $latestStatus = (string) ($this->row($tenantId, $id)['status'] ?? 'decided');
+            throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', $latestStatus), 409);
+        }
         $this->event(Events::SALES_QUOTE_CANCELLED, $tenantId, $id, $actor);
 
         return $this->get($tenantId, $id);
