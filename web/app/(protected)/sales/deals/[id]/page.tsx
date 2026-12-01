@@ -138,7 +138,7 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
             <div className="flex flex-wrap items-center gap-2">
               {isOpen ? (
                 <>
-                  <Button variant="outline" onClick={() => setOpen('win')} disabled={busy} data-testid="deal-win">
+                  <Button variant="outline" onClick={() => setOpen('win')} disabled={busy || deal.win_pending} data-testid="deal-win">
                     <Icon name="check" />
                     {t('deals.won', 'Won')}
                   </Button>
@@ -189,6 +189,13 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
       {problem && (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
+        </Alert>
+      )}
+      {deal.win_pending && (
+        <Alert data-testid="deal-win-pending">
+          <AlertDescription>
+            {t('deals.winPending', 'Marked won and waiting for approval. The deal stays open until someone approves it in Approvals.')}
+          </AlertDescription>
         </Alert>
       )}
       {deal.archived_at !== null && (
@@ -315,10 +322,13 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
               setWinValue(null);
             }
           }}
-          onDone={() => {
+          onDone={(saved) => {
             setOpen(null);
             setWinValue(null);
-            toast.addToast(t('deals.wonToast', 'Marked won. Well done.'), 'success');
+            toast.addToast(
+              saved.win_pending ? t('deals.winSentForApproval', 'Sent for approval. It counts as won once approved.') : t('deals.wonToast', 'Marked won. Well done.'),
+              'success'
+            );
             onChanged();
           }}
         />
