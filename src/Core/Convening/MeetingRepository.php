@@ -184,12 +184,12 @@ final class MeetingRepository
      * would leave a window in which a sitting is `scheduled` with no date, and
      * every screen that reads "scheduled" as "has a date" would render a blank.
      */
-    public function schedule(int $tenantId, int $id, string $scheduledAt, ?string $location): void
+    public function schedule(int $tenantId, int $id, string $scheduledAt, ?string $location): bool
     {
         $stmt = $this->db->prepare(
             'UPDATE meetings
                 SET scheduled_at = :scheduled_at, location = :location, status = :status
-              WHERE tenant_id = :tenant_id AND id = :id'
+              WHERE tenant_id = :tenant_id AND id = :id AND status IN (:draft, :scheduled)'
         );
         $stmt->execute([
             ':scheduled_at' => $scheduledAt,
@@ -197,7 +197,11 @@ final class MeetingRepository
             ':status' => MeetingStatus::SCHEDULED,
             ':tenant_id' => $tenantId,
             ':id' => $id,
+            ':draft' => MeetingStatus::DRAFT,
+            ':scheduled' => MeetingStatus::SCHEDULED,
         ]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**
@@ -209,30 +213,39 @@ final class MeetingRepository
      * a day that then appears in the minute-book and in every decision's
      * provenance.
      */
-    public function hold(int $tenantId, int $id, string $heldAt): void
+    public function hold(int $tenantId, int $id, string $heldAt): bool
     {
         $stmt = $this->db->prepare(
             'UPDATE meetings SET held_at = :held_at, status = :status
-              WHERE tenant_id = :tenant_id AND id = :id'
+              WHERE tenant_id = :tenant_id AND id = :id AND status IN (:draft, :scheduled)'
         );
         $stmt->execute([
             ':held_at' => $heldAt,
             ':status' => MeetingStatus::HELD,
             ':tenant_id' => $tenantId,
             ':id' => $id,
+            ':draft' => MeetingStatus::DRAFT,
+            ':scheduled' => MeetingStatus::SCHEDULED,
         ]);
+
+        return $stmt->rowCount() > 0;
     }
 
-    public function cancel(int $tenantId, int $id): void
+    public function cancel(int $tenantId, int $id): bool
     {
         $stmt = $this->db->prepare(
-            'UPDATE meetings SET status = :status WHERE tenant_id = :tenant_id AND id = :id'
+            'UPDATE meetings SET status = :status
+              WHERE tenant_id = :tenant_id AND id = :id AND status IN (:draft, :scheduled)'
         );
         $stmt->execute([
             ':status' => MeetingStatus::CANCELLED,
             ':tenant_id' => $tenantId,
             ':id' => $id,
+            ':draft' => MeetingStatus::DRAFT,
+            ':scheduled' => MeetingStatus::SCHEDULED,
         ]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**

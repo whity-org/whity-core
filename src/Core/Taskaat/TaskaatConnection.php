@@ -307,6 +307,16 @@ final class TaskaatConnection
         }
         $this->cacheAccessToken($tenantId, $token, ($this->clock)() + self::lifetime($response));
 
+        // #2530: if a concurrent refresh lost the rotation race and flagged
+        // needs_reconnect = true before we persisted the rotated token, clear
+        // it now so the workspace never stays permanently stuck.
+        $latestRaw = $this->settings->allForTenant($tenantId)[self::CONNECTION_KEY] ?? null;
+        $latest = is_string($latestRaw) ? json_decode($latestRaw, true) : null;
+        if (is_array($latest) && ($latest['needs_reconnect'] ?? false) === true) {
+            $latest['needs_reconnect'] = false;
+            $this->settings->set($tenantId, self::CONNECTION_KEY, (string) json_encode($latest, JSON_UNESCAPED_SLASHES));
+        }
+
         return $token;
     }
 

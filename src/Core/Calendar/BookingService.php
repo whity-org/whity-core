@@ -1611,7 +1611,11 @@ final class BookingService
             $overlapOk = $bookAnyway && $this->personClashes($tenantId, $to, $service, $start, $now, $bookingId);
             // WHIT-1439 (AP.18): keep what it held when that is still free.
             $chosen = $this->chooseFor($tenantId, $service, $start, $now, $bookingId, $this->bookings->resourcesOf($tenantId, $bookingId)[0] ?? []) ?? [];
-            $this->bookings->move($tenantId, $bookingId, $to, $start, $end, $block, $isRequest ? null : $this->reminderDue($start, $settings, $now), $overlapOk);
+            if (!$this->bookings->move($tenantId, $bookingId, $to, $start, $end, $block, $isRequest ? null : $this->reminderDue($start, $settings, $now), $overlapOk)) {
+                $why = 'This booking is no longer active.';
+
+                return false;
+            }
             $this->bookings->setResources($tenantId, $bookingId, self::resourceRows([$chosen], [$block]));
 
             return true;
@@ -1691,7 +1695,11 @@ final class BookingService
                 $chosen[$k] = $this->chooseFor($tenantId, $services[$k], $part['starts_at'], $now, $bookingId, $held[$k] ?? []) ?? [];
                 $parts[$k]['room_id'] = $chosen[$k][0] ?? null;
             }
-            $this->bookings->move($tenantId, $bookingId, $parts[0]['profile_id'], $start, $parts[count($parts) - 1]['ends_at'], self::span($parts), $isRequest ? null : $this->reminderDue($start, $settings, $now), $overlapOk);
+            if (!$this->bookings->move($tenantId, $bookingId, $parts[0]['profile_id'], $start, $parts[count($parts) - 1]['ends_at'], self::span($parts), $isRequest ? null : $this->reminderDue($start, $settings, $now), $overlapOk)) {
+                $why = 'This booking is no longer active.';
+
+                return false;
+            }
             $this->bookings->moveItems($tenantId, $bookingId, $parts);
             $this->bookings->setResources($tenantId, $bookingId, self::resourceRows($chosen, array_column($parts, 'block')));
 

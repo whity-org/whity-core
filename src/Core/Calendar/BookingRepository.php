@@ -353,16 +353,18 @@ final class BookingRepository
     }
 
     /** `$overlapOk`: moved with Book anyway over a busy person (see {@see self::insert()}). */
-    public function move(int $tenantId, int $id, int $profileId, DateTimeImmutable $start, DateTimeImmutable $end, Interval $block, ?DateTimeImmutable $reminderDue, bool $overlapOk = false): void
+    public function move(int $tenantId, int $id, int $profileId, DateTimeImmutable $start, DateTimeImmutable $end, Interval $block, ?DateTimeImmutable $reminderDue, bool $overlapOk = false): bool
     {
-        $this->db->prepare(
-            'UPDATE calendar_bookings
+        $stmt = $this->db->prepare(
+            "UPDATE calendar_bookings
                 SET profile_id = :profile_id, starts_at = :starts_at, ends_at = :ends_at, blocks_from = :blocks_from,
                     blocks_until = :blocks_until, reminder_due_at = :reminder_due_at, reminder_sent_at = NULL,
-                    overlap_ok = ' . ($overlapOk ? 'TRUE' : 'FALSE') . ',
+                    overlap_ok = " . ($overlapOk ? 'TRUE' : 'FALSE') . ",
                     ics_sequence = ics_sequence + 1, updated_at = :now
-              WHERE tenant_id = :tenant_id AND id = :id'
-        )->execute([
+              WHERE tenant_id = :tenant_id AND id = :id
+                AND status IN ('confirmed', 'pending_payment', 'requested')"
+        );
+        $stmt->execute([
             ':profile_id' => $profileId,
             ':starts_at' => Interval::toDb($start),
             ':ends_at' => Interval::toDb($end),
@@ -373,6 +375,8 @@ final class BookingRepository
             ':tenant_id' => $tenantId,
             ':id' => $id,
         ]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**

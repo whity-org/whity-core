@@ -206,6 +206,41 @@ final class MessageRepository
     }
 
     /**
+     * Lock one message row FOR UPDATE (PostgreSQL) inside a transaction so
+     * concurrent deliver() and cancel() calls serialize cleanly (#2532).
+     *
+     * @template T
+     * @param callable(): T $fn
+     * @return T
+     */
+    public function withDeliveryLock(int $tenantId, int $id, callable $fn): mixed
+    {
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $lock = $this->db->prepare(
+                    'SELECT id FROM messages WHERE tenant_id = :tid AND id = :id FOR UPDATE'
+                );
+                $lock->execute([':tid' => $tenantId, ':id' => $id]);
+            }
+            $result = $fn();
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $result;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * A provider's delivery news, matched on the channel id. Moves forward only.
      *
      * @return int how many messages changed
