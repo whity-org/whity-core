@@ -175,9 +175,15 @@ final class ErrorsApiHandler
             if ($dsn === null || trim($dsn) === '') {
                 $this->globals->delete(ErrorTrackerConfig::DSN_SETTING_KEY);
             } else {
+                $trimmed = trim($dsn);
+                if (!\Whity\Core\Observability\SentryErrorTracker::isValidDsn($trimmed)) {
+                    return Response::error('Validation failed', 422, [
+                        'dsn' => 'dsn must be a valid https:// Sentry DSN pointing to a public host.',
+                    ]);
+                }
                 $this->globals->set(
                     ErrorTrackerConfig::DSN_SETTING_KEY,
-                    $this->secrets->encrypt(trim($dsn))
+                    $this->secrets->encrypt($trimmed)
                 );
             }
 

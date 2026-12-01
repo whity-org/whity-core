@@ -102,9 +102,57 @@ final class SentryErrorTracker implements ErrorTracker
         return $frames;
     }
 
+    /**
+     * Validate a Sentry-compatible DSN: https-only, public host, non-empty
+     * public key and project id (#2563).
+     */
+    public static function isValidDsn(string $dsn): bool
+    {
+        $parts = parse_url($dsn);
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'], $parts['user'], $parts['path'])) {
+            return false;
+        }
+        if (strtolower((string) $parts['scheme']) !== 'https' || $parts['user'] === '') {
+            return false;
+        }
+        $path = trim((string) $parts['path'], '/');
+        $segments = explode('/', $path);
+        $projectId = array_pop($segments);
+        if ($projectId === '') {
+            return false;
+        }
+        $port = isset($parts['port']) ? ':' . $parts['port'] : '';
+        $probeUrl = 'https://' . $parts['host'] . $port . '/';
+
+        return \Whity\Core\Http\HttpFetcher::isPubliclyRoutableUrl($probeUrl);
+    }
+
     /** @param array<string, mixed> $payload */
     private function post(string $storeUrl, array $payload): void
     {
+        $parts = parse_url($storeUrl);
+        if (!is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https') {
+            return;
+        }
+        $host = (string) ($parts['host'] ?? '');
+        $bare = trim($host, '[]');
+        if ($bare === '') {
+            return;
+        }
+        try {
+            $address = \Whity\Sdk\Http\Outbound\AddressPolicy::publicOnly()->resolve($bare);
+        } catch (\Whity\Sdk\Http\Outbound\HttpFailure) {
+            return;
+        }
+        $port = isset($parts['port']) ? ':' . $parts['port'] : '';
+        $target = str_contains($address, ':') ? '[' . $address . ']' : $address;
+        $at = strpos($storeUrl, $host, strlen('https://'));
+        if ($at === false) {
+            return;
+        }
+        $pinnedUrl = substr($storeUrl, 0, $at) . $target . substr($storeUrl, $at + strlen($host));
+        $hostHeader = (str_contains($bare, ':') ? '[' . $bare . ']' : $bare) . $port;
+
         $auth = sprintf(
             'Sentry sentry_version=7, sentry_client=whity/1.0, sentry_key=%s',
             $this->publicKey
@@ -115,14 +163,22 @@ final class SentryErrorTracker implements ErrorTracker
                 'method' => 'POST',
                 'timeout' => self::TIMEOUT_SECONDS,
                 'ignore_errors' => true,
-                'header' => "Content-Type: application/json\r\nX-Sentry-Auth: {$auth}\r\n",
+                'follow_location' => 0,
+                'max_redirects' => 0,
+                'header' => "Host: {$hostHeader}\r\nContent-Type: application/json\r\nX-Sentry-Auth: {$auth}\r\n",
                 'content' => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            ],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+                'peer_name' => $bare,
+                'SNI_enabled' => true,
             ],
         ]);
 
         // Suppressed: an unreachable error backend is not itself an error worth
         // raising from inside the error handler.
-        @file_get_contents($storeUrl, false, $context);
+        @file_get_contents($pinnedUrl, false, $context);
     }
 
     /**
@@ -134,6 +190,11 @@ final class SentryErrorTracker implements ErrorTracker
         $parts = parse_url($dsn);
         if (!is_array($parts) || !isset($parts['scheme'], $parts['host'], $parts['user'], $parts['path'])) {
             error_log('[error-tracker] DSN is malformed; error reporting is inactive');
+
+            return;
+        }
+        if (strtolower((string) $parts['scheme']) !== 'https') {
+            error_log('[error-tracker] DSN must use https; error reporting is inactive');
 
             return;
         }
@@ -154,8 +215,7 @@ final class SentryErrorTracker implements ErrorTracker
 
         $this->publicKey = (string) $parts['user'];
         $this->storeUrl = sprintf(
-            '%s://%s%s%s/api/%s/store/',
-            $parts['scheme'],
+            'https://%s%s%s/api/%s/store/',
             $parts['host'],
             $port,
             $prefix,

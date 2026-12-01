@@ -92,8 +92,8 @@ _backup_check_decode() {
                 BACKUP_CHECK_REASON="encrypted and BACKUP_ENCRYPTION_KEY is unset, so only the size was checked"
                 return 2
             fi
-            if ! openssl enc -d -aes-256-cbc -pbkdf2 -in "$src" -out "$work" \
-                    -pass "pass:${BACKUP_ENCRYPTION_KEY}" 2>/dev/null; then
+            if ! BACKUP_ENCRYPTION_KEY="$BACKUP_ENCRYPTION_KEY" openssl enc -d -aes-256-cbc -pbkdf2 -in "$src" -out "$work" \
+                    -pass env:BACKUP_ENCRYPTION_KEY 2>/dev/null; then
                 _backup_check_fail "it does not decrypt with BACKUP_ENCRYPTION_KEY (wrong key, or not an encrypted backup)"
                 return 1
             fi
