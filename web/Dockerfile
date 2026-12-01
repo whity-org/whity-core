@@ -116,6 +116,16 @@ RUN npm prune --omit=dev
 
 FROM node:22.23.5-bookworm-slim AS runtime
 
+# Debian security fixes (WHIT-1463). Without this, the image carries whatever
+# the node base image shipped, and Trivy blocks every develop image on fixed
+# HIGH CVEs (zlib, zstd, PAM on 2026-11-28). APT_REFRESH is the build date, as
+# in the root Dockerfile (WHIT-1391): it re-runs this layer once a day despite
+# the registry layer cache.
+ARG APT_REFRESH=""
+RUN echo "apt refresh ${APT_REFRESH}" && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
