@@ -11,10 +11,10 @@
  *   Reopen. Hiding a deal made by mistake is in ⋯.
  * - Details: the customer, the company, the people on the deal with their
  *   roles, where it came from.
- * - History: every stage and status change, who made it and when.
- *
- * The activity timeline, quotes, invoices, tasks and appointments join with
- * P3; until then Details is the first tab.
+ * - Activity (first): the composer, next steps and the timeline, stage
+ *   changes included (WHIT-1456).
+ * - Quotes and Invoices, for readers who may see them, and the "Quote
+ *   accepted: mark as won?" banner while the deal is open.
  */
 
 import { use, useState } from 'react';
@@ -23,6 +23,8 @@ import { useRouter } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { DealFormDialog, LoseDialog, WinDialog } from '@/components/crm/deal-dialogs';
 import { DealOwner, DealStatusBadge, Percent, useLocalName } from '@/components/crm/deal-bits';
+import { DealActivity } from '@/components/crm/deal-activity';
+import { AcceptedQuoteBanner, DealInvoices, DealQuotes } from '@/components/crm/deal-links';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
@@ -40,7 +42,7 @@ import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 
-type Tab = 'details' | 'history';
+type Tab = 'activity' | 'details' | 'quotes' | 'invoices';
 type Open = 'edit' | 'win' | 'lose' | null;
 
 export default function DealPage({ params }: { params: Promise<{ id: string }> }) {
@@ -77,8 +79,11 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
   const toast = useToast();
   const dates = useDateDisplay();
   const name = useLocalName();
-  const [tab, setTab] = useState<Tab>('details');
+  const [tab, setTab] = useState<Tab>('activity');
   const [open, setOpen] = useState<Open>(null);
+  const [winValue, setWinValue] = useState<number | null>(null);
+  const { has } = useCapabilities();
+  const links = useFetch(() => crmApi.links(deal.id), [deal.id, deal.status, deal.updated_at]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const pipeline = pipelines.find((p) => p.id === deal.pipeline_id);
@@ -252,16 +257,42 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
         </Alert>
       )}
 
+      <AcceptedQuoteBanner
+        deal={deal}
+        links={links.data}
+        onWin={(value) => {
+          setWinValue(value);
+          setOpen('win');
+        }}
+      />
+
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <TabsList>
-          <TabsTrigger value="details">{t('deals.tab.details', 'Details')}</TabsTrigger>
-          <TabsTrigger value="history" data-testid="deal-tab-history">
-            {t('deals.tab.history', 'History')}
+        <TabsList className="max-w-full overflow-x-auto">
+          <TabsTrigger value="activity" data-testid="deal-tab-activity">
+            {t('deals.tab.activity', 'Activity')}
           </TabsTrigger>
+          <TabsTrigger value="details" data-testid="deal-tab-details">
+            {t('deals.tab.details', 'Details')}
+          </TabsTrigger>
+          {links.data?.quotes != null && (
+            <TabsTrigger value="quotes" data-testid="deal-tab-quotes">
+              {t('deals.tab.quotes', 'Quotes')}
+              <span className="ms-2 font-mono text-xs">{links.data.quotes.length}</span>
+            </TabsTrigger>
+          )}
+          {links.data?.invoices != null && (
+            <TabsTrigger value="invoices" data-testid="deal-tab-invoices">
+              {t('deals.tab.invoices', 'Invoices')}
+              <span className="ms-2 font-mono text-xs">{links.data.invoices.length}</span>
+            </TabsTrigger>
+          )}
         </TabsList>
       </Tabs>
 
-      {tab === 'details' ? <DealDetails deal={deal} /> : <DealHistory deal={deal} />}
+      {tab === 'activity' && <DealActivity subject="deal" id={deal.id} canTaskaat={has('tasks:write')} />}
+      {tab === 'details' && <DealDetails deal={deal} />}
+      {tab === 'quotes' && <DealQuotes deal={deal} links={links.data} onChanged={links.refetch} />}
+      {tab === 'invoices' && <DealInvoices deal={deal} links={links.data} onChanged={links.refetch} />}
 
       {open === 'edit' && (
         <DealFormDialog
@@ -277,10 +308,16 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
       )}
       {open === 'win' && (
         <WinDialog
-          deal={deal}
-          onOpenChange={(o) => !o && setOpen(null)}
+          deal={winValue !== null ? { ...deal, value_minor: winValue } : deal}
+          onOpenChange={(o) => {
+            if (!o) {
+              setOpen(null);
+              setWinValue(null);
+            }
+          }}
           onDone={() => {
             setOpen(null);
+            setWinValue(null);
             toast.addToast(t('deals.wonToast', 'Marked won. Well done.'), 'success');
             onChanged();
           }}
@@ -371,43 +408,6 @@ function DealDetails({ deal }: { deal: CrmDeal }) {
           <dd>{dates.date(deal.stage_entered_at) ?? ''}</dd>
         </div>
       </dl>
-    </section>
-  );
-}
-
-function DealHistory({ deal }: { deal: CrmDeal }) {
-  const t = useTranslation('admin');
-  const dates = useDateDisplay();
-  const name = useLocalName();
-  const moves = deal.moves ?? [];
-
-  const text = (m: (typeof moves)[number]): string => {
-    const to = name(m.to_stage_names as Record<string, string> | null, '');
-    if (m.from_status === null) return t('deals.history.created', 'Added in {stage}', { stage: to });
-    if (m.to_status === 'won') return t('deals.history.won', 'Marked won');
-    if (m.to_status === 'lost') return t('deals.history.lost', 'Marked lost');
-    if (m.from_status !== 'open') return t('deals.history.reopened', 'Opened again, in {stage}', { stage: to });
-    return t('deals.history.moved', 'Moved from {from} to {to}', { from: name(m.from_stage_names as Record<string, string> | null, ''), to });
-  };
-
-  return (
-    <section className="rounded-lg border border-border" data-testid="deal-history">
-      <ol className="divide-y divide-border">
-        {moves.map((m) => (
-          <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
-            <span>
-              {text(m)}
-              <span className="ms-2 text-sm text-muted-foreground">
-                <Money minor={m.value_minor} currency={m.currency} />
-              </span>
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {m.moved_by_name ? `${m.moved_by_name} · ` : ''}
-              {dates.dateTime(m.moved_at) ?? ''}
-            </span>
-          </li>
-        ))}
-      </ol>
     </section>
   );
 }

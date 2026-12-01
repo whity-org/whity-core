@@ -16,6 +16,7 @@ import { Money } from '@whity/ui/money/money';
 import { useTranslation } from '@whity/features/i18n';
 import { UserText } from '@/components/ui/user-text';
 import { DealStatusBadge, useLocalName } from './deal-bits';
+import { DealActivity } from './deal-activity';
 
 export function CompanyPeople({ contact }: { contact: Contact }) {
   const t = useTranslation('admin');
@@ -74,6 +75,20 @@ export function ContactDeals({ contactId }: { contactId: number }) {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** A contact's or company's activity (CR.22), for people who see deals. */
+export function ContactActivityTimeline({ contactId }: { contactId: number }) {
+  const t = useTranslation('admin');
+  const { has, loading } = useCapabilities();
+  if (loading || !has(DEALS_READ)) return null;
+
+  return (
+    <section className="space-y-3 rounded-lg border border-border p-5" data-testid="contact-timeline">
+      <h2 className="font-semibold">{t('contacts.timeline.title', 'Activity and notes')}</h2>
+      <DealActivity subject="contact" id={contactId} canTaskaat={false} primary={false} />
     </section>
   );
 }

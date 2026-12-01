@@ -82,8 +82,22 @@ const deal = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const timeline = {
+  next: [
+    { id: 7, kind: 'call', subject: 'Call about the tasting', body: '', outcome: '', direction: 'out', planned: true, due_at: '2026-12-05 07:00:00', assignee_name: 'Amro Saleh', deal_id: 42, contact_id: 42, mentions: [], created_at: '' },
+  ],
+  items: [
+    { type: 'note', at: '2026-12-03 09:00:00', id: 'activity:5', activity: { id: 5, kind: 'note', subject: '', body: 'They want a tasting first.', outcome: '', direction: '', planned: false, author_name: 'Amro Saleh', deal_id: 42, contact_id: 42, mentions: [], created_at: '' } },
+    { type: 'stage', at: '2026-12-01 09:00:00', id: 'move:1', from_status: null, to_status: 'open', to_stage_names: { en: 'New' }, by_name: 'Amro Saleh' },
+  ],
+};
+
+let accepted: Record<string, unknown> | null = null;
+
 function respond(dealOver: Record<string, unknown> = {}) {
   GET.mockImplementation(async (path: string) => {
+    if (path === '/api/v1/crm/deals/{id}/timeline') return ok({ data: timeline });
+    if (path === '/api/v1/crm/deals/{id}/links') return ok({ data: { quotes: [], invoices: [], accepted_quote: accepted } });
     if (path === '/api/v1/crm/pipelines') return ok({ data: [pipeline] });
     if (path === '/api/v1/crm/lost-reasons') return ok({ data: [{ id: 5, name: 'Price', names: { en: 'Price', ar: 'السعر' }, position: 0 }] });
     if (path === '/api/v1/crm/people') return ok({ data: [{ id: 11, display_name: 'Amro Saleh' }] });
@@ -172,12 +186,42 @@ it('shows a closed deal’s status and offers Reopen', async () => {
   expect(screen.getByTestId('deal-status')).toHaveTextContent('Won');
 });
 
-it('shows the history of every move', async () => {
+it('opens on the activity: next steps and the timeline with stage changes', async () => {
   respond();
   await openDeal();
 
-  fireEvent.mouseDown(await screen.findByTestId('deal-tab-history'));
-  await waitFor(() => expect(screen.getByTestId('deal-history')).toHaveTextContent('Added in New'));
+  expect(await screen.findByTestId('next-step-7')).toHaveTextContent('Call about the tasting');
+  await waitFor(() => expect(screen.getByTestId('timeline')).toHaveTextContent('They want a tasting first.'));
+  expect(screen.getByTestId('timeline')).toHaveTextContent('Added in New');
+});
+
+it('logs a note from the composer and marks a next step done', async () => {
+  respond();
+  POST.mockResolvedValue(ok({ data: { id: 9 } }, 201));
+  await openDeal();
+
+  fireEvent.change(await screen.findByTestId('activity-body'), { target: { value: 'Asked for the menu.' } });
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('activity-save'));
+  });
+  expect(POST).toHaveBeenCalledWith('/api/v1/crm/activities', { body: expect.objectContaining({ kind: 'note', deal_id: 42, body: 'Asked for the menu.', mentions: [] }) });
+
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('next-step-done-7'));
+  });
+  expect(POST).toHaveBeenCalledWith('/api/v1/crm/activities/{id}/done', { params: { path: { id: 7 } }, body: {} });
+});
+
+it('asks to mark the deal won when its quote was accepted', async () => {
+  accepted = { id: 71, number: 'QUO-0001', total_minor: 500000, currency: 'USD', decided_at: '2026-12-03 12:00:00' };
+  respond();
+  await openDeal();
+
+  expect(await screen.findByTestId('accepted-quote-banner')).toHaveTextContent('QUO-0001');
+  fireEvent.click(screen.getByTestId('accepted-quote-win'));
+  expect(await screen.findByTestId('deal-win-dialog')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('5000.00')).toBeInTheDocument();
+  accepted = null;
 });
 
 it('offers nothing that changes a deal to someone who only reads', async () => {

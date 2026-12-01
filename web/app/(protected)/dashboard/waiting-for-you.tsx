@@ -97,6 +97,10 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
         href:
           row.item.resource_type === 'conversation' && row.item.resource_id
             ? `/chat?c=${encodeURIComponent(row.item.resource_id)}&k=customer`
+            : row.item.resource_type === 'crm_deal' && row.item.resource_id
+              ? `/sales/deals/${encodeURIComponent(row.item.resource_id)}`
+              : row.item.resource_type === 'contact' && row.item.resource_id
+                ? `/contacts/${encodeURIComponent(row.item.resource_id)}`
             : meta === null
               ? undefined
               : routingHref(meta),

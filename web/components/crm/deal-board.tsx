@@ -468,6 +468,16 @@ function DealCard({ deal, lifted, onOpen, menu }: { deal: CrmDeal; lifted: boole
                 {t('deals.board.closes', 'Closes {date}', { date: dates.date(deal.expected_close_on) ?? '' })}
               </span>
             )}
+            {deal.status === 'open' &&
+              (deal.next_activity_at ? (
+                <span className="text-muted-foreground" data-testid="deal-card-next">
+                  {t('deals.board.next', 'Next step {date}', { date: dates.date(deal.next_activity_at) ?? '' })}
+                </span>
+              ) : (
+                <span className="text-warning-foreground" data-testid="deal-card-no-next">
+                  {t('deals.board.noNext', 'No next step')}
+                </span>
+              ))}
             {deal.is_stale && (
               <span className="text-warning-foreground" data-testid="deal-card-stale">
                 {t('deals.quiet', 'Quiet for {days} days', { days: deal.quiet_days ?? 0 })}
