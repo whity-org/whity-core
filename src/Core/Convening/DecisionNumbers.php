@@ -290,12 +290,10 @@ final class DecisionNumbers
 
         $tail = substr($number, strlen($prefix));
 
-        // No leading zeros, and no zero: the counter's first value is 1 and
-        // `allocate()` emits `14`, never `014`. Both of those are hand-typed
-        // numbers that merely RESEMBLE an allocated one, and reserving against
-        // `014` would burn fourteen numbers out of a live series for a string
-        // the counter can never produce.
-        if (preg_match('/^[1-9]\d*$/', $tail) !== 1) {
+        // No leading zeros, no zero, and cap at 9 digits (<= 999,999,999) so a
+        // hand-typed number near PHP_INT_MAX cannot exhaust the BIGINT sequence
+        // counter (#2536).
+        if (preg_match('/^[1-9]\d{0,8}$/', $tail) !== 1) {
             return null;
         }
 

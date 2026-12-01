@@ -44,10 +44,18 @@ final class NotificationSummaryApiHandler
         if ($ctx === null) {
             return Response::error('Unauthenticated', 401);
         }
-        [$profileId, $activeTenantId] = $ctx;
+        [$profileId, $activeTenantId, $confinedTenantId] = $ctx;
+
+        $workspaceIds = $this->activeWorkspaceIds($profileId);
+        if ($confinedTenantId !== null) {
+            $workspaceIds = array_values(array_filter(
+                $workspaceIds,
+                static fn (int $tid): bool => $tid === $confinedTenantId
+            ));
+        }
 
         $rows = [];
-        foreach ($this->activeWorkspaceIds($profileId) as $tenantId) {
+        foreach ($workspaceIds as $tenantId) {
             $choices = $this->preferences->listForProfile($tenantId, $profileId);
             $rows[] = [
                 'tenant_id'    => $tenantId,
@@ -115,7 +123,7 @@ final class NotificationSummaryApiHandler
     }
 
     /**
-     * @return array{0: int, 1: int}|null The caller's profile and active workspace.
+     * @return array{0: int, 1: int, 2: ?int}|null The caller's profile, active workspace, and optional confined tenant.
      */
     private function resolveClaims(Request $request): ?array
     {
@@ -139,6 +147,6 @@ final class NotificationSummaryApiHandler
             return null;
         }
 
-        return [$profileId, $tenantId];
+        return [$profileId, $tenantId, \Whity\Auth\TenantConfinement::of($claims)];
     }
 }

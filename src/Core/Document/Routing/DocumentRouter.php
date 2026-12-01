@@ -628,6 +628,21 @@ final class DocumentRouter
             );
         }
 
+        $ownTransaction = !$this->db->inTransaction();
+        if ($ownTransaction) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            // #2533: serialize concurrent acts on the same route before reading
+            // recipient state, quorum counts, or planning next steps.
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $lock = $this->db->prepare(
+                    'SELECT id FROM document_routes WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE'
+                );
+                $lock->execute([':tenant_id' => $tenantId, ':id' => $routeId]);
+            }
+
         $recipient = $this->recipients->findOpenForProfile($tenantId, $routeId, $actorId);
         // Merge map A2: with no item of their own here, the actor may hold one
         // for someone who is away and named them to decide for them ("I'm
@@ -777,11 +792,6 @@ final class DocumentRouter
             }
         }
 
-        // Planned BEFORE the transaction opens, for the reason issue() records:
-        // resolution is a pure read, so the event can be appended already
-        // carrying its destination, and a ceiling breach refuses without having
-        // touched the trail.
-        //
         // #1054: a CHAIN, not a single step. `planChain()` walks on past any
         // DELIVERY step it lands on — nobody there will forward the document, so
         // a delivery step that merely closed its own rows would silently strand
@@ -804,18 +814,12 @@ final class DocumentRouter
             )
             : ['stops' => [], 'destinationOuId' => null, 'finalise' => null];
 
-        $ownTransaction = !$this->db->inTransaction();
-        if ($ownTransaction) {
-            $this->db->beginTransaction();
-        }
-
         // WHIT-920 (A6): on a route with no document, a rejection that
         // draws no further path ENDS the route. Every item still open on it
         // closes with the rejection, so the applicant reads "Not approved" rather
         // than a route still running somewhere else.
         $endsRoute = $decided === RouteVerdict::REJECTED && $next === null && $travelsWithoutDocument;
 
-        try {
             $this->assertOpen($tenantId, $documentId, $subjectType, $subjectId);
 
             if ($sealed) {
@@ -866,7 +870,12 @@ final class DocumentRouter
                 'on_behalf_of_profile_id' => $onBehalfOf,
             ]);
 
-            $this->recipients->close($tenantId, (int) $recipient['id'], $eventId);
+            if (!$this->recipients->close($tenantId, (int) $recipient['id'], $eventId)) {
+                throw RoutingRejectedException::because(
+                    'You have no open item on this route. An item you have already acted on cannot be acted on '
+                    . 'again — add a note instead, which appends to the trail without changing what happened.'
+                );
+            }
 
             // WHIT-1016: kept with the act that entered them, so the trail
             // event names who entered each value and when.

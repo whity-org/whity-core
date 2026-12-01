@@ -131,37 +131,54 @@ final class PromotionRepository
             throw new PromotionValidationException('ends_at', 'must be after starts_at');
         }
 
-        $stmt = $this->db->prepare(
-            'INSERT INTO promotions
-                (name, code, percent_off, amount_off, currency, starts_at, ends_at,
-                 max_redemptions, max_redemptions_per_tenant, is_active, created_at, updated_at)
-             VALUES
-                (:name, :code, :percent_off, :amount_off, :currency, :starts_at, :ends_at,
-                 :max_redemptions, :max_per_tenant, :is_active, NOW(), NOW())'
-        );
-        $stmt->execute([
-            ':name'            => trim($name),
-            ':code'            => self::normalizeCode($code),
-            ':percent_off'     => $percentOff,
-            ':amount_off'      => $amountOff,
-            ':currency'        => $currency,
-            ':starts_at'       => $startsAt,
-            ':ends_at'         => $endsAt,
-            ':max_redemptions' => $maxRedemptions,
-            ':max_per_tenant'  => $maxPerTenant,
-            ':is_active'       => 1,
-        ]);
-
-        $id = (int) $this->db->lastInsertId();
-
-        foreach ($planIds as $planId) {
-            $link = $this->db->prepare(
-                'INSERT INTO promotion_plans (promotion_id, plan_id) VALUES (:promotion_id, :plan_id)'
-            );
-            $link->execute([':promotion_id' => $id, ':plan_id' => $planId]);
+        $uniquePlanIds = array_values(array_unique($planIds));
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
         }
 
-        return $id;
+        try {
+            $stmt = $this->db->prepare(
+                'INSERT INTO promotions
+                    (name, code, percent_off, amount_off, currency, starts_at, ends_at,
+                     max_redemptions, max_redemptions_per_tenant, is_active, created_at, updated_at)
+                 VALUES
+                    (:name, :code, :percent_off, :amount_off, :currency, :starts_at, :ends_at,
+                     :max_redemptions, :max_per_tenant, :is_active, NOW(), NOW())'
+            );
+            $stmt->execute([
+                ':name'            => trim($name),
+                ':code'            => self::normalizeCode($code),
+                ':percent_off'     => $percentOff,
+                ':amount_off'      => $amountOff,
+                ':currency'        => $currency,
+                ':starts_at'       => $startsAt,
+                ':ends_at'         => $endsAt,
+                ':max_redemptions' => $maxRedemptions,
+                ':max_per_tenant'  => $maxPerTenant,
+                ':is_active'       => 1,
+            ]);
+
+            $id = (int) $this->db->lastInsertId();
+
+            foreach ($uniquePlanIds as $planId) {
+                $link = $this->db->prepare(
+                    'INSERT INTO promotion_plans (promotion_id, plan_id) VALUES (:promotion_id, :plan_id)'
+                );
+                $link->execute([':promotion_id' => $id, ':plan_id' => $planId]);
+            }
+
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $id;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -334,6 +351,94 @@ final class PromotionRepository
         ]);
 
         return (int) $this->db->lastInsertId();
+    }
+
+    /**
+     * Atomically lock the promotion row, re-verify active status, time window,
+     * and global + per-tenant redemption caps, and record the redemption (#2578).
+     *
+     * Returns the new redemption ID, or null if the promotion is inactive,
+     * outside its window, or has reached its cap.
+     */
+    public function redeemIfEligible(
+        int $promotionId,
+        int $tenantId,
+        ?int $amountDiscounted = null,
+        ?string $currency = null,
+        ?string $nowUtc = null,
+    ): ?int {
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $sql = 'SELECT * FROM promotions WHERE id = :id';
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $sql .= ' FOR UPDATE';
+            }
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([':id' => $promotionId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+
+            $promo = self::normalizeRow($row);
+            $nowTs = $nowUtc !== null ? strtotime($nowUtc) : time();
+            if (!$promo['is_active']) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+            if ($promo['starts_at'] !== null && strtotime($promo['starts_at']) > $nowTs) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+            if ($promo['ends_at'] !== null && strtotime($promo['ends_at']) < $nowTs) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+            if ($promo['max_redemptions'] !== null && $this->redemptionCount($promotionId) >= $promo['max_redemptions']) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+            if ($promo['max_redemptions_per_tenant'] !== null && $this->redemptionCountForTenant($promotionId, $tenantId) >= $promo['max_redemptions_per_tenant']) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+
+            $redemptionId = $this->recordRedemption($promotionId, $tenantId, $amountDiscounted, $currency);
+
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $redemptionId;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

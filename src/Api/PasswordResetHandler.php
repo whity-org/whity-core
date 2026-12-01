@@ -161,6 +161,16 @@ final class PasswordResetHandler
      */
     public function reset(Request $request): Response
     {
+        // #2516: per-IP rate limit on public token confirmation, matching
+        // EmailVerificationHandler::confirm() and TwoFactorRecoveryHandler::confirm().
+        $ip = ClientIp::fromRequest($request);
+        if (
+            $ip !== null
+            && ($limited = RateLimits::passwordResetPerAddress()->take($this->store, 'pwreset:confirm:ip:' . $ip)) !== null
+        ) {
+            return $limited;
+        }
+
         // #2174: the shared field validator. The token is read exactly as sent,
         // the password is never trimmed and PasswordPolicy's lengths decide; the
         // sentences and statuses are unchanged.
