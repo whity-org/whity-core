@@ -1373,31 +1373,52 @@ final class BookingService
      */
     public function refundDeposit(int $tenantId, int $bookingId, int $actor, bool $outside): array
     {
-        $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
-        $state = Deposits::state($row);
-        if (!in_array($state, Deposits::REFUNDABLE, true)) {
-            throw new CalendarRejectedException(match ($state) {
-                Deposits::REFUNDED => 'This deposit was already refunded.',
-                Deposits::APPLIED => 'They came, so the deposit counts toward the bill.',
-                Deposits::PAID => 'The visit is still to come. Cancel it first.',
-                default => 'There is no paid deposit to refund.',
-            }, 422, ['state' => $state]);
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
         }
-        $step = $this->plugins?->paymentStep();
-        $ref = 'outside';
-        if (!$outside) {
-            if (!$step instanceof BookingDepositRefunds) {
-                throw new CalendarRejectedException('Your payment provider can\'t refund from here. Refund it in its own dashboard, then mark it refunded.', 409, ['code' => 'refund_outside']);
+        try {
+            // #2527: lock the booking row BEFORE invoking the external payment
+            // provider so concurrent clicks cannot issue duplicate refunds.
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $lock = $this->db->prepare('SELECT id FROM calendar_bookings WHERE tenant_id = :t AND id = :id FOR UPDATE');
+                $lock->execute([':t' => $tenantId, ':id' => $bookingId]);
+                $lock->fetchColumn();
             }
-            try {
-                $ref = $step->refund(new DepositRefund($tenantId, $bookingId, (string) ($row['payment_ref'] ?? ''), (int) $row['deposit_minor'], trim((string) $row['currency']), $actor));
-            } catch (Throwable $e) {
-                \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] the payment provider refused a deposit refund', $e);
-                throw new CalendarRejectedException('The refund didn\'t go through. Nothing was refunded. Try again, or refund it in your payment provider.', 502, ['code' => 'refund_failed']);
+            $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+            $state = Deposits::state($row);
+            if (!in_array($state, Deposits::REFUNDABLE, true)) {
+                throw new CalendarRejectedException(match ($state) {
+                    Deposits::REFUNDED => 'This deposit was already refunded.',
+                    Deposits::APPLIED => 'They came, so the deposit counts toward the bill.',
+                    Deposits::PAID => 'The visit is still to come. Cancel it first.',
+                    default => 'There is no paid deposit to refund.',
+                }, 422, ['state' => $state]);
             }
-        }
-        if (!$this->bookings->markDepositRefunded($tenantId, $bookingId, $actor, $ref)) {
-            throw new CalendarRejectedException('This deposit was already refunded.', 409);
+            $step = $this->plugins?->paymentStep();
+            $ref = 'outside';
+            if (!$outside) {
+                if (!$step instanceof BookingDepositRefunds) {
+                    throw new CalendarRejectedException('Your payment provider can\'t refund from here. Refund it in its own dashboard, then mark it refunded.', 409, ['code' => 'refund_outside']);
+                }
+                try {
+                    $ref = $step->refund(new DepositRefund($tenantId, $bookingId, (string) ($row['payment_ref'] ?? ''), (int) $row['deposit_minor'], trim((string) $row['currency']), $actor));
+                } catch (Throwable $e) {
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] the payment provider refused a deposit refund', $e);
+                    throw new CalendarRejectedException('The refund didn\'t go through. Nothing was refunded. Try again, or refund it in your payment provider.', 502, ['code' => 'refund_failed']);
+                }
+            }
+            if (!$this->bookings->markDepositRefunded($tenantId, $bookingId, $actor, $ref)) {
+                throw new CalendarRejectedException('This deposit was already refunded.', 409);
+            }
+            if ($ownTx) {
+                $this->db->commit();
+            }
+        } catch (Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
         }
         try {
             $this->audit?->record('calendar.deposit.refunded', [
@@ -1694,6 +1715,10 @@ final class BookingService
     public function cancel(int $tenantId, int $bookingId, string $by, string $reason, ?string $for = null): array
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        if (in_array($row['attendance'] ?? null, [BookingRepository::ATTENDED, BookingRepository::NO_SHOW], true)
+            || ($row['finished_at'] ?? null) !== null) {
+            throw new CalendarRejectedException('This booking has already ended and cannot be cancelled.', 422);
+        }
         if ($for !== null && $for !== 'customer' && $for !== 'business') {
             throw new CalendarRejectedException('cancelled_for is customer or business.', 422);
         }

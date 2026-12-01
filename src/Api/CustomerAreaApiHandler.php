@@ -279,7 +279,7 @@ final class CustomerAreaApiHandler
         return $this->ownBooking($request, $params, true, function (int $tenantId, int $id) use ($request): Response {
             $start = Interval::fromApi(JsonBody::parsed($request)['starts_at'] ?? null)
                 ?? throw new CalendarRejectedException('Choose a time', 422);
-            $booking = $this->booking->move($tenantId, $id, $start, null, true);
+            $booking = $this->booking->moveByCustomer($tenantId, $id, $start);
 
             return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking)]);
         });
