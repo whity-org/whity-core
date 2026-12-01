@@ -162,6 +162,25 @@ final class BackupDumpCheckScriptsTest extends TestCase
         self::assertStringContainsString('does not decrypt', $out);
     }
 
+    /**
+     * About one wrong key in 256 gets past `openssl enc -d`, because the
+     * garbage it produces ends in valid padding. That is the same as a key
+     * that decrypts to something that is not gzip, which this builds on
+     * purpose, so the rare case is checked on every run instead of failing
+     * the test above at random.
+     */
+    public function testAWrongKeyThatStillDecryptsIsNamedAsADecryptionFailure(): void
+    {
+        $path = $this->dir . '/garbage.sql.gz';
+        file_put_contents($path, random_bytes(4096));
+        $file = $this->encrypt($path);
+
+        [$code, $out] = $this->restore(['--check', $file], ['BACKUP_MIN_BYTES' => '0', 'BACKUP_ENCRYPTION_KEY' => self::KEY]);
+
+        self::assertSame(1, $code, $out);
+        self::assertStringContainsString('does not decrypt', $out);
+    }
+
     public function testAMissingFileIsRefused(): void
     {
         [$code, $out] = $this->restore(['--check', $this->dir . '/nope.sql.gz']);
