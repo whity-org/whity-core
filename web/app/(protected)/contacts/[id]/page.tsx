@@ -23,6 +23,7 @@ import { TreatmentPlansCard } from '@/components/calendar/treatment-plans';
 import { CALENDAR_WRITE } from '@/lib/calendar/api';
 import { SupplierActivity } from '@/components/contacts/supplier-activity';
 import { ContactMoney } from '@/components/money/contact-money';
+import { CompanyPeople, ContactDeals } from '@/components/crm/contact-deals';
 import { fieldLabel, isEditableHere } from '@/components/contacts/field-input';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -131,6 +132,8 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
   };
 
   const details: { label: string; value: string; mono?: boolean }[] = [
+    { label: t('contacts.field.jobTitle', 'Job title'), value: contact.job_title ?? '' },
+    { label: t('contacts.field.website', 'Website'), value: contact.website ?? '', mono: true },
     { label: t('contacts.field.contactPerson', 'Contact person'), value: contact.contact_person },
     { label: t('contacts.field.mobile', 'Mobile'), value: contact.mobile, mono: true },
     { label: t('contacts.field.phone', 'Phone'), value: contact.phone, mono: true },
@@ -149,7 +152,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
           </Link>
         }
         title={contact.name}
-        description={kind}
+        description={contact.kind === 'company' ? `${t('contacts.kind.companyWord', 'Company')} · ${kind}` : kind}
         action={
           canWrite && !contact.archived ? (
             <Button onClick={() => setEditing(true)} data-testid="contact-edit">
@@ -159,6 +162,15 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
           ) : undefined
         }
       />
+
+      {contact.kind !== 'company' && contact.company_id ? (
+        <p className="text-sm">
+          {t('contacts.worksAt', 'Works at')}{' '}
+          <Link href={`/contacts/${contact.company_id}`} className="text-primary underline-offset-4 hover:underline" data-testid="contact-company-link">
+            {contact.company_name ?? ''}
+          </Link>
+        </p>
+      ) : null}
 
       {contact.archived && (
         <Alert>
@@ -295,6 +307,8 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
         </section>
       </div>
 
+      <CompanyPeople contact={contact} />
+      {contact.is_customer && <ContactDeals contactId={contact.id} />}
       {contact.is_customer && <ContactMoney contactId={contact.id} />}
       {contact.is_customer && <CustomerActivity contactId={contact.id} />}
       {/* WHIT-1444 (AP.22): their treatment plans, for people who see the calendar. */}

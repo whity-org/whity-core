@@ -33,7 +33,7 @@ export default function NewQuotePage() {
   return (
     <div className="space-y-6">
       <AdminHeader
-        breadcrumb={<Breadcrumb linkComponent={Link} items={[{ label: t('sales.title', 'Sales'), href: '/sales' }, { label: t('sales.quote.new', 'New quote') }]} />}
+        breadcrumb={<Breadcrumb linkComponent={Link} items={[{ label: t('sales.title', 'Sales'), href: '/sales/quotes' }, { label: t('sales.quote.new', 'New quote') }]} />}
         title={t('sales.quote.new', 'New quote')}
         description={t('sales.quote.newHint', 'It is saved as a draft for you to check and send.')}
       />
@@ -41,7 +41,7 @@ export default function NewQuotePage() {
         currency={currency}
         customerId={customer}
         saveLabel={t('sales.form.saveDraft', 'Save draft')}
-        onCancel={() => router.push('/sales')}
+        onCancel={() => router.push('/sales/quotes')}
         onSave={async (body) => {
           const quote = await salesApi.create(body);
           toast.addToast(t('sales.quote.saved', 'Draft saved.'), 'success');
