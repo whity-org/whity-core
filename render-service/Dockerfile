@@ -81,7 +81,15 @@ FROM node:22.23.5-bookworm-slim AS runtime
 # If you do decide to pin, pin here AND update docs/wiki/Document-Render-Service.md,
 # because the wiki's measured-facts table is what the probe's expectations are
 # calibrated against.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+#
+# APT_REFRESH is the build date (WHIT-1463, as WHIT-1391 in the root
+# Dockerfile). The registry layer cache would otherwise reuse this layer, and
+# its Chromium, forever; a new date re-runs it once a day so Debian security
+# fixes (Chromium, CUPS, zlib, zstd, PAM) reach the next build.
+ARG APT_REFRESH=""
+RUN echo "apt refresh ${APT_REFRESH}" && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
       chromium \
       fonts-noto-core \
       fontconfig \
