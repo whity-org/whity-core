@@ -23,6 +23,14 @@ export type CrmDealRequest = Schemas['CrmDealRequest'];
 export type CrmDealUpdateRequest = Schemas['CrmDealUpdateRequest'];
 export type CrmPipelineSummary = Schemas['CrmPipelineSummary'];
 export type DealStatus = CrmDeal['status'];
+export type CrmActivity = Schemas['CrmActivity'];
+export type CrmActivityRequest = Schemas['CrmActivityRequest'];
+export type CrmTimeline = Schemas['CrmTimeline'];
+export type CrmDealLinks = Schemas['CrmDealLinks'];
+export type CrmDealQuote = Schemas['CrmDealQuote'];
+export type CrmDealInvoice = Schemas['CrmDealInvoice'];
+export type ActivityKind = 'note' | 'call' | 'email' | 'meeting' | 'task';
+export const ACTIVITY_KINDS: ActivityKind[] = ['note', 'call', 'email', 'meeting', 'task'];
 
 export const DEALS_READ = 'deals:read';
 export const DEALS_WRITE = 'deals:write';
@@ -186,6 +194,30 @@ export const crmApi = {
     ),
   archive: async (id: number, archived: boolean) =>
     send<CrmDeal>(await api.POST('/api/v1/crm/deals/{id}/archive', { params: { path: { id } }, body: { archived } }), 'The deal could not be changed'),
+  timeline: async (subject: 'deal' | 'contact', id: number, only: string[] = []) => {
+    const query = only.length > 0 ? { only: only.join(',') } : {};
+    return subject === 'deal'
+      ? read<CrmTimeline>(await api.GET('/api/v1/crm/deals/{id}/timeline', { params: { path: { id }, query } }), 'The timeline could not be loaded')
+      : read<CrmTimeline>(await api.GET('/api/v1/crm/contacts/{id}/timeline', { params: { path: { id }, query } }), 'The timeline could not be loaded');
+  },
+  logActivity: async (body: CrmActivityRequest) =>
+    send<CrmActivity>(await api.POST('/api/v1/crm/activities', { body }), 'It could not be saved'),
+  updateActivity: async (id: number, body: Schemas['CrmActivityUpdateRequest']) =>
+    send<CrmActivity>(await api.PATCH('/api/v1/crm/activities/{id}', { params: { path: { id } }, body }), 'It could not be saved'),
+  completeActivity: async (id: number, body: Schemas['CrmActivityDoneRequest'] = {}) =>
+    send<CrmActivity>(await api.POST('/api/v1/crm/activities/{id}/done', { params: { path: { id } }, body }), 'It could not be marked done'),
+  deleteActivity: async (id: number) =>
+    send<{ deleted: boolean }>(await api.DELETE('/api/v1/crm/activities/{id}', { params: { path: { id } } }), 'It could not be deleted'),
+  links: async (dealId: number) =>
+    read<CrmDealLinks>(await api.GET('/api/v1/crm/deals/{id}/links', { params: { path: { id: dealId } } }), 'The deal’s quotes and invoices could not be loaded'),
+  linkQuote: async (dealId: number, quoteId: number) =>
+    send<CrmDealQuote[]>(await api.POST('/api/v1/crm/deals/{id}/quotes', { params: { path: { id: dealId } }, body: { quote_id: quoteId } }), 'The quote could not be put on the deal'),
+  unlinkQuote: async (dealId: number, quoteId: number) =>
+    send<CrmDealQuote[]>(await api.DELETE('/api/v1/crm/deals/{id}/quotes/{quote_id}', { params: { path: { id: dealId, quote_id: quoteId } } }), 'The quote could not be taken off'),
+  linkInvoice: async (dealId: number, invoiceId: number) =>
+    send<CrmDealInvoice[]>(await api.POST('/api/v1/crm/deals/{id}/invoices', { params: { path: { id: dealId } }, body: { invoice_id: invoiceId } }), 'The invoice could not be put on the deal'),
+  unlinkInvoice: async (dealId: number, invoiceId: number) =>
+    send<CrmDealInvoice[]>(await api.DELETE('/api/v1/crm/deals/{id}/invoices/{invoice_id}', { params: { path: { id: dealId, invoice_id: invoiceId } } }), 'The invoice could not be taken off'),
   settings: async () => read<Schemas['CrmSettings']>(await api.GET('/api/v1/crm/settings'), 'The pipeline settings could not be loaded'),
   updateSettings: async (body: Schemas['CrmSettings']) =>
     send<Schemas['CrmSettings']>(await api.PATCH('/api/v1/crm/settings', { body }), 'The pipeline settings could not be saved'),
