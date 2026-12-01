@@ -528,6 +528,27 @@ class RoleChecker
     }
 
     /**
+     * All permissions granted by roles assigned to `$ouId` and every ancestor
+     * OU in `$tenantId` (with role inheritance resolved). Used by
+     * {@see \Whity\Core\RBAC\RoleGrantGuard::ouNotHeld()} so placing a person
+     * into an OU or re-parenting an OU under a privileged parent cannot hand
+     * out permissions the caller does not hold (#2513, #2514).
+     *
+     * @return list<string>
+     */
+    public function getEffectivePermissionsForOu(int $ouId, int $tenantId): array
+    {
+        $permissions = [];
+        foreach ($this->getOuChainRoleIds($ouId, $tenantId) as $roleId) {
+            foreach ($this->getEffectivePermissionsForRole($roleId, $tenantId) as $permission) {
+                $permissions[$permission] = true;
+            }
+        }
+
+        return array_keys($permissions);
+    }
+
+    /**
      * WHERE a profile holds each of its permissions in a tenant (#2224).
      *
      * `null` means tenant-wide: the permission comes from a membership's own

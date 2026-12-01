@@ -364,13 +364,15 @@ final class ChatService
             }
         }
         // A 1:1 chat's history belongs to its two people: whoever turns it into
-        // a group by adding someone can't hand that person the private history
-        // too (READINESS TM-18). The newcomer reads from now on. A chat that
-        // was already a group keeps sharing its history, as before.
+        // a group by adding someone can't hand that person — or any 4th+/re-added
+        // member later (#2531) — the private 1:1 history (READINESS TM-18). A chat
+        // that started as a group has floor 0 and keeps sharing its history.
         $readsAfter = 0;
         if ((string) $chat['type'] === 'direct') {
             $readsAfter = $this->repo->maxMessageId($tenantId, $chatId);
             $this->repo->makeGroup($tenantId, $chatId);
+        } else {
+            $readsAfter = $this->repo->personHistoryFloor($tenantId, $chatId);
         }
         $memberId = $this->repo->addPerson($tenantId, $chatId, $profileId, $viewer->profileId, $readsAfter);
         $by = $this->who($viewer->profileId);

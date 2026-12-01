@@ -124,6 +124,14 @@ final class InvitationsApiHandler
         if ($ouId === false) {
             return Response::error('That organizational unit does not exist in this tenant', 422);
         }
+        // #2514: accepting an invitation places the invitee into its OU, inheriting
+        // every role on that OU chain, so the inviter must hold those permissions.
+        if ($ouId !== null) {
+            $missing = (new RoleGrantGuard($this->roleChecker))->ouNotHeld($ctx['userId'], $ctx['tenantId'], $ouId);
+            if ($missing !== []) {
+                return RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold');
+            }
+        }
 
         // WHIT-1156: the plan's staff limit (`members.max`), as `seats.enforcement`
         // says: `block` refuses the next invitation, `warn` sends it and says so.

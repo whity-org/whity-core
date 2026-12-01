@@ -225,6 +225,29 @@ class UsersApiHandler
     }
 
     /**
+     * #2514: the 403 when placing somebody in `$ouId` would hand them OU-inherited
+     * permissions the caller does not hold, or null to go ahead.
+     */
+    private function refuseOuGrant(Request $request, int $ouId, int $actingTenantId): ?Response
+    {
+        if ($this->grantGuard === null) {
+            return null;
+        }
+        $actor = $request->user;
+        $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+            ? $actor->profile_id
+            : null;
+        if ($actorId === null) {
+            return RoleGrantGuard::refusal([], 'You may not assign organizational units');
+        }
+        $missing = $this->grantGuard->ouNotHeld($actorId, $actingTenantId, $ouId);
+
+        return $missing === []
+            ? null
+            : RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold');
+    }
+
+    /**
      * #2314: the 403 when the person's current role carries permissions the
      * caller does not hold, so changing it would take away access the caller
      * could never give back; or null to go ahead. Same rule and order as the
@@ -735,6 +758,9 @@ class UsersApiHandler
                 if ($resolvedOu instanceof Response) {
                     return $resolvedOu;
                 }
+                if ($resolvedOu !== null && ($refusal = $this->refuseOuGrant($request, $resolvedOu, $tenantId)) !== null) {
+                    return $refusal;
+                }
                 $ouId = $resolvedOu;
             }
 
@@ -1124,6 +1150,12 @@ class UsersApiHandler
                 $resolvedOu = $this->resolveOuIdForTenant($body['ou_id'], $ownerTenantId);
                 if ($resolvedOu instanceof Response) {
                     return $resolvedOu;
+                }
+                $currentOuId = $membership['ou_id'] !== null ? (int) $membership['ou_id'] : null;
+                if ($resolvedOu !== null && $resolvedOu !== $currentOuId) {
+                    if (($refusal = $this->refuseOuGrant($request, $resolvedOu, $ownerTenantId)) !== null) {
+                        return $refusal;
+                    }
                 }
                 if ($resolvedOu === null) {
                     $ouSetNull = true;
