@@ -5148,6 +5148,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/crm/dashboard-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Sales pipeline dashboard card
+         * @description Open value and weighted value per currency, won this month against last month, and how many deals are going quiet or have no next step. Your own figures without deals:reports when the workspace shows people only their own deals.
+         */
+        get: operations["get_api_v1_crm_dashboard_card"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/crm/deals": {
         parameters: {
             query?: never;
@@ -5702,6 +5722,26 @@ export interface paths {
          * @description One line per currency in each stage; nothing is converted. Weighted value is value times the deal's chance.
          */
         get: operations["get_api_v1_crm_pipelines_id_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crm/reports/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A pipeline report
+         * @description One of by_stage, forecast, win_rate, lost_reasons, sales_cycle, stage_conversion, activity and leads (leads also needs leads:read), worked out from the deals each time: `totals`, `previous` (the period before, for the trend) and `rows`. Amounts are lists per currency, never added across currencies. Without deals:reports the figures are always your own.
+         */
+        get: operations["get_api_v1_crm_reports_key"];
         put?: never;
         post?: never;
         delete?: never;
@@ -21244,6 +21284,36 @@ export interface components {
             /** @description Profile ids the text mentions. */
             mentions?: number[];
         };
+        CrmDashboardCard: {
+            /** @description Open deals per currency. */
+            open: {
+                currency: string;
+                count: number;
+                value_minor: number;
+                weighted_minor: number;
+            }[];
+            /** @description Won this month per currency. */
+            won: {
+                currency: string;
+                count: number;
+                value_minor: number;
+                weighted_minor: number;
+            }[];
+            /** @description Won last month per currency. */
+            won_previous: {
+                currency: string;
+                count: number;
+                value_minor: number;
+                weighted_minor: number;
+            }[];
+            /** @description Open deals quiet for longer than their stage allows. */
+            going_quiet: number;
+            /** @description Open deals with nothing planned. */
+            no_next_step: number;
+            owner_profile_id?: number | null;
+            /** @description True: these are only your own figures. */
+            own: boolean;
+        };
         CrmDeal: {
             id: number;
             /** @description Such as DEAL-0042. */
@@ -21302,6 +21372,12 @@ export interface components {
             external_ref?: string | null;
             owner_plugin?: string | null;
             archived_at?: string | null;
+            /** @description A win waiting for the crm.deal_won route's approval; the deal stays open meanwhile. */
+            win_pending?: boolean;
+            /** @description The route a pending win is waiting on. */
+            win_route_id?: number | null;
+            /** @description The value the pending win was put forward with. */
+            win_value_minor?: number | null;
             created_at: string;
             updated_at: string;
             people?: {
@@ -21683,9 +21759,42 @@ export interface components {
             /** @description True to make it the default; the others stop being it. */
             is_default?: boolean;
         };
+        CrmReport: {
+            key: string;
+            /** @description The period's start, UTC. */
+            from: string;
+            /** @description Its end (not included), UTC. */
+            to: string;
+            /** @description The start of the period before, as long as this one. */
+            previous_from: string;
+            owner_profile_id?: number | null;
+            pipeline_id?: number | null;
+            /** @description True: these are only your own figures. */
+            own?: boolean;
+            /** @description win_rate: what the rows are by. */
+            by?: string;
+            /** @description The whole period, in the report's own fields. */
+            totals: {
+                [key: string]: unknown;
+            };
+            /** @description The period before, for the trend; null where it means nothing (by_stage, forecast). */
+            previous?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description forecast: open deals whose expected close has passed. */
+            overdue?: {
+                [key: string]: unknown;
+            };
+            /** @description One per stage, month, person, reason or source: `key`, `label` (text or {en, ar}) and the report's figures; amounts as `money`, one line per currency. */
+            rows: {
+                [key: string]: unknown;
+            }[];
+        };
         CrmSettings: {
             /** @description True: people who don't manage deals see and change only their own. */
             own_deals_only?: boolean;
+            /** @description The route a win travels before it counts (crm.deal_won), or 0 for none. */
+            won_route_template_id?: number;
         };
         CrmStage: {
             id: number;
@@ -58424,6 +58533,76 @@ export interface operations {
             };
         };
     };
+    get_api_v1_crm_dashboard_card: {
+        parameters: {
+            query?: {
+                /** @description `me`, or a profile id; someone else's needs deals:reports. */
+                owner?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmDashboardCard"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Someone else's figures without deals:reports */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_crm_deals: {
         parameters: {
             query?: {
@@ -61560,6 +61739,101 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_crm_reports_key: {
+        parameters: {
+            query?: {
+                /** @description this_month (the default), last_month, last_3_months, last_6_months or last_12_months, in the workspace's time zone. */
+                period?: string;
+                /** @description The first day (YYYY-MM-DD), instead of period; with to. At most two years. */
+                from?: string;
+                /** @description The last day (YYYY-MM-DD), included. */
+                to?: string;
+                /** @description Only this pipeline; by_stage and stage_conversion use the default pipeline without it. */
+                pipeline_id?: number;
+                /** @description `me`, or a profile id: only that person's deals. Someone else's needs deals:reports. */
+                owner?: string;
+                /** @description For win_rate: owner (the default), pipeline or source. */
+                by?: string;
+                /** @description `csv` for a spreadsheet instead of JSON. */
+                format?: string;
+                /** @description The spreadsheet's language: en (the default) or ar. */
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CrmReport"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Someone else's figures without deals:reports */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

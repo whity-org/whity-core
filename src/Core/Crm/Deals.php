@@ -54,6 +54,7 @@ final class Deals
         d.expected_close_on, d.owner_profile_id, d.contact_id, d.company_id, d.lead_id, d.source, d.lost_reason_id, d.lost_note,
         d.closed_at, d.closed_by_profile_id, d.stage_entered_at, d.last_activity_at, d.next_activity_at, d.rank,
         d.created_by_profile_id, d.agent_id, d.on_behalf_of_profile_id, d.external_ref, d.owner_plugin, d.archived_at,
+        d.win_route_id, d.win_value_minor,
         d.created_at, d.updated_at,
         s.name AS stage_name, s.names AS stage_names, s.probability_bp AS stage_probability_bp, s.stale_after_days AS stage_stale_after_days,
         s.position AS stage_position,
@@ -80,6 +81,21 @@ final class Deals
         private readonly ?HookManager $hooks = null,
         private readonly ?\Closure $clock = null,
     ) {
+    }
+
+    /** @var (\Closure(int, ?int, array<string, mixed>, int): ?int)|null tenant, actor, deal row, value → the route a win waits on */
+    private ?\Closure $winRoutes = null;
+
+    /**
+     * Wired after construction (WHIT-1459): the route a win travels when the
+     * workspace chose one (`crm.won_route_template_id`). It answers the route's
+     * id, or null when there is nothing to approve.
+     *
+     * @param \Closure(int, ?int, array<string, mixed>, int): ?int $routes
+     */
+    public function useWinRoutes(\Closure $routes): void
+    {
+        $this->winRoutes = $routes;
     }
 
     // ── reading ──────────────────────────────────────────────────────────
@@ -507,8 +523,64 @@ final class Deals
     {
         $row = $this->visibleRow($tenantId, $viewer, $id);
         $value = array_key_exists('value_minor', $data) ? self::value($data['value_minor']) : (int) $row['value_minor'];
+        if ($row['win_route_id'] !== null) {
+            throw new CrmRejectedException('This win is waiting for approval.', 409, ['code' => 'waiting']);
+        }
+        // A win the workspace routes waits for its approval; the deal stays open meanwhile (§10.1).
+        $routes = $this->winRoutes;
+        if ($row['status'] === 'open' && $routes !== null) {
+            $this->closing($tenantId, $row, 'won', $value, null, $actor);
+            $routeId = $routes($tenantId, $actor, $row, $value);
+            if ($routeId !== null) {
+                $this->db->run(
+                    "UPDATE crm_deals SET win_route_id = :route, win_value_minor = :value, updated_at = CURRENT_TIMESTAMP
+                      WHERE tenant_id = :tenant_id AND id = :id AND status = 'open'",
+                    [':route' => $routeId, ':value' => $value, ':tenant_id' => $tenantId, ':id' => $id]
+                );
+
+                return $this->get($tenantId, $viewer, $id);
+            }
+        }
 
         return $this->close($tenantId, $viewer, $row, 'won', $value, null, '', $actor, $meta);
+    }
+
+    /**
+     * The route of a pending win was approved: the deal is won, at the value
+     * it was put forward with, as the person who decided (WHIT-1459).
+     */
+    public function approveWin(int $tenantId, int $id, int $routeId, ?int $decidedBy): void
+    {
+        $row = $this->visibleRow($tenantId, DealViewer::everyone(), $id);
+        if ($row['status'] !== 'open' || InventoryDb::int($row['win_route_id']) !== $routeId) {
+            return;
+        }
+        $this->db->run(
+            'UPDATE crm_deals SET win_route_id = NULL, win_value_minor = NULL WHERE tenant_id = :tenant_id AND id = :id',
+            [':tenant_id' => $tenantId, ':id' => $id]
+        );
+        $row['win_route_id'] = null;
+        $this->close($tenantId, DealViewer::everyone(), $row, 'won', InventoryDb::int($row['win_value_minor']) ?? (int) $row['value_minor'], null, '', $decidedBy, []);
+    }
+
+    /** The route of a pending win was turned down or withdrawn: the deal is simply open again. */
+    public function clearWin(int $tenantId, int $id, int $routeId): void
+    {
+        $this->db->run(
+            'UPDATE crm_deals SET win_route_id = NULL, win_value_minor = NULL, updated_at = CURRENT_TIMESTAMP
+              WHERE tenant_id = :tenant_id AND id = :id AND win_route_id = :route',
+            [':tenant_id' => $tenantId, ':id' => $id, ':route' => $routeId]
+        );
+    }
+
+    /**
+     * The row of a deal for the route subject, whoever looks.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function row(int $tenantId, int $id): ?array
+    {
+        return $this->db->one('SELECT ' . self::COLUMNS . ' FROM ' . self::FROM . ' WHERE d.tenant_id = :tenant_id AND d.id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
     }
 
     /**
@@ -589,22 +661,12 @@ final class Deals
     private function close(int $tenantId, DealViewer $viewer, array $row, string $status, int $value, ?int $reasonId, string $note, ?int $actor, array $meta): array
     {
         $id = (int) $row['id'];
-        if ($row['status'] !== 'open') {
-            throw new CrmRejectedException('This deal is already ' . $row['status'] . '. Reopen it first.', 409, ['code' => 'closed']);
-        }
-        try {
-            $this->hooks?->dispatch(Events::CRM_DEAL_CLOSING, [
-                'tenant_id' => $tenantId, 'deal_id' => $id, 'number' => (string) $row['number'],
-                'pipeline_id' => (int) $row['pipeline_id'], 'from_stage_id' => (int) $row['stage_id'], 'to_status' => $status,
-                'lost_reason_id' => $reasonId, 'value_minor' => $value, 'currency' => (string) $row['currency'], 'acting_profile_id' => $actor,
-            ]);
-        } catch (HookVetoException $e) {
-            throw new CrmRejectedException($e->reason(), 409, ['code' => 'vetoed']);
-        }
+        $this->closing($tenantId, $row, $status, $value, $reasonId, $actor);
         $this->db->transaction(function () use ($tenantId, $id, $row, $status, $value, $reasonId, $note, $actor, $meta): void {
             $this->db->run(
                 "UPDATE crm_deals SET status = :status, value_minor = :value, lost_reason_id = :reason, lost_note = :note,
-                        closed_at = CURRENT_TIMESTAMP, closed_by_profile_id = :actor, updated_at = CURRENT_TIMESTAMP
+                        closed_at = CURRENT_TIMESTAMP, closed_by_profile_id = :actor, updated_at = CURRENT_TIMESTAMP,
+                        win_route_id = NULL, win_value_minor = NULL
                   WHERE tenant_id = :tenant_id AND id = :id AND status = 'open'",
                 [':status' => $status, ':value' => $value, ':reason' => $reasonId, ':note' => $note, ':actor' => $actor, ':tenant_id' => $tenantId, ':id' => $id]
             );
@@ -613,6 +675,27 @@ final class Deals
         });
 
         return $this->get($tenantId, $viewer, $id);
+    }
+
+    /**
+     * Refuses a close that is not possible, or that a plugin vetoes.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function closing(int $tenantId, array $row, string $status, int $value, ?int $reasonId, ?int $actor): void
+    {
+        if ($row['status'] !== 'open') {
+            throw new CrmRejectedException('This deal is already ' . $row['status'] . '. Reopen it first.', 409, ['code' => 'closed']);
+        }
+        try {
+            $this->hooks?->dispatch(Events::CRM_DEAL_CLOSING, [
+                'tenant_id' => $tenantId, 'deal_id' => (int) $row['id'], 'number' => (string) $row['number'],
+                'pipeline_id' => (int) $row['pipeline_id'], 'from_stage_id' => (int) $row['stage_id'], 'to_status' => $status,
+                'lost_reason_id' => $reasonId, 'value_minor' => $value, 'currency' => (string) $row['currency'], 'acting_profile_id' => $actor,
+            ]);
+        } catch (HookVetoException $e) {
+            throw new CrmRejectedException($e->reason(), 409, ['code' => 'vetoed']);
+        }
     }
 
     /** @param array{agent_id?: ?int, on_behalf_of?: ?int} $meta */
@@ -896,6 +979,9 @@ final class Deals
             'external_ref' => is_string($r['external_ref']) ? $r['external_ref'] : null,
             'owner_plugin' => is_string($r['owner_plugin']) ? $r['owner_plugin'] : null,
             'archived_at' => is_string($r['archived_at']) ? $r['archived_at'] : null,
+            'win_pending' => InventoryDb::int($r['win_route_id'] ?? null) !== null,
+            'win_route_id' => InventoryDb::int($r['win_route_id'] ?? null),
+            'win_value_minor' => InventoryDb::int($r['win_value_minor'] ?? null),
             'created_at' => (string) $r['created_at'],
             'updated_at' => (string) $r['updated_at'],
         ];

@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.182
+
+PIPELINE REPORTS (design section 42 §9, §11.1): `Crm\PipelineReports`, a host service from the container, reads the figures Sales › Reports shows, in the workspace the call runs in: open deals per stage (`byStage()`), the forecast by expected close month (`forecast()`) and the win rate in a period (`winRate()`), as plain arrays with money per currency, never added across currencies. Reads only. Core: Sales › Reports (pipeline by stage, forecast, win rate, lost reasons, sales cycle, stage conversion, activity, leads) under `/api/crm/reports/{key}` with CSV, the dashboard card, the going-quiet notice, the `crm.deal_won` route subject and the Sales assistant preset (WHIT-1459).
+
+Purely additive: one new interface only the host implements.
+
 ## 1.181
 
 LEADS (design section 42 §5, CR.3-CR.5; owner, 1 Dec 2026, Q1: a separate Leads list): `Crm\Leads`, a host service from the container, captures a lead as a person with `leads:write` (`capture()`, idempotent by your `externalRef`, with where it came from), reads and lists them (`get()`, `list()`), converts one into a contact, a company and a deal (`convert()`, a deal needs `deals:write` too) and marks one not a fit (`disqualify()`), as `Crm\Lead`; possible duplicates by email or mobile come back on the lead, never merged. New filter hook `crm.lead.converting` (veto with `HookVetoException`; the caller gets 409) and events `crm.lead.created`, `converted` and `disqualified`, each with its `.async` twin. Core: `crm_leads`, routes under `/api/crm/leads`, activities on a lead (a call, email or meeting marks it contacted), and its activities moving to the deal and the person when it converts (WHIT-1457).

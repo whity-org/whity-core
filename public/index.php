@@ -6086,7 +6086,28 @@ $crmLinks = new \Whity\Core\Crm\DealLinks($inventoryDb, $crmDeals);
 // WHIT-1457: leads, converted into a contact, a company and a deal.
 $crmLeads = new \Whity\Core\Crm\Leads($inventoryDb, $crmDeals, $inventoryItems->currencyFor(...), $hookManager);
 \Whity\register_service(\Whity\Core\Crm\Leads::class, $crmLeads); // @phpstan-ignore-line
-$crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker, $crmActivities, $crmLinks, $crmLeads);
+// WHIT-1459: wins above what the workspace's route asks for wait for a manager (crm.deal_won, off unless a route is chosen).
+$routeSubjectRegistry->register(new \Whity\Core\Crm\DealWonRouteSubject($inventoryDb, $crmDeals));
+$crmDeals->useWinRoutes(\Whity\Core\Crm\DealWonRouteSubject::routes(
+    $documentRouter,
+    $routeTemplateRepository,
+    static fn (int $tenantId): array => $settingsService->effective($tenantId),
+));
+// WHIT-1459: Sales › Reports and the dashboard card, in the workspace's time zone.
+$crmReports = new \Whity\Core\Crm\PipelineReports(
+    $inventoryDb,
+    $crmPipelines,
+    static function (int $tenantId) use ($settingsService): \DateTimeZone {
+        try {
+            return new \DateTimeZone((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'));
+        } catch (\Throwable) {
+            return new \DateTimeZone('UTC');
+        }
+    },
+);
+\Whity\register_service(\Whity\Core\Crm\PipelineReports::class, $crmReports); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Crm\PipelineReports::class, new \Whity\Core\Crm\Host\HostPipelineReports($crmReports, $crmGuard)); // @phpstan-ignore-line
+$crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker, $crmActivities, $crmLinks, $crmLeads, $crmReports);
 \Whity\register_service(\Whity\Sdk\Crm\Activities::class, new \Whity\Core\Crm\Host\HostActivities($crmActivities, $crmGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Crm\Leads::class, new \Whity\Core\Crm\Host\HostLeads($crmLeads, $crmGuard)); // @phpstan-ignore-line
 // Due next steps and accepted quotes wait in Waiting for you.
@@ -6139,6 +6160,8 @@ $router->register('POST',   '/api/crm/leads/{id:\d+}/convert',             [$crm
 $router->register('POST',   '/api/crm/leads/{id:\d+}/disqualify',          [$crmHandler, 'disqualifyLead'],   null, null, CorePermissions::LEADS_WRITE);
 $router->register('GET',    '/api/crm/leads/{id:\d+}/timeline',            [$crmHandler, 'leadTimeline'],     null, null, CorePermissions::LEADS_READ);
 $router->register('POST',   '/api/crm/leads/{id:\d+}/activities',          [$crmHandler, 'createLeadActivity'], null, null, CorePermissions::LEADS_WRITE);
+$router->register('GET',    '/api/crm/reports/{key:[a-z_]+}',              [$crmHandler, 'report'],           null, null, CorePermissions::DEALS_READ);
+$router->register('GET',    '/api/crm/dashboard-card',                     [$crmHandler, 'dashboardCard'],    null, null, CorePermissions::DEALS_READ);
 $router->register('GET',    '/api/crm/people',                           [$crmHandler, 'people'],           null, null, CorePermissions::DEALS_READ);
 $router->register('GET',    '/api/crm/settings',                         [$crmHandler, 'showSettings'],     null, null, CorePermissions::DEALS_READ);
 $router->register('PATCH',  '/api/crm/settings',                         [$crmHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);

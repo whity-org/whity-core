@@ -1052,6 +1052,13 @@ final class SettingsRegistry
      * own or were added to. Off by default: small teams share.
      */
     public const CRM_OWN_DEALS_ONLY = 'crm.own_deals_only';
+    /**
+     * The route a win travels before the deal counts as won (WHIT-1459,
+     * design section 42 §10.1, route subject `crm.deal_won`): conditions such
+     * as "value above $5,000.00" live in the template's own rules. 0 means
+     * none, and a win counts at once.
+     */
+    public const CRM_WON_ROUTE_TEMPLATE_ID = 'crm.won_route_template_id';
 
     // ---- Sales invoices (WHIT-1318 A2a, design section 32 §5.2, AC.11) ----
     //   - invoice_route_template_id: the route an invoice travels before it is
@@ -1124,6 +1131,7 @@ final class SettingsRegistry
         self::SALES_EMAIL_RECEIPT,
         self::SALES_EMAIL_REMINDER,
         self::CRM_OWN_DEALS_ONLY,
+        self::CRM_WON_ROUTE_TEMPLATE_ID,
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID,
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS,
         self::ACCOUNTING_PRICES_INCLUDE_TAX,
@@ -1710,6 +1718,7 @@ final class SettingsRegistry
         self::SALES_EMAIL_RECEIPT => 'true',
         self::SALES_EMAIL_REMINDER => 'true',
         self::CRM_OWN_DEALS_ONLY => 'false',
+        self::CRM_WON_ROUTE_TEMPLATE_ID => '0',
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID => '0',
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => '0',
         self::ACCOUNTING_PRICES_INCLUDE_TAX => 'false',
@@ -2265,6 +2274,9 @@ final class SettingsRegistry
                 : $key . ' must be a route template id, or 0 for none.',
             self::SALES_EMAIL_QUOTE, self::SALES_EMAIL_INVOICE, self::SALES_EMAIL_RECEIPT, self::SALES_EMAIL_REMINDER => self::validateBoolean($value, $key),
             self::CRM_OWN_DEALS_ONLY => self::validateBoolean($value, $key),
+            self::CRM_WON_ROUTE_TEMPLATE_ID => preg_match('/^(0|[1-9][0-9]{0,18})$/', $value) === 1
+                ? null
+                : $key . ' must be a route template id, or 0 for none.',
             self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID, self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID => preg_match('/^(0|[1-9][0-9]{0,18})$/', $value) === 1
                 ? null
                 : $key . ' must be a route template id, or 0 for none.',

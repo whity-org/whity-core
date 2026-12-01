@@ -2976,6 +2976,14 @@
     "en": "Log or plan an activity on a lead",
     "ar": "تسجيل نشاط على عميل محتمل أو التخطيط له"
   },
+  "get_api_crm_reports_key": {
+    "en": "Show a pipeline report",
+    "ar": "عرض تقرير عن مسار المبيعات"
+  },
+  "get_api_crm_dashboard_card": {
+    "en": "Show the sales pipeline at a glance",
+    "ar": "عرض مسار المبيعات بنظرة"
+  },
   "get_api_crm_people": {
     "en": "List who can own a deal",
     "ar": "عرض من يمكنه تولي صفقة"

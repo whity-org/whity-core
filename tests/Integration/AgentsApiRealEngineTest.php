@@ -167,7 +167,7 @@ final class AgentsApiRealEngineTest extends TestCase
         $presets = json_decode((string) $this->api->presets($this->request([]))->getBody(), true)['data'];
 
         self::assertSame(
-            ['core.billing-assistant', 'core.document-drafter', 'core.finance-clerk', 'core.front-desk', 'core.hr-assistant'],
+            ['core.billing-assistant', 'core.document-drafter', 'core.finance-clerk', 'core.front-desk', 'core.hr-assistant', 'core.sales-assistant'],
             array_column($presets, 'key'),
         );
         foreach ($presets as $preset) {

@@ -11,6 +11,7 @@ use Whity\Api\CrmApiHandler;
 use Whity\Core\Crm\Activities;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Leads;
+use Whity\Core\Crm\PipelineReports;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Request;
@@ -60,6 +61,7 @@ final class CrmApiHandlerRealEngineTest extends TestCase
             new Activities($db, $deals),
             null,
             new Leads($db, $deals, static fn (int $t): string => 'USD'),
+            new PipelineReports($db, $pipelines, static fn (int $t): \DateTimeZone => new \DateTimeZone('UTC')),
         );
         TenantContext::setTenantId(1);
     }
@@ -81,7 +83,7 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         ];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $routes = CrmApiSchemas::routes();
-        self::assertCount(44, $routes);
+        self::assertCount(46, $routes);
         foreach ($routes as $route) {
             $key = $route['method'] . ' ' . $route['path'];
             // Design 42 §10.1: reading is deals:read; deals change with
@@ -185,6 +187,35 @@ final class CrmApiHandlerRealEngineTest extends TestCase
         self::assertSame('converted', $converted['body']['data']['lead']['status']);
         self::assertSame(1, $this->call('leadsList', 'GET', '/api/crm/leads?status=converted')['body']['total']);
         self::assertSame(409, $this->call('disqualifyLead', 'POST', '/api/crm/leads/' . $lead['id'] . '/disqualify', ['reason' => 'Late'], $id)['status']);
+    }
+
+    public function testReportsShowYourOwnFiguresWithoutDealsReports(): void
+    {
+        $this->call('createDeal', 'POST', '/api/crm/deals', ['title' => 'Amro\'s', 'value_minor' => 1000]);
+        $this->actor = 13;
+        $this->call('createDeal', 'POST', '/api/crm/deals', ['title' => 'Ahmad\'s', 'value_minor' => 2000]);
+
+        $mine = $this->call('report', 'GET', '/api/crm/reports/by_stage', null, ['key' => 'by_stage']);
+        self::assertSame(200, $mine['status']);
+        self::assertTrue($mine['body']['data']['own']);
+        self::assertSame(1, $mine['body']['data']['totals']['count'], 'only Ahmad\'s');
+        self::assertSame(403, $this->call('report', 'GET', '/api/crm/reports/by_stage?owner=11', null, ['key' => 'by_stage'])['status']);
+        self::assertSame(404, $this->call('report', 'GET', '/api/crm/reports/everything', null, ['key' => 'everything'])['status']);
+        self::assertSame(422, $this->call('report', 'GET', '/api/crm/reports/win_rate?period=forever', null, ['key' => 'win_rate'])['status']);
+
+        $_GET = [];
+        $request = new Request('GET', '/api/crm/reports/forecast?format=csv&lang=ar', [], '');
+        $request->user = (object) ['profile_id' => 13];
+        $csv = $this->handler->report($request, ['key' => 'forecast']);
+        self::assertSame(200, $csv->getStatusCode());
+        self::assertStringContainsString('الشهر', $csv->getBody());
+
+        $card = $this->call('dashboardCard', 'GET', '/api/crm/dashboard-card');
+        self::assertSame(2, $card['body']['data']['open'][0]['count'], 'everyone\'s while the workspace shares deals');
+        $this->call('updateSettings', 'PATCH', '/api/crm/settings', ['own_deals_only' => true, 'won_route_template_id' => 0]);
+        $card = $this->call('dashboardCard', 'GET', '/api/crm/dashboard-card');
+        self::assertSame(2000, $card['body']['data']['open'][0]['value_minor'], 'own figures once it doesn\'t');
+        self::assertSame(0, $this->call('showSettings', 'GET', '/api/crm/settings')['body']['data']['won_route_template_id']);
     }
 
     public function testAnotherWorkspaceGets404(): void
