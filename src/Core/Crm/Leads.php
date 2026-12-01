@@ -64,7 +64,7 @@ final class Leads
     public function list(int $tenantId, DealViewer $viewer, array $filter = [], int $limit = 50, int $offset = 0): array
     {
         [$visible, $params] = self::visible($viewer);
-        $where = ['l.tenant_id = :tenant_id', 'l.archived_at IS NULL'];
+        $where = ['l.archived_at IS NULL'];
         $params[':tenant_id'] = $tenantId;
         if (($filter['status'] ?? null) !== null) {
             if (!in_array($filter['status'], self::STATUSES, true)) {
@@ -89,7 +89,7 @@ final class Leads
             $where[] = "(LOWER(l.name) LIKE :q ESCAPE '\\' OR LOWER(l.company_name) LIKE :q2 ESCAPE '\\' OR LOWER(l.email) LIKE :q3 ESCAPE '\\' OR l.mobile LIKE :q4 ESCAPE '\\')";
             $params += [':q' => $q, ':q2' => $q, ':q3' => $q, ':q4' => $q];
         }
-        $sql = ' FROM crm_leads l LEFT JOIN profiles po ON po.id = l.owner_profile_id WHERE ' . implode(' AND ', $where) . $visible;
+        $sql = ' FROM crm_leads l LEFT JOIN profiles po ON po.id = l.owner_profile_id WHERE l.tenant_id = :tenant_id AND ' . implode(' AND ', $where) . $visible;
         $total = (int) ($this->db->one('SELECT COUNT(*) AS n' . $sql, $params)['n'] ?? 0);
         $rows = $this->db->all(
             'SELECT ' . self::COLUMNS . $sql . ' ORDER BY l.created_at DESC, l.id DESC LIMIT :limit OFFSET :offset',
