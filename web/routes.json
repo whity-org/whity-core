@@ -1955,6 +1955,16 @@
       "since": "0.2.28"
     },
     {
+      "path": "/time",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "time"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/verify-email",
       "kind": "page",
       "area": "auth",

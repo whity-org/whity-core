@@ -5,6 +5,7 @@
     "calendar": "/calendar",
     "tasks": "/tasks",
     "boards": "/boards",
+    "time": "/time",
     "contacts": "/contacts",
     "inventory": "/inventory",
     "sales": "/sales",
