@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Whity\Core\Sales\Print;
 
 use PDO;
-use Whity\Core\Document\DocumentAccessPolicy;
 use Whity\Core\Document\DocumentSourceRepository;
 use Whity\Core\Document\DocumentSourceVersionRepository;
 use Whity\Core\Document\Issuing\ActingAs;
 use Whity\Core\Document\Issuing\DocumentIssueRefused;
 use Whity\Core\Document\Issuing\IssueInput;
+use Whity\Core\Document\Issuing\StarterTemplates;
 use Whity\Core\Document\Issuing\TemplateIssuing;
 use Whity\Core\Sales\SalesRejectedException;
 
@@ -32,6 +32,8 @@ use Whity\Core\Sales\SalesRejectedException;
  */
 final class QuoteDocuments
 {
+    private readonly StarterTemplates $templates;
+
     /** @var \Closure(): TemplateIssuing */
     private \Closure $issuing;
 
@@ -45,11 +47,12 @@ final class QuoteDocuments
      */
     public function __construct(
         private readonly PDO $db,
-        private readonly DocumentSourceRepository $sources,
-        private readonly DocumentSourceVersionRepository $versions,
+        DocumentSourceRepository $sources,
+        DocumentSourceVersionRepository $versions,
         \Closure $issuing,
         ?\Closure $pdf = null,
     ) {
+        $this->templates = new StarterTemplates($db, $sources, $versions);
         $this->issuing = $issuing;
         $this->pdf = $pdf;
     }
@@ -58,49 +61,8 @@ final class QuoteDocuments
     public function templateId(int $tenantId, string $lang): int
     {
         $lang = $lang === 'ar' ? 'ar' : 'en';
-        $key = QuoteStarter::key($lang);
-        $stmt = $this->db->prepare(
-            'SELECT id FROM document_sources WHERE tenant_id = :tenant_id AND starter_key = :starter_key ORDER BY id LIMIT 1'
-        );
-        $stmt->execute([':tenant_id' => $tenantId, ':starter_key' => $key]);
-        $id = $stmt->fetchColumn();
-        if ($id !== false) {
-            return (int) $id;
-        }
 
-        $starter = (new QuoteStarter())->build($lang);
-        $own = !$this->db->inTransaction();
-        if ($own) {
-            $this->db->beginTransaction();
-        }
-        try {
-            $sourceId = $this->sources->create($tenantId, [
-                'kind' => $starter['kind'],
-                'title' => $starter['title'],
-                'lang' => $starter['lang'],
-                'default_view' => 'page',
-                'page' => $starter['page'],
-                'record_type' => $starter['record_type'],
-                'blocks' => $starter['blocks'],
-                'own_fields' => $starter['own_fields'],
-                'scope' => DocumentAccessPolicy::SCOPE_SYSTEM,
-                'created_by' => null,
-                'starter_key' => $key,
-            ]);
-            if ($this->versions->publish($sourceId, $tenantId, 1, null) === null) {
-                throw new \RuntimeException('The quote template could not be published');
-            }
-            if ($own) {
-                $this->db->commit();
-            }
-        } catch (\Throwable $e) {
-            if ($own && $this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $e;
-        }
-
-        return $sourceId;
+        return $this->templates->ensure($tenantId, QuoteStarter::key($lang), static fn (): array => (new QuoteStarter())->build($lang));
     }
 
     /** @return array{en: int, ar: int} the template ids, for the screens that open one to change */
@@ -214,9 +176,7 @@ final class QuoteDocuments
     {
         $sourceId = $this->templateId($actor->tenantId, $lang);
         // The template's published version is part of what the paper is.
-        $stmt = $this->db->prepare('SELECT published_version FROM document_sources WHERE tenant_id = :tenant_id AND id = :id');
-        $stmt->execute([':tenant_id' => $actor->tenantId, ':id' => $sourceId]);
-        $version = (int) $stmt->fetchColumn();
+        $version = $this->templates->publishedVersion($actor->tenantId, $sourceId);
         $originKey .= '/' . $sourceId . '.' . $version;
         $issued = ($this->issuing)()->issue($actor, new IssueInput(
             sourceId: $sourceId,

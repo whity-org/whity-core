@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Crm\DealViewer;
+use Whity\Core\Document\Issuing\ActingAs;
+use Whity\Core\Document\Issuing\DocumentIssueRefused;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Proposals\Print\ProposalDocuments;
+use Whity\Core\Proposals\ProposalAnswers;
+use Whity\Core\Proposals\ProposalDelivery;
 use Whity\Core\Proposals\Proposals;
 use Whity\Core\Proposals\ProposalsRejectedException;
 use Whity\Core\Proposals\Rates;
@@ -13,6 +18,8 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Http\UploadedFilePart;
+use Whity\Http\UploadedFilePartException;
 
 /**
  * Proposals and the hourly rate they are priced at (WHIT-1479, design section
@@ -28,13 +35,16 @@ final class ProposalsApiHandler
 {
     /**
      * @param \Closure(int, ?int): DealViewer $viewer which deals a person sees, for putting a proposal on one
-     * @param string $appBase where the customer's page is
+     * @param (\Closure(int, int): ActingAs)|null $actingAs workspace, person; for printing
      */
     public function __construct(
         private readonly Proposals $proposals,
         private readonly Rates $rates,
         private readonly \Closure $viewer,
-        private readonly string $appBase,
+        private readonly ProposalDelivery $delivery,
+        private readonly ?ProposalAnswers $answers = null,
+        private readonly ?ProposalDocuments $documents = null,
+        private readonly ?\Closure $actingAs = null,
     ) {
     }
 
@@ -111,9 +121,10 @@ final class ProposalsApiHandler
     public function send(Request $request, array $params): Response
     {
         return $this->run($request, function (int $tenantId, ?int $actor) use ($request, $params): Response {
-            $sent = $this->proposals->send($tenantId, (int) $params['id'], $actor, self::flag(JsonBody::parsed($request), 'confirm_stale', false));
+            $body = JsonBody::parsed($request);
+            $sent = $this->delivery->send($tenantId, (int) $params['id'], $actor, self::flag($body, 'confirm_stale', false), self::flag($body, 'email', true));
 
-            return Response::json(['data' => $sent['proposal'], 'sent' => $sent['sent'], 'link' => $sent['token'] === null ? null : $this->link($sent['token'])]);
+            return Response::json(['data' => $sent['proposal'], 'sent' => $sent['sent'], 'link' => $sent['link'], 'document_id' => $sent['document_id'], 'emailed' => $sent['emailed']]);
         });
     }
 
@@ -132,7 +143,7 @@ final class ProposalsApiHandler
     /** @param array<string, string> $params */
     public function newLink(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => Response::json(['data' => ['link' => $this->link($this->proposals->newLink($tenantId, (int) $params['id']))]]));
+        return $this->run($request, fn (int $tenantId): Response => Response::json(['data' => ['link' => $this->delivery->newLink($tenantId, (int) $params['id'])]]));
     }
 
     /** @param array<string, string> $params */
@@ -151,6 +162,81 @@ final class ProposalsApiHandler
         });
     }
 
+    /**
+     * A phase signed on paper, with the scan: a multipart form with `file` and `name`.
+     *
+     * @param array<string, string> $params
+     */
+    public function acceptOnPaper(Request $request, array $params): Response
+    {
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            if ($actor === null || $this->answers === null) {
+                return Response::error('Sign in to record a signed copy', 403);
+            }
+            try {
+                $part = UploadedFilePart::read($request, 'file');
+            } catch (UploadedFilePartException $e) {
+                return Response::error($e->clientMessage, $e->status);
+            }
+            return Response::json(['data' => $this->answers->acceptOnPaper(
+                $tenantId, (int) $params['id'], (int) $params['phaseId'], UploadedFilePart::text($request, 'name'), ['bytes' => $part['bytes'], 'filename' => $part['filename']], $actor
+            )]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function evidence(Request $request, array $params): Response
+    {
+        return $this->run($request, fn (int $tenantId): Response => $this->answers === null
+            ? Response::error('Not kept here', 404)
+            : Response::json(['data' => $this->answers->evidence($tenantId, (int) $params['id'], (int) $params['phaseId'])]));
+    }
+
+    /** @param array<string, string> $params */
+    public function scan(Request $request, array $params): Response
+    {
+        return $this->run($request, function (int $tenantId) use ($params): Response {
+            if ($this->answers === null) {
+                return Response::error('Not kept here', 404);
+            }
+            $file = $this->answers->scan($tenantId, (int) $params['id'], (int) $params['phaseId']);
+            $name = preg_replace('/[^\x20-\x7e]/', '_', str_replace(['"', '\\', "\r", "\n"], '', $file['filename'])) ?? 'scan';
+
+            return new Response(200, $file['bytes'], [
+                'Content-Type' => $file['content_type'], 'Content-Disposition' => 'attachment; filename="' . $name . '"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+            ]);
+        });
+    }
+
+    /**
+     * The proposal's PDF: the copy it went out as, or a working copy of a
+     * draft. JSON naming the document, with 202, where this instance can't
+     * make PDFs.
+     *
+     * @param array<string, string> $params
+     */
+    public function print(Request $request, array $params): Response
+    {
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($params): Response {
+            if ($actor === null || $this->documents === null || $this->actingAs === null) {
+                return Response::error('Printing needs a person signed in', 403);
+            }
+            try {
+                $printed = $this->documents->print(($this->actingAs)($tenantId, $actor), (int) $params['id']);
+            } catch (DocumentIssueRefused $e) {
+                return Response::error($e->clientMessage, $e->status, ['code' => $e->reason] + $e->details);
+            }
+            if ($printed['pdf'] === null) {
+                return Response::json(['data' => ['document_id' => $printed['document_id'], 'pdf' => false]], 202);
+            }
+
+            return new Response(200, $printed['pdf']['bytes'], [
+                'Content-Type' => $printed['pdf']['content_type'], 'Content-Disposition' => 'inline; filename="proposal-' . (int) $params['id'] . '.pdf"',
+                'X-Document-Id' => (string) $printed['document_id'], 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+            ]);
+        });
+    }
+
     /** @param array<string, string> $params */
     public function rate(Request $request, array $params): Response
     {
@@ -166,11 +252,6 @@ final class ProposalsApiHandler
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
-
-    private function link(string $token): string
-    {
-        return rtrim($this->appBase, '/') . '/proposal/' . $token;
-    }
 
     /** @param array{proposal: array<string, mixed>, added: list<string>, removed: list<string>} $result */
     private static function picked(array $result): Response

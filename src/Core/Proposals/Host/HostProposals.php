@@ -6,6 +6,7 @@ namespace Whity\Core\Proposals\Host;
 
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Inventory\InventoryDb;
+use Whity\Core\Proposals\ProposalDelivery;
 use Whity\Core\Proposals\Proposals as CoreProposals;
 use Whity\Core\Proposals\ProposalsRejectedException;
 use Whity\Core\RBAC\CorePermissions;
@@ -28,7 +29,6 @@ final class HostProposals implements Proposals
     /**
      * @param \Closure(int, string, int): bool $hasPermission profile, permission, workspace
      * @param \Closure(int, ?int): DealViewer $viewer which deals a person sees
-     * @param string $appBase where the customer's page is
      * @param (\Closure(): ?int)|null $workspace the call's workspace; {@see TenantContext} by default
      */
     public function __construct(
@@ -36,7 +36,7 @@ final class HostProposals implements Proposals
         private readonly InventoryDb $db,
         private readonly \Closure $hasPermission,
         private readonly \Closure $viewer,
-        private readonly string $appBase,
+        private readonly ProposalDelivery $delivery,
         ?\Closure $workspace = null,
     ) {
         $this->workspace = $workspace ?? static fn (): ?int => TenantContext::getTenantId();
@@ -94,12 +94,9 @@ final class HostProposals implements Proposals
     public function send(int $actingProfileId, int $proposalId, bool $confirmStale = false): array
     {
         $tenantId = $this->writer($actingProfileId);
-        $sent = self::run(fn (): array => $this->proposals->send($tenantId, $proposalId, $actingProfileId, $confirmStale));
+        $sent = self::run(fn (): array => $this->delivery->send($tenantId, $proposalId, $actingProfileId, $confirmStale));
 
-        return [
-            'proposal' => $sent['proposal'], 'sent' => $sent['sent'],
-            'link' => $sent['token'] === null ? null : rtrim($this->appBase, '/') . '/proposal/' . $sent['token'],
-        ];
+        return ['proposal' => $sent['proposal'], 'sent' => $sent['sent'], 'link' => $sent['link']];
     }
 
     private function tenant(): int

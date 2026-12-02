@@ -4004,6 +4004,8 @@ foreach (\Whity\Core\Inventory\Print\InventoryPrintFields::all($db->getPdo(), $s
 }
 // WHIT-1341: quotes print through the document themes.
 $documentFieldRegistry->add(new \Whity\Core\Sales\Print\QuoteFieldProvider($db->getPdo(), $settingsService, $documentFieldLabels));
+// WHIT-1480: so do proposals.
+$documentFieldRegistry->add(new \Whity\Core\Proposals\Print\ProposalFieldProvider($db->getPdo(), static fn (): \Whity\Core\Proposals\Proposals => \Whity\app(\Whity\Core\Proposals\Proposals::class), $settingsService, $documentFieldLabels));
 // WHIT-742: each workspace plugin's record types, in the workspaces where
 // the plugin is published and on (`CakeOrders.order`), so a template can be
 // written for them and a slot can be issued from them.
@@ -6537,14 +6539,46 @@ $proposalDealViewer = static function (int $tenantId, ?int $actor) use ($setting
         $roleChecker->hasPermissionForProfile($actor, CorePermissions::DEALS_MANAGE, $tenantId)
     );
 };
+// WHIT-1480: the paper, the email and the customer's answers (design section 44 §10).
+$proposalActingAs = static fn (int $tenantId, int $profileId): \Whity\Core\Document\Issuing\ActingAs => new \Whity\Core\Document\Issuing\ActingAs(
+    $tenantId, $profileId, static fn (string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
+);
+$proposalDocuments = new \Whity\Core\Proposals\Print\ProposalDocuments(
+    $proposals,
+    new \Whity\Core\Document\Issuing\StarterTemplates($db->getPdo(), $documentSourceRepository, new \Whity\Core\Document\DocumentSourceVersionRepository($db->getPdo())),
+    static fn (): \Whity\Core\Document\Issuing\TemplateIssuing => \Whity\app(\Whity\Core\Document\Issuing\TemplateIssuing::class),
+    static function (int $tenantId, int $documentId) use ($documentArtifactRepository): ?array {
+        $artifact = $documentArtifactRepository->findLatestForDocument($documentId, $tenantId);
+
+        return $artifact === null ? null : ['storage_key' => (string) $artifact['storage_key'], 'content_type' => (string) $artifact['content_type'], 'sha256' => (string) $artifact['checksum_sha256']];
+    },
+    static fn (string $key): string => $documentArtifactStore->get($key),
+);
+$proposalDelivery = new \Whity\Core\Proposals\ProposalDelivery($proposals, $frontendUrls->base(), $proposalDocuments, new \Whity\Core\Sales\TradingEmails($brandedEmailSender, $settingsService), $proposalActingAs);
+$proposalAnswers = new \Whity\Core\Proposals\ProposalAnswers($proposals, $inventoryDb, hash('sha256', 'whity.proposal.ip|' . $jwtSecret), $instanceSealKeys, $proposalDocuments, $storageDriver);
 \Whity\register_service(\Whity\Sdk\Proposals\Proposals::class, new \Whity\Core\Proposals\Host\HostProposals( // @phpstan-ignore-line
     $proposals,
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
     $proposalDealViewer,
-    $frontendUrls->base(),
+    $proposalDelivery,
 ));
-$proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $proposalDealViewer, $frontendUrls->base());
+$proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $proposalDealViewer, $proposalDelivery, $proposalAnswers, $proposalDocuments, $proposalActingAs);
+$publicProposalsHandler = new \Whity\Api\PublicProposalsApiHandler(
+    $proposalAnswers,
+    new DatabaseSharedStore($db->getPdo()),
+    $brandingService,
+    static fn (int $tenantId): string => (new \Whity\Core\Branding\TenantHostRepository($db->getPdo()))->findNameById($tenantId) ?? '',
+);
+$router->register('GET',    '/api/public/proposals/{token:[a-f0-9]{64}}',                             [$publicProposalsHandler, 'show'],    null);
+$router->register('GET',    '/api/public/proposals/{token:[a-f0-9]{64}}/pdf',                         [$publicProposalsHandler, 'pdf'],     null);
+$router->register('POST',   '/api/public/proposals/{token:[a-f0-9]{64}}/phases/{phaseId:\d+}/accept',  [$publicProposalsHandler, 'accept'],  null);
+$router->register('POST',   '/api/public/proposals/{token:[a-f0-9]{64}}/phases/{phaseId:\d+}/decline', [$publicProposalsHandler, 'decline'], null);
+$router->register('GET',    '/api/public/proposal-scopes/{token:[a-f0-9]{64}}',                       [$publicProposalsHandler, 'scope'],   null);
+$router->register('POST',   '/api/proposals/{id:\d+}/print',                              [$proposalsHandler, 'print'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('POST',   '/api/proposals/{id:\d+}/phases/{phaseId:\d+}/paper',         [$proposalsHandler, 'acceptOnPaper'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('GET',    '/api/proposals/{id:\d+}/phases/{phaseId:\d+}/evidence',      [$proposalsHandler, 'evidence'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('GET',    '/api/proposals/{id:\d+}/phases/{phaseId:\d+}/scan',          [$proposalsHandler, 'scan'], null, null, CorePermissions::PROPOSALS_READ);
 $router->register('GET',    '/api/proposals',                                            [$proposalsHandler, 'list'], null, null, CorePermissions::PROPOSALS_READ);
 $router->register('POST',   '/api/proposals',                                            [$proposalsHandler, 'create'], null, null, CorePermissions::PROPOSALS_WRITE);
 $router->register('GET',    '/api/proposals/{id:\d+}',                                   [$proposalsHandler, 'show'], null, null, CorePermissions::PROPOSALS_READ);

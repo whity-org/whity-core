@@ -19,6 +19,7 @@ use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\Proposals\Catalog;
 use Whity\Core\Proposals\Host\HostProposals;
 use Whity\Core\Proposals\PriceBook;
+use Whity\Core\Proposals\ProposalDelivery;
 use Whity\Core\Proposals\Proposals;
 use Whity\Core\Proposals\ProposalsRejectedException;
 use Whity\Core\Proposals\Rates;
@@ -485,7 +486,7 @@ final class ProposalsRealEngineTest extends TestCase
     public function testTheRoutesFromDraftingToAnAcceptedPhase(): void
     {
         TenantContext::setTenantId(1);
-        $handler = new ProposalsApiHandler($this->proposals, $this->rates, static fn (int $t, ?int $actor): DealViewer => DealViewer::everyone(), 'https://app.example.com/');
+        $handler = new ProposalsApiHandler($this->proposals, $this->rates, static fn (int $t, ?int $actor): DealViewer => DealViewer::everyone(), new ProposalDelivery($this->proposals, 'https://app.example.com/'));
         $call = static function (string $method, ?array $body = null, array $params = [], string $query = '') use ($handler): array {
             $request = new Request('POST', '/api/proposals' . $query, ['Content-Type' => 'application/json'], $body === null ? '' : (string) json_encode($body));
             $request->user = (object) ['profile_id' => self::AMRO];
@@ -565,7 +566,7 @@ final class ProposalsRealEngineTest extends TestCase
             static function (int $profileId, string $permission, int $tenantId) use (&$granted): bool {
                 return in_array($permission, $granted, true);
             },
-            static fn (int $t, ?int $actor): DealViewer => DealViewer::everyone(), 'https://app.example.com', static fn (): int => 1,
+            static fn (int $t, ?int $actor): DealViewer => DealViewer::everyone(), new ProposalDelivery($this->proposals, 'https://app.example.com'), static fn (): int => 1,
         );
         $start = ['catalog_id' => $this->catalogId, 'contact_id' => self::OWNER, 'title' => 'Ordering app'];
         $draft = $host->createDraft(self::AMRO, $start, 'crm:7');

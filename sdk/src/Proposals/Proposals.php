@@ -75,7 +75,8 @@ interface Proposals
     public function price(int $proposalId): array;
 
     /**
-     * Sends a draft, as one quote per phase. Where the workspace approves its
+     * Sends a draft, as one quote per phase, with its PDF and an email to the
+     * customer. Where the workspace approves its
      * quotes first, it goes on that route and `sent` is false. `conflict` when
      * provider prices are older than 90 days and `$confirmStale` is false.
      *

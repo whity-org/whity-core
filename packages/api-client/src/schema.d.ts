@@ -14019,6 +14019,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proposals/{id}/phases/{phaseId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See what was kept when a phase was accepted
+         * @description The name, the words ticked, the time, hashes of the address, the PDF and the content, and whether the seal still checks.
+         */
+        get: operations["get_api_v1_proposals_id_phases_phaseid_evidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{id}/phases/{phaseId}/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a phase signed on paper
+         * @description Accepts the phase with the scan of the signed copy: PDF, JPG or PNG, up to 20 MB.
+         */
+        post: operations["post_api_v1_proposals_id_phases_phaseid_paper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{id}/phases/{phaseId}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the scan of a phase signed on paper */
+        get: operations["get_api_v1_proposals_id_phases_phaseid_scan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{id}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print a proposal
+         * @description The PDF it went out as, or a working copy of a draft. Where this instance can't make PDFs, 202 with the document's id.
+         */
+        post: operations["post_api_v1_proposals_id_print"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/proposals/{id}/refresh": {
         parameters: {
             query?: never;
@@ -14070,7 +14147,7 @@ export interface paths {
         put?: never;
         /**
          * Send a proposal to its customer
-         * @description Freezes it and makes one quote per phase. When quotes are approved here first, it waits (`sent` is false); send it again once they are. Answers the customer's link once. 409 `stale_prices` when provider prices were checked more than 90 days ago: check them, or send with `confirm_stale`.
+         * @description Freezes it, makes one quote per phase and its PDF, and emails the customer their link. When quotes are approved here first, it waits (`sent` is false); send it again once they are. Answers the customer's link once. 409 `stale_prices` when provider prices were checked more than 90 days ago: check them, or send with `confirm_stale`.
          */
         post: operations["post_api_v1_proposals_id_send"];
         delete?: never;
@@ -14605,6 +14682,97 @@ export interface paths {
         get: operations["get_api_v1_public_plugin_forms_key"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/proposal-scopes/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a proposal includes, by the QR on its PDF (public)
+         * @description Only the scope: no prices and nothing about the customer.
+         */
+        get: operations["get_api_v1_public_proposal_scopes_token"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/proposals/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The customer's proposal, by the link the business sent (public) */
+        get: operations["get_api_v1_public_proposals_token"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/proposals/{token}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The PDF of the customer's proposal (public) */
+        get: operations["get_api_v1_public_proposals_token_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/proposals/{token}/phases/{phaseId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a phase of a proposal (public)
+         * @description Keeps the name, the words ticked, the time, and hashes of the address, the PDF and the content, sealed.
+         */
+        post: operations["post_api_v1_public_proposals_token_phases_phaseid_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/proposals/{token}/phases/{phaseId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a phase of a proposal (public) */
+        post: operations["post_api_v1_public_proposals_token_phases_phaseid_decline"];
         delete?: never;
         options?: never;
         head?: never;
@@ -28970,6 +29138,10 @@ export interface components {
             language: "en" | "ar" | "both";
             /** Format: date */
             valid_until: string;
+            /** @description Accepting online needs a drawn signature. */
+            ask_signature: boolean;
+            /** @description The PDF it went out as. */
+            document_id: number | null;
             created_by_profile_id?: number | null;
             created_by_name: string | null;
             agent_id?: number | null;
@@ -29167,6 +29339,8 @@ export interface components {
              * @description The last day it can be accepted, YYYY-MM-DD.
              */
             valid_until?: string;
+            /** @description Ask for a drawn signature when a phase is accepted online. */
+            ask_signature?: boolean;
             /** @description The same key answers the same draft. */
             idempotency_key?: string;
         };
@@ -29230,6 +29404,22 @@ export interface components {
                     ar?: string;
                 };
             }[];
+        };
+        ProposalEvidence: {
+            /** @description As it was sealed; null for an answer recorded without it. */
+            evidence: {
+                [key: string]: unknown;
+            } | null;
+            sealed: boolean;
+            seal_valid: boolean;
+            seal_key_id: string | null;
+            /** @description Whether the phase still reads as it did when it was accepted. */
+            content_unchanged: boolean | null;
+            scan: {
+                filename?: string;
+                content_type?: string;
+                byte_size?: number;
+            } | null;
         };
         ProposalGroup: {
             id: number;
@@ -29733,6 +29923,8 @@ export interface components {
             }[];
         };
         ProposalSendRequest: {
+            /** @description Email the customer their link; true by default. */
+            email?: boolean;
             /** @description True to send with provider prices checked more than 90 days ago. */
             confirm_stale?: boolean;
         };
@@ -29756,6 +29948,10 @@ export interface components {
             language: "en" | "ar" | "both";
             /** Format: date */
             valid_until: string;
+            /** @description Accepting online needs a drawn signature. */
+            ask_signature: boolean;
+            /** @description The PDF it went out as. */
+            document_id: number | null;
             created_by_profile_id?: number | null;
             created_by_name: string | null;
             agent_id?: number | null;
@@ -29873,6 +30069,8 @@ export interface components {
              * @description The last day it can be accepted, YYYY-MM-DD.
              */
             valid_until?: string;
+            /** @description Ask for a drawn signature when a phase is accepted online. */
+            ask_signature?: boolean;
             /** @description The terms printed on it. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
             terms?: string | {
                 en?: string;
@@ -30264,6 +30462,160 @@ export interface components {
             }[];
             dedicatedHosting: {
                 fromMonthly: string | null;
+            };
+        };
+        PublicProposal: {
+            number: string;
+            title: string;
+            status: string;
+            /** @enum {string} */
+            language: "en" | "ar" | "both";
+            sent_at: string | null;
+            customer: string;
+            contact_name: string;
+            currency: string;
+            /** Format: date */
+            valid_until: string;
+            ask_signature: boolean;
+            phases: {
+                id: number;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+                /** @description `sent` can be answered; `accepted`, `declined`, `expired` or `cancelled` can't. */
+                status: string;
+                /** @description In the order they show, without those that are nothing. */
+                totals: {
+                    key: string;
+                    en: string;
+                    ar: string;
+                    minor: number;
+                }[];
+                options: {
+                    names: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    summary: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    includes: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    excludes: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    limits: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    minutes: number | null;
+                    list_price_minor: number;
+                    reuse_minor: number;
+                    credit_minor: number;
+                    price_minor: number;
+                }[];
+                decided_by_name: string;
+                decided_at: string | null;
+            }[];
+            /** @description In the order they show, without those that are nothing. */
+            totals: {
+                key: string;
+                en: string;
+                ar: string;
+                minor: number;
+            }[];
+            running_costs: {
+                provider: string;
+                items: {
+                    en?: string;
+                    ar?: string;
+                };
+                price: {
+                    en: string;
+                    ar: string;
+                };
+                source_url: string;
+                checked_on: string | null;
+            }[];
+            terms: {
+                en: string;
+                ar: string;
+            }[];
+            has_pdf: boolean;
+            workspace?: {
+                name: string;
+                brand: {
+                    [key: string]: unknown;
+                } | null;
+            };
+        };
+        PublicProposalAccept: {
+            /** @description The customer's name, typed. */
+            name: string;
+            /** @description True: they ticked that they accept the phase and its scope. */
+            agreed: boolean;
+            /**
+             * @description The language they read it in.
+             * @enum {string}
+             */
+            language?: "en" | "ar";
+            /** @description The drawn strokes, `{width, height, strokes}`, when the proposal asks for a signature. */
+            signature?: {
+                [key: string]: unknown;
+            };
+        };
+        PublicProposalDecline: {
+            /** @description The customer's name, if they give it. */
+            name?: string;
+            /** @description Why, if they say. */
+            reason?: string;
+        };
+        PublicProposalScope: {
+            number: string;
+            title: string;
+            status: string;
+            /** @enum {string} */
+            language: "en" | "ar" | "both";
+            sent_at: string | null;
+            phases: {
+                id: number;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+                options: {
+                    names: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    summary: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    includes: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    excludes: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    limits: {
+                        en?: string;
+                        ar?: string;
+                    };
+                }[];
+            }[];
+            workspace?: {
+                name: string;
+                brand: {
+                    [key: string]: unknown;
+                } | null;
             };
         };
         PublicSalesQuote: {
@@ -107903,6 +108255,349 @@ export interface operations {
             };
         };
     };
+    get_api_v1_proposals_id_phases_phaseid_evidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                phaseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was kept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalEvidence"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_id_phases_phaseid_paper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                phaseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @description Who signed, by name. */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The proposal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Proposal"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state; `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right, or something still missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_proposals_id_phases_phaseid_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                phaseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_id_print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description The document, without a PDF */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            document_id: number;
+                            pdf: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state; `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right, or something still missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_proposals_id_refresh: {
         parameters: {
             query?: never;
@@ -108115,6 +108810,8 @@ export interface operations {
                         data: components["schemas"]["Proposal"];
                         sent: boolean;
                         link: string | null;
+                        document_id: number | null;
+                        emailed: boolean;
                     };
                 };
             };
@@ -110432,6 +111129,364 @@ export interface operations {
             };
             /** @description Temporarily unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_public_proposal_scopes_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the link the business sent. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicProposalScope"];
+                    };
+                };
+            };
+            /** @description This link is not valid any more */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_public_proposals_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the link the business sent. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicProposal"];
+                    };
+                };
+            };
+            /** @description This link is not valid any more */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_public_proposals_token_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the link the business sent. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description This link is not valid any more */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_public_proposals_token_phases_phaseid_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the link the business sent. */
+                token: string;
+                phaseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicProposalAccept"];
+            };
+        };
+        responses: {
+            /** @description The proposal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicProposal"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This link is not valid any more */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Already answered, expired or withdrawn */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The name, the tick or the signature is missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_public_proposals_token_phases_phaseid_decline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the link the business sent. */
+                token: string;
+                phaseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicProposalDecline"];
+            };
+        };
+        responses: {
+            /** @description The proposal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicProposal"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This link is not valid any more */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Already answered, expired or withdrawn */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

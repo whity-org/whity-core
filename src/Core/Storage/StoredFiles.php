@@ -38,7 +38,10 @@ final class StoredFiles
     /** WHIT-1443 (AP.21): a file on a visit record. */
     public const VISIT_FILE = 'visit_file';
 
-    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE];
+    /** WHIT-1480 (PQ.21): the scan of a proposal's phase signed on paper. */
+    public const PROPOSAL_PAPER = 'proposal_paper';
+
+    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER];
 
     private const KEY_ENTROPY_BYTES = 16;
 
