@@ -57,11 +57,15 @@ final class TimeLog
     /** @var \Closure(): \DateTimeImmutable */
     private readonly \Closure $now;
 
-    /** @param (\Closure(): \DateTimeImmutable)|null $now UTC now; the clock by default */
+    /**
+     * @param (\Closure(): \DateTimeImmutable)|null $now UTC now; the clock by default
+     * @param (\Closure(int): \DateTimeZone)|null $zone a workspace's time zone, for the day a timer starts on when the caller doesn't say; UTC by default
+     */
     public function __construct(
         private readonly InventoryDb $db,
         private readonly ?HookManager $hooks = null,
         ?\Closure $now = null,
+        private readonly ?\Closure $zone = null,
     ) {
         $this->now = $now ?? static fn (): \DateTimeImmutable => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
@@ -462,7 +466,7 @@ final class TimeLog
     /**
      * Starts a timer on a code, stopping the person's running one first.
      *
-     * @param array<string, mixed> $data `time_code_id`, `note`
+     * @param array<string, mixed> $data `time_code_id`, `note`, `work_date` (the person's own today; the workspace's when left out)
      * @return array{entry: array<string, mixed>, stopped: array<string, mixed>|null}
      */
     public function start(int $tenantId, int $profileId, array $data): array
@@ -470,13 +474,14 @@ final class TimeLog
         $this->member($tenantId, $profileId);
         $code = $this->openCode($tenantId, $data['time_code_id'] ?? null);
         $note = $this->note($data['note'] ?? '');
+        $day = $this->today($tenantId, $data['work_date'] ?? null);
         $stopped = $this->running($tenantId, $profileId) !== null ? $this->stop($tenantId, $profileId) : null;
         $now = ($this->now)();
         $id = $this->db->insert(
             'INSERT INTO time_entries (tenant_id, profile_id, work_date, minutes, time_code_id, billable, note, source, running_since, created_by_profile_id)
              VALUES (:tenant_id, :profile_id, :work_date, 0, :code, :billable, :note, \'timer\', :since, :profile_id2)',
             [
-                ':tenant_id' => $tenantId, ':profile_id' => $profileId, ':work_date' => $now->format('Y-m-d'), ':code' => (int) $code['id'],
+                ':tenant_id' => $tenantId, ':profile_id' => $profileId, ':work_date' => $day, ':code' => (int) $code['id'],
                 ':billable' => DbBool::of($code['billable']) ? 1 : 0, ':note' => $note, ':since' => $now->format('Y-m-d H:i:s'), ':profile_id2' => $profileId,
             ]
         );
@@ -630,6 +635,21 @@ final class TimeLog
         }
 
         return $value;
+    }
+
+    /** The day a timer belongs to: the one the person is in, which is at most a day from UTC's. */
+    private function today(int $tenantId, mixed $given): string
+    {
+        $now = ($this->now)();
+        if ($given === null) {
+            return $now->setTimezone($this->zone === null ? new \DateTimeZone('UTC') : ($this->zone)($tenantId))->format('Y-m-d');
+        }
+        $day = $this->date($given, 'work_date');
+        if ($day < $now->modify('-1 day')->format('Y-m-d')) {
+            throw TimeLogRejectedException::field('work_date', 'A timer starts today; log earlier time by hand');
+        }
+
+        return $day;
     }
 
     private function minutes(mixed $value): int
