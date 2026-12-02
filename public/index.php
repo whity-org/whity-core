@@ -776,6 +776,18 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'requiredPermission' => \Whity\Core\RBAC\CorePermissions::TASKS_READ,
     ];
     $items[] = [
+        'id' => 'time',
+        'label' => 'My time',
+        'href' => '/time',
+        'icon' => 'clock',
+        // Work › My time (WHIT-1466, design section 44 §6): the hours a
+        // person logs, after the calendar.
+        'group' => 'work',
+        'order' => 4,
+        // Mirrors GET /api/time/entries.
+        'requiredPermission' => \Whity\Core\RBAC\CorePermissions::TIME_LOG,
+    ];
+    $items[] = [
         'id' => 'contacts',
         'label' => 'Contacts',
         'href' => '/contacts',
