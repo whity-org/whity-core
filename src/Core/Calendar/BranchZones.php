@@ -84,7 +84,7 @@ final class BranchZones
     /** Set or clear a branch's zone. False when the unit is not this workspace's. */
     public function set(int $tenantId, int $unitId, ?string $zone): bool
     {
-        $stmt = $this->db->prepare('UPDATE organizational_units SET time_zone = :zone WHERE tenant_id = :tenant_id AND id = :id');
+        $stmt = $this->db->prepare('UPDATE organizational_units SET time_zone = :zone, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id');
         $stmt->bindValue(':zone', $zone, $zone === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
         $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':id', $unitId, PDO::PARAM_INT);

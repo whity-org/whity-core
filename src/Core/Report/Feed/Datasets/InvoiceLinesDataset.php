@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Report\Feed\Datasets;
+
+use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Report\Feed\FeedColumn;
+use Whity\Core\Report\Feed\SqlFeedDataset;
+
+/**
+ * `InvoiceLines`: one row per line of a sales invoice or credit note
+ * (WHIT-1469, design section 43 §4.2), with its branch.
+ *
+ * A line changes only with its invoice, so `updated_at` is the invoice's. A
+ * draft's lines are replaced when it is edited; the old lines are answered as
+ * deleted for 90 days ({@see \Whity\Core\Report\Feed\FeedDeletions}).
+ */
+final class InvoiceLinesDataset extends SqlFeedDataset
+{
+    public function entitySet(): string
+    {
+        return 'InvoiceLines';
+    }
+
+    public function entityType(): string
+    {
+        return 'InvoiceLine';
+    }
+
+    public function requiredPermission(): string
+    {
+        return CorePermissions::INVOICES_READ;
+    }
+
+    protected function titles(): array
+    {
+        return ['en' => 'Invoice lines', 'ar' => 'بنود الفواتير'];
+    }
+
+    public function feedColumns(): array
+    {
+        return [
+            FeedColumn::key('id', 'Line', 'البند', 'l.id'),
+            FeedColumn::int('invoice_id', 'Invoice', 'الفاتورة', 'l.invoice_id', true),
+            FeedColumn::string('invoice_number', 'Invoice number', 'رقم الفاتورة'),
+            FeedColumn::date('issue_date', 'Invoice date', 'تاريخ الفاتورة', 'i.issue_date', true),
+            FeedColumn::int('line_no', 'Line number', 'رقم البند'),
+            FeedColumn::int('item_id', 'Item', 'الصنف', 'l.variant_id', true),
+            FeedColumn::string('description', 'Description', 'الوصف'),
+            FeedColumn::decimal('quantity', 'Quantity', 'الكمية'),
+            FeedColumn::string('currency', 'Currency', 'العملة', 'i.currency', true),
+            FeedColumn::decimal('unit_price', 'Unit price', 'سعر الوحدة'),
+            FeedColumn::decimal('discount_percent', 'Discount %', 'نسبة الخصم'),
+            FeedColumn::decimal('net', 'Net', 'الصافي'),
+            FeedColumn::string('tax_code', 'Tax code', 'رمز الضريبة'),
+            FeedColumn::decimal('tax_rate_percent', 'Tax rate %', 'نسبة الضريبة'),
+            FeedColumn::decimal('tax', 'Tax', 'الضريبة'),
+            FeedColumn::decimal('total', 'Total', 'الإجمالي'),
+            FeedColumn::string('account_code', 'Income account', 'حساب الإيراد', 'a.code', true),
+            FeedColumn::branch('branch_id', 'Branch', 'الفرع', 'l.ou_id'),
+            FeedColumn::string('branch_name', 'Branch name', 'اسم الفرع'),
+            FeedColumn::changed('i.updated_at'),
+            FeedColumn::deleted(),
+        ];
+    }
+
+    protected function baseQuery(): string
+    {
+        return "SELECT l.id AS __key, i.updated_at AS __changed, l.id, l.invoice_id, i.number, i.issue_date, i.currency,
+                       l.line_no, l.variant_id, l.description, l.quantity, l.quantity_decimals, l.unit_price_minor,
+                       l.discount_bp, l.net_minor, t.code AS tax_code, t.rate_bp, l.tax_minor, l.total_minor,
+                       a.code AS account_code, l.ou_id, o.name AS branch_name
+                  FROM acc_invoice_lines l
+                  JOIN acc_invoices i ON i.id = l.invoice_id AND i.tenant_id = l.tenant_id
+                  LEFT JOIN acc_tax_codes t ON t.id = l.tax_code_id AND t.tenant_id = l.tenant_id
+                  LEFT JOIN acc_accounts a ON a.id = l.account_id AND a.tenant_id = l.tenant_id
+                  LEFT JOIN organizational_units o ON o.id = l.ou_id AND o.tenant_id = l.tenant_id
+                 WHERE l.tenant_id = :tenant_id AND i.kind IN ('sale', 'sale_credit')";
+    }
+
+    protected function present(array $row): array
+    {
+        $currency = $row['currency'];
+
+        return [
+            'id' => (int) $row['id'],
+            'invoice_id' => self::int($row['invoice_id']),
+            'invoice_number' => self::text($row['number']),
+            'issue_date' => self::date($row['issue_date']),
+            'line_no' => self::int($row['line_no']),
+            'item_id' => self::int($row['variant_id']),
+            'description' => self::text($row['description']),
+            'quantity' => self::scaled($row['quantity'], (int) $row['quantity_decimals']),
+            'currency' => self::text($currency),
+            'unit_price' => self::money($row['unit_price_minor'], $currency),
+            'discount_percent' => self::scaled($row['discount_bp'], 2),
+            'net' => self::money($row['net_minor'], $currency),
+            'tax_code' => self::text($row['tax_code']),
+            'tax_rate_percent' => self::scaled($row['rate_bp'], 2),
+            'tax' => self::money($row['tax_minor'], $currency),
+            'total' => self::money($row['total_minor'], $currency),
+            'account_code' => self::text($row['account_code']),
+            'branch_id' => self::int($row['ou_id']),
+            'branch_name' => self::text($row['branch_name']),
+        ];
+    }
+}

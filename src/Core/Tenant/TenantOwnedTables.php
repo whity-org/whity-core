@@ -728,6 +728,8 @@ final class TenantOwnedTables
         'acc_invoice_lines' => '350_create_accounting_invoices.php',
         'acc_allocations' => '350_create_accounting_invoices.php',
         'acc_payments' => '351_create_accounting_payments.php',
+        // The data feed's deleted rows, kept 90 days (WHIT-1469, design section 43 §5.3).
+        'feed_deletions' => '383_add_data_feed_change_tracking.php',
         // A workspace's earlier @handles, held 90 days (design section 36,
         // HD.4). ONE unpredicated read: Handles::heldBy() resolves an old
         // handle to the workspace still holding it, the same shape as the
