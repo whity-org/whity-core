@@ -17,12 +17,15 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { ProposalStatusBadge } from '@/components/proposals/proposal-bits';
 import { QuoteStatus } from '@/components/sales/quote-status';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { accountingApi, INVOICES_WRITE } from '@/lib/accounting/api';
 import { crmApi, crmErrorText, type CrmDeal, type CrmDealLinks } from '@/lib/crm/api';
+import { PROPOSALS_WRITE, proposalDocumentsApi } from '@/lib/proposals/documents';
 import { QUOTES_WRITE, salesApi, type QuoteStatus as QuoteState } from '@/lib/sales/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
@@ -143,6 +146,54 @@ export function DealQuotes({ deal, links, onChanged }: { deal: CrmDeal; links: C
             onChanged();
           }}
         />
+      )}
+    </section>
+  );
+}
+
+/** The deal's proposals, and New proposal with its customer filled in (section 44 §5.2, WHIT-1481). */
+export function DealProposals({ deal }: { deal: CrmDeal }) {
+  const t = useTranslation('admin');
+  const { has } = useCapabilities();
+  const proposals = useFetch(() => proposalDocumentsApi.list({ dealId: deal.id, limit: 100 }), [deal.id]);
+  const customer = deal.contact_id ?? deal.company_id;
+  const rows = proposals.data?.data ?? [];
+
+  return (
+    <section className="space-y-3" data-testid="deal-proposals">
+      {has(PROPOSALS_WRITE) && (
+        <Button asChild variant="outline">
+          <Link href={`/sales/proposals/new?deal=${deal.id}${customer ? `&customer=${customer}` : ''}`} data-testid="deal-new-proposal">
+            <Icon name="plus" />
+            {t('proposals.new', 'New proposal')}
+          </Link>
+        </Button>
+      )}
+      {proposals.error ? (
+        <p className="text-sm text-muted-foreground">{t('proposals.error.list', 'The proposals could not be loaded.')}</p>
+      ) : proposals.data === null ? (
+        <div className="h-12 animate-pulse rounded-lg bg-muted" aria-busy="true" />
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('proposals.empty', 'No proposals yet')}</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {rows.map((p) => (
+            <li key={p.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2">
+              <Link href={`/sales/proposals/${p.id}`} className="text-primary underline-offset-4 hover:underline">
+                <UserText>{p.title}</UserText>
+                {p.number && (
+                  <bdi dir="ltr" className="ms-2 font-mono text-sm">
+                    {p.number}
+                  </bdi>
+                )}
+              </Link>
+              <span className="flex flex-wrap items-center gap-3 text-sm">
+                <Money minor={p.total_minor} currency={p.currency} />
+                <ProposalStatusBadge status={p.status} />
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

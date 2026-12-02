@@ -20,6 +20,7 @@ import { NoAccess } from '@/components/no-access';
 import { OptionCost, SalesSettingsNav } from '@/components/proposals/bits';
 import { CatalogDialog, GroupDialog, TemplateDialog } from '@/components/proposals/catalog-dialogs';
 import { OptionSheet } from '@/components/proposals/option-sheet';
+import { RateCard } from '@/components/proposals/rate-card';
 import { SalesTabs } from '@/components/sales/sales-tabs';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -181,6 +182,8 @@ export default function ProposalCatalogPage({ params }: { params: Promise<{ id: 
               {catalog.care_bp == null ? t('proposals.catalog.noCare', 'None') : <bdi dir="ltr">{percentText(catalog.care_bp)}%</bdi>}
             </Rule>
           </dl>
+
+          <RateCard catalog={catalog} />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm">

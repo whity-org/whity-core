@@ -290,7 +290,7 @@ final class ProposalFieldProvider extends InventoryPrintFields
             $columns = array_map(static fn (string $path): string => substr($path, strlen($list) + 3), array_filter(array_keys(self::LISTS), static fn (string $path): bool => str_starts_with($path, $list . '.*.')));
             foreach ($rows as $i => $row) {
                 foreach ($columns as $column) {
-                    $values['proposal.' . $list . '.' . ($i + 1) . '.' . $column] = $row[$column] ?? null;
+                    $values['proposal.' . $list . '.' . ($i + 1) . '.' . $column] = str_ends_with($column, '_ar') ? self::rightToLeft($row[$column] ?? null) : $row[$column] ?? null;
                 }
             }
             $values['proposal.' . $list . '.count'] = (string) count($rows);
@@ -325,6 +325,15 @@ final class ProposalFieldProvider extends InventoryPrintFields
 
         return ($minor < 0 ? "\u{2212}" : '') . number_format(intdiv($size, $divisor), 0, '.', ',')
             . ($exponent === 0 ? '' : '.' . str_pad((string) ($size % $divisor), $exponent, '0', STR_PAD_LEFT));
+    }
+
+    /**
+     * Arabic that keeps its own order wherever it is printed: beside the English
+     * one, a number or a full stop would otherwise move to the wrong end.
+     */
+    private static function rightToLeft(?string $text): ?string
+    {
+        return $text === null || $text === '' ? $text : "\u{2067}" . $text . "\u{2069}";
     }
 
     /** A list written a line each, as one run of text: a table cell has no line breaks on paper. */
