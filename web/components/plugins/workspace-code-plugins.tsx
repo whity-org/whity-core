@@ -12,6 +12,7 @@ import { navigateExternal } from '@/lib/external-navigate';
 import { formatMoney } from '@whity/ui/money/currency';
 import { useToast } from '@/lib/toast-context';
 import { useNavigation } from '@/lib/navigation-context';
+import { usePluginFeatures } from '@/lib/plugin-features-context';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { Badge } from '@whity/ui/badge';
@@ -49,6 +50,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
   const dates = useDateDisplay();
   const { addToast } = useToast();
   const { refresh: refreshNavigation } = useNavigation();
+  const { refresh: refreshPluginFeatures } = usePluginFeatures();
   // WHIT-1148: a plugin with a guided setup opens it as soon as it is on.
   const router = useRouter();
   const openSetup = (plugin: WorkspaceCodePlugin) => {
@@ -56,10 +58,24 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
       router.push(`/admin/setup/${encodeURIComponent(plugin.name)}`);
     }
   };
-  const [pending, setPending] = useState<string | null>(null);
+  const [pendingPlugins, setPendingPlugins] = useState<Set<string>>(() => new Set());
   const [historyFor, setHistoryFor] = useState<string | null>(null);
 
-  const { data, loading, error, refetch } = useFetch(async () => {
+  const markPending = (name: string) =>
+    setPendingPlugins((prev) => {
+      const next = new Set(prev);
+      next.add(name);
+      return next;
+    });
+  const clearPending = (name: string) =>
+    setPendingPlugins((prev) => {
+      if (!prev.has(name)) return prev;
+      const next = new Set(prev);
+      next.delete(name);
+      return next;
+    });
+
+  const { data, loading, error, refetch, refetchSilent } = useFetch(async () => {
     const { data: response } = await api.GET('/api/v1/workspace/code-plugins');
     return response?.data ?? [];
   }, []);
@@ -122,22 +138,32 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
   };
 
   const startTrial = async (plugin: WorkspaceCodePlugin) => {
-    setPending(plugin.name);
-    const { error: trialError } = await api.POST('/api/v1/workspace/code-plugins/{plugin}/trial', {
-      params: { path: { plugin: plugin.name } },
-    });
-    setPending(null);
-    if (trialError) {
-      addToast(trialError.error || t('plugins.paid.trialError', 'The trial could not be started. Try again.'), 'error');
-      return;
+    if (pendingPlugins.has(plugin.name)) return;
+    markPending(plugin.name);
+    try {
+      const { error: trialError } = await api.POST('/api/v1/workspace/code-plugins/{plugin}/trial', {
+        params: { path: { plugin: plugin.name } },
+      });
+      if (trialError) {
+        addToast(trialError.error || t('plugins.paid.trialError', 'The trial could not be started. Try again.'), 'error');
+        return;
+      }
+      addToast(
+        t('plugins.paid.trialStarted', 'Your {days}-day trial of {name} has started.', { days: plugin.trialDays ?? 0, name: plugin.displayName }),
+        'success',
+      );
+      await refetchSilent();
+      void refreshNavigation();
+      void refreshPluginFeatures?.();
+      openSetup(plugin);
+    } catch (err) {
+      addToast(
+        err instanceof Error ? err.message : t('plugins.paid.trialError', 'The trial could not be started. Try again.'),
+        'error',
+      );
+    } finally {
+      clearPending(plugin.name);
     }
-    addToast(
-      t('plugins.paid.trialStarted', 'Your {days}-day trial of {name} has started.', { days: plugin.trialDays ?? 0, name: plugin.displayName }),
-      'success',
-    );
-    refetch();
-    void refreshNavigation();
-    openSetup(plugin);
   };
 
   const buy = async (plugin: WorkspaceCodePlugin, price: AddonPrice) => {
@@ -184,32 +210,44 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
   };
 
   const switchPlugin = async (plugin: WorkspaceCodePlugin, on: boolean) => {
-    setPending(plugin.name);
-    const path = { params: { path: { plugin: plugin.name } } };
-    const { error: switchError } = on
-      ? await api.POST('/api/v1/workspace/code-plugins/{plugin}/enable', path)
-      : await api.POST('/api/v1/workspace/code-plugins/{plugin}/disable', path);
-    setPending(null);
-    if (switchError) {
+    if (pendingPlugins.has(plugin.name)) return;
+    markPending(plugin.name);
+    try {
+      const path = { params: { path: { plugin: plugin.name } } };
+      const { error: switchError } = on
+        ? await api.POST('/api/v1/workspace/code-plugins/{plugin}/enable', path)
+        : await api.POST('/api/v1/workspace/code-plugins/{plugin}/disable', path);
+      if (switchError) {
+        addToast(
+          switchError.error ||
+            (on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
+          'error',
+        );
+        return;
+      }
       addToast(
-        switchError.error ||
-          (on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
+        on
+          ? t('plugins.workspaceCode.turnedOn', '{name} is on for this workspace.', { name: plugin.displayName })
+          : t('plugins.workspaceCode.turnedOff', '{name} is off. Its data is kept, and turning it back on brings everything back.', {
+              name: plugin.displayName,
+            }),
+        'success',
+      );
+      await refetchSilent();
+      void refreshNavigation();
+      void refreshPluginFeatures?.();
+      if (on) {
+        openSetup(plugin);
+      }
+    } catch (err) {
+      addToast(
+        err instanceof Error
+          ? err.message
+          : (on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
         'error',
       );
-      return;
-    }
-    addToast(
-      on
-        ? t('plugins.workspaceCode.turnedOn', '{name} is on for this workspace.', { name: plugin.displayName })
-        : t('plugins.workspaceCode.turnedOff', '{name} is off. Its data is kept, and turning it back on brings everything back.', {
-            name: plugin.displayName,
-          }),
-      'success',
-    );
-    refetch();
-    void refreshNavigation();
-    if (on) {
-      openSetup(plugin);
+    } finally {
+      clearPending(plugin.name);
     }
   };
 
@@ -312,7 +350,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
                     </Button>
                   ) : null}
                   {needsPurchase && plugin.trialAvailable && canEnable ? (
-                    <Button variant="outline" size="sm" disabled={pending === plugin.name} onClick={() => void startTrial(plugin)}>
+                    <Button variant="outline" size="sm" disabled={pendingPlugins.has(plugin.name)} onClick={() => void startTrial(plugin)}>
                       {t('plugins.paid.startTrial', 'Start {days}-day trial', { days: plugin.trialDays ?? 0 })}
                     </Button>
                   ) : null}
@@ -340,7 +378,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
                   {plugin.canSwitch && !needsPurchase ? (
                     <Switch
                       checked={plugin.enabled}
-                      disabled={!allowed || pending === plugin.name}
+                      disabled={!allowed || pendingPlugins.has(plugin.name)}
                       onCheckedChange={(checked) => void switchPlugin(plugin, checked)}
                       aria-label={t('plugins.workspaceCode.switch', 'Use {name} in this workspace', { name: plugin.displayName })}
                     />
@@ -412,7 +450,8 @@ function PluginHistorySheet({ plugin, onClose }: { plugin: string | null; onClos
 export function PluginWorkspaceAccess({ canChange }: { canChange: boolean }) {
   const t = useTranslation('admin');
   const { addToast } = useToast();
-  const { data, loading, refetch } = useFetch(async () => {
+  const [pendingPlugins, setPendingPlugins] = useState<Set<string>>(() => new Set());
+  const { data, loading, refetchSilent } = useFetch(async () => {
     const { data: response } = await api.GET('/api/v1/plugins/workspace-access');
     return response?.data ?? [];
   }, []);
@@ -424,16 +463,36 @@ export function PluginWorkspaceAccess({ canChange }: { canChange: boolean }) {
   };
 
   const save = async (plugin: CodePluginAccess, access: Access, freeForAll: boolean) => {
-    const { error: saveError } = await api.PUT('/api/v1/plugins/{plugin}/workspace-access', {
-      params: { path: { plugin: plugin.name } },
-      body: { access, freeForAll },
+    if (pendingPlugins.has(plugin.name)) return;
+    setPendingPlugins((prev) => {
+      const next = new Set(prev);
+      next.add(plugin.name);
+      return next;
     });
-    if (saveError) {
-      addToast(saveError.error || t('plugins.access.error', 'That could not be saved. Try again.'), 'error');
-      return;
+    try {
+      const { error: saveError } = await api.PUT('/api/v1/plugins/{plugin}/workspace-access', {
+        params: { path: { plugin: plugin.name } },
+        body: { access, freeForAll },
+      });
+      if (saveError) {
+        addToast(saveError.error || t('plugins.access.error', 'That could not be saved. Try again.'), 'error');
+        return;
+      }
+      addToast(t('plugins.access.saved', '{name}: {access}', { name: plugin.name, access: labels[access] }), 'success');
+      await refetchSilent();
+    } catch (err) {
+      addToast(
+        err instanceof Error ? err.message : t('plugins.access.error', 'That could not be saved. Try again.'),
+        'error',
+      );
+    } finally {
+      setPendingPlugins((prev) => {
+        if (!prev.has(plugin.name)) return prev;
+        const next = new Set(prev);
+        next.delete(plugin.name);
+        return next;
+      });
     }
-    addToast(t('plugins.access.saved', '{name}: {access}', { name: plugin.name, access: labels[access] }), 'success');
-    refetch();
   };
 
   if (loading || (data ?? []).length === 0) return null;
@@ -452,37 +511,40 @@ export function PluginWorkspaceAccess({ canChange }: { canChange: boolean }) {
         </p>
       </div>
       <ul className="divide-y divide-border rounded-card border border-border">
-        {(data ?? []).map((plugin) => (
-          <li key={plugin.name} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-            <p className="font-medium text-foreground">{plugin.name}</p>
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2">
-                <Checkbox
-                  checked={plugin.freeForAll}
-                  disabled={!canChange}
-                  onCheckedChange={(checked) => void save(plugin, plugin.access, checked === true)}
-                />
-                {t('plugins.access.freeForAll', 'Free for every workspace')}
-              </label>
-              <Select
-                value={plugin.access}
-                disabled={!canChange}
-                onValueChange={(value) => void save(plugin, value as Access, plugin.freeForAll)}
-              >
-                <SelectTrigger className="w-56" aria-label={t('plugins.access.label', 'Who can use {name}', { name: plugin.name })}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(labels) as Access[]).map((value) => (
-                    <SelectItem key={value} value={value}>
-                      {labels[value]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </li>
-        ))}
+        {(data ?? []).map((plugin) => {
+          const isPending = pendingPlugins.has(plugin.name);
+          return (
+            <li key={plugin.name} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+              <p className="font-medium text-foreground">{plugin.name}</p>
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="flex items-center gap-2">
+                  <Checkbox
+                    checked={plugin.freeForAll}
+                    disabled={!canChange || isPending}
+                    onCheckedChange={(checked) => void save(plugin, plugin.access, checked === true)}
+                  />
+                  {t('plugins.access.freeForAll', 'Free for every workspace')}
+                </label>
+                <Select
+                  value={plugin.access}
+                  disabled={!canChange || isPending}
+                  onValueChange={(value) => void save(plugin, value as Access, plugin.freeForAll)}
+                >
+                  <SelectTrigger className="w-56" aria-label={t('plugins.access.label', 'Who can use {name}', { name: plugin.name })}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(labels) as Access[]).map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {labels[value]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

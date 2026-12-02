@@ -37,6 +37,8 @@ export interface ConfirmActionProps {
   typeToConfirm?: { value: string; label: string }
   /** Destructive unless the action only changes who can do what. */
   variant?: "destructive" | "default"
+  /** External in-flight state combined with internal promise tracking (#2523). */
+  loading?: boolean
 }
 
 function ConfirmAction({
@@ -49,6 +51,7 @@ function ConfirmAction({
   onConfirm,
   typeToConfirm,
   variant = "destructive",
+  loading = false,
 }: ConfirmActionProps) {
   const [typed, setTyped] = React.useState("")
   const [busy, setBusy] = React.useState(false)
@@ -57,9 +60,11 @@ function ConfirmAction({
     if (open) setTyped("")
   }, [open])
 
+  const isBusy = busy || loading
   const matches = typeToConfirm === undefined || typed.trim() === typeToConfirm.value
 
   const confirm = async () => {
+    if (isBusy) return
     setBusy(true)
     try {
       await onConfirm()
@@ -70,7 +75,7 @@ function ConfirmAction({
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog open={open} onOpenChange={(next) => (!isBusy ? onOpenChange(next) : undefined)}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
@@ -81,12 +86,13 @@ function ConfirmAction({
             label={typeToConfirm.label}
             value={typed}
             autoComplete="off"
+            disabled={isBusy}
             onChange={(event) => setTyped(event.target.value)}
           />
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
-          <Button type="button" variant={variant} disabled={!matches} loading={busy} onClick={confirm}>
+          <AlertDialogCancel disabled={isBusy}>{cancelLabel}</AlertDialogCancel>
+          <Button type="button" variant={variant} disabled={!matches || isBusy} loading={isBusy} onClick={confirm}>
             {confirmLabel}
           </Button>
         </AlertDialogFooter>
