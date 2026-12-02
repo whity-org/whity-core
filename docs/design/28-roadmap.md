@@ -42,7 +42,7 @@ In expected order. Studio comes first because the business modules should be bui
 | --- | --- | --- |
 | L1 | **Studio:** custom record types, relations, list, board and calendar views, formulas, validation, a page builder from the plugin renderer's blocks | To design; the foundation for L3–L7 |
 | L2 | **Flows engine** (FL.1): triggers across modules, people and agent steps, conditions, waits; code steps in a sandbox for custom logic; test runs and versions | Designed (section 27); to build |
-| L3 | **Sales:** leads and pipeline, sales orders, **point of sale** (working offline), price lists, deliveries | Leads and pipeline designed (section 42, decided 1 Dec 2026); the rest to design |
+| L3 | **Sales:** leads and pipeline, sales orders, **point of sale** (working offline), price lists, deliveries | Leads and pipeline designed (section 42, decided 1 Dec 2026); proposals priced from time and costs proposed (section 44); the rest to design |
 | L4 | **Inventory and production:** stock, transfers, counts, recipes and batches (designed); valuation (average or first in, first out), unit conversions, production planning, serial numbers | Partly designed |
 | L5 | **Accounting:** the light accounting of MO.1 (designed); closing a period, fixed assets, several currencies, the accountant's export formats | Partly designed |
 | L6 | **HR and payroll:** employee files, shifts and attendance, running payroll, social security contributions | To design |
