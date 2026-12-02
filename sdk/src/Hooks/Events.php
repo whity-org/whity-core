@@ -708,6 +708,42 @@ final class Events
      */
     public const PROPOSALS_PRICE_CHECKED = 'proposals.price.checked';
     public const PROPOSALS_PRICE_CHECKED_ASYNC = 'proposals.price.checked.async';
+    /**
+     * Before a proposal goes to the customer, or on its approval route (SDK
+     * 1.187, WHIT-1479, design section 44 §10). Payload: `tenant_id`,
+     * `proposal_id`, `title`, `contact_id`, `deal_id`, `currency`,
+     * `total_minor`, `valid_until`, `acting_profile_id`, `items` (`key`,
+     * `minutes`, `price_minor`). Throw `HookVetoException` to refuse it (409
+     * with your reason).
+     */
+    public const PROPOSALS_PROPOSAL_SENDING = 'proposals.proposal.sending';
+    /**
+     * A proposal went out, as one quote per phase (SDK 1.187). Payload:
+     * `tenant_id`, `proposal_id`, `number`, `title`, `contact_id`, `deal_id`,
+     * `currency`, `total_minor`, `valid_until`, `quote_ids`,
+     * `acting_profile_id`.
+     */
+    public const PROPOSALS_PROPOSAL_SENT = 'proposals.proposal.sent';
+    public const PROPOSALS_PROPOSAL_SENT_ASYNC = 'proposals.proposal.sent.async';
+    /**
+     * A phase of a proposal was accepted, online or recorded by a person (SDK
+     * 1.187). Payload: `tenant_id`, `proposal_id`, `number`, `phase_id`,
+     * `phase` ({en, ar}; empty when the proposal has no phases), `quote_id`,
+     * `contact_id`, `deal_id`, `total_minor`, `currency`, `decided_by_name`,
+     * `acting_profile_id` (null when the customer answered online).
+     */
+    public const PROPOSALS_PHASE_ACCEPTED = 'proposals.phase.accepted';
+    public const PROPOSALS_PHASE_ACCEPTED_ASYNC = 'proposals.phase.accepted.async';
+    /** A phase of a proposal was declined (SDK 1.187). As `proposals.phase.accepted`, with `reason`. */
+    public const PROPOSALS_PHASE_DECLINED = 'proposals.phase.declined';
+    public const PROPOSALS_PHASE_DECLINED_ASYNC = 'proposals.phase.declined.async';
+    /**
+     * A person approved a new hourly rate for a catalog (SDK 1.187). Payload:
+     * `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`,
+     * `acting_profile_id`.
+     */
+    public const PROPOSALS_RATE_APPROVED = 'proposals.rate.approved';
+    public const PROPOSALS_RATE_APPROVED_ASYNC = 'proposals.rate.approved.async';
 
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**

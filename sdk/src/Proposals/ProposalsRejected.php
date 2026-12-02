@@ -16,7 +16,9 @@ final class ProposalsRejected extends \RuntimeException implements SdkException
 {
     /** The call runs in no workspace (a job or CLI with none set). */
     public const NO_WORKSPACE = 'no_workspace';
-    /** No such catalog, version or entry in this workspace. */
+    /** The acting person is not in the workspace or lacks the permission (SDK 1.187). */
+    public const FORBIDDEN = 'forbidden';
+    /** No such catalog, version, entry or proposal in this workspace. */
     public const NOT_FOUND = 'not_found';
     /** An input that doesn't look right; see `field`. */
     public const INVALID = 'invalid';

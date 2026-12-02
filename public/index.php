@@ -6507,6 +6507,59 @@ $router->register('GET',    '/api/accounting/reports/trial-balance',            
 // when one is chosen. A WorkspaceEInvoicing connector bound to the container
 // (JoFotara, a paid integration plugin) reports issued invoices after commit.
 $accountingTaxes = new \Whity\Core\Accounting\Taxes($accountingDb, $accountingWorkspace);
+// WHIT-1479: proposals to customers, priced from the catalog and sent as one quote per phase (design section 44 §5, §10).
+// Here because the sales tax comes from the workspace's tax pack.
+$proposalRates = new \Whity\Core\Proposals\Rates($inventoryDb, $hookManager);
+$proposals = new \Whity\Core\Proposals\Proposals(
+    $inventoryDb,
+    $proposalCatalog,
+    $proposalPriceBook,
+    $proposalRates,
+    $salesQuotes,
+    $crmDeals,
+    new \Whity\Database\SequenceCounters($db->getPdo()),
+    static fn (int $tenantId, string $category, string $date): int => (int) ($accountingTaxes->codeFor($tenantId, $category, 'output', $date)['rate_bp'] ?? 0),
+    $hookManager,
+);
+\Whity\register_service(\Whity\Core\Proposals\Rates::class, $proposalRates); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Core\Proposals\Proposals::class, $proposals); // @phpstan-ignore-line
+foreach ([\Whity\Sdk\Hooks\Events::SALES_QUOTE_ACCEPTED, \Whity\Sdk\Hooks\Events::SALES_QUOTE_DECLINED, \Whity\Sdk\Hooks\Events::SALES_QUOTE_CANCELLED, \Whity\Sdk\Hooks\Events::SALES_QUOTE_EXPIRED] as $quoteEvent) {
+    $hookManager->listen($quoteEvent, static function (array $data) use ($proposals): array {
+        $proposals->quoteChanged((int) $data['tenant_id'], (int) $data['quote_id']);
+
+        return $data;
+    });
+}
+$proposalDealViewer = static function (int $tenantId, ?int $actor) use ($settingsService, $roleChecker): \Whity\Core\Crm\DealViewer {
+    return $actor === null ? \Whity\Core\Crm\DealViewer::everyone() : \Whity\Core\Crm\DealViewer::person(
+        $actor,
+        (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::CRM_OWN_DEALS_ONLY] ?? 'false') === 'true',
+        $roleChecker->hasPermissionForProfile($actor, CorePermissions::DEALS_MANAGE, $tenantId)
+    );
+};
+\Whity\register_service(\Whity\Sdk\Proposals\Proposals::class, new \Whity\Core\Proposals\Host\HostProposals( // @phpstan-ignore-line
+    $proposals,
+    $inventoryDb,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    $proposalDealViewer,
+    $frontendUrls->base(),
+));
+$proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $proposalDealViewer, $frontendUrls->base());
+$router->register('GET',    '/api/proposals',                                            [$proposalsHandler, 'list'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('POST',   '/api/proposals',                                            [$proposalsHandler, 'create'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('GET',    '/api/proposals/{id:\d+}',                                   [$proposalsHandler, 'show'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('PATCH',  '/api/proposals/{id:\d+}',                                   [$proposalsHandler, 'update'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/{id:\d+}/items',                             [$proposalsHandler, 'addItem'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('PATCH',  '/api/proposals/{id:\d+}/items/{optionId:\d+}',              [$proposalsHandler, 'changeItem'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('DELETE', '/api/proposals/{id:\d+}/items/{optionId:\d+}',              [$proposalsHandler, 'removeItem'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/{id:\d+}/refresh',                           [$proposalsHandler, 'refresh'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/{id:\d+}/send',                              [$proposalsHandler, 'send'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/{id:\d+}/reopen',                            [$proposalsHandler, 'reopen'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/{id:\d+}/cancel',                            [$proposalsHandler, 'cancel'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/{id:\d+}/link',                              [$proposalsHandler, 'newLink'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/{id:\d+}/phases/{phaseId:\d+}/decision',     [$proposalsHandler, 'decide'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('GET',    '/api/proposals/catalogs/{id:\d+}/rate',                     [$proposalsHandler, 'rate'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('POST',   '/api/proposals/catalogs/{id:\d+}/rate',                     [$proposalsHandler, 'approveRate'], null, null, CorePermissions::PROPOSALS_RATES);
 $accountingInvoices = new \Whity\Core\Accounting\Invoices(
     $accountingDb,
     $accountingWorkspace,

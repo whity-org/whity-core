@@ -452,6 +452,15 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `proposals.option.published.async` | `PROPOSALS_OPTION_PUBLISHED_ASYNC` | queued | 1.186 |  |  |
 | `proposals.price.checked` | `PROPOSALS_PRICE_CHECKED` | observe | 1.186 | `tenant_id`, `entry_id`, `provider`, `price_minor`, `renewal_price_minor`, `currency`, `checked_on`, `acting_profile_id` | A price-book entry was added or its price, renewal price, source or checked day changed (SDK 1.186). |
 | `proposals.price.checked.async` | `PROPOSALS_PRICE_CHECKED_ASYNC` | queued | 1.186 |  |  |
+| `proposals.proposal.sending` | `PROPOSALS_PROPOSAL_SENDING` | veto | 1.187 | `tenant_id`, `proposal_id`, `title`, `contact_id`, `deal_id`, `currency`, `total_minor`, `valid_until`, `acting_profile_id`, `items` | Before a proposal goes to the customer, or on its approval route (SDK 1.187). `items` are `key`, `minutes` and `price_minor`. Throw `HookVetoException` to refuse it (409 with your reason). |
+| `proposals.proposal.sent` | `PROPOSALS_PROPOSAL_SENT` | observe | 1.187 | `tenant_id`, `proposal_id`, `number`, `title`, `contact_id`, `deal_id`, `currency`, `total_minor`, `valid_until`, `quote_ids`, `acting_profile_id` | A proposal went out to the customer, as one quote per phase (SDK 1.187). |
+| `proposals.proposal.sent.async` | `PROPOSALS_PROPOSAL_SENT_ASYNC` | queued | 1.187 |  |  |
+| `proposals.phase.accepted` | `PROPOSALS_PHASE_ACCEPTED` | observe | 1.187 | `tenant_id`, `proposal_id`, `number`, `phase_id`, `phase`, `quote_id`, `contact_id`, `deal_id`, `total_minor`, `currency`, `decided_by_name`, `acting_profile_id` | A phase of a proposal was accepted, online or recorded by a person (SDK 1.187). |
+| `proposals.phase.accepted.async` | `PROPOSALS_PHASE_ACCEPTED_ASYNC` | queued | 1.187 |  |  |
+| `proposals.phase.declined` | `PROPOSALS_PHASE_DECLINED` | observe | 1.187 | `tenant_id`, `proposal_id`, `number`, `phase_id`, `phase`, `quote_id`, `contact_id`, `deal_id`, `total_minor`, `currency`, `decided_by_name`, `acting_profile_id`, `reason` | A phase of a proposal was declined (SDK 1.187). |
+| `proposals.phase.declined.async` | `PROPOSALS_PHASE_DECLINED_ASYNC` | queued | 1.187 |  |  |
+| `proposals.rate.approved` | `PROPOSALS_RATE_APPROVED` | observe | 1.187 | `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`, `acting_profile_id` | A person approved a new hourly rate for a proposal catalog (SDK 1.187). |
+| `proposals.rate.approved.async` | `PROPOSALS_RATE_APPROVED_ASYNC` | queued | 1.187 |  |  |
 
 ### Accounting
 

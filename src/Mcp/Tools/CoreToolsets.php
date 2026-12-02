@@ -142,7 +142,7 @@ final class CoreToolsets
         'core.proposals' => [
             'title'       => 'Proposals',
             'titleAr'     => 'عروض المشاريع',
-            'description' => 'The option catalog proposals are built from, its templates, and the provider price book with sources and dates.',
+            'description' => 'Proposals to customers: draft, price and send them, phase by phase. Also the option catalog, templates, the hourly rate and the provider price book.',
         ],
         'core.settings' => [
             'title'       => 'Workspace settings',

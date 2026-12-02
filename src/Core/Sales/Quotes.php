@@ -41,6 +41,8 @@ use Whity\Sdk\Sql\SequenceAllocator;
  *    a draft until it is sent, when the one before becomes `replaced`.
  * 6. Accepted, it turns into whatever {@see QuoteConversions} offers (QT.6),
  *    each target once.
+ * 7. A quote made for a phase of a proposal (`proposal_id`, WHIT-1479) is
+ *    changed, approved and sent only with its proposal.
  *
  * MONEY is minor units in the quote's currency (CU.1-CU.4). A line is its
  * quantity times its price, less its discount. Tax is worked out per rate on
@@ -59,7 +61,7 @@ final class Quotes
         q.prices_include_tax, q.subtotal_minor, q.tax_minor, q.total_minor, q.notes, q.terms, q.route_id, q.document_id, q.source_plugin,
         q.created_by_profile_id, q.agent_id, q.on_behalf_of_profile_id, q.approved_by_profile_id, q.decided_by_name, q.decided_by_profile_id,
         q.decided_online, q.decline_reason, q.submitted_at, q.approved_at, q.sent_at, q.decided_at, q.converted_at, q.cancelled_at,
-        q.created_at, q.updated_at';
+        q.created_at, q.updated_at, q.proposal_id';
 
     /** Free lines keep up to three decimals ("2.5 hours"). */
     private const FREE_DECIMALS = 3;
@@ -94,7 +96,7 @@ final class Quotes
 
     /**
      * @param array<string, mixed> $data `contact_id`, `valid_until`, `currency`, `prices_include_tax`, `notes`, `terms`, `lines` (each `variant_id` or `description`, `quantity`, `unit`, `price_minor`, `discount_bp`, `tax_bp`, `tax_category`)
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, idempotency_key?: ?string, source_plugin?: ?string} $meta
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, idempotency_key?: ?string, source_plugin?: ?string, proposal_id?: ?int, deal_id?: ?int} $meta
      * @return array{quote: array<string, mixed>, repeated: bool}
      */
     public function create(int $tenantId, ?int $actor, array $data, array $meta = []): array
@@ -115,15 +117,16 @@ final class Quotes
         $id = $this->db->transaction(function () use ($tenantId, $actor, $head, $lines, $meta, $key): int {
             $id = $this->db->insert(
                 "INSERT INTO sales_quotes (tenant_id, status, contact_id, valid_until, currency, prices_include_tax, notes, terms,
-                        idempotency_key, source_plugin, created_by_profile_id, agent_id, on_behalf_of_profile_id)
+                        idempotency_key, source_plugin, created_by_profile_id, agent_id, on_behalf_of_profile_id, proposal_id, deal_id)
                  VALUES (:tenant_id, 'draft', :contact_id, :valid_until, :currency, :inclusive, :notes, :terms,
-                        :key, :plugin, :actor, :agent_id, :on_behalf_of)",
+                        :key, :plugin, :actor, :agent_id, :on_behalf_of, :proposal_id, :deal_id)",
                 [
                     ':tenant_id' => $tenantId, ':contact_id' => $head['contact_id'], ':valid_until' => $head['valid_until'],
                     ':currency' => $head['currency'], ':inclusive' => $head['prices_include_tax'], ':notes' => $head['notes'],
                     ':terms' => $head['terms'], ':key' => $key,
                     ':plugin' => is_string($meta['source_plugin'] ?? null) ? $meta['source_plugin'] : null, ':actor' => $actor,
                     ':agent_id' => InventoryDb::int($meta['agent_id'] ?? null), ':on_behalf_of' => InventoryDb::int($meta['on_behalf_of'] ?? null),
+                    ':proposal_id' => InventoryDb::int($meta['proposal_id'] ?? null), ':deal_id' => InventoryDb::int($meta['deal_id'] ?? null),
                 ]
             );
             $this->writeLines($tenantId, $id, $lines, $head['prices_include_tax']);
@@ -147,6 +150,7 @@ final class Quotes
         if ($quote['status'] !== 'draft') {
             throw new SalesRejectedException('Only a draft can be changed. To change a sent quote, make a new revision.', 409);
         }
+        self::notAProposals($quote);
         $head = $this->head($tenantId, $changes + [
             'contact_id' => (int) $quote['contact_id'], 'valid_until' => substr((string) $quote['valid_until'], 0, 10),
             'currency' => $quote['currency'], 'prices_include_tax' => DbBool::of($quote['prices_include_tax']),
@@ -188,6 +192,7 @@ final class Quotes
     public function revise(int $tenantId, int $id, ?int $actor): array
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+        self::notAProposals($quote);
         $this->expireIfDue($tenantId, $quote);
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
         if (!in_array($quote['status'], ['sent', 'declined', 'expired'], true)) {
@@ -240,9 +245,12 @@ final class Quotes
      *
      * @return array<string, mixed>
      */
-    public function submit(int $tenantId, int $id, ?int $actor): array
+    public function submit(int $tenantId, int $id, ?int $actor, bool $byProposal = false): array
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+        if (!$byProposal) {
+            self::notAProposals($quote);
+        }
         if ($quote['status'] !== 'draft') {
             throw new SalesRejectedException('Only a draft can be sent for approval', 409);
         }
@@ -301,9 +309,12 @@ final class Quotes
      *
      * @return array{quote: array<string, mixed>, token: string}
      */
-    public function send(int $tenantId, int $id, ?int $actor): array
+    public function send(int $tenantId, int $id, ?int $actor, bool $byProposal = false): array
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+        if (!$byProposal) {
+            self::notAProposals($quote);
+        }
         if ($quote['status'] === 'draft' && $this->routeTemplateId($tenantId) > 0) {
             throw new SalesRejectedException('Quotes are approved before they go out here. Send it for approval first.', 409, ['code' => 'route_needed']);
         }
@@ -1024,6 +1035,20 @@ final class Quotes
         return max(1, min(365, $days));
     }
 
+    /** Whether this workspace approves its quotes before they go out. */
+    public function needsApproval(int $tenantId): bool
+    {
+        return $this->routeTemplateId($tenantId) > 0;
+    }
+
+    /** @param array<string, mixed> $quote */
+    private static function notAProposals(array $quote): void
+    {
+        if ($quote['proposal_id'] !== null) {
+            throw new SalesRejectedException('This quote is part of a proposal. Change or send the proposal instead.', 409, ['code' => 'proposal', 'proposal_id' => (int) $quote['proposal_id']]);
+        }
+    }
+
     private function routeTemplateId(int $tenantId): int
     {
         return (int) (($this->settings)($tenantId)[SettingsRegistry::SALES_QUOTE_ROUTE_TEMPLATE_ID] ?? 0);
@@ -1090,6 +1115,7 @@ final class Quotes
             'terms' => (string) $r['terms'],
             'route_id' => InventoryDb::int($r['route_id']),
             'document_id' => InventoryDb::int($r['document_id']),
+            'proposal_id' => InventoryDb::int($r['proposal_id']),
             'source_plugin' => is_string($r['source_plugin']) ? $r['source_plugin'] : null,
             'created_by_profile_id' => InventoryDb::int($r['created_by_profile_id']),
             'created_by_name' => $name($r['created_by_profile_id']),

@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.186.0",
+    "sdk_version": "1.187.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -173,14 +173,17 @@
                 {
                     "what": "Proposals\\Catalog and Proposals\\PriceBook host services: read catalogs, groups, options with their published versions, templates and the provider price book with sources and checked days; the proposals.option.published and proposals.price.checked events",
                     "since": "1.186"
+                },
+                {
+                    "what": "Proposals\\Proposals host service: draft a proposal from a template, an earlier one or a catalog, pick options, read its prices and phases, send it as one quote per phase; the proposals.proposal.sending veto and the proposals.proposal.sent, proposals.phase.accepted, proposals.phase.declined and proposals.rate.approved events",
+                    "since": "1.187"
                 }
             ],
             "missing": [
                 "Writing the catalog or the price book from a plugin",
-                "Proposals themselves (section 44 P3)",
                 "A provider price feed (a paid integration)"
             ],
-            "security": "The catalog and prices are the business's own commercial data. Plugins read them; changes go through the routes behind proposals:catalog.",
+            "security": "The catalog and prices are the business's own commercial data. Plugins read them; changes go through the routes behind proposals:catalog. Drafting and sending act as a person with proposals:write; core works out every price.",
             "plan": "later"
         },
         {
