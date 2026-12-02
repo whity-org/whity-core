@@ -133,6 +133,19 @@ final class ProposalsCatalogApiHandler
     }
 
     /** @param array<string, string> $params */
+    public function publishReady(Request $request, array $params): Response
+    {
+        return $this->run($request, 'options', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $note = JsonBody::parsed($request)['note'] ?? '';
+            if (!is_string($note)) {
+                throw ProposalsRejectedException::field('note', 'note is a line on what changed');
+            }
+
+            return Response::json(['data' => $this->catalog->publishReady($tenantId, (int) $params['id'], $note, $actor)]);
+        });
+    }
+
+    /** @param array<string, string> $params */
     public function version(Request $request, array $params): Response
     {
         return $this->run($request, 'options', fn (int $tenantId): Response => Response::json(['data' => $this->catalog->version($tenantId, (int) $params['id'])]));

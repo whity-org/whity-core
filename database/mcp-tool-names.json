@@ -3331,5 +3331,37 @@
   "get_api_proposals_price_book_id_checks": {
     "en": "Show a provider price’s checks",
     "ar": "عرض سجل التحقق من سعر مزوّد"
+  },
+  "post_api_proposals_catalogs_id_publish": {
+    "en": "Publish every ready option",
+    "ar": "نشر كل البنود الجاهزة"
+  },
+  "get_api_proposals_imports_options": {
+    "en": "List imports of proposal options",
+    "ar": "عرض عمليات استيراد بنود العروض"
+  },
+  "post_api_proposals_imports_options": {
+    "en": "Upload a spreadsheet of proposal options",
+    "ar": "رفع جدول بنود العروض"
+  },
+  "get_api_proposals_imports_options_id": {
+    "en": "Show an import of proposal options",
+    "ar": "عرض عملية استيراد بنود العروض"
+  },
+  "post_api_proposals_imports_options_id_check": {
+    "en": "Check what an import of options will do",
+    "ar": "فحص ما سيفعله استيراد البنود"
+  },
+  "post_api_proposals_imports_options_id_run": {
+    "en": "Run an import of proposal options",
+    "ar": "تنفيذ استيراد بنود العروض"
+  },
+  "post_api_proposals_imports_options_id_undo": {
+    "en": "Undo an import of proposal options",
+    "ar": "التراجع عن استيراد بنود العروض"
+  },
+  "get_api_proposals_imports_options_id_skipped_csv": {
+    "en": "Download the options an import skipped",
+    "ar": "تنزيل البنود التي تخطاها الاستيراد"
   }
 }

@@ -50,14 +50,15 @@ final class ProposalsCatalogApiHandlerRealEngineTest extends TestCase
         $constants = ['proposals:read' => 'PROPOSALS_READ', 'proposals:catalog' => 'PROPOSALS_CATALOG'];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $routes = ProposalsApiSchemas::routes();
-        self::assertCount(20, $routes);
+        self::assertCount(28, $routes);
         foreach ($routes as $route) {
             $key = $route['method'] . ' ' . $route['path'];
             // Section 44 §12: reading with proposals:read; the catalog, templates and price book change with proposals:catalog.
-            $expected = $route['method'] === 'GET' ? 'proposals:read' : 'proposals:catalog';
+            $import = str_starts_with($route['path'], '/api/proposals/imports/');
+            $expected = $route['method'] === 'GET' && !$import ? 'proposals:read' : 'proposals:catalog';
             self::assertSame($expected, $route['requiredPermission'], $key);
             self::assertMatchesRegularExpression(
-                '#\$router->register\(\'' . $route['method'] . '\',\s+\'' . preg_quote($route['path'], '#') . '\',\s+\[\$proposalsCatalogHandler, \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
+                '#\$router->register\(\'' . $route['method'] . '\',\s+\'' . preg_quote($route['path'], '#') . '\',\s+\[\$' . ($import ? 'proposalImportHandler' : 'proposalsCatalogHandler') . ', \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
                 $index,
                 $key . ' is registered with its permission'
             );

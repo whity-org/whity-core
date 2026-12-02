@@ -6,22 +6,24 @@ namespace Whity\Core\Import;
 
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Inventory\LocationService;
+use Whity\Core\Proposals\Catalog as ProposalCatalog;
 use Whity\Core\RBAC\CorePermissions;
 
 /**
- * Core's own import kinds (register IM.3): contacts, items, opening stock and
- * supplier prices, as the shared import screen shows them (WHIT-1326, design
+ * Core's own import kinds (register IM.3): contacts, items, opening stock,
+ * supplier prices and proposal options, as the shared import screen shows them (WHIT-1326, design
  * section 34 §6.5). Each kind's engine is where it was (WHIT-953, WHIT-1322,
- * WHIT-1234); this only describes them.
+ * WHIT-1234, WHIT-1475); this only describes them.
  */
 final class CoreImportKinds
 {
-    public static function register(ImportKinds $kinds, ?LocationService $locations, ?ContactRepository $contacts): void
+    public static function register(ImportKinds $kinds, ?LocationService $locations, ?ContactRepository $contacts, ?ProposalCatalog $proposals = null): void
     {
         $kinds->register(self::contacts());
         $kinds->register(self::items());
         $kinds->register(self::openingStock($locations));
         $kinds->register(self::supplierPrices($contacts));
+        $kinds->register(self::proposalOptions($proposals));
     }
 
     public static function contacts(): ImportKind
@@ -222,6 +224,84 @@ final class CoreImportKinds
                 'create' => ['en' => 'New prices', 'ar' => 'أسعار جديدة'],
                 'update' => ['en' => 'Updated', 'ar' => 'محدّثة'],
                 'run' => ['en' => 'Import {count} prices', 'ar' => 'استيراد {count} سعر'],
+            ],
+        );
+    }
+
+    public static function proposalOptions(?ProposalCatalog $proposals): ImportKind
+    {
+        return new ImportKind(
+            key: 'proposals.options',
+            label: ['en' => 'Proposal options', 'ar' => 'بنود عروض المشاريع'],
+            description: ['en' => 'What you offer in proposals, matched by key. Rows become drafts for you to look at and publish.', 'ar' => 'ما تقدمه في عروض المشاريع، يُطابَق بالرمز. تصبح الصفوف مسودات تراجعها ثم تنشرها.'],
+            permissions: [CorePermissions::PROPOSALS_CATALOG],
+            path: '/api/v1/proposals/imports/options',
+            area: 'proposals',
+            back: ['href' => '/sales/settings/catalog', 'label' => ['en' => 'Go to the catalog', 'ar' => 'الذهاب إلى الكتالوج']],
+            targets: [
+                'catalog' => ['en' => 'Catalog', 'ar' => 'الكتالوج'],
+                'key' => ['en' => 'Key', 'ar' => 'الرمز'],
+                'group' => ['en' => 'Phase or heading', 'ar' => 'المرحلة أو العنوان'],
+                'group_ar' => ['en' => 'Phase or heading (Arabic)', 'ar' => 'المرحلة أو العنوان بالعربية'],
+                'name' => ['en' => 'Name', 'ar' => 'الاسم'],
+                'name_ar' => ['en' => 'Arabic name', 'ar' => 'الاسم بالعربية'],
+                'summary' => ['en' => 'Summary', 'ar' => 'الملخص'],
+                'summary_ar' => ['en' => 'Arabic summary', 'ar' => 'الملخص بالعربية'],
+                'includes' => ['en' => 'Includes', 'ar' => 'يشمل'],
+                'includes_ar' => ['en' => 'Includes (Arabic)', 'ar' => 'يشمل بالعربية'],
+                'excludes' => ['en' => 'Not included', 'ar' => 'لا يشمل'],
+                'excludes_ar' => ['en' => 'Not included (Arabic)', 'ar' => 'لا يشمل بالعربية'],
+                'limits' => ['en' => 'Accepted limits', 'ar' => 'حدود متفق عليها'],
+                'limits_ar' => ['en' => 'Accepted limits (Arabic)', 'ar' => 'حدود متفق عليها بالعربية'],
+                'hours' => ['en' => 'Hours', 'ar' => 'الساعات'],
+                'fixed_price' => ['en' => 'Fixed price', 'ar' => 'سعر ثابت'],
+                'feature' => ['en' => 'Shared work', 'ar' => 'عمل مشترك'],
+                'always' => ['en' => 'Always included', 'ar' => 'مشمول دائمًا'],
+                'needs' => ['en' => 'Needs', 'ar' => 'يتطلب'],
+                'replaces' => ['en' => 'Instead of', 'ar' => 'بديل عن'],
+            ],
+            required: ['key'],
+            options: [
+                new ImportOption(
+                    key: 'catalog_id',
+                    type: 'select',
+                    label: ['en' => 'Catalog for rows that name none', 'ar' => 'الكتالوج للصفوف التي لا تذكر كتالوجًا'],
+                    source: $proposals === null ? null : static function (int $tenantId) use ($proposals): array {
+                        $out = [];
+                        foreach ($proposals->catalogs($tenantId) as $catalog) {
+                            $names = is_array($catalog['names']) ? $catalog['names'] : [];
+                            $en = (string) ($names['en'] ?? $catalog['name']);
+                            $out[] = ['value' => (int) $catalog['id'], 'label' => ['en' => $en, 'ar' => (string) ($names['ar'] ?? $en)]];
+                        }
+
+                        return $out;
+                    },
+                    requiredUnless: 'catalog',
+                    valueType: 'int',
+                ),
+                new ImportOption(
+                    key: 'new_groups',
+                    type: 'select',
+                    label: ['en' => 'Phases or headings you don’t have yet become', 'ar' => 'المراحل أو العناوين غير الموجودة بعد تصبح'],
+                    choices: [
+                        ['value' => 'phase', 'label' => ['en' => 'Phases, each its own contract', 'ar' => 'مراحل، لكل منها عقدها']],
+                        ['value' => 'heading', 'label' => ['en' => 'Headings only', 'ar' => 'عناوين فقط']],
+                    ],
+                    default: 'phase',
+                ),
+            ],
+            words: [
+                'title' => ['en' => 'Import proposal options', 'ar' => 'استيراد بنود عروض المشاريع'],
+                'create' => ['en' => 'New options', 'ar' => 'بنود جديدة'],
+                'update' => ['en' => 'Changed drafts', 'ar' => 'مسودات معدّلة'],
+                'run' => ['en' => 'Import {count} options', 'ar' => 'استيراد {count} بند'],
+            ],
+            targetHints: [
+                'key' => ['en' => 'A short name that never changes, such as android. A row with a key you have changes that option’s draft.', 'ar' => 'اسم قصير لا يتغير، مثل android. الصف الذي رمزه موجود يعدّل مسودة ذلك البند.'],
+                'hours' => ['en' => '30, 1.5 or 1:30.', 'ar' => '30 أو 1.5 أو 1:30.'],
+                'needs' => ['en' => 'Keys of other options, with commas between them.', 'ar' => 'رموز بنود أخرى، تفصل بينها فواصل.'],
+                'replaces' => ['en' => 'Keys of options it can’t be picked with, with commas between them.', 'ar' => 'رموز بنود لا يُختار معها، تفصل بينها فواصل.'],
+                'feature' => ['en' => 'Options with the same word share work, which is charged once.', 'ar' => 'البنود التي لها الكلمة نفسها تشترك في عمل يُحسب مرة واحدة.'],
             ],
         );
     }

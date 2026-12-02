@@ -387,6 +387,7 @@ final class Catalog
             throw ProposalsRejectedException::field('fixed_price_minor', 'An option with a fixed price needs the price');
         }
         $this->noNeedsCycle($tenantId, (int) $option['catalog_id'], $optionId, (int) $draft['id']);
+        $this->needsArePublished($tenantId, (int) $draft['id']);
 
         $id = (int) $draft['id'];
         $this->db->transaction(function () use ($tenantId, $optionId, $id, $note, $actor): void {
@@ -408,6 +409,120 @@ final class Catalog
         ]);
 
         return $this->option($tenantId, $optionId);
+    }
+
+    /**
+     * Publishes every draft of a catalog that is ready, each after the options
+     * it needs, and says what the others still wait for. For a catalog just
+     * imported or translated: a person looked at it and publishes it at once.
+     *
+     * @return array{published: list<array{option_id: int, key: string}>, waiting: list<array{option_id: int, key: string, reason: string}>}
+     */
+    public function publishReady(int $tenantId, int $catalogId, string $note, ?int $actor): array
+    {
+        $this->catalogRow($tenantId, $catalogId);
+        $left = [];
+        foreach ($this->db->all(
+            'SELECT o.id, o.key FROM prop_options o
+               JOIN prop_option_versions v ON v.tenant_id = o.tenant_id AND v.option_id = o.id AND v.published_at IS NULL
+              WHERE o.tenant_id = :tenant_id AND o.catalog_id = :catalog_id AND o.archived_at IS NULL
+              ORDER BY o.group_id, o.position, o.id',
+            [':tenant_id' => $tenantId, ':catalog_id' => $catalogId]
+        ) as $row) {
+            $left[(int) $row['id']] = (string) $row['key'];
+        }
+        $published = [];
+        $reasons = [];
+        do {
+            $before = count($left);
+            $reasons = [];
+            foreach ($left as $id => $key) {
+                try {
+                    $this->publish($tenantId, $id, $note, $actor);
+                    $published[] = ['option_id' => $id, 'key' => $key];
+                    unset($left[$id]);
+                } catch (ProposalsRejectedException $e) {
+                    $reasons[$id] = $e->clientMessage;
+                }
+            }
+        } while ($left !== [] && count($left) < $before);
+
+        $waiting = [];
+        foreach ($left as $id => $key) {
+            $waiting[] = ['option_id' => $id, 'key' => $key, 'reason' => $reasons[$id] ?? ''];
+        }
+
+        return ['published' => $published, 'waiting' => $waiting];
+    }
+
+    /**
+     * Every option of a catalog by key, with what a change would start from:
+     * its draft, else its current version. One read for a whole import.
+     *
+     * @return array<string, array{id: int, group_id: int, archived: bool, current_version_id: ?int, draft: ?array<string, mixed>, base: ?array<string, mixed>}>
+     */
+    public function editable(int $tenantId, int $catalogId): array
+    {
+        $rows = $this->db->all(
+            'SELECT o.id, o.key, o.group_id, o.archived_at, o.current_version_id, d.id AS draft_id
+               FROM prop_options o
+               LEFT JOIN prop_option_versions d ON d.tenant_id = o.tenant_id AND d.option_id = o.id AND d.published_at IS NULL
+              WHERE o.tenant_id = :tenant_id AND o.catalog_id = :catalog_id',
+            [':tenant_id' => $tenantId, ':catalog_id' => $catalogId]
+        );
+        $ids = [];
+        foreach ($rows as $r) {
+            $id = InventoryDb::int($r['draft_id']) ?? InventoryDb::int($r['current_version_id']);
+            if ($id !== null) {
+                $ids[] = $id;
+            }
+        }
+        $versions = $this->versionsById($tenantId, $ids);
+        $out = [];
+        foreach ($rows as $r) {
+            $draft = $versions[InventoryDb::int($r['draft_id']) ?? 0] ?? null;
+            $out[(string) $r['key']] = [
+                'id' => (int) $r['id'],
+                'group_id' => (int) $r['group_id'],
+                'archived' => $r['archived_at'] !== null,
+                'current_version_id' => InventoryDb::int($r['current_version_id']),
+                'draft' => $draft,
+                'base' => $draft ?? $versions[InventoryDb::int($r['current_version_id']) ?? 0] ?? null,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Takes back an option someone added: gone when it was never published and
+     * no published option names it, archived otherwise.
+     */
+    public function takeBackOption(int $tenantId, int $id): void
+    {
+        $row = $this->db->one('SELECT current_version_id FROM prop_options WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
+        if ($row === null) {
+            return;
+        }
+        $named = $this->db->one(
+            'SELECT l.id FROM prop_option_links l JOIN prop_option_versions v ON v.id = l.version_id AND v.tenant_id = l.tenant_id
+              WHERE l.tenant_id = :tenant_id AND l.option_id = :id AND v.published_at IS NOT NULL LIMIT 1',
+            [':tenant_id' => $tenantId, ':id' => $id]
+        );
+        if ($row['current_version_id'] !== null || $named !== null) {
+            $this->updateOption($tenantId, $id, ['archived' => true]);
+
+            return;
+        }
+        $this->db->run('DELETE FROM prop_options WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
+    }
+
+    /** Takes back a group someone added, when nothing is in it. */
+    public function takeBackGroup(int $tenantId, int $id): void
+    {
+        if ($this->db->one('SELECT id FROM prop_options WHERE tenant_id = :tenant_id AND group_id = :id LIMIT 1', [':tenant_id' => $tenantId, ':id' => $id]) === null) {
+            $this->db->run('DELETE FROM prop_groups WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
+        }
     }
 
     // ── templates ────────────────────────────────────────────────────────
@@ -601,6 +716,20 @@ final class Catalog
         }
 
         return array_values($out);
+    }
+
+    /** Picking an option adds what it needs, so each of those must be one a proposal can have. */
+    private function needsArePublished(int $tenantId, int $draftId): void
+    {
+        $missing = $this->db->one(
+            "SELECT o.key FROM prop_option_links l JOIN prop_options o ON o.id = l.option_id AND o.tenant_id = l.tenant_id
+              WHERE l.tenant_id = :tenant_id AND l.version_id = :version AND l.kind = 'requires'
+                AND (o.current_version_id IS NULL OR o.archived_at IS NOT NULL) ORDER BY o.id LIMIT 1",
+            [':tenant_id' => $tenantId, ':version' => $draftId]
+        );
+        if ($missing !== null) {
+            throw ProposalsRejectedException::conflict('It needs "' . $missing['key'] . '", which is not published', 'needs_unpublished');
+        }
     }
 
     /**
