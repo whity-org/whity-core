@@ -1229,5 +1229,36 @@ The owner, 1 December 2026, chose "CRM pipeline next" after the Money screens. S
 | CR.28 | Agents and SDK | Tools derived from the `/api/crm/*` routes in the `core.crm` toolset; agent writes are proposals (notes and follow-ups tier 1; deals, moves, wins and losses tier 2); a Sales assistant preset; SDK `Pipelines`, `Deals`, `Activities`, `Leads`, `PipelineReports`, events `crm.*`, extension points `WorkspaceActivityKinds` and `WorkspaceTimelineSource` |
 | CR.29 | Later phases | Segments and campaigns (P6) and duplicate merge (P7) get their own spec sections before any build |
 
+## Proposals (proposed 2 December 2026)
+
+Specified in section 44 (`44-proposals.md`, WHIT-1465): fill-in-the-blanks quotes priced from the business's real time and costs, with a versioned option catalog, a provider price book, an approved hourly rate and a calibration loop. Proposed; nothing is built until the owner answers section 13.
+
+| # | Decision | Proposed |
+| --- | --- | --- |
+| PQ.1 | Words | Proposal (عرض مشروع, name to confirm, Q1), Option (بند), Phase (مرحلة), Includes, Not included, Accepted limits, Needs, Instead of, Shared work, Credit, Hourly rate, Price book, Running costs, Time code |
+| PQ.2 | Core and free | Proposals are core and free on every plan: a quote built from a catalog of service options with a written scope, priced from the business's real costs and hours. Outside price feeds and outside e-signature services are paid integrations |
+| PQ.3 | Versioned options | Each option has frozen, published versions (name, summary, includes, excludes, limits in English and Arabic, hours or fixed price, feature key); editing makes the next version; a sent proposal points at versions and never changes |
+| PQ.4 | Needs and instead of | Options can need other options (picking adds them, removing asks) or replace each other (picking one takes out the other); cycles are refused on publish |
+| PQ.5 | Phases | Groups are phases (each its own contract) or headings; each phase becomes its own quote (QT) when sent (Q3) |
+| PQ.6 | Building | Start from a template, a past proposal (today's versions and rate) or blank; adjust hours per option with a reason; defaults change only through calibration |
+| PQ.7 | Pricing rules | List price = hours × the approved rate, rounded to the catalog's step; shared work (same feature key) is charged once and the rest pay the catalog's reuse share; every reduction is its own visible line |
+| PQ.8 | Credits | Automatic from earlier proposals of the same customer or company whose phase was accepted and paid in full (Q9), capped at the catalog's share (default 60%), each source used once; removable with a reason, never added by hand |
+| PQ.9 | Care and tax | Optional yearly care as a share of the build price; sales tax through the tax engine (Jordan 16%); running costs are never in our total |
+| PQ.10 | Time log | A minimal core time log: time codes and entries, My time with a week grid and a timer, Log time on a Taskaat task; budgets and time billing stay in L7 (Q2) |
+| PQ.11 | Hourly rate | Rate = ledger running costs of the chosen accounts ÷ billable hours over a chosen period, ÷ (1 − target margin), rounded up to the step; a typed capacity estimate when hours are too few, marked estimated; one rate per catalog (Q4) |
+| PQ.12 | Rate working | The rate page shows each account, the hours by person, the cost per hour, margin and rounding; it shows salary totals, so only `proposals:rates` with books access sees it (Q8) |
+| PQ.13 | Rates are approved | Only an approved rate prices proposals; a monthly job or an agent proposes a new rate when it moves more than 5%; it applies to new proposals and to drafts on request, never to sent ones |
+| PQ.14 | Calibration | Each accepted option's estimate is compared with the time logged to its code; at 3 or more finished items and a 15% difference, a suggested default (the median) is offered; a person publishes it as a new version |
+| PQ.15 | Price book | Provider, item, unit, price, free tier, intro months and renewal price, sizes, source URL, date checked, with an append-only history; older than 90 days warns and asks once when sending (Q6) |
+| PQ.16 | Missing prices | A missing provider price is an input a person fills in with a source and date, or marks as quoted by the provider; never guessed; a proposal with an unfilled price cannot be sent |
+| PQ.17 | Running costs | From the options' price-book entries: each provider line, the free tier, the first 24 months month by month and the cost after renewal, with the smallest size that fits the typed inputs |
+| PQ.18 | Client page and PDF | The quote's public page gains a proposal view; the issued bilingual PDF has the option table per phase, totals, running costs, terms, Annex A (the full scope), a QR to the scope link and signature blocks; right to left in Arabic (Q7) |
+| PQ.19 | Scope link | A random token link (hash stored) to a read-only scope page; nothing about the customer goes in the address |
+| PQ.20 | Terms | Validity date (default 10 days), sales tax, payment terms (default 50/50), each phase its own contract, anything not written is a change request at the hourly rate, running costs paid by the customer, credits only for paid work |
+| PQ.21 | Accepting | Per phase: typed name and tick with time, IP hash and the PDF's hash by default; Ask for a signature uses document signing and stamps (Q5); Accepted on paper with a scan |
+| PQ.22 | After acceptance | The deal's owner is asked to mark it won (CR.13); the annex is filed on the deal, contact and customer area; a Taskaat project with a task per accepted option; a billable time code per option; instalment invoices from the phase's quote |
+| PQ.23 | Agents | Tools in `core.proposals`; drafts, price updates and time entries tier 1, sending and rate or hours changes tier 2; nothing changes without a person |
+| PQ.24 | Build plan | P1 time log, P2 catalog and price book, P3 proposals, P4 rate and calibration, P5 after acceptance and running costs, P6 guided setup; each phase asks the orchestrator for migration numbers and an SDK minor |
+
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.
