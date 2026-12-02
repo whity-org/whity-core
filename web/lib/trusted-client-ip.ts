@@ -188,3 +188,27 @@ export function trustedForwardedHostFrom(
 
   return host.length <= 260 && /^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/.test(host) ? host : null;
 }
+
+/**
+ * The scheme the client used, `https` or `http` (WHIT-1470). The data feed
+ * answers over HTTPS only, and behind this app the backend only ever sees
+ * plain HTTP, so the forwarder states what the client used.
+ *
+ * With no trusted proxy in front (`hops` 0) it is this request's own scheme.
+ * With trusted proxies in front, it is the last `X-Forwarded-Proto` value, the
+ * one the nearest of them wrote; the request's scheme when they sent none.
+ */
+export function trustedForwardedProto(request: Request, hops: number = trustedProxyHops()): 'https' | 'http' {
+  let proto = new URL(request.url).protocol.replace(':', '');
+  if (hops > 0) {
+    const forwarded = (request.headers.get('x-forwarded-proto') ?? '')
+      .split(',')
+      .map(part => part.trim().toLowerCase())
+      .filter(part => part.length > 0);
+    if (forwarded.length > 0) {
+      proto = forwarded[forwarded.length - 1] ?? proto;
+    }
+  }
+
+  return proto === 'https' ? 'https' : 'http';
+}

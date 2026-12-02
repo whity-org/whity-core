@@ -178,6 +178,7 @@ final class SettingsRegistryTest extends TestCase
             'crm.won_route_template_id',
              'accounting.invoice_route_template_id', 'accounting.invoice_payment_terms_days', 'accounting.prices_include_tax',
              'accounting.bill_route_template_id',
+             'feed.enabled',
              // WHIT-1416: the customer area.
              'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar',
              // WHIT-1438: plugin customer screens turned off.
@@ -551,7 +552,8 @@ final class SettingsRegistryTest extends TestCase
         // 185 since WHIT-1447: Approve their online bookings and its threshold.
         // 186 since WHIT-1451: crm.own_deals_only.
         // 187 since WHIT-1459: crm.won_route_template_id.
-        self::assertCount(187, $describe);
+        // 188 since WHIT-1470: feed.enabled.
+        self::assertCount(188, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

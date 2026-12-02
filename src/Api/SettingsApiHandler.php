@@ -110,6 +110,7 @@ final class SettingsApiHandler
      *   settings.tab.email = Email
      *   settings.tab.email_domains = Email domains
      *   settings.tab.public_forms = Public forms
+     *   settings.tab.data_feed = Connect a tool
      *   settings.tab.messages = Chat
      *   settings.tab.storage = Storage
      *   settings.tab.feature_flags = Feature flags
@@ -189,6 +190,9 @@ final class SettingsApiHandler
         // Email-domain policy (WC-ac35b6cf): follows the route's own permission,
         // so a deployment with a renamed administrative role still sees it.
         ['id' => 'public-forms', 'href' => '/admin/settings/public-forms', 'label' => 'Public forms', 'requiredPermission' => CorePermissions::PUBLIC_FORM_KEYS_MANAGE],
+        // Settings › Connect a tool (WHIT-1470, design section 43 §7.1): feed keys
+        // for Power BI, Excel and other reporting tools.
+        ['id' => 'data-feed', 'href' => '/admin/settings/data-feed', 'label' => 'Connect a tool', 'requiredPermission' => CorePermissions::FEED_USE, 'workspaceOnly' => true],
         // Settings › Chat (design 3.5, UC.4, UC.12; was Messages, ADR 0016): web chat,
         // where email replies come back, the workspace's bots, and who it blocked.
         ['id' => 'messages', 'href' => '/admin/settings/messages', 'label' => 'Chat', 'requiredPermission' => CorePermissions::MESSAGES_MANAGE, 'workspaceOnly' => true],

@@ -1025,6 +1025,13 @@ class EnforceTenantIsolation
         if (preg_match('#^(/\.well-known/oauth-protected-resource)?/mcp/(agents/[a-z0-9][a-z0-9-]*|[a-z0-9][a-z0-9_.-]*)$#', $path) === 1) {
             return true;
         }
+        // WHIT-1470: the data feed authenticates its own feed keys and takes the
+        // workspace from the key (design section 43 §6), as /mcp does with its
+        // tokens. Exactly its five shapes: the service document, $metadata, a
+        // dataset and its $count.
+        if (preg_match('#^/odata/v1(/|/\$metadata|/[A-Z][A-Za-z0-9]*(/\$count)?)?$#', $path) === 1) {
+            return true;
+        }
         foreach (self::PUBLIC_ROUTE_PREFIXES as $prefix) {
             if (str_starts_with($path, $prefix)) {
                 return true;

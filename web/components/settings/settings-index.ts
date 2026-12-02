@@ -68,6 +68,7 @@ export const SETTING_KEYWORDS: Readonly<Record<string, string>> = {
   languages: 'languages اللغات',
   translations: 'translations wording words الترجمات الصياغة',
   'public-forms': 'public forms website embed keys النماذج العامة الموقع تضمين',
+  'data-feed': 'connect a tool power bi excel tableau odata feed reporting keys ربط أداة باور بي آي إكسل التقارير مفاتيح',
   bookings: 'bookings booking rules reminders calendar الحجوزات الحجز تذكير التقويم',
   storage: 'storage files uploads التخزين الملفات',
   'feature-flags': 'feature flags switches ميزات التشغيل',

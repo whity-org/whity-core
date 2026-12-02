@@ -167,6 +167,8 @@ final class CoreTables
         'acc_tax_codes' => '350_create_accounting_invoices.php',
         // The data feed (WHIT-1469, design section 43).
         'feed_deletions' => '383_add_data_feed_change_tracking.php',
+        'feed_keys' => '384_create_feed_keys.php',
+        'feed_usage_daily' => '385_create_feed_usage_daily.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
         'inv_categories' => '317_create_inventory_items.php',

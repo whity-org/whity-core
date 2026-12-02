@@ -4,76 +4,59 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
-use Whity\Auth\RoleChecker;
 use Whity\Core\Ou\OuReachResolver;
-use Whity\Core\RBAC\ScopedPermissionSet;
+use Whity\Core\Report\Feed\FeedColumn;
 use Whity\Core\Report\Feed\FeedCursor;
 use Whity\Core\Report\Feed\FeedDatasetRegistry;
 use Whity\Core\Report\Feed\FeedMetadata;
+use Whity\Core\Report\Feed\FeedQuery;
 use Whity\Core\Report\Feed\FeedQueryException;
 use Whity\Core\Report\Feed\FeedRequestParser;
-use Whity\Core\Report\Feed\FeedColumn;
+use Whity\Core\Report\Feed\Keys\FeedCaller;
+use Whity\Core\Report\Feed\Keys\FeedGate;
+use Whity\Core\Report\Feed\Keys\FeedRefusal;
 use Whity\Core\Report\FeedDataset;
 use Whity\Core\Request;
 use Whity\Core\Response;
-use Whity\Core\Tenant\TenantContext;
 
 /**
  * The data feed: Whity's figures for Power BI, Excel and any OData v4 client
- * (WHIT-1469, design section 43 §5, DF.1–DF.9).
+ * (WHIT-1469, WHIT-1470, design section 43 §5–6, DF.1–DF.15).
  *
- *   GET /odata/v1/                  the service document: the datasets this caller may read
+ *   GET /odata/v1/                  the service document: the datasets this key may read
  *   GET /odata/v1/$metadata         CSDL, generated from the datasets' columns
  *   GET /odata/v1/{Set}             a page of a dataset, JSON
  *   GET /odata/v1/{Set}/$count      how many rows match, as plain text
  *
  * WHO IS ASKING
  * -------------
- * Until feed keys land (F2, WHIT-1470) the feed answers a signed-in session
- * only, through the same tenant resolution as every /api route. The workspace
- * is the session's, never something in the address. `FEED_ENABLED=false` in
- * the environment turns the whole feed off for the deployment.
+ * A feed key, sent by Basic (user `key`) or Bearer, and nothing else: the
+ * workspace and the person come from the key, never from the address or a
+ * browser session. {@see FeedGate} checks the key, the person, the workspace
+ * and the limits before anything is read, and counts the answer after.
+ * `FEED_ENABLED=false` in the environment turns the whole feed off.
  *
  * WHAT A CALLER SEES
  * ------------------
- * A dataset whose permission the caller does not hold is not in the service
- * document, not in `$metadata`, and answers 404 like a dataset that does not
+ * The datasets whose permission the key's person holds NOW, narrowed to the
+ * datasets the key was made for. Any other dataset is not in the service
+ * document, not in `$metadata`, and answers 404 like one that does not
  * exist: a 403 would confirm it is there. Each dataset narrows further in its
  * own WHERE.
  */
 final class ODataFeedHandler
 {
     /**
-     * @param \Closure(int, int): callable $permissionsFor (profile, workspace) to the
-     *        caller's capability closure, {@see ScopedPermissionSet::forProfile()}
      * @param \Closure(int, int): callable $reachFor (workspace, profile) to the
      *        caller's OU reach, {@see OuReachResolver::reachFor()}
      */
     public function __construct(
         private readonly FeedDatasetRegistry $datasets,
         private readonly FeedCursor $cursor,
-        private readonly \Closure $permissionsFor,
+        private readonly FeedGate $gate,
         private readonly \Closure $reachFor,
-        private readonly bool $enabled = true,
         private readonly int $maxPage = FeedDataset::MAX_PAGE,
     ) {
-    }
-
-    /** The production wiring: RBAC and OU reach as every report source sees them. */
-    public static function create(
-        FeedDatasetRegistry $datasets,
-        FeedCursor $cursor,
-        RoleChecker $roleChecker,
-        OuReachResolver $ouReach,
-        bool $enabled,
-    ): self {
-        return new self(
-            $datasets,
-            $cursor,
-            static fn (int $profileId, int $tenantId): callable => ScopedPermissionSet::forProfile($roleChecker, $profileId, $tenantId),
-            static fn (int $tenantId, int $profileId): callable => $ouReach->reachFor($tenantId, $profileId),
-            $enabled,
-        );
     }
 
     /** @param array<string, mixed> $env */
@@ -86,9 +69,9 @@ final class ODataFeedHandler
 
     public function service(Request $request): Response
     {
-        $caller = $this->caller($request);
-        if ($caller instanceof Response) {
-            return $caller;
+        $caller = $this->gate->admit($request, self::query($request));
+        if ($caller instanceof FeedRefusal) {
+            return self::refused($caller);
         }
         $base = self::baseUrl($request);
         $value = array_map(static fn (FeedDataset $d): array => [
@@ -96,19 +79,22 @@ final class ODataFeedHandler
             'kind' => 'EntitySet',
             'url' => $d->entitySet(),
             'title' => $d->label('en'),
-        ], $this->datasets->readableBy($caller['can']));
+        ], $this->readableBy($caller));
+        $this->gate->finish($request, $caller, 0);
 
         return self::json(['@odata.context' => $base . '/$metadata', 'value' => $value]);
     }
 
     public function metadata(Request $request): Response
     {
-        $caller = $this->caller($request);
-        if ($caller instanceof Response) {
-            return $caller;
+        $caller = $this->gate->admit($request, self::query($request));
+        if ($caller instanceof FeedRefusal) {
+            return self::refused($caller);
         }
+        $xml = FeedMetadata::xml($this->readableBy($caller));
+        $this->gate->finish($request, $caller, 0);
 
-        return new Response(200, FeedMetadata::xml($this->datasets->readableBy($caller['can'])), [
+        return new Response(200, $xml, [
             'Content-Type' => 'application/xml; charset=utf-8',
             'OData-Version' => '4.0',
             'Cache-Control' => 'private, no-store',
@@ -119,16 +105,19 @@ final class ODataFeedHandler
     /** @param array<string, string> $params */
     public function entitySet(Request $request, array $params): Response
     {
-        $caller = $this->caller($request);
-        if ($caller instanceof Response) {
-            return $caller;
-        }
-        $dataset = $this->readable((string) ($params['set'] ?? ''), $caller['can']);
-        if ($dataset === null) {
-            return self::error(404, 'NotFound', 'There is no such dataset in this feed, or you cannot read it.');
-        }
         $query = self::query($request);
-        $tenantId = $caller['tenant'];
+        $caller = $this->gate->admit($request, $query);
+        if ($caller instanceof FeedRefusal) {
+            return self::refused($caller);
+        }
+        $dataset = $this->readable((string) ($params['set'] ?? ''), $caller);
+        if ($dataset === null) {
+            $this->gate->finish($request, $caller, 0);
+
+            return self::error(404, 'NotFound', 'There is no such dataset in this feed, or this key cannot read it.');
+        }
+        $tenantId = $caller->tenantId;
+        $can = $caller->permissions();
 
         try {
             $parsed = FeedRequestParser::parse($dataset, $query);
@@ -136,7 +125,7 @@ final class ODataFeedHandler
             if ($parsed['token'] !== null) {
                 $opened = $this->cursor->open($parsed['token'], $tenantId, $dataset->entitySet(), $parsed['hash']);
                 $remaining = $opened['remaining'];
-                $feedQuery = new \Whity\Core\Report\Feed\FeedQuery(
+                $feedQuery = new FeedQuery(
                     $feedQuery->filters,
                     $feedQuery->orderByChange,
                     $remaining === null ? FeedDataset::MAX_PAGE : max(0, min(FeedDataset::MAX_PAGE, $remaining)),
@@ -147,7 +136,7 @@ final class ODataFeedHandler
                 );
             }
             if ($feedQuery->pageSize > $this->maxPage) {
-                $feedQuery = new \Whity\Core\Report\Feed\FeedQuery(
+                $feedQuery = new FeedQuery(
                     $feedQuery->filters,
                     $feedQuery->orderByChange,
                     $this->maxPage,
@@ -157,14 +146,17 @@ final class ODataFeedHandler
                     $feedQuery->withCount,
                 );
             }
-            $reach = ($this->reachFor)($tenantId, $caller['profile']);
-            $page = $dataset->page($tenantId, $caller['profile'], $caller['can'], $reach, $feedQuery);
+            $reach = ($this->reachFor)($tenantId, $caller->profileId);
+            $page = $dataset->page($tenantId, $caller->profileId, $can, $reach, $feedQuery);
             $count = $feedQuery->withCount
-                ? $dataset->count($tenantId, $caller['profile'], $caller['can'], $reach, $feedQuery)
+                ? $dataset->count($tenantId, $caller->profileId, $can, $reach, $feedQuery)
                 : null;
         } catch (FeedQueryException $e) {
+            $this->gate->finish($request, $caller, 0);
+
             return self::error($e->status, $e->status === 501 ? 'NotImplemented' : 'BadRequest', $e->clientMessage);
         } catch (\Throwable $e) {
+            $this->gate->finish($request, $caller, 0);
             \Whity\Core\Log\ScrubbedErrorLog::failure('[ODataFeedHandler] reading ' . $dataset->entitySet() . ' failed', $e);
 
             return self::error(503, 'Unavailable', 'The feed could not read this dataset just now. Try the refresh again in a few minutes.');
@@ -187,6 +179,7 @@ final class ODataFeedHandler
             $next['$skiptoken'] = $token;
             $body['@odata.nextLink'] = $base . '/' . $dataset->entitySet() . '?' . self::encodeQuery($next);
         }
+        $this->gate->finish($request, $caller, count($page->rows));
 
         return self::json($body, $strings);
     }
@@ -194,26 +187,32 @@ final class ODataFeedHandler
     /** @param array<string, string> $params */
     public function count(Request $request, array $params): Response
     {
-        $caller = $this->caller($request);
-        if ($caller instanceof Response) {
-            return $caller;
+        $query = self::query($request);
+        $caller = $this->gate->admit($request, $query);
+        if ($caller instanceof FeedRefusal) {
+            return self::refused($caller);
         }
-        $dataset = $this->readable((string) ($params['set'] ?? ''), $caller['can']);
+        $dataset = $this->readable((string) ($params['set'] ?? ''), $caller);
         if ($dataset === null) {
-            return self::error(404, 'NotFound', 'There is no such dataset in this feed, or you cannot read it.');
+            $this->gate->finish($request, $caller, 0);
+
+            return self::error(404, 'NotFound', 'There is no such dataset in this feed, or this key cannot read it.');
         }
         try {
-            $parsed = FeedRequestParser::parse($dataset, self::query($request));
+            $parsed = FeedRequestParser::parse($dataset, $query);
             $count = $dataset->count(
-                $caller['tenant'],
-                $caller['profile'],
-                $caller['can'],
-                ($this->reachFor)($caller['tenant'], $caller['profile']),
+                $caller->tenantId,
+                $caller->profileId,
+                $caller->permissions(),
+                ($this->reachFor)($caller->tenantId, $caller->profileId),
                 $parsed['query'],
             );
         } catch (FeedQueryException $e) {
+            $this->gate->finish($request, $caller, 0);
+
             return self::error($e->status, $e->status === 501 ? 'NotImplemented' : 'BadRequest', $e->clientMessage);
         }
+        $this->gate->finish($request, $caller, 0);
 
         return new Response(200, (string) $count, [
             'Content-Type' => 'text/plain; charset=utf-8',
@@ -224,29 +223,34 @@ final class ODataFeedHandler
 
     // ── the caller ─────────────────────────────────────────────────────
 
-    /**
-     * @return array{tenant: int, profile: int, can: callable(string, int|null=): bool}|Response
-     */
-    private function caller(Request $request): array|Response
+    /** @return list<FeedDataset> */
+    private function readableBy(FeedCaller $caller): array
     {
-        if (!$this->enabled) {
-            return self::error(404, 'NotFound', 'The data feed is turned off on this server.');
-        }
-        $tenantId = TenantContext::getTenantId();
-        $actor = $request->user;
-        $profileId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id) ? $actor->profile_id : null;
-        if ($profileId === null || $tenantId === null || $tenantId === 0) {
-            return self::error(401, 'Unauthorized', 'Sign in to read the data feed.');
-        }
-        return ['tenant' => $tenantId, 'profile' => $profileId, 'can' => ($this->permissionsFor)($profileId, $tenantId)];
+        return array_values(array_filter(
+            $this->datasets->readableBy($caller->permissions()),
+            static fn (FeedDataset $d): bool => $caller->covers($d->entitySet())
+        ));
     }
 
-    /** @param callable(string, int|null=): bool $can */
-    private function readable(string $name, callable $can): ?FeedDataset
+    private function readable(string $name, FeedCaller $caller): ?FeedDataset
     {
         $dataset = $this->datasets->get($name);
 
-        return $dataset !== null && $can($dataset->requiredPermission()) ? $dataset : null;
+        return $dataset !== null && $caller->covers($name) && $caller->can($dataset->requiredPermission()) ? $dataset : null;
+    }
+
+    private static function refused(FeedRefusal $refusal): Response
+    {
+        $headers = [];
+        if ($refusal->retryAfter !== null) {
+            $headers['Retry-After'] = (string) $refusal->retryAfter;
+        }
+        if ($refusal->challenge) {
+            $headers['WWW-Authenticate'] = 'Basic realm="Whity data feed", charset="UTF-8"';
+        }
+        $response = self::error($refusal->status, $refusal->code, $refusal->message);
+
+        return $headers === [] ? $response : $response->withHeaders($headers);
     }
 
     // ── the wire ───────────────────────────────────────────────────────
