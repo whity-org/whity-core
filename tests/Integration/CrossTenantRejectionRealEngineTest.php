@@ -2982,8 +2982,14 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         );
         $payments = new \Whity\Core\Accounting\Payments($db, $books, $ledger, $invoices, new \Whity\Database\SequenceCounters($this->pdo));
         $this->pdo->exec("INSERT INTO contacts (tenant_id, name, is_customer, is_supplier) VALUES (1, 'Feed Cafe', true, false), (1, 'Feed Gone', true, false)");
-        $customerA = (int) $this->pdo->query("SELECT id FROM contacts WHERE tenant_id = 1 AND name = 'Feed Cafe'")->fetchColumn();
-        $goneA = (int) $this->pdo->query("SELECT id FROM contacts WHERE tenant_id = 1 AND name = 'Feed Gone'")->fetchColumn();
+        $idOf = function (string $name): int {
+            $found = $this->pdo->prepare('SELECT id FROM contacts WHERE tenant_id = 1 AND name = :name');
+            $found->execute([':name' => $name]);
+
+            return (int) $found->fetchColumn();
+        };
+        $customerA = $idOf('Feed Cafe');
+        $goneA = $idOf('Feed Gone');
         $draft = $invoices->create(self::TENANT_A, null, ['contact_id' => $customerA, 'lines' => [['description' => 'Cake', 'unit_price_minor' => 500, 'ou_id' => 10]]])['invoice'];
         $invoices->update(self::TENANT_A, $draft['id'], ['lines' => [['description' => 'Bread', 'unit_price_minor' => 700, 'ou_id' => 10]]]);
         $invoices->issue(self::TENANT_A, $draft['id'], null);
