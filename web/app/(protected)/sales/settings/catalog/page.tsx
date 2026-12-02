@@ -78,7 +78,7 @@ export default function ProposalCatalogsPage() {
                     {catalog.currency}
                   </bdi>
                   {t('proposals.catalogs.count', 'Options: {count}', { count: catalog.option_count ?? 0 })}
-                  <Icon name="chevron-right" className="rtl:rotate-180" />
+                  <Icon name="chevron-right" />
                 </span>
               </Link>
             </li>

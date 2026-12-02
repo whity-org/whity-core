@@ -273,7 +273,7 @@ function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onCha
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="option-group" className="text-xs font-medium">
+            <label htmlFor="option-group" className="text-xs font-semibold">
               {t('proposals.option.group', 'Phase or heading')}
             </label>
             <Select value={group === null ? undefined : String(group)} onValueChange={(v) => setGroup(Number(v))} disabled={disabled}>
@@ -293,7 +293,7 @@ function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onCha
           </div>
           {live ? (
             <div className="space-y-1.5">
-              <span className="text-xs font-medium">{t('proposals.option.key', 'Key')}</span>
+              <span className="text-xs font-semibold">{t('proposals.option.key', 'Key')}</span>
               <p className="flex min-h-10 items-center">
                 <bdi dir="ltr" className="font-mono">
                   {live.key}
@@ -333,7 +333,7 @@ function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onCha
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="option-pricing" className="text-xs font-medium">
+            <label htmlFor="option-pricing" className="text-xs font-semibold">
               {t('proposals.option.pricing', 'Priced by')}
             </label>
             <Select value={form.pricing} onValueChange={(v) => set({ pricing: v === 'fixed' ? 'fixed' : 'hours' })} disabled={disabled}>
@@ -359,7 +359,7 @@ function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onCha
             />
           ) : (
             <div className="space-y-1.5">
-              <label htmlFor="option-fixed" className="text-xs font-medium">
+              <label htmlFor="option-fixed" className="text-xs font-semibold">
                 {t('proposals.option.price', 'Price')}
               </label>
               <MoneyInput id="option-fixed" currency={catalog.currency} value={form.fixed} disabled={disabled} onValueChange={(fixed) => set({ fixed })} />
@@ -592,7 +592,7 @@ function Chosen({
   const t = useTranslation('admin');
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-xs font-medium">
+      <label htmlFor={id} className="text-xs font-semibold">
         {label}
       </label>
       <p className="text-sm text-muted-foreground">{hint}</p>

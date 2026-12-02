@@ -146,13 +146,13 @@ export function PriceSheet({ entry, canWrite, onClose, onSaved }: { entry?: Prop
               onChange={(e) => set({ currency: e.target.value.toUpperCase() })}
             />
             <div className="space-y-1.5">
-              <label htmlFor="price-amount" className="text-xs font-medium">
+              <label htmlFor="price-amount" className="text-xs font-semibold">
                 {t('proposals.price.amount', 'Price')}
               </label>
               <MoneyInput id="price-amount" currency={currency} value={form.price} onValueChange={(price) => set({ price })} />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="price-unit" className="text-xs font-medium">
+              <label htmlFor="price-unit" className="text-xs font-semibold">
                 {t('proposals.price.unit', 'Paid')}
               </label>
               <Select value={unit} onValueChange={(v) => setUnit(v as PriceUnit)} disabled={!canWrite}>
@@ -180,7 +180,7 @@ export function PriceSheet({ entry, canWrite, onClose, onSaved }: { entry?: Prop
               onChange={(e) => set({ introMonths: e.target.value })}
             />
             <div className="space-y-1.5">
-              <label htmlFor="price-renewal" className="text-xs font-medium">
+              <label htmlFor="price-renewal" className="text-xs font-semibold">
                 {t('proposals.price.renewal', 'Price after that')}
               </label>
               <MoneyInput id="price-renewal" currency={currency} value={form.renewal} onValueChange={(renewal) => set({ renewal })} />
@@ -229,7 +229,7 @@ export function PriceSheet({ entry, canWrite, onClose, onSaved }: { entry?: Prop
             )}
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="price-note" className="text-xs font-medium">
+            <label htmlFor="price-note" className="text-xs font-semibold">
               {t('proposals.price.note', 'Note')}
             </label>
             <Textarea id="price-note" rows={2} maxLength={1000} value={form.note} onChange={(e) => set({ note: e.target.value })} />

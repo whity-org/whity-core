@@ -44,7 +44,7 @@ export function BilingualField({
 
   return (
     <fieldset className="space-y-1.5" disabled={disabled}>
-      <legend className="text-xs font-medium">{label}</legend>
+      <legend className="text-xs font-semibold">{label}</legend>
       {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {languages.map(({ code, dir, name }) => {
