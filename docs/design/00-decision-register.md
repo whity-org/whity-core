@@ -1287,5 +1287,44 @@ The owner, 1 December 2026, asked how Power BI and similar standards plug into t
 | DF.19 | First datasets | Money first (Invoices, InvoiceLines, Payments, Contacts, Branches, Accounts), then CRM and bookings (Q2) |
 | DF.20 | Google tools | Signed, revocable CSV links per dataset for Google Sheets and Looker Studio (Q5) |
 
+## Marketplace building blocks (proposed 2 December 2026)
+
+Specified in section 45 (`45-marketplace-building-blocks.md`, WHIT-1473): the core blocks that let marketplace-style apps (delivery, classifieds, home services, recipes, profiles, loyalty, rentals) be built as plugins without changing core. **Proposed, not decided**: every row waits for the owner's answers to section 45 §16.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| MK.1 | The rule | A block is core when two or more verticals need it; one vertical's need is its plugin; anything calling an outside service is an adapter behind a core interface, so core runs with none installed |
+| MK.2 | Platform | A platform is a row (`platforms`) owned by one workspace, over many vendor workspaces; it is not tenant 0 and not a new kind of tenant (Q1, Q11) |
+| MK.3 | Platform predicate | Tables a platform owner reads across vendors carry `platform_id` and are listed in `PlatformSharedTables`; the tenant guard accepts a literal `platform_id` predicate only on those |
+| MK.4 | What the owner sees | Vendor name, status, plan, platform orders, ledger, statements, posts and reviews; never a vendor's books, contacts, staff, chats or off-platform sales |
+| MK.5 | Vendor sign-up | `/@platform/sell`, Whity ID, a new or owned workspace, a core form, verification if required; join mode closed, approval or open; approval is a person's act on Waiting for you |
+| MK.6 | Rules and plans | Typed, append-only platform rules from core and plugins; plans a platform sells its vendors go through the subscription path with the platform owner as seller; one platform per workspace at first (Q10) |
+| MK.7 | One customer | The person is one profile; `platform_customers` and append-only `customer_consents`; inside each vendor the customer stays a contact |
+| MK.8 | Sharing | A vendor sees what fulfils its own orders until 30 days after closing; marketing needs consent per vendor; other vendors see nothing (Q4) |
+| MK.9 | Catalogue | Listings make inventory items and variants sellable, with media, add-ons, substitutions; `opening_hours` is one generic table for branches, listings and zones |
+| MK.10 | State machine | A core service for orders, field jobs, posts and reviews; plugins add namespaced states and transitions, never remove core's; every transition logged, vetoable and an event |
+| MK.11 | Orders | One order per vendor under one checkout; gapless numbers per vendor; inventory sales orders built on `ord_orders` (Q5) |
+| MK.12 | Gateway interface | `PaymentGateway` (intents, capture now or later, void, refund, signed webhooks) for a workspace's customers; `PaymentProviderAdapter` and `BillingPortal` keep their jobs; Whity Pay implements all |
+| MK.13 | Local payments | A Jordanian card gateway (Q2) and CliQ are paid adapters; cash on delivery is core |
+| MK.14 | Capture later | Authorise at order, capture on completion or confirmation, void on cancel; methods without holds are hidden for such orders |
+| MK.15 | Platform ledger | Double entry, append-only, hash-chained sub-ledger of who owes whom; named flows from core and plugins; `Money::allocate()`; never inside a vendor's books |
+| MK.16 | No stored balance | No wallet, top-up, gift card or store credit in core; refunds to the original method; points never cash out |
+| MK.17 | Statements and payouts | Per vendor and mover per period; payout runs approved by a person; sent through a payout rail or a bank file; agents only draft |
+| MK.18 | Who takes the money | The platform owner is seller of record for platform orders, with its own legal footing (Q6) |
+| MK.19 | Maps | `MapProvider`: straight line in core, OpenStreetMap adapter, Google Maps paid (Q9) |
+| MK.20 | Zones | GeoJSON polygons with a bounding box; point-in-polygon in PHP; no PostGIS dependency |
+| MK.21 | Movers | Online, offline, busy; location only while online; locations kept 30 days |
+| MK.22 | Field jobs | `field_job` (not `job`, which is a background job); stops, offers, proofs; manual, broadcast and nearest-first strategies; plugins add types and strategies |
+| MK.23 | Realtime | A core hub on Mercure with long polling as fallback; topic tokens per subscriber; chat moves onto it (Q7) |
+| MK.24 | Conversations | On any registered resource type; guests from other workspaces and customers; owned by one workspace; numbers never shown |
+| MK.25 | Notifications and messaging | Native push as a core transport; quiet hours; phone one-time-code sign-in and templates through `MessageChannel` |
+| MK.26 | Posts | Plugin-registered post types on `DataType` with fields, media, location, price, expiry and moderation; follows and a feed |
+| MK.27 | Search and reviews | One search index across workspaces with a Postgres backend (Q8); reviews on any object, buyers only if the platform says so |
+| MK.28 | Moderation | One queue for reports, pre-moderated posts and verification; Verified badges say what and until when; hiding is tier 2 for agents |
+| MK.29 | Loyalty | Points and stamps, append-only, funder recorded on each earn; redeeming is a promotion, never cash; wallet passes an adapter |
+| MK.30 | Reports | Vendor and platform report sources; datasets added to the section 43 feed through `FeedDatasets`; section 43 unchanged |
+| MK.31 | Mobile shell | One Whity app with role modes and server-driven plugin screens; white-label builds are configuration; store ownership decided before client builds; client native modules wait for the business model (Q3) |
+| MK.32 | SDK | Every new contract additive in SDK 1.x, with a contract test and a fake; plugins declare running costs; build order MK1–MK15, each asking the orchestrator for migration numbers and an SDK minor |
+
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.
