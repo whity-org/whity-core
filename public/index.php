@@ -8197,6 +8197,11 @@ if ($isWorker) {
     error_log("[FrankenPHP Worker] Booting...");
     $hookManager->dispatch('worker.boot', []);
 
+    // #2519: track the shared plugin-topology epoch so admin plugin mutations
+    // on one FrankenPHP worker converge across the rest of the fleet.
+    $pluginTopologyEpoch = new \Whity\Core\Plugin\PluginTopologyEpoch($globalSettingsRepository);
+    $workerPluginEpoch = $pluginTopologyEpoch->current();
+
     // Get max requests from env
     $maxRequests = (int)($_ENV['MAX_REQUESTS'] ?? $_SERVER['MAX_REQUESTS'] ?? 0);
 
@@ -8206,7 +8211,7 @@ if ($isWorker) {
         // are gated behind development/DEBUG. Decision is computed once per
         // iteration and captured by the request closure below.
         $logLifecycle = WorkerRuntime::shouldLogLifecycle($_ENV);
-        $keepRunning = \frankenphp_handle_request(static function () use ($kernel, $hookManager, $pluginLoader, $db, $logLifecycle, $securityHeaders, $errorTracker, $tenantManifestHost, $documentFieldRegistry, $publicFormGate, $codePluginActivation) {
+        $keepRunning = \frankenphp_handle_request(static function () use ($kernel, $hookManager, $pluginLoader, $db, $logLifecycle, $securityHeaders, $errorTracker, $tenantManifestHost, $documentFieldRegistry, $publicFormGate, $codePluginActivation, $pluginTopologyEpoch, &$workerPluginEpoch) {
             try {
                 // Dispatch request start hook
                 if ($logLifecycle) {
@@ -8222,9 +8227,12 @@ if ($isWorker) {
                 // WC-160: development only. In any other env a file dropped into
                 // plugins/ must NOT start executing on the next request (deploy-
                 // less code execution); changes take effect via restart/deploy or
-                // an explicit, RBAC-protected admin action.
+                // an explicit, RBAC-protected admin action — which bumps the shared
+                // topology epoch (#2519) so sibling workers converge cleanly.
                 if (($_ENV['APP_ENV'] ?? 'production') === 'development') {
                     $pluginLoader->reload();
+                } else {
+                    $pluginTopologyEpoch->syncIfStale($pluginLoader, $workerPluginEpoch);
                 }
 
                 // Create request from PHP superglobals
