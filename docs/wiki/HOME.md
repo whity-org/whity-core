@@ -86,6 +86,13 @@ each other. See [Deployment Guide](DEPLOYMENT_GUIDE.md) and [Core Update](Core-U
 
 ## License
 
-AGPL-3.0-only with the Whity Plugin Exception (free software; plugins MIT)
+AGPL for everyone, or a commercial licence: contact us. Whity Core is AGPL-3.0-only with the Whity Plugin Exception (free software; plugins MIT). A commercial licence is available for anyone the AGPL doesn't suit.
 
-Commercial licensing: amroksaleh@gmail.com
+Commercial licensing, offers and meetings: amroksaleh@gmail.com
+
+## Team
+
+Whity is a full-time team of two:
+
+- **Amro Saleh**: founder and maintainer. Leads the product and the code.
+- **Bader Tamimi**: full time, runs business and finance. That covers paperwork, legal matters, commercial licences, offers and meetings.

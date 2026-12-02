@@ -32,8 +32,12 @@ Read the markdown directly if you prefer — architecture, deployment, and
 developer guides all live there. The GitHub wiki mirrors `docs/wiki/` as well
 (see `.github/workflows/sync-wiki.yml`).
 
-## Commercial support
+## Commercial support, licences and offers
 
 There is no paid support tier today. If you need dedicated help (custom
-deployment, plugin development, integration work), reach out to
-**amroksaleh@gmail.com**.
+deployment, plugin development, integration work), a commercial licence, or an
+offer, reach out to **amroksaleh@gmail.com**.
+
+Business, finance, legal matters, offers and meetings are handled by **Bader
+Tamimi**, who works on Whity full time. Product and technical questions go to
+**Amro Saleh**. See [Team](README.md#team).
