@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.186
+
+THE PROPOSAL CATALOG AND PRICE BOOK (design section 44 §4, §9, PQ.3-PQ.5, PQ.15-PQ.17): `Proposals\Catalog`, a host service from the container, reads the workspace's proposal catalogs (`catalogs()`), one catalog with its groups, options (each with its current published version) and templates (`catalog()`), and any option version (`version()`); `Proposals\PriceBook` reads the provider price book with each price's source, checked day, `stale` and `missing_price` (`entries()`, `entry()`). Refusals throw `Proposals\ProposalsRejected`. New events `proposals.option.published` and `proposals.price.checked`, each with its `.async` twin. Core: `prop_catalogs`, `prop_groups`, `prop_options`, `prop_option_versions` (a published version never changes), `prop_option_links`, `prop_templates`, `prop_price_entries`, `prop_price_checks` (append-only), `prop_option_costs`, routes under `/api/proposals`, permissions `proposals:read`, `proposals:write`, `proposals:catalog` and `proposals:rates` (WHIT-1472).
+
+Purely additive: two new interfaces only the host implements, one new class and two new events.
+
 ## 1.185
 
 THE TIME LOG (design section 44 §6, PQ.10; owner, 2 Dec 2026, Q2: a minimal core time log): `Time\TimeEntries`, a host service from the container, logs the acting person's own minutes on a day against a time code as a person with `time:log` (`log()`, idempotent by your `externalRef`; a day holds at most 24 hours, a closed code takes no new time), reads a person's entries between two days (`forPerson()`) and the workspace's open codes (`codes()`), as `Time\TimeEntry`; refusals throw `Time\TimeRejected` with a stable reason. New event `time.entry.logged`, with its `.async` twin. Core: `time_codes` and `time_entries`, routes under `/api/time` (codes, entries, a timer, a summary per person and per code), permissions `time:log` and `time:read:all` (WHIT-1466).

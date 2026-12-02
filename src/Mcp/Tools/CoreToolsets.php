@@ -139,6 +139,11 @@ final class CoreToolsets
             'titleAr'     => 'سجل الوقت',
             'description' => 'Hours people log against codes, a timer, and totals per person and per code.',
         ],
+        'core.proposals' => [
+            'title'       => 'Proposals',
+            'titleAr'     => 'عروض المشاريع',
+            'description' => 'The option catalog proposals are built from, its templates, and the provider price book with sources and dates.',
+        ],
         'core.settings' => [
             'title'       => 'Workspace settings',
             'titleAr'     => 'إعدادات مساحة العمل',
@@ -205,6 +210,7 @@ final class CoreToolsets
         'data-types'               => 'core.taxonomy',
         'time-windows'             => 'core.time',
         'time-log'                 => 'core.timelog',
+        'proposals'                => 'core.proposals',
         'settings'                 => 'core.settings',
         'branding'                 => 'core.settings',
         'theme'                    => 'core.settings',

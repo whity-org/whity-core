@@ -549,6 +549,11 @@ final class CorePermissions
     // Time log (WHIT-1466, design section 44 §6, PQ.10).
     public const TIME_LOG = 'time:log';
     public const TIME_READ_ALL = 'time:read:all';
+    // Proposals (WHIT-1472, design section 44 §12).
+    public const PROPOSALS_READ = 'proposals:read';
+    public const PROPOSALS_WRITE = 'proposals:write';
+    public const PROPOSALS_CATALOG = 'proposals:catalog';
+    public const PROPOSALS_RATES = 'proposals:rates';
     // ACCOUNTING (migrations 344-346, WHIT-1318, design section 32). Read goes
     // to the roles that run the workspace; posting, closing and the settings
     // to the roles holding settings:write, and to each workspace's Accountant
@@ -740,6 +745,10 @@ final class CorePermissions
             self::LEADS_WRITE,
             self::TIME_LOG,
             self::TIME_READ_ALL,
+            self::PROPOSALS_READ,
+            self::PROPOSALS_WRITE,
+            self::PROPOSALS_CATALOG,
+            self::PROPOSALS_RATES,
             self::ACCOUNTING_READ,
             self::ACCOUNTING_POST,
             self::ACCOUNTING_CLOSE,

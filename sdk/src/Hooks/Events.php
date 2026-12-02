@@ -691,6 +691,24 @@ final class Events
     public const TIME_ENTRY_LOGGED = 'time.entry.logged';
     public const TIME_ENTRY_LOGGED_ASYNC = 'time.entry.logged.async';
 
+    // ---- proposals (SDK 1.186, WHIT-1472, design section 44 §4, §9) ----
+    /**
+     * An option's draft was published: it can never change again and new
+     * proposals use it (SDK 1.186). Payload: `tenant_id`, `catalog_id`,
+     * `option_id`, `key`, `version_id`, `version`, `default_minutes`,
+     * `acting_profile_id`.
+     */
+    public const PROPOSALS_OPTION_PUBLISHED = 'proposals.option.published';
+    public const PROPOSALS_OPTION_PUBLISHED_ASYNC = 'proposals.option.published.async';
+    /**
+     * A price-book entry was added, or its price, renewal price, source or
+     * checked day changed (SDK 1.186). Payload: `tenant_id`, `entry_id`,
+     * `provider`, `price_minor` (null when not known yet),
+     * `renewal_price_minor`, `currency`, `checked_on`, `acting_profile_id`.
+     */
+    public const PROPOSALS_PRICE_CHECKED = 'proposals.price.checked';
+    public const PROPOSALS_PRICE_CHECKED_ASYNC = 'proposals.price.checked.async';
+
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**
      * An owner closed a commission period: its totals are frozen. Payload:
