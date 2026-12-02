@@ -711,6 +711,17 @@ final class TenantOwnedTables
         // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
         'time_codes' => '381_create_time_log.php',
         'time_entries' => '381_create_time_log.php',
+        // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;
+        // published option versions and price checks never change (triggers).
+        'prop_catalogs' => '382_create_proposal_catalog.php',
+        'prop_groups' => '382_create_proposal_catalog.php',
+        'prop_options' => '382_create_proposal_catalog.php',
+        'prop_option_versions' => '382_create_proposal_catalog.php',
+        'prop_option_links' => '382_create_proposal_catalog.php',
+        'prop_templates' => '382_create_proposal_catalog.php',
+        'prop_price_entries' => '386_create_proposal_price_book.php',
+        'prop_price_checks' => '386_create_proposal_price_book.php',
+        'prop_option_costs' => '386_create_proposal_price_book.php',
         // Accounting (WHIT-1318, design section 32). Every query binds tenant_id;
         // acc_entries and acc_lines are append-only (a trigger refuses UPDATE and DELETE).
         'acc_books' => '344_create_accounting_chart.php',

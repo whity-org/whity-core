@@ -13413,6 +13413,304 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proposals/catalogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List proposal catalogs
+         * @description What the business offers in proposals, one catalog per line of business, with its currency, pricing rules and how many options it has.
+         */
+        get: operations["get_api_v1_proposals_catalogs"];
+        put?: never;
+        /**
+         * Add a proposal catalog
+         * @description A name, its currency (the workspace's by default) and its pricing rules.
+         */
+        post: operations["post_api_v1_proposals_catalogs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/catalogs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a catalog with its groups, options and templates
+         * @description Each option comes with its current published version (what new proposals use) and the number of its draft, if one waits.
+         */
+        get: operations["get_api_v1_proposals_catalogs_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a catalog, change its pricing rules or archive it
+         * @description The currency stays. New rules apply to proposals priced afterwards.
+         */
+        patch: operations["patch_api_v1_proposals_catalogs_id"];
+        trace?: never;
+    };
+    "/api/v1/proposals/catalogs/{id}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a phase or a heading to a catalog
+         * @description A phase (`is_phase`) is sold as its own contract; a heading only groups options.
+         */
+        post: operations["post_api_v1_proposals_catalogs_id_groups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/catalogs/{id}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an option, as a first draft
+         * @description A stable key, its group, and its first draft: what it includes, excludes and its accepted limits in English and Arabic, its hours or fixed price, what it needs. Publish it to use it.
+         */
+        post: operations["post_api_v1_proposals_catalogs_id_options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/catalogs/{id}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a proposal template
+         * @description A starting point: the options picked (by key, with hours if different), the terms, the payment terms and how many days it is valid.
+         */
+        post: operations["post_api_v1_proposals_catalogs_id_templates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change or archive a group
+         * @description A group with options in it can't be archived until they move.
+         */
+        patch: operations["patch_api_v1_proposals_groups_id"];
+        trace?: never;
+    };
+    "/api/v1/proposals/options/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an option with its draft and versions
+         * @description Every published version newest first (they never change) and the draft, if one waits.
+         */
+        get: operations["get_api_v1_proposals_options_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Move an option or archive it
+         * @description Its group, its place, or archived. What it says changes through its draft.
+         */
+        patch: operations["patch_api_v1_proposals_options_id"];
+        trace?: never;
+    };
+    "/api/v1/proposals/options/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Throw away an option's draft
+         * @description Only for an option that has a published version; archive one that never had.
+         */
+        delete: operations["delete_api_v1_proposals_options_id_draft"];
+        options?: never;
+        head?: never;
+        /**
+         * Write an option's draft
+         * @description Makes a draft from the current version when there is none, then sets what is given. Published versions never change.
+         */
+        patch: operations["patch_api_v1_proposals_options_id_draft"];
+        trace?: never;
+    };
+    "/api/v1/proposals/options/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish an option's draft
+         * @description It becomes the version new proposals use and never changes again. Needs English and Arabic wherever there is text, the default hours (or the fixed price), and no needs going round in a circle.
+         */
+        post: operations["post_api_v1_proposals_options_id_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/price-book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the provider price book
+         * @description Outside providers' prices with where they came from and when they were checked. `stale` marks one checked more than 90 days ago (or never); `missing_price` one with no price yet, for a person to fill in.
+         */
+        get: operations["get_api_v1_proposals_price_book"];
+        put?: never;
+        /**
+         * Add a provider price
+         * @description The provider, the item, its unit and price (null when not known yet), free tier, renewal price, the web address it was read from and the day it was checked.
+         */
+        post: operations["post_api_v1_proposals_price_book"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/price-book/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a provider price */
+        get: operations["get_api_v1_proposals_price_book_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a provider price or archive it
+         * @description A new price, renewal price, source or checked day is recorded as a check by you.
+         */
+        patch: operations["patch_api_v1_proposals_price_book_id"];
+        trace?: never;
+    };
+    "/api/v1/proposals/price-book/{id}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the checks of a provider price
+         * @description Every price, renewal price, source and day it was checked, newest first. They never change.
+         */
+        get: operations["get_api_v1_proposals_price_book_id_checks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change or archive a template */
+        patch: operations["patch_api_v1_proposals_templates_id"];
+        trace?: never;
+    };
+    "/api/v1/proposals/versions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one option version
+         * @description What a proposal item points at: the frozen text, hours, needs and running costs.
+         */
+        get: operations["get_api_v1_proposals_versions_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public-form-keys": {
         parameters: {
             query?: never;
@@ -28283,6 +28581,544 @@ export interface components {
         };
         PromotionResponse: {
             data: components["schemas"]["Promotion"];
+        };
+        ProposalCatalog: {
+            id: number;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            currency: string;
+            archived_at: string | null;
+            /** @description On the list: its options that are not archived. */
+            option_count?: number;
+            /** @description On a single catalog. */
+            groups?: components["schemas"]["ProposalGroup"][];
+            /** @description On a single catalog. */
+            options?: components["schemas"]["ProposalOption"][];
+            /** @description On a single catalog. */
+            templates?: components["schemas"]["ProposalTemplate"][];
+            /** @description Prices round to this step, in the currency's smallest unit: 5000 rounds JOD to 5.000. 0 for no rounding. */
+            round_to_minor: number;
+            /** @description What work shared with another picked option still costs, in basis points: 4000 = 40%. */
+            reuse_share_bp: number;
+            /** @description The most a credit from earlier paid work may take off an option: 6000 = 60%. */
+            credit_cap_bp: number;
+            /** @description Yearly care as a share of the build price, or null for none. */
+            care_bp: number | null;
+        };
+        ProposalCatalogRequest: {
+            /** @description The catalog's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            name: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description Three letters; the workspace's when left out. It can't change later. */
+            currency?: string;
+            /** @description Prices round to this step, in the currency's smallest unit: 5000 rounds JOD to 5.000. 0 for no rounding. */
+            round_to_minor?: number;
+            /** @description What work shared with another picked option still costs, in basis points: 4000 = 40%. */
+            reuse_share_bp?: number;
+            /** @description The most a credit from earlier paid work may take off an option: 6000 = 60%. */
+            credit_cap_bp?: number;
+            /** @description Yearly care as a share of the build price, or null for none. */
+            care_bp?: number | null;
+        };
+        ProposalCatalogUpdateRequest: {
+            /** @description The catalog's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            name?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description True to archive it, false to bring it back. */
+            archived?: boolean;
+            /** @description Prices round to this step, in the currency's smallest unit: 5000 rounds JOD to 5.000. 0 for no rounding. */
+            round_to_minor?: number;
+            /** @description What work shared with another picked option still costs, in basis points: 4000 = 40%. */
+            reuse_share_bp?: number;
+            /** @description The most a credit from earlier paid work may take off an option: 6000 = 60%. */
+            credit_cap_bp?: number;
+            /** @description Yearly care as a share of the build price, or null for none. */
+            care_bp?: number | null;
+        };
+        ProposalDraftRequest: {
+            /** @description The option's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            name?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description One or two lines on what it is. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            summary?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description What it includes. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            includes?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description What it does not include. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            excludes?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description Its accepted limits. Anything not written is a change request. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            limits?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description `hours` (hours × the rate) or `fixed`. */
+            pricing?: string;
+            /** @description Its default time in minutes, such as 1800 for 30 hours. */
+            default_minutes?: number;
+            /** @description For a fixed price: the price in the catalog currency's smallest unit. */
+            fixed_price_minor?: number | null;
+            /** @description Work shared with other options that have the same key; charged once in a proposal. */
+            feature_key?: string | null;
+            /** @description True when every proposal from this catalog has it. */
+            always_included?: boolean;
+            /** @description Ids of options it needs; picking it adds them. */
+            requires?: number[];
+            /** @description Ids of options it can't be picked with. */
+            replaces?: number[];
+            /** @description The running costs it triggers. */
+            costs?: {
+                /** @description An entry of the price book. */
+                price_entry_id: number;
+                /** @description How many units, 1 by default. */
+                quantity?: number;
+                /** @description What the quantity means, such as "per 1,000 messages a month". Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                quantity_note?: string | {
+                    en?: string;
+                    ar?: string;
+                };
+            }[];
+        };
+        ProposalGroup: {
+            id: number;
+            catalog_id: number;
+            key: string;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            description?: {
+                en?: string;
+                ar?: string;
+            };
+            position: number;
+            /** @description True: sold as its own contract. */
+            is_phase: boolean;
+            colour?: string | null;
+            archived_at: string | null;
+        };
+        ProposalGroupRequest: {
+            /** @description A short key: lowercase letters, digits, dots, dashes or underscores. */
+            key: string;
+            /** @description The group's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            name: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description A line on what is in it. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            description?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description True for a phase sold as its own contract. */
+            is_phase?: boolean;
+            /** @description A colour token's name, such as teal. */
+            colour?: string | null;
+        };
+        ProposalGroupUpdateRequest: {
+            /** @description The group's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            name?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description A line on what is in it. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            description?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description True for a phase sold as its own contract. */
+            is_phase?: boolean;
+            /** @description A colour token name, such as teal. */
+            colour?: string | null;
+            /** @description Its place among the groups, from 0. */
+            position?: number;
+            /** @description True to archive it, false to bring it back. */
+            archived?: boolean;
+        };
+        ProposalOption: {
+            id: number;
+            catalog_id: number;
+            key: string;
+            group_id: number;
+            position: number;
+            current_version_id: number | null;
+            archived_at: string | null;
+            /** @description The published version new proposals use. */
+            current?: components["schemas"]["ProposalOptionVersion"] | null;
+            /** @description In a catalog: the number of the draft waiting, if any. */
+            draft_version?: number | null;
+            /** @description On a single option: its draft. */
+            draft?: components["schemas"]["ProposalOptionVersion"] | null;
+            /** @description On a single option: every published version, newest first. */
+            versions?: components["schemas"]["ProposalOptionVersion"][];
+        };
+        ProposalOptionRequest: {
+            /** @description A short, stable key, such as `android`. */
+            key: string;
+            /** @description The group (phase or heading) it sits in. */
+            group_id: number;
+            /** @description The option's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            name: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description One or two lines on what it is. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            summary?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description What it includes. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            includes?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description What it does not include. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            excludes?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description Its accepted limits. Anything not written is a change request. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            limits?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description `hours` (hours × the rate) or `fixed`. */
+            pricing?: string;
+            /** @description Its default time in minutes, such as 1800 for 30 hours. */
+            default_minutes?: number;
+            /** @description For a fixed price: the price in the catalog currency's smallest unit. */
+            fixed_price_minor?: number | null;
+            /** @description Work shared with other options that have the same key; charged once in a proposal. */
+            feature_key?: string | null;
+            /** @description True when every proposal from this catalog has it. */
+            always_included?: boolean;
+            /** @description Ids of options it needs; picking it adds them. */
+            requires?: number[];
+            /** @description Ids of options it can't be picked with. */
+            replaces?: number[];
+            /** @description The running costs it triggers. */
+            costs?: {
+                /** @description An entry of the price book. */
+                price_entry_id: number;
+                /** @description How many units, 1 by default. */
+                quantity?: number;
+                /** @description What the quantity means, such as "per 1,000 messages a month". Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                quantity_note?: string | {
+                    en?: string;
+                    ar?: string;
+                };
+            }[];
+        };
+        ProposalOptionUpdateRequest: {
+            /** @description The group (phase or heading) to move it to. */
+            group_id?: number;
+            /** @description Its place in its group, from 0. */
+            position?: number;
+            /** @description True to archive it, false to bring it back. */
+            archived?: boolean;
+        };
+        ProposalOptionVersion: {
+            id: number;
+            option_id: number;
+            version: number;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            summary?: {
+                en?: string;
+                ar?: string;
+            };
+            includes?: {
+                en?: string;
+                ar?: string;
+            };
+            excludes?: {
+                en?: string;
+                ar?: string;
+            };
+            limits?: {
+                en?: string;
+                ar?: string;
+            };
+            pricing: string;
+            default_minutes: number;
+            fixed_price_minor?: number | null;
+            feature_key?: string | null;
+            always_included: boolean;
+            requires: {
+                option_id: number;
+                key: string;
+            }[];
+            replaces: {
+                option_id: number;
+                key: string;
+            }[];
+            costs: {
+                price_entry_id: number;
+                provider: string;
+                item: string;
+                quantity: number;
+                quantity_note?: {
+                    en?: string;
+                    ar?: string;
+                };
+            }[];
+            /** @description Null for a draft; once set, the version never changes. */
+            published_at: string | null;
+            published_by_profile_id?: number | null;
+            note?: string;
+            agent_id?: number | null;
+        };
+        ProposalPriceCheck: {
+            id: number;
+            old_price_minor?: number | null;
+            new_price_minor: number | null;
+            old_renewal_price_minor?: number | null;
+            new_renewal_price_minor?: number | null;
+            currency: string;
+            source_url: string;
+            checked_on: string | null;
+            checked_by_profile_id?: number | null;
+            checked_by_name?: string | null;
+            agent_id?: number | null;
+            created_at: string;
+        };
+        ProposalPriceEntry: {
+            id: number;
+            items: {
+                en?: string;
+                ar?: string;
+            };
+            checked_days_ago?: number | null;
+            checked_by_profile_id?: number | null;
+            /** @description Checked more than 90 days ago, or never. */
+            stale: boolean;
+            /** @description No price yet: a person fills it in. */
+            missing_price: boolean;
+            /** @description How many options' current versions use it. */
+            used_by: number;
+            archived_at?: string | null;
+            /** @description The company, such as Hostinger. */
+            provider: string;
+            item: string;
+            /** @description `month`, `year`, `once`, `per_1000` or `per_unit`. */
+            unit: string;
+            /** @description The price in the currency's smallest unit, or null when not known yet (a person fills it in; never a guess). */
+            price_minor: number | null;
+            /** @description Three letters, such as USD. */
+            currency: string;
+            /** @description How much is free each period, if any. */
+            free_quantity?: number | null;
+            /** @description What the free amount counts, such as "map loads". */
+            free_unit?: string;
+            /** @description How many months the price is introductory. */
+            intro_months?: number | null;
+            /** @description The price after the introductory months. */
+            renewal_price_minor?: number | null;
+            /** @description A key shared by the sizes of one product, to pick the smallest that fits. */
+            tier_group?: string | null;
+            /** @description This size's capacity, such as 8 for 8 GB. */
+            capacity?: number | null;
+            /** @description What capacity counts, such as "GB RAM". */
+            capacity_unit?: string;
+            /** @description The web address the price was read from. */
+            source_url: string;
+            /**
+             * Format: date
+             * @description The day it was checked, YYYY-MM-DD.
+             */
+            checked_on: string | null;
+            /** @description Anything worth knowing about this price, such as how it is billed. */
+            note?: string;
+        };
+        ProposalPriceEntryRequest: {
+            /** @description The company, such as Hostinger. */
+            provider: string;
+            /** @description What is bought, such as "KVM 2 server". Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            item: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description `month`, `year`, `once`, `per_1000` or `per_unit`. */
+            unit?: string;
+            /** @description The price in the currency's smallest unit, or null when not known yet (a person fills it in; never a guess). */
+            price_minor?: number | null;
+            /** @description Three letters, such as USD. */
+            currency: string;
+            /** @description How much is free each period, if any. */
+            free_quantity?: number | null;
+            /** @description What the free amount counts, such as "map loads". */
+            free_unit?: string;
+            /** @description How many months the price is introductory. */
+            intro_months?: number | null;
+            /** @description The price after the introductory months. */
+            renewal_price_minor?: number | null;
+            /** @description A key shared by the sizes of one product, to pick the smallest that fits. */
+            tier_group?: string | null;
+            /** @description This size's capacity, such as 8 for 8 GB. */
+            capacity?: number | null;
+            /** @description What capacity counts, such as "GB RAM". */
+            capacity_unit?: string;
+            /** @description The web address the price was read from. */
+            source_url?: string;
+            /**
+             * Format: date
+             * @description The day it was checked, YYYY-MM-DD.
+             */
+            checked_on?: string | null;
+            /** @description Anything worth knowing about this price, such as how it is billed. */
+            note?: string;
+        };
+        ProposalPriceEntryUpdateRequest: {
+            /** @description The company, such as Hostinger. */
+            provider?: string;
+            /** @description What is bought, such as "KVM 2 server". Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            item?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description `month`, `year`, `once`, `per_1000` or `per_unit`. */
+            unit?: string;
+            /** @description The price in the currency's smallest unit, or null when not known yet (a person fills it in; never a guess). */
+            price_minor?: number | null;
+            /** @description Three letters, such as USD. */
+            currency?: string;
+            /** @description How much is free each period, if any. */
+            free_quantity?: number | null;
+            /** @description What the free amount counts, such as "map loads". */
+            free_unit?: string;
+            /** @description How many months the price is introductory. */
+            intro_months?: number | null;
+            /** @description The price after the introductory months. */
+            renewal_price_minor?: number | null;
+            /** @description A key shared by the sizes of one product, to pick the smallest that fits. */
+            tier_group?: string | null;
+            /** @description This size's capacity, such as 8 for 8 GB. */
+            capacity?: number | null;
+            /** @description What capacity counts, such as "GB RAM". */
+            capacity_unit?: string;
+            /** @description The web address the price was read from. */
+            source_url?: string;
+            /**
+             * Format: date
+             * @description The day it was checked, YYYY-MM-DD.
+             */
+            checked_on?: string | null;
+            /** @description Anything worth knowing about this price, such as how it is billed. */
+            note?: string;
+            /** @description True to archive it, false to bring it back. */
+            archived?: boolean;
+        };
+        ProposalPublishRequest: {
+            /** @description One line on what changed, such as "Calibrated from 5 projects". */
+            note?: string;
+        };
+        ProposalTemplate: {
+            id: number;
+            catalog_id: number;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            description?: {
+                en?: string;
+                ar?: string;
+            };
+            picks: {
+                key: string;
+                minutes?: number | null;
+            }[];
+            terms?: {
+                en?: string;
+                ar?: string;
+            };
+            payment_terms?: {
+                en?: string;
+                ar?: string;
+            };
+            valid_days: number;
+            position?: number;
+            archived_at: string | null;
+        };
+        ProposalTemplateRequest: {
+            /** @description The template's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            name: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description A line on when to use it. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            description?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description The options it starts with, by key, with minutes when not the default. */
+            picks?: {
+                key: string;
+                minutes?: number | null;
+            }[];
+            /** @description The terms printed on the proposal. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            terms?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description How it is paid, such as 50% on accepting a phase and 50% on its delivery. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            payment_terms?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description How many days a proposal from it is valid; 10 by default. */
+            valid_days?: number;
+        };
+        ProposalTemplateUpdateRequest: {
+            /** @description The template's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            name?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description A line on when to use it. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            description?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description The options it starts with, by key, with minutes when not the default. */
+            picks?: {
+                key: string;
+                minutes?: number | null;
+            }[];
+            /** @description The terms printed on the proposal. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            terms?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description How it is paid, such as 50% on accepting a phase and 50% on its delivery. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+            payment_terms?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description How many days a proposal from it is valid; 10 by default. */
+            valid_days?: number;
+            /** @description True to archive it, false to bring it back. */
+            archived?: boolean;
         };
         PublicBooking: {
             id: number;
@@ -102669,6 +103505,1785 @@ export interface operations {
                 };
             };
             /** @description No such promotion */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_proposals_catalogs: {
+        parameters: {
+            query?: {
+                /** @description `true` to include archived catalogs. */
+                archived?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalCatalog"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_catalogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalCatalogRequest"];
+            };
+        };
+        responses: {
+            /** @description The catalog */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalCatalog"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_proposals_catalogs_id: {
+        parameters: {
+            query?: {
+                /** @description `true` to include archived groups and options. */
+                archived?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalCatalog"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_proposals_catalogs_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalCatalogUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The catalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalCatalog"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_catalogs_id_groups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description The group */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalGroup"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_catalogs_id_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalOptionRequest"];
+            };
+        };
+        responses: {
+            /** @description The option */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalOption"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_catalogs_id_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description The template */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalTemplate"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_proposals_groups_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalGroupUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalGroup"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_proposals_options_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The option */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalOption"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_proposals_options_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalOptionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The option */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalOption"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_proposals_options_id_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The option */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalOption"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_proposals_options_id_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The option */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalOption"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_options_id_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description The option */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalOption"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_proposals_price_book: {
+        parameters: {
+            query?: {
+                /** @description Words in the provider or the item. */
+                q?: string;
+                /** @description `true` for only stale entries and missing prices. */
+                stale?: string;
+                /** @description `true` to include archived entries. */
+                archived?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalPriceEntry"][];
+                        /** @description How many of these are stale. */
+                        stale: number;
+                        /** @description How many have no price yet. */
+                        missing: number;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_price_book: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalPriceEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description The entry */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalPriceEntry"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_proposals_price_book_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalPriceEntry"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_proposals_price_book_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalPriceEntryUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalPriceEntry"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_proposals_price_book_id_checks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalPriceCheck"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_proposals_templates_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalTemplateUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalTemplate"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state: a key already used, no draft, needs in a circle */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_proposals_versions_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalOptionVersion"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;

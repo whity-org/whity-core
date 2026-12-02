@@ -3251,5 +3251,85 @@
   "get_api_time_summary": {
     "en": "Show time per person and code",
     "ar": "عرض الوقت لكل شخص ورمز"
+  },
+  "get_api_proposals_catalogs": {
+    "en": "List proposal catalogs",
+    "ar": "عرض كتالوجات عروض المشاريع"
+  },
+  "post_api_proposals_catalogs": {
+    "en": "Add a proposal catalog",
+    "ar": "إضافة كتالوج لعروض المشاريع"
+  },
+  "get_api_proposals_catalogs_id": {
+    "en": "Show a proposal catalog",
+    "ar": "عرض كتالوج عروض المشاريع"
+  },
+  "patch_api_proposals_catalogs_id": {
+    "en": "Change a proposal catalog",
+    "ar": "تعديل كتالوج عروض المشاريع"
+  },
+  "post_api_proposals_catalogs_id_groups": {
+    "en": "Add a phase or heading",
+    "ar": "إضافة مرحلة أو عنوان"
+  },
+  "patch_api_proposals_groups_id": {
+    "en": "Change a phase or heading",
+    "ar": "تعديل مرحلة أو عنوان"
+  },
+  "post_api_proposals_catalogs_id_options": {
+    "en": "Add a proposal option",
+    "ar": "إضافة بند لعروض المشاريع"
+  },
+  "get_api_proposals_options_id": {
+    "en": "Show a proposal option",
+    "ar": "عرض بند من عروض المشاريع"
+  },
+  "patch_api_proposals_options_id": {
+    "en": "Move or archive a proposal option",
+    "ar": "نقل بند أو أرشفته"
+  },
+  "patch_api_proposals_options_id_draft": {
+    "en": "Write an option’s draft",
+    "ar": "كتابة مسودة بند"
+  },
+  "delete_api_proposals_options_id_draft": {
+    "en": "Throw away an option’s draft",
+    "ar": "حذف مسودة بند"
+  },
+  "post_api_proposals_options_id_publish": {
+    "en": "Publish an option’s draft",
+    "ar": "نشر مسودة بند"
+  },
+  "get_api_proposals_versions_id": {
+    "en": "Show an option version",
+    "ar": "عرض نسخة من بند"
+  },
+  "post_api_proposals_catalogs_id_templates": {
+    "en": "Add a proposal template",
+    "ar": "إضافة قالب لعروض المشاريع"
+  },
+  "patch_api_proposals_templates_id": {
+    "en": "Change a proposal template",
+    "ar": "تعديل قالب عروض المشاريع"
+  },
+  "get_api_proposals_price_book": {
+    "en": "List provider prices",
+    "ar": "عرض أسعار المزوّدين"
+  },
+  "post_api_proposals_price_book": {
+    "en": "Add a provider price",
+    "ar": "إضافة سعر مزوّد"
+  },
+  "get_api_proposals_price_book_id": {
+    "en": "Show a provider price",
+    "ar": "عرض سعر مزوّد"
+  },
+  "patch_api_proposals_price_book_id": {
+    "en": "Change a provider price",
+    "ar": "تعديل سعر مزوّد"
+  },
+  "get_api_proposals_price_book_id_checks": {
+    "en": "Show a provider price’s checks",
+    "ar": "عرض سجل التحقق من سعر مزوّد"
   }
 }

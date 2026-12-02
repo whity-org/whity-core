@@ -66,6 +66,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 |---|---|---|---|
 | `Contacts\Contacts` | List, get, find by field, create and update contacts as the acting person; refusals throw `ContactRejected`. From a plugin, use `$ctx->contacts()` (`Contacts\WorkspaceContacts`, 1.161). | argument | 1.119 |
 | `Crm\PipelineReports` | Read the pipeline's figures: open deals per stage, the forecast by expected close month and the win rate in a period, with money per currency. Reads only. | current | 1.182 |
+| `Proposals\Catalog`, `Proposals\PriceBook` | Read the proposal catalogs, their groups, options with each published version, templates, and the provider price book with sources, checked days, stale and missing prices; refusals throw `ProposalsRejected`. | current | 1.186 |
 | `Time\TimeEntries` | Log the acting person's own time against a time code (idempotent by your reference), read one person's entries between two days and the workspace's open codes, as a person with `time:log`; refusals throw `TimeRejected`. | current | 1.185 |
 | `Crm\Leads` | Capture leads (idempotent by your reference, with where they came from), list and read them, convert one into a contact, a company and a deal, or mark it not a fit, as the acting person with `leads:write` (and `deals:write` for the deal). | current | 1.181 |
 | `Crm\Activities` | Log notes, calls, emails, meetings and tasks on a deal or a contact, plan next steps and mark them done, as the acting person with `deals:write`; read a deal's activities. | current | 1.180 |

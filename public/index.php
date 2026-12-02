@@ -6275,6 +6275,35 @@ $router->register('GET',    '/api/time/timer',                  [$timeLogHandler
 $router->register('POST',   '/api/time/timer/start',            [$timeLogHandler, 'startTimer'],  null, null, CorePermissions::TIME_LOG);
 $router->register('POST',   '/api/time/timer/stop',             [$timeLogHandler, 'stopTimer'],   null, null, CorePermissions::TIME_LOG);
 $router->register('GET',    '/api/time/summary',                [$timeLogHandler, 'summary'],     null, null, CorePermissions::TIME_LOG);
+// WHIT-1472: the proposal option catalog and the provider price book (design section 44 §4, §9).
+$proposalCatalog = new \Whity\Core\Proposals\Catalog($inventoryDb, $inventoryItems->currencyFor(...), $hookManager);
+$proposalPriceBook = new \Whity\Core\Proposals\PriceBook($inventoryDb, $hookManager);
+\Whity\register_service(\Whity\Core\Proposals\Catalog::class, $proposalCatalog); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Core\Proposals\PriceBook::class, $proposalPriceBook); // @phpstan-ignore-line
+$proposalsCatalogHost = new \Whity\Core\Proposals\Host\HostProposalsCatalog($proposalCatalog, $proposalPriceBook);
+\Whity\register_service(\Whity\Sdk\Proposals\Catalog::class, $proposalsCatalogHost); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Proposals\PriceBook::class, $proposalsCatalogHost); // @phpstan-ignore-line
+$proposalsCatalogHandler = new \Whity\Api\ProposalsCatalogApiHandler($proposalCatalog, $proposalPriceBook);
+$router->register('GET',    '/api/proposals/catalogs',                         [$proposalsCatalogHandler, 'catalogs'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('POST',   '/api/proposals/catalogs',                         [$proposalsCatalogHandler, 'createCatalog'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('GET',    '/api/proposals/catalogs/{id:\d+}',                [$proposalsCatalogHandler, 'catalogShow'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('PATCH',  '/api/proposals/catalogs/{id:\d+}',                [$proposalsCatalogHandler, 'updateCatalog'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('POST',   '/api/proposals/catalogs/{id:\d+}/groups',         [$proposalsCatalogHandler, 'createGroup'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('PATCH',  '/api/proposals/groups/{id:\d+}',                  [$proposalsCatalogHandler, 'updateGroup'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('POST',   '/api/proposals/catalogs/{id:\d+}/options',        [$proposalsCatalogHandler, 'createOption'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('GET',    '/api/proposals/options/{id:\d+}',                 [$proposalsCatalogHandler, 'option'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('PATCH',  '/api/proposals/options/{id:\d+}',                 [$proposalsCatalogHandler, 'updateOption'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('PATCH',  '/api/proposals/options/{id:\d+}/draft',           [$proposalsCatalogHandler, 'saveDraft'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('DELETE', '/api/proposals/options/{id:\d+}/draft',           [$proposalsCatalogHandler, 'discardDraft'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('POST',   '/api/proposals/options/{id:\d+}/publish',         [$proposalsCatalogHandler, 'publish'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('GET',    '/api/proposals/versions/{id:\d+}',                [$proposalsCatalogHandler, 'version'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('POST',   '/api/proposals/catalogs/{id:\d+}/templates',      [$proposalsCatalogHandler, 'createTemplate'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('PATCH',  '/api/proposals/templates/{id:\d+}',               [$proposalsCatalogHandler, 'updateTemplate'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('GET',    '/api/proposals/price-book',                       [$proposalsCatalogHandler, 'priceBook'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('POST',   '/api/proposals/price-book',                       [$proposalsCatalogHandler, 'createPrice'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('GET',    '/api/proposals/price-book/{id:\d+}',              [$proposalsCatalogHandler, 'price'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('PATCH',  '/api/proposals/price-book/{id:\d+}',              [$proposalsCatalogHandler, 'updatePrice'], null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('GET',    '/api/proposals/price-book/{id:\d+}/checks',       [$proposalsCatalogHandler, 'priceChecks'], null, null, CorePermissions::PROPOSALS_READ);
 $inventoryGuard = new \Whity\Core\Inventory\Host\HostInventoryGuard(
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),

@@ -444,6 +444,15 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `time.entry.logged` | `TIME_ENTRY_LOGGED` | observe | 1.185 | `tenant_id`, `entry_id`, `profile_id`, `work_date`, `minutes`, `time_code_id`, `billable`, `source`, `acting_profile_id` | Someone logged time against a code, or stopped a timer (SDK 1.185). |
 | `time.entry.logged.async` | `TIME_ENTRY_LOGGED_ASYNC` | queued | 1.185 |  |  |
 
+### Proposals
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `proposals.option.published` | `PROPOSALS_OPTION_PUBLISHED` | observe | 1.186 | `tenant_id`, `catalog_id`, `option_id`, `key`, `version_id`, `version`, `default_minutes`, `acting_profile_id` | An option was published as a new version, which never changes again (SDK 1.186). |
+| `proposals.option.published.async` | `PROPOSALS_OPTION_PUBLISHED_ASYNC` | queued | 1.186 |  |  |
+| `proposals.price.checked` | `PROPOSALS_PRICE_CHECKED` | observe | 1.186 | `tenant_id`, `entry_id`, `provider`, `price_minor`, `renewal_price_minor`, `currency`, `checked_on`, `acting_profile_id` | A price-book entry was added or its price, renewal price, source or checked day changed (SDK 1.186). |
+| `proposals.price.checked.async` | `PROPOSALS_PRICE_CHECKED_ASYNC` | queued | 1.186 |  |  |
+
 ### Accounting
 
 | Event | Constant | Kind | Since | Payload | Notes |
