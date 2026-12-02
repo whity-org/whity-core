@@ -1,8 +1,8 @@
 # 45 · Marketplace building blocks: apps like delivery, classifieds and loyalty built as plugins, without changing core
 
-**Status: proposed, 2 December 2026 (WHIT-1473). Nothing here is decided until the owner answers section 16.** The register rows are MK.1–MK.32 (section "Marketplace building blocks", proposed). No code is written for this section until the owner approves it.
+**Status: decided by the owner on 2 December 2026 (WHIT-1473): "Accept all (Recommended)", every question in section 16 as recommended.** The register rows are MK.1–MK.32 (section "Marketplace building blocks"). Building starts when the owner opens a milestone lane (section 15); each lane asks the orchestrator for migration numbers and an SDK minor first.
 
-Business model (BM.13–BM.20, 21 November 2026): everything in core is free on every plan and self-hosted; what is paid is seats, volume, and plugins that connect to outside services. In this section that means: the building blocks are core; a card gateway, CliQ, Google Maps, SMS, WhatsApp, wallet passes and ID checks are adapter plugins; delivery, classifieds, home services, recipes and professional profiles are vertical plugins. Whether the **platform layer** itself is core or paid is the owner's call (Q1).
+Business model (BM.13–BM.20, 21 November 2026): everything in core is free on every plan and self-hosted; what is paid is seats, volume, and plugins that connect to outside services. In this section that means: the building blocks are core; a card gateway, CliQ, Google Maps, SMS, WhatsApp, wallet passes and ID checks are adapter plugins; delivery, classifieds, home services, recipes and professional profiles are vertical plugins. The **platform layer** itself is core and free too (Q1, decided).
 
 The starting point is `marketplace-needs-for-whity-core.md` (2 December 2026, outside this repository). It was written while quoting one large marketplace (delivery, classifieds, home services, recipes, professional profiles) and three smaller client apps (loyalty and rentals). This section is not about that client. It asks: **what must core have so that any app of that shape is a set of plugins plus configuration, and no core change?** The test for every block below is the needs file's own rule: *if a vertical needs a core change, the primitive is missing something.*
 
@@ -609,9 +609,9 @@ Nothing is moved in the same PR that adds a block. Each move is its own PR after
 | **Customer area** (section 41) | Gains My orders, addresses and loyalty tabs, and cross-vendor history for a platform's customer. | Existing tabs and `PluginCustomerScreensInterface` are unchanged. |
 | **Messages and team chat** | Linked conversations accept guests; chat moves from polling to the realtime hub. | Polling stays as the fallback; old links (`board`, `meeting`, `record`) keep working. |
 
-## 16. Questions for the owner
+## 16. Questions for the owner (answered 2 December 2026)
 
-Each has a recommendation and alternatives. None is answered here.
+The owner answered **"Accept all (Recommended)"** on 2 December 2026, so each recommendation below is the decision; the alternatives are kept for the record.
 
 1. **Is the platform layer core or paid?**
    **Recommended:** **core and free**, like everything else (BM.13): a platform is volume, so it pays through seats (vendor staff count as seats in their own workspaces) and volume (a per-order or per-vendor meter on Whity Cloud). The paid parts are the adapters it uses (gateways, maps, SMS).
@@ -647,9 +647,9 @@ Each has a recommendation and alternatives. None is answered here.
     **Recommended:** in the platform owner's workspace, as a **Platform** item in Operations, shown only when the workspace owns a platform; never in tenant 0's operator console.
     Alternatives: a separate app area at `/platform`; or inside the operator console on installs that run one platform.
 
-## 17. Register rows (proposed)
+## 17. Register rows (decided)
 
-Rows MK.1–MK.32 are in the decision register, section "Marketplace building blocks (proposed 2 December 2026)".
+Rows MK.1–MK.32 are in the decision register, section "Marketplace building blocks (decided 2 December 2026)".
 
 ## 18. Asks for the brand team
 
