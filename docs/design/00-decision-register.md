@@ -1229,13 +1229,13 @@ The owner, 1 December 2026, chose "CRM pipeline next" after the Money screens. S
 | CR.28 | Agents and SDK | Tools derived from the `/api/crm/*` routes in the `core.crm` toolset; agent writes are proposals (notes and follow-ups tier 1; deals, moves, wins and losses tier 2); a Sales assistant preset; SDK `Pipelines`, `Deals`, `Activities`, `Leads`, `PipelineReports`, events `crm.*`, extension points `WorkspaceActivityKinds` and `WorkspaceTimelineSource` |
 | CR.29 | Later phases | Segments and campaigns (P6) and duplicate merge (P7) get their own spec sections before any build |
 
-## Proposals (proposed 2 December 2026)
+## Proposals (decided 2 December 2026)
 
-Specified in section 44 (`44-proposals.md`, WHIT-1465): fill-in-the-blanks quotes priced from the business's real time and costs, with a versioned option catalog, a provider price book, an approved hourly rate and a calibration loop. Proposed; nothing is built until the owner answers section 13.
+Specified in section 44 (`44-proposals.md`, WHIT-1465): fill-in-the-blanks quotes priced from the business's real time and costs, with a versioned option catalog, a provider price book, an approved hourly rate and a calibration loop. The owner answered section 13 on 2 December 2026 with "Accept all (Recommended)".
 
-| # | Decision | Proposed |
+| # | Decision | Choice |
 | --- | --- | --- |
-| PQ.1 | Words | Proposal (عرض مشروع, name to confirm, Q1), Option (بند), Phase (مرحلة), Includes, Not included, Accepted limits, Needs, Instead of, Shared work, Credit, Hourly rate, Price book, Running costs, Time code |
+| PQ.1 | Words | Proposal (عرض مشروع; agents' proposals become Suggestions, اقتراحات, on screen, Q1), Option (بند), Phase (مرحلة), Includes, Not included, Accepted limits, Needs, Instead of, Shared work, Credit, Hourly rate, Price book, Running costs, Time code |
 | PQ.2 | Core and free | Proposals are core and free on every plan: a quote built from a catalog of service options with a written scope, priced from the business's real costs and hours. Outside price feeds and outside e-signature services are paid integrations |
 | PQ.3 | Versioned options | Each option has frozen, published versions (name, summary, includes, excludes, limits in English and Arabic, hours or fixed price, feature key); editing makes the next version; a sent proposal points at versions and never changes |
 | PQ.4 | Needs and instead of | Options can need other options (picking adds them, removing asks) or replace each other (picking one takes out the other); cycles are refused on publish |
