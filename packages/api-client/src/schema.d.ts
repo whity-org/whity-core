@@ -108335,7 +108335,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @description Who signed, by name. */
+                    name: string;
+                };
+            };
+        };
         responses: {
             /** @description The proposal */
             200: {
@@ -108346,6 +108355,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["Proposal"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Missing or invalid authentication */

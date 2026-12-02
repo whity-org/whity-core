@@ -341,7 +341,7 @@ final class ProposalsApiSchemas
                 'summary' => 'Record a phase signed on paper',
                 'description' => 'Accepts the phase with the scan of the signed copy: PDF, JPG or PNG, up to 20 MB.',
                 'tags' => $tags,
-                'requestBody' => ['required' => true, 'content' => ['multipart/form-data' => ['schema' => ['type' => 'object', 'required' => ['file', 'name'], 'properties' => [
+                'request' => ['required' => true, 'content' => ['multipart/form-data' => ['schema' => ['type' => 'object', 'required' => ['file', 'name'], 'properties' => [
                     'file' => ['type' => 'string', 'format' => 'binary'], 'name' => self::str() + ['description' => 'Who signed, by name.'],
                 ]]]]],
                 'responses' => [200 => self::json('The proposal', $proposal)] + $refused + $notFound + self::auth(),
@@ -544,7 +544,7 @@ final class ProposalsApiSchemas
         $gone = [404 => self::error('This link is not valid any more'), 429 => self::error('Too many requests; Retry-After says when to try again')];
         $token = ['name' => 'token', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'From the link the business sent.'];
         $public = static fn (string $method, string $path, array $schema): array => [
-            'method' => $method, 'path' => $path, 'requiredRole' => null, 'requiredPermission' => null, 'schema' => $schema + ['tags' => ['proposals'], 'security' => []],
+            'method' => $method, 'path' => $path, 'requiredRole' => null, 'requiredPermission' => null, 'schema' => $schema + ['tags' => ['proposals']],
         ];
         $page = [200 => self::json('The proposal', self::data(SchemaBuilder::ref('PublicProposal')))];
         $base = '/api/public/proposals/{token:[a-f0-9]{64}}';
