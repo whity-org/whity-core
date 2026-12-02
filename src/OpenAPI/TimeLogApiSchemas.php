@@ -185,6 +185,7 @@ final class TimeLogApiSchemas
             'TimeTimerRequest' => self::object([
                 'time_code_id' => self::int() + ['description' => 'What the time is for: an open code.'],
                 'note' => self::str() + ['maxLength' => 1000, 'description' => 'What you are working on.'],
+                'work_date' => self::str() + ['format' => 'date', 'description' => 'Your own today, YYYY-MM-DD; the workspace\'s when left out.'],
             ], ['time_code_id']),
             'TimeSummary' => self::object([
                 'from' => self::str(), 'to' => self::str(),
