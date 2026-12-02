@@ -3930,6 +3930,7 @@
         "proposals.option.new": "New option",
         "proposals.option.noHours": "No hours yet",
         "proposals.option.noPrice": "No price yet",
+        "proposals.option.noPrices": "The price book is empty. Add prices there first.",
         "proposals.option.note": "What changed, in a line",
         "proposals.option.price": "Price",
         "proposals.option.pricing": "Priced by",

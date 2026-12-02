@@ -77,6 +77,8 @@ export default function ProposalCatalogPage({ params }: { params: Promise<{ id: 
   const options = catalog?.options ?? [];
   const groups = catalog?.groups ?? [];
   const drafts = options.filter((o) => o.archived_at === null && o.draft).length;
+  // What publishing left behind, until each is published or archived.
+  const stillWaiting = waiting.filter((w) => options.some((o) => o.id === w.option_id && o.archived_at === null && o.draft));
   const refresh = () => void loaded.refetchSilent();
   const optionName = (option: ProposalOption) => name((shownVersion(option)?.names ?? {}) as Record<string, string>, option.key);
 
@@ -192,12 +194,12 @@ export default function ProposalCatalogPage({ params }: { params: Promise<{ id: 
             )}
           </div>
 
-          {waiting.length > 0 && (
+          {stillWaiting.length > 0 && (
             <Alert data-testid="publish-waiting">
               <AlertDescription>
                 <p className="font-medium">{t('proposals.publishReady.waiting', 'These still wait:')}</p>
                 <ul className="mt-1 list-disc space-y-1 ps-5">
-                  {waiting.map((w) => {
+                  {stillWaiting.map((w) => {
                     const option = options.find((o) => o.id === w.option_id);
                     return (
                       <li key={w.option_id}>

@@ -170,7 +170,7 @@ export function CatalogDialog({ catalog, onClose, onSaved }: { catalog?: Proposa
           onChange={(e) => setCurrency(e.target.value.toUpperCase())}
         />
         <div className="space-y-1.5">
-          <label htmlFor="catalog-step" className="text-sm font-medium">
+          <label htmlFor="catalog-step" className="text-xs font-medium">
             {t('proposals.catalog.step', 'Round prices to')}
           </label>
           <MoneyInput id="catalog-step" currency={/^[A-Z]{3}$/.test(currency) ? currency : workspaceCurrency} value={step} onValueChange={setStep} />
@@ -318,7 +318,7 @@ export function TemplateDialog({ catalog, template, onClose, onSaved }: { catalo
       <BilingualField id="template-name" label={t('proposals.option.name', 'Name')} value={name} maxLength={200} onChange={setName} />
       <BilingualField id="template-description" label={t('proposals.template.description', 'When to use it')} value={description} rows={2} maxLength={1000} onChange={setDescription} />
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">{t('proposals.template.options', 'Options it starts with')}</legend>
+        <legend className="text-xs font-medium">{t('proposals.template.options', 'Options it starts with')}</legend>
         {options.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('proposals.template.noOptions', 'The catalog has no options yet.')}</p>
         ) : (

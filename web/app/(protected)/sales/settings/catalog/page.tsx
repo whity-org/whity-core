@@ -86,7 +86,16 @@ export default function ProposalCatalogsPage() {
         </ul>
       )}
 
-      {adding && <CatalogDialog onClose={() => setAdding(false)} onSaved={(catalog) => router.push(`/sales/settings/catalog/${catalog.id}`)} />}
+      {adding && (
+        <CatalogDialog
+          onClose={() => setAdding(false)}
+          onSaved={(catalog) => {
+            // Closed first, so a slow page can't be answered with a second click.
+            setAdding(false);
+            router.push(`/sales/settings/catalog/${catalog.id}`);
+          }}
+        />
+      )}
     </div>
   );
 }

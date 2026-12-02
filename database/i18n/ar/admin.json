@@ -3931,6 +3931,7 @@
         "proposals.option.new": "بند جديد",
         "proposals.option.noHours": "لا ساعات بعد",
         "proposals.option.noPrice": "لا سعر بعد",
+        "proposals.option.noPrices": "دليل الأسعار فارغ. أضف الأسعار إليه أولًا.",
         "proposals.option.note": "ما الذي تغيّر، في سطر",
         "proposals.option.price": "السعر",
         "proposals.option.pricing": "يُسعّر حسب",

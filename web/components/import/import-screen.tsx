@@ -57,7 +57,9 @@ export interface ImportScreenProps {
 function initialOptions(kind: ImportKind): Record<string, OptionValue> {
   const out: Record<string, OptionValue> = {};
   for (const option of kind.options) {
-    out[option.key] = (option.default as OptionValue | undefined) ?? null;
+    // A choice the import needs, with only one answer (the one catalog, the one place), is made already.
+    const only = option.required_unless && option.choices?.length === 1 ? (option.choices[0].value as OptionValue) : null;
+    out[option.key] = (option.default as OptionValue | undefined) ?? only;
   }
   return out;
 }

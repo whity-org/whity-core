@@ -11,7 +11,7 @@
  */
 
 import { useState, type ReactNode } from 'react';
-import { BilingualField } from '@/components/proposals/bits';
+import { BilingualField, OptionCost } from '@/components/proposals/bits';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -273,11 +273,11 @@ function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onCha
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="option-group" className="text-sm font-medium">
+            <label htmlFor="option-group" className="text-xs font-medium">
               {t('proposals.option.group', 'Phase or heading')}
             </label>
             <Select value={group === null ? undefined : String(group)} onValueChange={(v) => setGroup(Number(v))} disabled={disabled}>
-              <SelectTrigger id="option-group">
+              <SelectTrigger id="option-group" className="w-full">
                 <SelectValue placeholder={t('proposals.choose', 'Choose')} />
               </SelectTrigger>
               <SelectContent>
@@ -293,7 +293,7 @@ function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onCha
           </div>
           {live ? (
             <div className="space-y-1.5">
-              <span className="text-sm font-medium">{t('proposals.option.key', 'Key')}</span>
+              <span className="text-xs font-medium">{t('proposals.option.key', 'Key')}</span>
               <p className="flex min-h-10 items-center">
                 <bdi dir="ltr" className="font-mono">
                   {live.key}
@@ -333,11 +333,11 @@ function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onCha
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="option-pricing" className="text-sm font-medium">
+            <label htmlFor="option-pricing" className="text-xs font-medium">
               {t('proposals.option.pricing', 'Priced by')}
             </label>
             <Select value={form.pricing} onValueChange={(v) => set({ pricing: v === 'fixed' ? 'fixed' : 'hours' })} disabled={disabled}>
-              <SelectTrigger id="option-pricing">
+              <SelectTrigger id="option-pricing" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -359,7 +359,7 @@ function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onCha
             />
           ) : (
             <div className="space-y-1.5">
-              <label htmlFor="option-fixed" className="text-sm font-medium">
+              <label htmlFor="option-fixed" className="text-xs font-medium">
                 {t('proposals.option.price', 'Price')}
               </label>
               <MoneyInput id="option-fixed" currency={catalog.currency} value={form.fixed} disabled={disabled} onValueChange={(fixed) => set({ fixed })} />
@@ -421,12 +421,8 @@ function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onCha
                     ) : null}
                   </span>
                   <span className="text-muted-foreground">
-                    {v.pricing === 'hours' && (
-                      <bdi dir="ltr" className="me-3 font-mono">
-                        {hoursText(v.default_minutes)}
-                      </bdi>
-                    )}
-                    {dates.date(v.published_at)}
+                    <OptionCost version={v} currency={catalog.currency} />
+                    <span className="ms-3">{dates.date(v.published_at)}</span>
                   </span>
                 </li>
               ))}
@@ -596,7 +592,7 @@ function Chosen({
   const t = useTranslation('admin');
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="text-xs font-medium">
         {label}
       </label>
       <p className="text-sm text-muted-foreground">{hint}</p>
@@ -604,7 +600,7 @@ function Chosen({
       {!disabled && add.length > 0 && (
         // Remounted after each choice, so it always reads "Add".
         <Select key={add.length} value="" onValueChange={(v) => onAdd(Number(v))}>
-          <SelectTrigger id={id} className="sm:w-72">
+          <SelectTrigger id={id} className="w-full sm:w-72">
             <SelectValue placeholder={t('proposals.add', 'Add…')} />
           </SelectTrigger>
           <SelectContent>
@@ -642,6 +638,7 @@ function RunningCosts({ costs, prices, disabled, onChange }: { costs: Cost[]; pr
       >
         {[]}
       </Chosen>
+      {prices.length === 0 && costs.length === 0 && <p className="text-sm text-muted-foreground">{t('proposals.option.noPrices', 'The price book is empty. Add prices there first.')}</p>}
       {costs.map((cost, index) => (
         <div key={cost.price_entry_id} className="space-y-3 rounded-md border border-border p-3">
           <div className="flex items-center justify-between gap-2">
