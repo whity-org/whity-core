@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { hoursMinutes, parseDuration, weekOf } from '@/lib/time/api';
+import { dayKey, hoursMinutes, parseDuration, weekOf } from '@/lib/time/api';
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
@@ -133,7 +133,7 @@ it('starts and stops the timer', async () => {
   await act(async () => {
     fireEvent.click(screen.getByTestId('time-start'));
   });
-  expect(POST).toHaveBeenCalledWith('/api/v1/time/timer/start', { body: { time_code_id: 1, note: '' } });
+  expect(POST).toHaveBeenCalledWith('/api/v1/time/timer/start', { body: { time_code_id: 1, note: '', work_date: dayKey(new Date()) } });
 
   respond([], entry({ running_since: '2026-12-02 09:00:00', minutes: 0 }));
   render(<MyTimePage />);

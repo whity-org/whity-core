@@ -172676,6 +172676,11 @@
                         "type": "string",
                         "maxLength": 1000,
                         "description": "What you are working on."
+                    },
+                    "work_date": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Your own today, YYYY-MM-DD; the workspace's when left out."
                     }
                 },
                 "required": [

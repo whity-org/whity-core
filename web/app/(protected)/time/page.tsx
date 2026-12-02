@@ -185,13 +185,13 @@ export default function MyTimePage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={() => shift(-1)} aria-label={t('time.week.previous', 'Previous week')}>
-          <Icon name="chevron-left" className="rtl:rotate-180" />
+          <Icon name="chevron-left" />
         </Button>
         <Button variant="outline" size="sm" onClick={() => setAnchor(new Date())}>
           {t('time.week.this', 'This week')}
         </Button>
         <Button variant="outline" size="sm" onClick={() => shift(1)} aria-label={t('time.week.next', 'Next week')}>
-          <Icon name="chevron-right" className="rtl:rotate-180" />
+          <Icon name="chevron-right" />
         </Button>
         <span className="ms-2 font-medium">
           {dates.calendarLabel(days[0], 'dayMonth')} – {dates.calendarLabel(days[6], 'dayMonth')}
