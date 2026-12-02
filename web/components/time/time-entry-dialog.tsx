@@ -23,6 +23,8 @@ export function TimeEntryDialog({
   entry,
   day,
   codes,
+  startCode,
+  startNote = '',
   onOpenChange,
   onSaved,
 }: {
@@ -31,16 +33,19 @@ export function TimeEntryDialog({
   /** The day a new entry starts on. */
   day: string;
   codes: TimeCode[];
+  /** What new time starts on and says, when it is opened from a task. */
+  startCode?: number;
+  startNote?: string;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
   const localName = useLocalName();
   const [date, setDate] = useState(entry?.work_date ?? day);
-  const [codeId, setCodeId] = useState<number | null>(entry?.time_code_id ?? codes[0]?.id ?? null);
+  const [codeId, setCodeId] = useState<number | null>(entry?.time_code_id ?? startCode ?? codes[0]?.id ?? null);
   const [duration, setDuration] = useState(entry ? hoursMinutes(entry.minutes) : '');
   const [billable, setBillable] = useState<boolean | null>(entry ? entry.billable : null);
-  const [note, setNote] = useState(entry?.note ?? '');
+  const [note, setNote] = useState(entry?.note ?? startNote);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
