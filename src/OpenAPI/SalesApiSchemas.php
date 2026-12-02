@@ -251,6 +251,7 @@ final class SalesApiSchemas
                 'terms' => self::str(),
                 'route_id' => self::int(true),
                 'document_id' => self::int(true),
+                'proposal_id' => self::int(true) + ['description' => 'The proposal it is a phase of; change and send it there.'],
                 'source_plugin' => self::str(true),
                 'created_by_profile_id' => self::int(true),
                 'created_by_name' => self::str(true),

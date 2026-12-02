@@ -7,6 +7,7 @@ namespace Tests\Integration\Proposals;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\ProposalsApiHandler;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Crm\Pipelines;
@@ -16,18 +17,23 @@ use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\Proposals\Catalog;
+use Whity\Core\Proposals\Host\HostProposals;
 use Whity\Core\Proposals\PriceBook;
 use Whity\Core\Proposals\Proposals;
 use Whity\Core\Proposals\ProposalsRejectedException;
 use Whity\Core\Proposals\Rates;
+use Whity\Core\Request;
 use Whity\Core\Sales\QuoteApprovals;
 use Whity\Core\Sales\QuoteConversions;
 use Whity\Core\Sales\Quotes;
 use Whity\Core\Sales\SalesRejectedException;
 use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Database\SequenceCounters;
+use Whity\OpenAPI\ProposalsApiSchemas;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Hooks\HookVetoException;
+use Whity\Sdk\Proposals\ProposalsRejected;
 
 /**
  * Proposals against the real schema (WHIT-1479, design section 44 §5, §10,
@@ -340,6 +346,7 @@ final class ProposalsRealEngineTest extends TestCase
         self::assertSame(['Web app'], $made['skipped'], 'archived since');
         self::assertTrue($this->proposals->create(1, self::AMRO, ['template_id' => $template['id'], 'contact_id' => self::BAKERY], ['idempotency_key' => 'k1'])['repeated']);
 
+        $this->pdo->exec('DELETE FROM prop_option_costs');
         $this->proposals->send(1, $p['id'], self::AMRO, true);
         $this->rates->approve(1, $this->catalogId, ['rate_minor' => 40000], self::AMRO);
         $copy = $this->proposals->create(1, self::AMRO, ['from_proposal_id' => $p['id'], 'title' => 'Ordering app, again'])['proposal'];
@@ -470,6 +477,125 @@ final class ProposalsRealEngineTest extends TestCase
     {
         $this->pdo->exec("INSERT INTO acc_invoices (tenant_id, kind, contact_id, issue_date, status, currency, quote_id) VALUES (1, 'sale', 41, '2026-12-03', '{$status}', 'JOD', {$quoteId})");
         $this->pdo->exec("INSERT INTO sales_quote_conversions (tenant_id, quote_id, target, target_id) SELECT 1, {$quoteId}, 'invoice', MAX(id) FROM acc_invoices");
+    }
+
+    public function testTheRoutesFromDraftingToAnAcceptedPhase(): void
+    {
+        TenantContext::setTenantId(1);
+        $handler = new ProposalsApiHandler($this->proposals, $this->rates, static fn (int $t, ?int $actor): DealViewer => DealViewer::everyone(), 'https://app.example.com/');
+        $call = static function (string $method, ?array $body = null, array $params = [], string $query = '') use ($handler): array {
+            $request = new Request('POST', '/api/proposals' . $query, ['Content-Type' => 'application/json'], $body === null ? '' : (string) json_encode($body));
+            $request->user = (object) ['profile_id' => self::AMRO];
+            $response = $params === [] ? $handler->{$method}($request) : $handler->{$method}($request, $params);
+
+            return [$response->getStatusCode(), json_decode($response->getBody(), true)];
+        };
+        try {
+            $start = ['catalog_id' => $this->catalogId, 'contact_id' => self::OWNER, 'title' => 'Ordering app', 'idempotency_key' => 'k1'];
+            [$status, $made] = $call('create', $start);
+            self::assertSame([201, []], [$status, $made['skipped']]);
+            [$status, $again] = $call('create', $start);
+            self::assertSame([200, $made['data']['id']], [$status, $again['data']['id']], 'the same key answers the same draft');
+            $id = ['id' => (string) $made['data']['id']];
+
+            [$status, $added] = $call('addItem', ['option_id' => $this->options['loyalty']], $id);
+            self::assertSame([200, ['Loyalty cards', 'Android app']], [$status, $added['added']]);
+            $loyalty = $id + ['optionId' => (string) $this->options['loyalty']];
+            [$status, $refused] = $call('changeItem', ['minutes' => 300], $loyalty);
+            self::assertSame([422, 'adjust_reason'], [$status, $refused['details']['field'] ?? null]);
+            self::assertSame(200, $call('changeItem', ['minutes' => 300, 'adjust_reason' => 'Two card designs'], $loyalty)[0]);
+            self::assertSame(409, $call('removeItem', null, $id + ['optionId' => (string) $this->options['android']])[0]);
+            [$status, $removed] = $call('removeItem', null, $id + ['optionId' => (string) $this->options['android']], '?with_dependents=true');
+            self::assertSame([200, ['found']], [$status, array_column($removed['data']['items'], 'key')]);
+            self::assertSame(422, $call('refresh', ['rate' => 'yes'], $id)[0]);
+            self::assertSame(200, $call('refresh', null, $id)[0]);
+            self::assertSame('Bakery app', $call('update', ['title' => 'Bakery app'], $id)[1]['data']['title']);
+
+            [$status, $sent] = $call('send', null, $id);
+            self::assertSame([200, true], [$status, $sent['sent']]);
+            self::assertStringStartsWith('https://app.example.com/proposal/', $sent['link']);
+            [, $link] = $call('newLink', null, $id);
+            self::assertNotSame($sent['link'], $link['data']['link']);
+
+            $phase = $id + ['phaseId' => (string) $sent['data']['contracts'][0]['phase_id']];
+            self::assertSame(422, $call('decide', ['name' => 'Ibrahim Mansour'], $phase)[0]);
+            [$status, $accepted] = $call('decide', ['accepted' => true, 'name' => 'Ibrahim Mansour'], $phase);
+            self::assertSame([200, 'accepted'], [$status, $accepted['data']['status']]);
+            self::assertSame(409, $call('cancel', null, $id)[0], 'an accepted phase stays');
+
+            [, $list] = $call('list', null, [], '?status=accepted&q=bakery');
+            self::assertSame([1, 1], [$list['total'], $list['data'][0]['accepted_count']]);
+            [, $rate] = $call('rate', null, ['id' => (string) $this->catalogId]);
+            self::assertSame([33500, 1], [$rate['data']['current']['rate_minor'], count($rate['data']['history'])]);
+            self::assertSame(201, $call('approveRate', ['rate_minor' => 35000, 'note' => 'From the new year'], ['id' => (string) $this->catalogId])[0]);
+
+            // What the routes answer is what their schemas say.
+            $components = ProposalsApiSchemas::components();
+            [, $shown] = $call('show', null, $id);
+            foreach ([
+                'Proposal' => $shown['data'], 'ProposalItem' => $shown['data']['items'][0], 'ProposalContract' => $shown['data']['contracts'][0],
+                'ProposalSummary' => $list['data'][0], 'ProposalRate' => $rate['data']['current'],
+            ] as $name => $row) {
+                self::assertSame([], array_diff(array_keys($row), array_keys($components[$name]['properties'])), $name . ' says every field it answers');
+                self::assertSame([], array_diff($components[$name]['required'] ?? [], array_keys($row)), $name . ' answers every field it promises');
+            }
+
+            TenantContext::reset();
+            TenantContext::setTenantId(2);
+            self::assertSame(404, $call('show', null, $id)[0]);
+            self::assertSame(404, $call('send', null, $id)[0]);
+            self::assertSame(404, $call('rate', null, ['id' => (string) $this->catalogId])[0]);
+        } finally {
+            TenantContext::reset();
+        }
+    }
+
+    public function testAPluginDraftsPricesAndSendsAsAPersonWhoMay(): void
+    {
+        $roles = $this->pdo->query('SELECT MIN(id) FROM roles');
+        self::assertNotFalse($roles);
+        $role = (int) $roles->fetchColumn();
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status) VALUES (11, 1, {$role}, 'active')");
+        $may = true;
+        $host = new HostProposals(
+            $this->proposals, $this->db,
+            static function (int $profileId, string $permission, int $tenantId) use (&$may): bool {
+                return $may && $permission === 'proposals:write';
+            },
+            static fn (int $t, ?int $actor): DealViewer => DealViewer::everyone(), 'https://app.example.com', static fn (): int => 1,
+        );
+        $start = ['catalog_id' => $this->catalogId, 'contact_id' => self::OWNER, 'title' => 'Ordering app'];
+        $draft = $host->createDraft(self::AMRO, $start, 'crm:7');
+        self::assertSame($draft['id'], $host->createDraft(self::AMRO, $start, 'crm:7')['id']);
+        $picked = $host->addItems(self::AMRO, $draft['id'], [['option_id' => $this->options['android']], ['option_id' => $this->options['loyalty']]]);
+        self::assertSame(['found', 'android', 'loyalty'], array_column($picked['items'], 'key'));
+        self::assertSame('JOD', $host->price($draft['id'])['currency']);
+        self::assertSame($picked['totals']['total_minor'], $host->price($draft['id'])['total_minor']);
+        self::assertSame(1, $host->list(['contact_id' => self::OWNER])['total']);
+
+        // One that can't be picked leaves the others out too.
+        $blank = $host->createDraft(self::AMRO, $start);
+        try {
+            $host->addItems(self::AMRO, $blank['id'], [['option_id' => $this->options['android']], ['option_id' => 999999]]);
+            self::fail('no such option');
+        } catch (ProposalsRejected $e) {
+            self::assertContains($e->reason, [ProposalsRejected::INVALID, ProposalsRejected::NOT_FOUND]);
+        }
+        self::assertSame(['found'], array_column($host->get($blank['id'])['items'], 'key'));
+
+        $sent = $host->send(self::AMRO, $draft['id']);
+        self::assertTrue($sent['sent']);
+        self::assertStringStartsWith('https://app.example.com/proposal/', (string) $sent['link']);
+
+        $may = false;
+        foreach ([self::AMRO, 999] as $person) {
+            try {
+                $host->createDraft($person, $start);
+                self::fail('not allowed');
+            } catch (ProposalsRejected $e) {
+                self::assertSame(ProposalsRejected::FORBIDDEN, $e->reason);
+            }
+        }
     }
 
     private function seedCatalog(): void

@@ -185,7 +185,7 @@ From the picked items' `prop_option_costs`, the proposal shows **Running costs (
 
 ### 10.1 The client page and the PDF
 
-**Send** checks the proposal (every price filled, Arabic text present, the rate approved), freezes the items, and makes **one quote (QT) per phase** with one line per item (name, hours in the description, price, shared work and credit as negative lines), linked through `prop_phase_quotes` and `sales_quotes.proposal_id`. The quote's existing approval route, numbering, printing, email, public page, expiry and conversion all apply unchanged.
+**Send** checks the proposal (every price filled, Arabic text present, the rate approved), freezes the items, and makes **one quote (QT) per phase** with one line per item (name, its net price, and the hours, shared work and credit in words in the description, because a quote has no negative lines; the proposal itself shows each reduction as its own amount), linked through `prop_phase_quotes` and `sales_quotes.proposal_id`. The quote's existing approval route, numbering, printing, email, public page, expiry and conversion all apply unchanged.
 
 - **The client page** is the quote's public page (QT, no sign-in, the workspace's brand) with a proposal view: the phases, each option with its includes, excludes and limits, the totals in the order of section 5.3, running costs, terms, and Accept per phase. English and Arabic with a switch, right to left in Arabic, amounts and numbers in Western digits isolated in `<bdi>` (Geist Mono), as every public page.
 - **The PDF** (A4, issued through the issuing service, stored with its hash, never changed): cover with number, date, valid until, from and for; the option table per phase (#, option, hours, price, shared work, credit, net); totals; running costs; terms; **Annex A: Scope** (every option with what it includes, excludes and its accepted limits); the QR to the scope link; signature blocks per phase. One document in the customer's language, or both side by side (Q7). Drawn from a new starter `editor.proposal` through the document theme, until the brand team sends `TplDocProposal` (section 14).
@@ -233,14 +233,16 @@ Change requests are new proposals cloned from the accepted one with only the new
 | Phase | What | Migrations (about) |
 | --- | --- | --- |
 | **P0** | This spec and the register rows (no code) | — |
-| **P1 Time log** | `time_codes`, `time_entries`, My time (week grid, timer), Log time on a task, permissions, SDK `TimeEntries`, report source | 1 |
+| **P1 Time log** | `time_codes`, `time_entries`, My time (week grid, timer), Log time on a task, permissions, SDK `TimeEntries` | 1 |
 | **P2 Catalog and price book** | `prop_catalogs`, `prop_groups`, `prop_options`, `prop_option_versions` (frozen), links, costs, templates, `prop_price_entries` and checks, the settings screens, import kind `proposals.options`, staleness | 2 |
-| **P3 Proposals** | `prop_proposals`, items, credit uses, phase quotes, `sales_quotes.proposal_id`; the builder; `ProposalPricer` (rounding, shared work, credits, care, tax); one quote per phase; client page proposal view; PDF with Annex A; scope link and QR; accept per phase | 2 |
-| **P4 Rate and calibration** | `prop_rates`, the rate page and its working, the monthly rate job, `prop_hour_suggestions`, Calibration, Approvals items, agent proposals | 1 |
+| **P3 Proposals** | `prop_rates` with the rate typed by hand, `prop_proposals`, items, credit uses, phase quotes, `sales_quotes.proposal_id`; the builder; `ProposalPricer` (rounding, shared work, credits, care, tax); one quote per phase; client page proposal view; PDF with Annex A; scope link and QR; accept per phase | 2 |
+| **P4 Rate and calibration** | The rate worked out from the books and the time log, its page and working, the monthly rate job, `prop_hour_suggestions`, Calibration, Approvals items, agent suggestions, the report sources for time and proposals | 1 |
 | **P5 After acceptance and running costs** | Taskaat project and tasks per option, time codes per item, annex on the deal and in the customer area, instalment invoices, the won prompt; the 24-month running costs, tier picking, growth chart | 0–1 |
 | **P6 Guided setup** | A template's questions (single or several answers, each adding or removing options, with an optional short animation per question from the brand team), shown to staff or sent to a customer as a link | 1 |
 
 About 7–8 migration numbers in all, asked for at PR time (380 is already used on develop; the next free is 381 or later), and one SDK minor per phase (next about 1.185). P2 can start alongside P1; P3 needs P2; P4 needs P1 and P3; P5 needs P3.
+
+**Changed while building (3 December 2026).** The report sources (time entries, proposals) move from P1 and P3 to P4, where the numbers they show come together. A sent proposal needs an approved rate, so `prop_rates` and approving a typed rate come with P3, and P4 adds working it out. The number (`PRP-0042`) is taken when a proposal is first sent, so dropped drafts leave no gaps. Yearly care is worked out per phase, because each phase is its own contract. Running costs on a proposal take the largest quantity any option needs for a subscription (one server serves them all) and add up what is priced by use (messages). P3 comes as several pull requests: the server, the PDF and the customer's answers, the builder, the customer's page, and Suggestions.
 
 ## 13. Questions for the owner (answered 2 December 2026)
 

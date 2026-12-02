@@ -47,18 +47,27 @@ final class ProposalsCatalogApiHandlerRealEngineTest extends TestCase
 
     public function testEveryRouteDeclaresTheDesignsPermissionAndIsRegisteredWithIt(): void
     {
-        $constants = ['proposals:read' => 'PROPOSALS_READ', 'proposals:catalog' => 'PROPOSALS_CATALOG'];
+        $constants = ['proposals:read' => 'PROPOSALS_READ', 'proposals:write' => 'PROPOSALS_WRITE', 'proposals:catalog' => 'PROPOSALS_CATALOG', 'proposals:rates' => 'PROPOSALS_RATES'];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $routes = ProposalsApiSchemas::routes();
-        self::assertCount(28, $routes);
+        self::assertCount(43, $routes);
         foreach ($routes as $route) {
             $key = $route['method'] . ' ' . $route['path'];
             // Section 44 §12: reading with proposals:read; the catalog, templates and price book change with proposals:catalog.
             $import = str_starts_with($route['path'], '/api/proposals/imports/');
-            $expected = $route['method'] === 'GET' && !$import ? 'proposals:read' : 'proposals:catalog';
+            // Proposals change with proposals:write, and the rate with proposals:rates.
+            $rate = str_ends_with($route['path'], '/rate');
+            $own = $rate || preg_match('#^/api/proposals(/\{id:|$)#', $route['path']) === 1;
+            $expected = match (true) {
+                $route['method'] === 'GET' && !$import => 'proposals:read',
+                $rate => 'proposals:rates',
+                $own => 'proposals:write',
+                default => 'proposals:catalog',
+            };
+            $handler = $import ? 'proposalImportHandler' : ($own ? 'proposalsHandler' : 'proposalsCatalogHandler');
             self::assertSame($expected, $route['requiredPermission'], $key);
             self::assertMatchesRegularExpression(
-                '#\$router->register\(\'' . $route['method'] . '\',\s+\'' . preg_quote($route['path'], '#') . '\',\s+\[\$' . ($import ? 'proposalImportHandler' : 'proposalsCatalogHandler') . ', \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
+                '#\$router->register\(\'' . $route['method'] . '\',\s+\'' . preg_quote($route['path'], '#') . '\',\s+\[\$' . $handler . ', \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
                 $index,
                 $key . ' is registered with its permission'
             );

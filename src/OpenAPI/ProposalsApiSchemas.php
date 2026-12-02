@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Whity\OpenAPI;
 
 /**
- * Route and component schemas for proposals (WHIT-1472, design section 44):
- * the option catalog and the provider price book. Kept apart from
+ * Route and component schemas for proposals (WHIT-1472, WHIT-1479, design
+ * section 44): proposals, the hourly rate, the option catalog and the provider
+ * price book. Kept apart from
  * {@see CoreApiSchemas}, which merges these in.
  *
  * MCP: every route is a tool in the `core.proposals` toolset (tag
@@ -29,7 +30,7 @@ final class ProposalsApiSchemas
         $read = 'proposals:read';
         $write = 'proposals:catalog';
 
-        return [
+        return array_merge(self::proposalRoutes(), [
             self::route('GET', '/api/proposals/catalogs', $read, [
                 'summary' => 'List proposal catalogs',
                 'description' => 'What the business offers in proposals, one catalog per line of business, with its currency, pricing rules and how many options it has.',
@@ -222,6 +223,135 @@ final class ProposalsApiSchemas
                 'tags' => $tags,
                 'responses' => [200 => ['description' => 'A CSV file', 'content' => ['text/csv' => ['schema' => ['type' => 'string']]]]] + $refused + $notFound + self::auth(),
             ]),
+        ]);
+    }
+
+    /** @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}> */
+    private static function proposalRoutes(): array
+    {
+        $tags = ['proposals'];
+        $read = 'proposals:read';
+        $write = 'proposals:write';
+        $one = '/api/proposals/{id:\d+}';
+        $proposal = self::data(SchemaBuilder::ref('Proposal'));
+        $names = ['type' => 'array', 'items' => self::str()];
+        $picked = self::object(['data' => SchemaBuilder::ref('Proposal'), 'added' => $names + ['description' => 'The options that came in, by name.'], 'removed' => $names + ['description' => 'The options that went out, by name.']], ['data', 'added', 'removed']);
+        $notFound = [404 => self::error('Not found in this workspace')];
+        $refused = [409 => self::error('Not possible in its state; `code` says why'), 422 => self::error('A value that doesn\'t look right, or something still missing')];
+
+        return [
+            self::route('GET', '/api/proposals', $read, [
+                'summary' => 'List proposals to customers',
+                'description' => 'Newest first, with the customer, the total with tax and how many of its phases are accepted. These are offers to customers, not the suggestions agents make.',
+                'tags' => $tags,
+                'parameters' => [
+                    self::param('status', 'string', '`draft`, `waiting_approval`, `sent`, `partly_accepted`, `accepted`, `declined`, `expired` or `cancelled`.'),
+                    self::param('contact_id', 'integer', 'Only this customer\'s: the person, or a company and its people.'),
+                    self::param('deal_id', 'integer', 'Only this deal\'s.'),
+                    self::param('q', 'string', 'Words in the title, the number or the customer\'s name.'),
+                    self::param('limit', 'integer', 'Up to 200; 50 by default.'),
+                    self::param('offset', 'integer', 'How many to skip.'),
+                ],
+                'responses' => [200 => self::json('The proposals', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalSummary')], 'total' => self::int()], ['data', 'total']))] + self::auth(),
+            ]),
+            self::route('POST', '/api/proposals', $write, [
+                'summary' => 'Start a proposal to a customer',
+                'description' => 'A draft from a template, from an earlier proposal (with today\'s rate and option versions) or blank from a catalog. Give the customer, or a deal to take them from. `skipped` names options that are no longer offered.',
+                'tags' => $tags,
+                'request' => 'ProposalCreateRequest',
+                'responses' => [
+                    200 => self::json('The draft this idempotency key already made', self::object(['data' => SchemaBuilder::ref('Proposal'), 'skipped' => $names], ['data', 'skipped'])),
+                    201 => self::json('The draft', self::object(['data' => SchemaBuilder::ref('Proposal'), 'skipped' => $names], ['data', 'skipped'])),
+                ] + $refused + self::auth(),
+            ]),
+            self::route('GET', $one, $read, [
+                'summary' => 'Get a proposal with its options, prices and phases',
+                'description' => 'A draft is priced as you look, and says in `problems` what still stops it from going out and in `outdated` whether the rate or an option has a newer version. A sent one is exactly what went out.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The proposal', $proposal)] + $notFound + self::auth(),
+            ]),
+            self::route('PATCH', $one, $write, [
+                'summary' => 'Change a draft proposal\'s details',
+                'description' => 'Its title, customer, deal, language, valid-until day, terms, tax category, and which providers quote their own price. A sent proposal never changes: start a new one from it.',
+                'tags' => $tags,
+                'request' => 'ProposalUpdateRequest',
+                'responses' => [200 => self::json('The proposal', $proposal)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $one . '/items', $write, [
+                'summary' => 'Pick an option in a draft proposal',
+                'description' => 'What it needs is added with it, and what it can\'t be together with goes out; `added` and `removed` name them.',
+                'tags' => $tags,
+                'request' => 'ProposalItemRequest',
+                'responses' => [200 => self::json('The proposal and what changed', $picked)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('PATCH', $one . '/items/{optionId:\d+}', $write, [
+                'summary' => 'Change a picked option\'s hours for this customer, or leave out its credit',
+                'description' => 'Hours other than the usual ones need a reason. A credit for earlier paid work is worked out by itself; it can be left out with a reason, never added by hand.',
+                'tags' => $tags,
+                'request' => 'ProposalItemUpdateRequest',
+                'responses' => [200 => self::json('The proposal', $proposal)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('DELETE', $one . '/items/{optionId:\d+}', $write, [
+                'summary' => 'Take an option out of a draft proposal',
+                'description' => 'When others need it, it answers 409 `needed` with their names; `with_dependents=true` takes them out too.',
+                'tags' => $tags,
+                'parameters' => [self::param('with_dependents', 'string', '`true` to take out the options that need it as well.')],
+                'responses' => [200 => self::json('The proposal and what changed', $picked)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $one . '/refresh', $write, [
+                'summary' => 'Move a draft proposal to today\'s rate and option versions',
+                'description' => 'Both, or one of them. Hours a person adjusted stay as they are.',
+                'tags' => $tags,
+                'request' => 'ProposalRefreshRequest',
+                'responses' => [200 => self::json('The proposal', $proposal)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $one . '/send', $write, [
+                'summary' => 'Send a proposal to its customer',
+                'description' => 'Freezes it and makes one quote per phase. When quotes are approved here first, it waits (`sent` is false); send it again once they are. Answers the customer\'s link once. 409 `stale_prices` when provider prices were checked more than 90 days ago: check them, or send with `confirm_stale`.',
+                'tags' => $tags,
+                'request' => 'ProposalSendRequest',
+                'responses' => [200 => self::json('The proposal', self::object(['data' => SchemaBuilder::ref('Proposal'), 'sent' => self::bool(), 'link' => self::str(true)], ['data', 'sent', 'link']))] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $one . '/reopen', $write, [
+                'summary' => 'Take a proposal back from approval to a draft',
+                'description' => 'While its quotes wait for approval or were sent back. They are withdrawn, and the proposal can change again.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The proposal', $proposal)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $one . '/cancel', $write, [
+                'summary' => 'Withdraw a proposal',
+                'description' => 'A draft, or every phase the customer has not decided yet. Accepted phases stay.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The proposal', $proposal)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $one . '/link', $write, [
+                'summary' => 'Make a new customer link for a sent proposal',
+                'description' => 'The old link stops working.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The link', self::data(self::object(['link' => self::str()], ['link'])))] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $one . '/phases/{phaseId:\d+}/decision', $write, [
+                'summary' => 'Record what the customer said about a phase',
+                'description' => 'Accepted or declined, when they told you instead of answering on their page. Each phase is its own contract.',
+                'tags' => $tags,
+                'request' => 'ProposalDecisionRequest',
+                'responses' => [200 => self::json('The proposal', $proposal)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('GET', '/api/proposals/catalogs/{id:\d+}/rate', $read, [
+                'summary' => 'Get a catalog\'s hourly rate and its earlier ones',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The rates', self::data(self::object([
+                    'current' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('ProposalRate')], 'description' => 'What new drafts are priced at; null when none is set.'],
+                    'history' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalRate')],
+                ], ['current', 'history'])))] + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/proposals/catalogs/{id:\d+}/rate', 'proposals:rates', [
+                'summary' => 'Approve a catalog\'s hourly rate',
+                'description' => 'New drafts use it. Drafts already started keep theirs until someone moves them, and sent proposals never change.',
+                'tags' => $tags,
+                'request' => 'ProposalRateRequest',
+                'responses' => [201 => self::json('The rate', self::data(SchemaBuilder::ref('ProposalRate')))] + $refused + $notFound + self::auth(),
+            ]),
         ];
     }
 
@@ -275,7 +405,7 @@ final class ProposalsApiSchemas
             'note' => self::str() + ['maxLength' => 1000, 'description' => 'Anything worth knowing about this price, such as how it is billed.'],
         ];
 
-        return [
+        return self::proposalComponents($names, $text) + [
             'ProposalCatalog' => self::object([
                 'id' => self::int(), 'name' => self::str(), 'names' => $names, 'currency' => self::str(),
                 'archived_at' => self::str(true),
@@ -372,6 +502,118 @@ final class ProposalsApiSchemas
                 'source_url' => self::str(), 'checked_on' => self::str(true), 'checked_by_profile_id' => self::int(true), 'checked_by_name' => self::str(true),
                 'agent_id' => self::int(true), 'created_at' => self::str(),
             ], ['id', 'new_price_minor', 'currency', 'source_url', 'checked_on', 'created_at']),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $names
+     * @param \Closure(string): array<string, mixed> $text
+     * @return array<string, array<string, mixed>>
+     */
+    private static function proposalComponents(array $names, \Closure $text): array
+    {
+        $sums = [];
+        foreach ([
+            'built_alone_minor' => 'Every option at its full price.', 'reuse_minor' => 'Taken off for work shared between options.',
+            'credit_minor' => 'Taken off for earlier work the customer paid for.', 'build_minor' => 'What the options cost.', 'care_minor' => 'The first year of care.',
+            'net_minor' => 'The price before tax.', 'tax_minor' => 'Sales tax.', 'total_minor' => 'The total with tax.',
+        ] as $name => $what) {
+            $sums[$name] = self::int() + ['description' => $what];
+        }
+        $totals = self::object($sums, array_keys($sums));
+        $head = [
+            'id' => self::int(), 'number' => self::str(true) + ['description' => 'Such as PRP-0042; null until it goes out.'], 'title' => self::str(),
+            'status' => self::str() + ['enum' => ['draft', 'waiting_approval', 'sent', 'partly_accepted', 'accepted', 'declined', 'expired', 'cancelled']],
+            'catalog_id' => self::int(), 'contact_id' => self::int(), 'contact_name' => self::str(), 'company_id' => self::int(true), 'company_name' => self::str(true),
+            'deal_id' => self::int(true), 'currency' => self::str(), 'total_minor' => self::int() + ['description' => 'With tax, in the currency\'s smallest unit.'],
+            'language' => self::str() + ['enum' => ['en', 'ar', 'both']], 'valid_until' => self::str() + ['format' => 'date'],
+            'created_by_profile_id' => self::int(true), 'created_by_name' => self::str(true), 'agent_id' => self::int(true), 'on_behalf_of_profile_id' => self::int(true),
+            'submitted_at' => self::str(true), 'sent_at' => self::str(true), 'cancelled_at' => self::str(true), 'created_at' => self::str(), 'updated_at' => self::str(),
+        ];
+        $needed = ['id', 'number', 'title', 'status', 'catalog_id', 'contact_id', 'contact_name', 'company_id', 'company_name', 'deal_id', 'currency', 'total_minor', 'language', 'valid_until', 'created_by_name', 'sent_at', 'created_at', 'updated_at'];
+        $details = [
+            'title' => self::str() + ['maxLength' => 200, 'description' => 'What it is for, such as "Ordering app".'],
+            'contact_id' => self::int() + ['description' => 'The customer: a contact, a person or a company.'],
+            'deal_id' => self::int(true) + ['description' => 'The deal it belongs to; its customer is used when none is given.'],
+            'language' => self::str() + ['enum' => ['en', 'ar', 'both'], 'description' => 'The customer\'s language, or both side by side.'],
+            'valid_until' => self::str() + ['format' => 'date', 'description' => 'The last day it can be accepted, YYYY-MM-DD.'],
+        ];
+        $minutes = self::int() + ['minimum' => 1, 'description' => 'Its time for this customer in minutes, when not the usual.'];
+        $why = self::str() + ['maxLength' => 300, 'description' => 'Why the hours differ; needed when they do.'];
+
+        return [
+            'ProposalSummary' => self::object($head + ['phase_count' => self::int(), 'accepted_count' => self::int()], array_merge($needed, ['phase_count', 'accepted_count'])),
+            'Proposal' => self::object($head + [
+                'catalog_name' => self::str(), 'catalog_names' => $names, 'deal_title' => self::str(true), 'contact_email' => self::str(),
+                'template_id' => self::int(true), 'cloned_from_id' => self::int(true), 'rate_id' => self::int(true),
+                'rate_minor' => self::int(true) + ['description' => 'The hourly rate it is priced at.'],
+                'rules' => self::object(['round_to_minor' => self::int(), 'reuse_share_bp' => self::int(), 'credit_cap_bp' => self::int(), 'care_bp' => self::int(true)], []),
+                'tax_category' => self::str(), 'tax_bp' => self::int() + ['description' => 'Sales tax in basis points: 1600 = 16%.'],
+                'terms' => $names, 'payment_terms' => $names, 'notes' => self::str() + ['description' => 'For the team; the customer never sees them.'],
+                'items' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalItem')],
+                'contracts' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalContract'), 'description' => 'One per phase; a single one when no phase is picked.'],
+                'totals' => $totals,
+                'running_costs' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalRunningCost'), 'description' => 'What the customer pays the providers; not in the total.'],
+                'outdated' => self::object(['rate' => self::bool(), 'versions' => self::int()], ['rate', 'versions']) + ['description' => 'For a draft: whether a newer rate is approved, and how many options have a newer version.'],
+                'problems' => ['type' => 'array', 'items' => self::object(['code' => self::str(), 'message' => self::str()], ['code', 'message']), 'description' => 'For a draft: what stops it from going out.'],
+                'ready_to_send' => self::bool() + ['description' => 'True when it waited for approval and has it.'],
+                'sent_back' => self::bool() + ['description' => 'True when an approver sent a phase back.'],
+            ], array_merge($needed, ['catalog_name', 'catalog_names', 'deal_title', 'contact_email', 'rate_minor', 'tax_category', 'tax_bp', 'terms', 'payment_terms', 'notes', 'items', 'contracts', 'totals', 'running_costs', 'outdated', 'problems', 'ready_to_send', 'sent_back'])),
+            'ProposalItem' => self::object([
+                'id' => self::int(), 'option_id' => self::int(), 'key' => self::str(), 'option_version_id' => self::int(), 'version' => SchemaBuilder::ref('ProposalOptionVersion'),
+                'group_id' => self::int(true), 'group_names' => $names, 'contract' => self::int() + ['description' => 'The `key` of the contract it belongs to.'],
+                'default_minutes' => self::int(), 'minutes' => self::int(), 'adjusted' => self::bool(), 'adjust_reason' => self::str(),
+                'credit_removed_reason' => self::str(true), 'added_by_rule' => self::str(true) + ['description' => '`requires` when another option needs it, `always` when every proposal has it, null when picked.'],
+                'newer_version' => self::bool(), 'list_price_minor' => self::int(), 'reuse_of_item_id' => self::int(true) + ['description' => 'The item whose work it shares.'],
+                'reuse_minor' => self::int(), 'credit_minor' => self::int(), 'price_minor' => self::int() + ['description' => 'What the customer pays for it, before tax.'],
+                'credit' => ['type' => 'object', 'nullable' => true, 'properties' => ['source_item_id' => self::int(), 'proposal_id' => self::int(), 'number' => self::str()], 'description' => 'The earlier paid work its credit comes from.'],
+            ], ['id', 'option_id', 'key', 'version', 'group_id', 'group_names', 'contract', 'default_minutes', 'minutes', 'adjusted', 'adjust_reason', 'credit_removed_reason', 'added_by_rule', 'newer_version', 'list_price_minor', 'reuse_of_item_id', 'reuse_minor', 'credit_minor', 'price_minor', 'credit']),
+            'ProposalContract' => self::object([
+                'key' => self::int(), 'phase_id' => self::int(true) + ['description' => 'For recording a decision; null until it is sent.'], 'group_id' => self::int(true), 'names' => $names,
+                'totals' => $totals, 'quote_id' => self::int(true), 'quote_number' => self::str(true),
+                'status' => self::str() + ['description' => '`draft`, `waiting_approval`, `ready`, `sent`, `accepted`, `declined`, `expired` or `cancelled`.'],
+                'decided_by_name' => self::str(), 'decided_at' => self::str(true), 'decided_online' => self::bool(), 'decline_reason' => self::str(),
+            ], ['key', 'phase_id', 'group_id', 'names', 'totals', 'quote_id', 'quote_number', 'status', 'decided_by_name', 'decided_at', 'decided_online', 'decline_reason']),
+            'ProposalRunningCost' => self::object([
+                'price_entry_id' => self::int(), 'provider' => self::str(), 'items' => $names, 'unit' => self::str(), 'quantity' => self::int(),
+                'quantity_notes' => ['type' => 'array', 'items' => $names], 'price_minor' => self::int(true), 'currency' => self::str(), 'free_quantity' => self::int(true), 'free_unit' => self::str(),
+                'intro_months' => self::int(true), 'renewal_price_minor' => self::int(true), 'source_url' => self::str(), 'checked_on' => self::str(true),
+                'stale' => self::bool(), 'missing_price' => self::bool(), 'provider_quoted' => self::bool() + ['description' => 'Printed as "Quoted by the provider".'],
+                'options' => ['type' => 'array', 'items' => $names, 'description' => 'The options that need it.'],
+            ], ['price_entry_id', 'provider', 'items', 'unit', 'quantity', 'quantity_notes', 'price_minor', 'currency', 'free_quantity', 'free_unit', 'intro_months', 'renewal_price_minor', 'source_url', 'checked_on', 'stale', 'missing_price', 'provider_quoted', 'options']),
+            'ProposalRate' => self::object([
+                'id' => self::int(), 'catalog_id' => self::int(), 'rate_minor' => self::int() + ['description' => 'An hour\'s price in the currency\'s smallest unit.'], 'currency' => self::str(),
+                'status' => self::str() + ['enum' => ['approved', 'replaced']], 'note' => self::str(), 'approved_by_profile_id' => self::int(true), 'approved_by_name' => self::str(true), 'approved_at' => self::str(true),
+            ], ['id', 'catalog_id', 'rate_minor', 'currency', 'status', 'note', 'approved_by_name', 'approved_at']),
+            'ProposalCreateRequest' => self::object([
+                'template_id' => self::int() + ['description' => 'Start from this template.'],
+                'from_proposal_id' => self::int() + ['description' => 'Start from this earlier proposal.'],
+                'catalog_id' => self::int() + ['description' => 'Start blank from this catalog.'],
+            ] + $details + ['idempotency_key' => self::str() + ['maxLength' => 128, 'description' => 'The same key answers the same draft.']], []),
+            'ProposalUpdateRequest' => self::object($details + [
+                'terms' => $text('The terms printed on it.'), 'payment_terms' => $text('How it is paid.'),
+                'notes' => self::str() + ['maxLength' => 2000, 'description' => 'For the team; the customer never sees them.'],
+                'tax_category' => self::str() + ['description' => 'The sales tax category, `standard` by default.'],
+                'provider_quoted' => ['type' => 'array', 'items' => self::int(), 'description' => 'Price book entries printed as "Quoted by the provider" instead of a price.'],
+            ], []),
+            'ProposalItemRequest' => self::object(['option_id' => self::int() + ['description' => 'A published option of its catalog.'], 'minutes' => $minutes, 'adjust_reason' => $why], ['option_id']),
+            'ProposalItemUpdateRequest' => self::object([
+                'minutes' => $minutes, 'adjust_reason' => $why,
+                'credit_removed_reason' => self::str(true) + ['maxLength' => 300, 'description' => 'Why its credit is left out; null to bring it back.'],
+            ], []),
+            'ProposalRefreshRequest' => self::object([
+                'rate' => self::bool() + ['description' => 'Move to the approved rate; true by default.'], 'versions' => self::bool() + ['description' => 'Move to the options\' current versions; true by default.'],
+            ], []),
+            'ProposalSendRequest' => self::object(['confirm_stale' => self::bool() + ['description' => 'True to send with provider prices checked more than 90 days ago.']], []),
+            'ProposalDecisionRequest' => self::object([
+                'accepted' => self::bool() + ['description' => 'True when they accepted the phase, false when they declined.'],
+                'name' => self::str() + ['maxLength' => 200, 'description' => 'Who accepted, by name; needed when accepted.'],
+                'reason' => self::str() + ['maxLength' => 1000, 'description' => 'Why they declined, if they said.'],
+            ], ['accepted']),
+            'ProposalRateRequest' => self::object([
+                'rate_minor' => self::int() + ['minimum' => 1, 'description' => 'An hour\'s price in the catalog currency\'s smallest unit, such as 33500 for JOD 33.500.'],
+                'note' => self::str() + ['maxLength' => 500, 'description' => 'A line on where it comes from.'],
+            ], ['rate_minor']),
         ];
     }
 

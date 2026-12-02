@@ -247,9 +247,9 @@ final class SdkPackageContractTest extends TestCase
     public function testSdkVersionIsPinnedAndItsChangelogEntryIsOnTop(): void
     {
         $this->assertSame(
-            '1.186.0',
+            '1.187.0',
             \Whity\Sdk\Sdk::VERSION,
-            'SDK 1.186: the proposal catalog and price book (Proposals\\Catalog, Proposals\\PriceBook; WHIT-1472). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
+            'SDK 1.187: proposals to customers (Proposals\\Proposals and their events; WHIT-1479). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
         );
 
         $changelog = (string) file_get_contents(self::SDK_DIR . '/CHANGELOG.md');

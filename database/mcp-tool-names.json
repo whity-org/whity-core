@@ -3252,6 +3252,66 @@
     "en": "Show time per person and code",
     "ar": "عرض الوقت لكل شخص ورمز"
   },
+  "get_api_proposals": {
+    "en": "List proposals",
+    "ar": "عرض قائمة عروض المشاريع"
+  },
+  "post_api_proposals": {
+    "en": "Start a proposal",
+    "ar": "بدء عرض مشروع"
+  },
+  "get_api_proposals_id": {
+    "en": "See a proposal",
+    "ar": "الاطلاع على عرض مشروع"
+  },
+  "patch_api_proposals_id": {
+    "en": "Change a proposal",
+    "ar": "تعديل عرض مشروع"
+  },
+  "post_api_proposals_id_items": {
+    "en": "Pick an option in a proposal",
+    "ar": "اختيار بند في عرض مشروع"
+  },
+  "patch_api_proposals_id_items_optionid": {
+    "en": "Change an option in a proposal",
+    "ar": "تعديل بند في عرض مشروع"
+  },
+  "delete_api_proposals_id_items_optionid": {
+    "en": "Take an option out of a proposal",
+    "ar": "إزالة بند من عرض مشروع"
+  },
+  "post_api_proposals_id_refresh": {
+    "en": "Move a proposal to today's rate and options",
+    "ar": "تحديث عرض مشروع إلى السعر والبنود الحالية"
+  },
+  "post_api_proposals_id_send": {
+    "en": "Send a proposal",
+    "ar": "إرسال عرض مشروع"
+  },
+  "post_api_proposals_id_reopen": {
+    "en": "Take a proposal back to a draft",
+    "ar": "إعادة عرض مشروع إلى مسودة"
+  },
+  "post_api_proposals_id_cancel": {
+    "en": "Withdraw a proposal",
+    "ar": "سحب عرض مشروع"
+  },
+  "post_api_proposals_id_link": {
+    "en": "Make a new link to a proposal",
+    "ar": "إنشاء رابط جديد لعرض مشروع"
+  },
+  "post_api_proposals_id_phases_phaseid_decision": {
+    "en": "Record the answer on a phase",
+    "ar": "تسجيل رد العميل على مرحلة"
+  },
+  "get_api_proposals_catalogs_id_rate": {
+    "en": "See the hourly rate",
+    "ar": "الاطلاع على سعر الساعة"
+  },
+  "post_api_proposals_catalogs_id_rate": {
+    "en": "Approve the hourly rate",
+    "ar": "اعتماد سعر الساعة"
+  },
   "get_api_proposals_catalogs": {
     "en": "List proposal catalogs",
     "ar": "عرض كتالوجات عروض المشاريع"

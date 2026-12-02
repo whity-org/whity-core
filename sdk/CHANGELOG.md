@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.187
+
+PROPOSALS TO CUSTOMERS (design section 44 §5, §7, §10, PQ.5-PQ.9, PQ.13, PQ.19-PQ.21): `Proposals\Proposals`, a host service from the container, drafts a proposal from a template, an earlier one or a catalog (`createDraft()`, idempotent by your `externalRef`), picks options with what they need (`addItems()`), reads what it costs (`price()`, `get()`, `list()`) and sends it as one quote per phase (`send()`), as a person with `proposals:write`. Core works out every price: the hourly rate, shared work charged once, credits for earlier paid work, yearly care and tax. New events `proposals.proposal.sending` (veto), `proposals.proposal.sent`, `proposals.phase.accepted`, `proposals.phase.declined` and `proposals.rate.approved`, the last four each with their `.async` twin; `ProposalsRejected::FORBIDDEN`. Core: `prop_rates`, `prop_proposals`, `prop_proposal_items`, `prop_phase_quotes`, `prop_credit_uses`, `sales_quotes.proposal_id`, and routes under `/api/proposals` (WHIT-1479).
+
+Purely additive: one new interface only the host implements, one new constant and five new events.
+
 ## 1.186
 
 THE PROPOSAL CATALOG AND PRICE BOOK (design section 44 §4, §9, PQ.3-PQ.5, PQ.15-PQ.17): `Proposals\Catalog`, a host service from the container, reads the workspace's proposal catalogs (`catalogs()`), one catalog with its groups, options (each with its current published version) and templates (`catalog()`), and any option version (`version()`); `Proposals\PriceBook` reads the provider price book with each price's source, checked day, `stale` and `missing_price` (`entries()`, `entry()`). Refusals throw `Proposals\ProposalsRejected`. New events `proposals.option.published` and `proposals.price.checked`, each with its `.async` twin. Core: `prop_catalogs`, `prop_groups`, `prop_options`, `prop_option_versions` (a published version never changes), `prop_option_links`, `prop_templates`, `prop_price_entries`, `prop_price_checks` (append-only), `prop_option_costs`, routes under `/api/proposals`, permissions `proposals:read`, `proposals:write`, `proposals:catalog` and `proposals:rates` (WHIT-1472).
