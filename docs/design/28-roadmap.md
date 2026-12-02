@@ -51,7 +51,7 @@ In expected order. Studio comes first because the business modules should be bui
 | L9 | **Whity mobile** (Flutter) | Designed (section 26); to build |
 | L10 | **Reporting:** a report builder, custom dashboards, scheduled reports | To design |
 | L11 | **Integrations:** API and webhooks in the interface, banks, payment gateways, online shops, WhatsApp Business | To design |
-| L12 | **Platform:** several companies under one owner, several currencies, test and live versions of customizations, packaging customizations as plugins for the Marketplace, industry packs (bakery, clinic, trading) | To design; marketplace building blocks (one owner over many vendor workspaces, one customer across them, orders, payments, ledger, places, content) proposed in section 45 (2 Dec 2026) |
+| L12 | **Platform:** several companies under one owner, several currencies, test and live versions of customizations, packaging customizations as plugins for the Marketplace, industry packs (bakery, clinic, trading) | To design; marketplace building blocks (one owner over many vendor workspaces, one customer across them, orders, payments, ledger, places, content) designed in section 45 (decided 2 Dec 2026) |
 | L13 | **Live collaboration** in the document editor: cursors, presence, version history (E.3) | Designed as "after M8" |
 
 ## How this changes

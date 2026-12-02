@@ -1287,9 +1287,9 @@ The owner, 1 December 2026, asked how Power BI and similar standards plug into t
 | DF.19 | First datasets | Money first (Invoices, InvoiceLines, Payments, Contacts, Branches, Accounts), then CRM and bookings (Q2) |
 | DF.20 | Google tools | Signed, revocable CSV links per dataset for Google Sheets and Looker Studio (Q5) |
 
-## Marketplace building blocks (proposed 2 December 2026)
+## Marketplace building blocks (decided 2 December 2026)
 
-Specified in section 45 (`45-marketplace-building-blocks.md`, WHIT-1473): the core blocks that let marketplace-style apps (delivery, classifieds, home services, recipes, profiles, loyalty, rentals) be built as plugins without changing core. **Proposed, not decided**: every row waits for the owner's answers to section 45 §16.
+Specified in section 45 (`45-marketplace-building-blocks.md`, WHIT-1473): the core blocks that let marketplace-style apps (delivery, classifieds, home services, recipes, profiles, loyalty, rentals) be built as plugins without changing core. The owner answered section 45 §16 on 2 December 2026 with "Accept all (Recommended)", so every recommendation stands.
 
 | # | Decision | Choice |
 | --- | --- | --- |
