@@ -232,7 +232,7 @@ function PhaseCard({
         </ul>
         <div className="space-y-4 border-t border-border px-5 py-4">
           <Totals rows={phase.totals} currency={proposal.currency} />
-          <PhaseState phase={phase} business={business} validUntil={proposal.valid_until} />
+          <PhaseState phase={phase} business={business} proposal={proposal} />
           {phase.status === 'sent' &&
             (answer === null ? (
               <div className="flex flex-col gap-2 sm:flex-row-reverse">
@@ -252,7 +252,7 @@ function PhaseCard({
   );
 }
 
-function PhaseState({ phase, business, validUntil }: { phase: Phase; business: string; validUntil: string }) {
+function PhaseState({ phase, business, proposal }: { phase: Phase; business: string; proposal: PublicProposal }) {
   const t = useTranslation('auth');
   const dates = useDateDisplay();
   const date = dates.date(phase.decided_at ?? '') ?? '';
@@ -275,7 +275,7 @@ function PhaseState({ phase, business, validUntil }: { phase: Phase; business: s
     case 'expired':
       return (
         <StateLine tone="warn" icon="clock">
-          {t('proposal.expired', 'This was valid until {date}. Ask {business} for a new proposal.', { date: dates.date(validUntil) ?? '', business })}
+          {t('proposal.expired', 'This was valid until {date}. Ask {business} for a new proposal.', { date: dates.date(proposal.valid_until) ?? '', business })}
         </StateLine>
       );
     case 'cancelled':
