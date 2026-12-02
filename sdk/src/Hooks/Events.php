@@ -681,6 +681,16 @@ final class Events
     public const CRM_LEAD_DISQUALIFIED = 'crm.lead.disqualified';
     public const CRM_LEAD_DISQUALIFIED_ASYNC = 'crm.lead.disqualified.async';
 
+    // ---- time log (SDK 1.185, WHIT-1466, design section 44 §6) ----
+    /**
+     * Someone logged time, or stopped a timer (SDK 1.185). Payload:
+     * `tenant_id`, `entry_id`, `profile_id`, `work_date` (YYYY-MM-DD),
+     * `minutes`, `time_code_id`, `billable`, `source` (`manual`, `timer`,
+     * `agent`, `plugin`) and `acting_profile_id`.
+     */
+    public const TIME_ENTRY_LOGGED = 'time.entry.logged';
+    public const TIME_ENTRY_LOGGED_ASYNC = 'time.entry.logged.async';
+
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**
      * An owner closed a commission period: its totals are frozen. Payload:

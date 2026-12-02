@@ -6170,6 +6170,27 @@ $router->register('GET',    '/api/crm/dashboard-card',                     [$crm
 $router->register('GET',    '/api/crm/people',                           [$crmHandler, 'people'],           null, null, CorePermissions::DEALS_READ);
 $router->register('GET',    '/api/crm/settings',                         [$crmHandler, 'showSettings'],     null, null, CorePermissions::DEALS_READ);
 $router->register('PATCH',  '/api/crm/settings',                         [$crmHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);
+// WHIT-1466: the time log (design section 44 §6): codes, entries, the timer.
+$timeLog = new \Whity\Core\TimeLog\TimeLog($inventoryDb, $hookManager);
+\Whity\register_service(\Whity\Core\TimeLog\TimeLog::class, $timeLog); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Time\TimeEntries::class, new \Whity\Core\TimeLog\Host\HostTimeEntries( // @phpstan-ignore-line
+    $timeLog,
+    $inventoryDb,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+));
+$timeLogHandler = new \Whity\Api\TimeLogApiHandler($timeLog, $roleChecker);
+$router->register('GET',    '/api/time/codes',                  [$timeLogHandler, 'codes'],       null, null, CorePermissions::TIME_LOG);
+$router->register('POST',   '/api/time/codes',                  [$timeLogHandler, 'createCode'],  null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('PATCH',  '/api/time/codes/{id:\d+}',         [$timeLogHandler, 'updateCode'],  null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('GET',    '/api/time/entries',                [$timeLogHandler, 'entries'],     null, null, CorePermissions::TIME_LOG);
+$router->register('POST',   '/api/time/entries',                [$timeLogHandler, 'createEntry'], null, null, CorePermissions::TIME_LOG);
+$router->register('GET',    '/api/time/entries/{id:\d+}',       [$timeLogHandler, 'entry'],       null, null, CorePermissions::TIME_LOG);
+$router->register('PATCH',  '/api/time/entries/{id:\d+}',       [$timeLogHandler, 'updateEntry'], null, null, CorePermissions::TIME_LOG);
+$router->register('DELETE', '/api/time/entries/{id:\d+}',       [$timeLogHandler, 'deleteEntry'], null, null, CorePermissions::TIME_LOG);
+$router->register('GET',    '/api/time/timer',                  [$timeLogHandler, 'timer'],       null, null, CorePermissions::TIME_LOG);
+$router->register('POST',   '/api/time/timer/start',            [$timeLogHandler, 'startTimer'],  null, null, CorePermissions::TIME_LOG);
+$router->register('POST',   '/api/time/timer/stop',             [$timeLogHandler, 'stopTimer'],   null, null, CorePermissions::TIME_LOG);
+$router->register('GET',    '/api/time/summary',                [$timeLogHandler, 'summary'],     null, null, CorePermissions::TIME_LOG);
 $inventoryGuard = new \Whity\Core\Inventory\Host\HostInventoryGuard(
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),

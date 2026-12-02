@@ -546,6 +546,9 @@ final class CorePermissions
     public const DEALS_REPORTS = 'deals:reports';
     public const LEADS_READ = 'leads:read';
     public const LEADS_WRITE = 'leads:write';
+    // Time log (WHIT-1466, design section 44 §6, PQ.10).
+    public const TIME_LOG = 'time:log';
+    public const TIME_READ_ALL = 'time:read:all';
     // ACCOUNTING (migrations 344-346, WHIT-1318, design section 32). Read goes
     // to the roles that run the workspace; posting, closing and the settings
     // to the roles holding settings:write, and to each workspace's Accountant
@@ -735,6 +738,8 @@ final class CorePermissions
             self::DEALS_REPORTS,
             self::LEADS_READ,
             self::LEADS_WRITE,
+            self::TIME_LOG,
+            self::TIME_READ_ALL,
             self::ACCOUNTING_READ,
             self::ACCOUNTING_POST,
             self::ACCOUNTING_CLOSE,

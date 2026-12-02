@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.184.0",
+    "sdk_version": "1.185.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -143,6 +143,25 @@
                 "$ctx->crm() binding writes to the plugin"
             ],
             "security": "Deals hold customers' personal data and the business's figures. Reads are trusted to the plugin; writes check the acting person's permissions and the workspace's own-deals-only switch like the routes do.",
+            "plan": "later"
+        },
+        {
+            "id": "timelog",
+            "group": "workflow",
+            "name": "Time log",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Time\\TimeEntries host service: log the acting person's own time against a code (idempotent by a reference), read a person's entries and the open codes, as a person with time:log; the time.entry.logged event",
+                    "since": "1.185"
+                }
+            ],
+            "missing": [
+                "Adding time codes from a plugin",
+                "A timer from a plugin",
+                "Reading everyone's time for reports (time:read:all)"
+            ],
+            "security": "Logged time shows how people spend their days. Plugins log only the acting person's own time and read one person's at a time; reading everyone's stays a route behind time:read:all.",
             "plan": "later"
         },
         {

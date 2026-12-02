@@ -61,6 +61,7 @@ final class PermissionAreas
         'quotes' => ['quotes', 'Quotes', self::GROUP_WORKSPACE],
         'deals' => ['deals', 'Deals and pipelines', self::GROUP_WORKSPACE],
         'leads' => ['leads', 'Leads', self::GROUP_WORKSPACE],
+        'time' => ['time', 'Time log', self::GROUP_PEOPLE],
         'accounting' => ['accounting', 'Accounting', self::GROUP_WORKSPACE],
         'invoices' => ['invoices', 'Invoices', self::GROUP_WORKSPACE],
         'payments' => ['payments', 'Payments', self::GROUP_WORKSPACE],

@@ -179,6 +179,8 @@ final class CorePermissionDescriptions
         CorePermissions::DEALS_REPORTS                => 'See pipeline reports for everyone, not only your own deals',
         CorePermissions::LEADS_READ                   => 'See leads: people who showed interest and are not customers yet',
         CorePermissions::LEADS_WRITE                  => 'Add, work and convert leads',
+        CorePermissions::TIME_LOG                     => 'Log your own working time and run a timer',
+        CorePermissions::TIME_READ_ALL                => "See everyone's logged time, not only your own",
         CorePermissions::ACCOUNTING_READ              => 'See accounts, entries and reports',
         CorePermissions::ACCOUNTING_POST              => 'Post and reverse journal entries',
         CorePermissions::ACCOUNTING_CLOSE             => 'Close and reopen accounting periods',

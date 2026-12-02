@@ -708,6 +708,9 @@ final class TenantOwnedTables
         'crm_deal_moves' => '374_create_crm_pipeline.php',
         'crm_activities' => '376_create_crm_activities.php',
         'crm_leads' => '378_create_crm_leads.php',
+        // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
+        'time_codes' => '381_create_time_log.php',
+        'time_entries' => '381_create_time_log.php',
         // Accounting (WHIT-1318, design section 32). Every query binds tenant_id;
         // acc_entries and acc_lines are append-only (a trigger refuses UPDATE and DELETE).
         'acc_books' => '344_create_accounting_chart.php',
