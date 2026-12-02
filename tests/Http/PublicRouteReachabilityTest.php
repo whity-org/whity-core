@@ -55,6 +55,11 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'a customer opening a plugin screen' => ['/api/v1/customer-area/example-bakery/x/courses'];
         yield 'a plugin screen asking for its token' => ['/api/v1/customer-area/example-bakery/x/courses/token'];
         yield 'a customer declining a quote' => ['/api/v1/public/quotes/' . str_repeat('a', 64) . '/decline'];
+        yield 'a customer opening a proposal link' => ['/api/v1/public/proposals/' . str_repeat('a', 64)];
+        yield 'a customer opening a proposal as a PDF' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/pdf'];
+        yield 'a customer accepting a phase' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/phases/12/accept'];
+        yield 'a customer declining a phase' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/phases/12/decline'];
+        yield 'anyone scanning a printed proposal' => ['/api/v1/public/proposal-scopes/' . str_repeat('a', 64)];
     }
 
     #[DataProvider('pathsWithNoPossibleSession')]
@@ -106,6 +111,10 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'the customer area settings' => ['/api/v1/settings/customer-area'];
         yield 'anything else under a quote link' => ['/api/v1/public/quotes/' . str_repeat('a', 64) . '/revise'];
         yield 'the staff quotes list' => ['/api/v1/sales/quotes'];
+        yield 'anything else under a proposal link' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/send'];
+        yield 'anything else on a phase' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/phases/12/scan'];
+        yield 'deeper than a proposal scope' => ['/api/v1/public/proposal-scopes/' . str_repeat('a', 64) . '/pdf'];
+        yield 'the staff proposals list' => ['/api/v1/proposals'];
     }
 
     /**
