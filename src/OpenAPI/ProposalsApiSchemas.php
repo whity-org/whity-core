@@ -24,6 +24,8 @@ final class ProposalsApiSchemas
         $entry = self::data(SchemaBuilder::ref('ProposalPriceEntry'));
         $notFound = [404 => self::error('Not found in this workspace')];
         $refused = [409 => self::error('Not possible in its state: a key already used, no draft, needs in a circle'), 422 => self::error('A value that doesn\'t look right')];
+        $import = self::data(SchemaBuilder::ref('ProposalOptionImport'));
+        $imports = '/api/proposals/imports/options';
         $read = 'proposals:read';
         $write = 'proposals:catalog';
 
@@ -110,6 +112,16 @@ final class ProposalsApiSchemas
                 'request' => 'ProposalPublishRequest',
                 'responses' => [200 => self::json('The option', $option)] + $refused + $notFound + self::auth(),
             ]),
+            self::route('POST', '/api/proposals/catalogs/{id:\d+}/publish', $write, [
+                'summary' => 'Publish every draft that is ready',
+                'description' => 'Each after the options it needs. Says what the others still wait for, such as Arabic text or an option that is not published. Published versions never change.',
+                'tags' => $tags,
+                'request' => 'ProposalPublishRequest',
+                'responses' => [200 => self::json('What was published and what waits', self::data(self::object([
+                    'published' => ['type' => 'array', 'items' => self::object(['option_id' => self::int(), 'key' => self::str()], ['option_id', 'key'])],
+                    'waiting' => ['type' => 'array', 'items' => self::object(['option_id' => self::int(), 'key' => self::str(), 'reason' => self::str()], ['option_id', 'key', 'reason'])],
+                ], ['published', 'waiting'])))] + $refused + $notFound + self::auth(),
+            ]),
             self::route('GET', '/api/proposals/versions/{id:\d+}', $read, [
                 'summary' => 'Get one option version',
                 'description' => 'What a proposal item points at: the frozen text, hours, needs and running costs.',
@@ -168,6 +180,47 @@ final class ProposalsApiSchemas
                 'description' => 'Every price, renewal price, source and day it was checked, newest first. They never change.',
                 'tags' => $tags,
                 'responses' => [200 => self::json('The checks', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalPriceCheck')]], ['data']))] + $notFound + self::auth(),
+            ]),
+            self::route('GET', $imports, $write, [
+                'summary' => 'Recent imports of proposal options',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The last 20, newest first', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalOptionImportListItem')]], ['data']))] + self::auth(),
+            ]),
+            self::route('POST', $imports, $write, [
+                'summary' => 'Upload a spreadsheet of proposal options',
+                'description' => 'CSV or Excel, as a `file` upload or as `text` or `content_base64` with `file_name`. Up to 5,000 rows. Answers the import with each column, its examples and its suggested target. Nothing changes yet.',
+                'tags' => $tags,
+                'request' => 'InventoryImportUploadRequest',
+                'responses' => [201 => self::json('The import', $import)] + $refused + self::auth(),
+            ]),
+            self::route('GET', $imports . '/{id:\d+}', $write, [
+                'summary' => 'An import of proposal options',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The import', $import)] + $notFound + self::auth(),
+            ]),
+            self::route('POST', $imports . '/{id:\d+}/check', $write, [
+                'summary' => 'Work out what an import of proposal options will do',
+                'description' => 'With the columns matched, every row makes an option, changes the draft of the one with its key, or is skipped with a reason. Nothing changes.',
+                'tags' => $tags,
+                'request' => 'ProposalOptionImportCheckRequest',
+                'responses' => [200 => self::json('The import with its summary', $import)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $imports . '/{id:\d+}/run', $write, [
+                'summary' => 'Run a checked import of proposal options',
+                'description' => 'Works the plan out again against the catalog as it is now and applies it in one transaction. Only drafts are written: publish them to use them. It can be undone for 24 hours.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The import', $import)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $imports . '/{id:\d+}/undo', $write, [
+                'summary' => 'Undo an import of proposal options, within 24 hours',
+                'description' => 'Options it made are removed (archived once published) and drafts it changed are put back. Refused (409) when an option it changed was published since.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The import', $import)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('GET', $imports . '/{id:\d+}/skipped.csv', $write, [
+                'summary' => 'The skipped rows of an import of proposal options as a CSV, with their reasons',
+                'tags' => $tags,
+                'responses' => [200 => ['description' => 'A CSV file', 'content' => ['text/csv' => ['schema' => ['type' => 'string']]]]] + $refused + $notFound + self::auth(),
             ]),
         ];
     }
@@ -290,6 +343,29 @@ final class ProposalsApiSchemas
             ] + array_merge($priceFields, ['item' => self::str()]), ['id', 'provider', 'item', 'items', 'unit', 'price_minor', 'currency', 'source_url', 'checked_on', 'stale', 'missing_price', 'used_by']),
             'ProposalPriceEntryRequest' => self::object($priceFields, ['provider', 'item', 'currency']),
             'ProposalPriceEntryUpdateRequest' => self::object($priceFields + ['archived' => $archived], []),
+            'ProposalOptionImportCheckRequest' => self::object([
+                'mapping' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'nullable' => true], 'description' => 'Column index => target key from `targets`, such as `{"0": "key", "1": "name"}`. `key` is needed.'],
+                'catalog_id' => self::int(true) + ['description' => 'The catalog for rows that name none.'],
+                'new_groups' => self::str() + ['enum' => ['phase', 'heading'], 'description' => 'What a phase or heading the catalog doesn\'t have becomes; `phase` by default.'],
+            ], ['mapping']),
+            'ProposalOptionImportListItem' => self::object([
+                'id' => self::int(), 'file_name' => self::str(), 'status' => self::str(),
+                'summary' => ['type' => 'object', 'nullable' => true, 'properties' => ['create' => self::int(), 'update' => self::int(), 'skip' => self::int()]],
+                'created_by_profile_id' => self::int(true), 'imported_at' => self::str(true), 'undo_until' => self::str(true), 'can_undo' => self::bool(), 'created_at' => self::str(),
+            ], ['id', 'file_name', 'status']),
+            'ProposalOptionImport' => self::object([
+                'id' => self::int(), 'file_name' => self::str(),
+                'status' => self::str() + ['enum' => ['uploaded', 'checked', 'imported', 'undone']],
+                'row_count' => self::int(),
+                'columns' => ['type' => 'array', 'items' => self::object([
+                    'index' => self::int(), 'header' => self::str(), 'examples' => ['type' => 'array', 'items' => self::str()], 'empty' => self::bool(),
+                    'suggestion' => ['type' => 'object', 'nullable' => true, 'properties' => ['target' => self::str(), 'confidence' => self::str()]],
+                ], ['index', 'header'])],
+                'targets' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => self::str()], ['key', 'label'])],
+                'options' => ['type' => 'object', 'nullable' => true],
+                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'Counts, and up to 200 rows with what each does and why.'],
+                'imported_at' => self::str(true), 'undone_at' => self::str(true), 'undo_until' => self::str(true), 'can_undo' => self::bool(), 'created_at' => self::str(),
+            ], ['id', 'file_name', 'status', 'row_count', 'columns', 'targets', 'can_undo']),
             'ProposalPriceCheck' => self::object([
                 'id' => self::int(), 'old_price_minor' => self::int(true), 'new_price_minor' => self::int(true),
                 'old_renewal_price_minor' => self::int(true), 'new_renewal_price_minor' => self::int(true), 'currency' => self::str(),

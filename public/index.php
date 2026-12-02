@@ -6322,6 +6322,16 @@ $router->register('POST',   '/api/proposals/price-book',                       [
 $router->register('GET',    '/api/proposals/price-book/{id:\d+}',              [$proposalsCatalogHandler, 'price'], null, null, CorePermissions::PROPOSALS_READ);
 $router->register('PATCH',  '/api/proposals/price-book/{id:\d+}',              [$proposalsCatalogHandler, 'updatePrice'], null, null, CorePermissions::PROPOSALS_CATALOG);
 $router->register('GET',    '/api/proposals/price-book/{id:\d+}/checks',       [$proposalsCatalogHandler, 'priceChecks'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('POST',   '/api/proposals/catalogs/{id:\d+}/publish',            [$proposalsCatalogHandler, 'publishReady'], null, null, CorePermissions::PROPOSALS_CATALOG);
+// WHIT-1475: options from a spreadsheet, on the import engine (design section 44 §4.2).
+$proposalImportHandler = new \Whity\Api\ProposalImportApiHandler(new \Whity\Core\Proposals\OptionImports($inventoryDb, $proposalCatalog));
+$router->register('GET',    '/api/proposals/imports/options',                        [$proposalImportHandler, 'list'],       null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('POST',   '/api/proposals/imports/options',                        [$proposalImportHandler, 'upload'],     null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('GET',    '/api/proposals/imports/options/{id:\d+}',               [$proposalImportHandler, 'show'],       null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('POST',   '/api/proposals/imports/options/{id:\d+}/check',         [$proposalImportHandler, 'check'],      null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('POST',   '/api/proposals/imports/options/{id:\d+}/run',           [$proposalImportHandler, 'runImport'],  null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('POST',   '/api/proposals/imports/options/{id:\d+}/undo',          [$proposalImportHandler, 'undo'],       null, null, CorePermissions::PROPOSALS_CATALOG);
+$router->register('GET',    '/api/proposals/imports/options/{id:\d+}/skipped.csv',   [$proposalImportHandler, 'skippedCsv'], null, null, CorePermissions::PROPOSALS_CATALOG);
 $inventoryGuard = new \Whity\Core\Inventory\Host\HostInventoryGuard(
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
@@ -6362,7 +6372,7 @@ $router->register('POST',   '/api/inventory/imports/{kind:items|opening_stock|su
 $router->register('GET',    '/api/inventory/imports/{kind:items|opening_stock|supplier_prices}/{id:\d+}/skipped.csv',    [$inventoryImportHandler, 'skippedCsv'], null, null, CorePermissions::INVENTORY_WRITE);
 // WHIT-1326: every kind the shared import screen offers (design section 34 §6.5).
 $importKinds = new \Whity\Core\Import\ImportKinds();
-\Whity\Core\Import\CoreImportKinds::register($importKinds, $inventoryLocations, $contactRepository);
+\Whity\Core\Import\CoreImportKinds::register($importKinds, $inventoryLocations, $contactRepository, $proposalCatalog);
 $router->register('GET',    '/api/imports/kinds',                                [new \Whity\Api\ImportKindsApiHandler($importKinds, $roleChecker), 'list']);
 $router->register('GET',    '/api/inventory/units',                            [$inventoryHandler, 'listUnits'],      null, null, CorePermissions::INVENTORY_READ);
 $router->register('POST',   '/api/inventory/units',                              [$inventoryHandler, 'createUnit'],     null, null, CorePermissions::INVENTORY_WRITE);

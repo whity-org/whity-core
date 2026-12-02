@@ -40,7 +40,7 @@ final class ImportApiSchemas
                         . 'each with the base of its endpoints `path`, the names of its columns in English and Arabic, the columns that must be matched and the choices it asks. '
                         . 'The endpoints of every kind have the same shape: upload, check, run, undo and skipped.csv under `path`. A kind needing a permission you lack is left out.',
                     'tags' => ['settings'],
-                    'parameters' => [['name' => 'area', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Only the kinds of one list page: `contacts` or `inventory`.']],
+                    'parameters' => [['name' => 'area', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Only the kinds of one list page: `contacts`, `inventory` or `proposals`.']],
                     'responses' => [200 => self::json('The kinds', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ImportKind')]], ['data']))] + self::auth(),
                 ],
             ],
@@ -115,7 +115,7 @@ final class ImportApiSchemas
                 'label' => $text,
                 'description' => $text,
                 'path' => self::str() + ['description' => 'The base of the endpoints of the kind, such as `/api/v1/inventory/imports/items`.'],
-                'area' => self::str() + ['description' => 'The list page it is opened from: `contacts` or `inventory`.'],
+                'area' => self::str() + ['description' => 'The list page it is opened from: `contacts`, `inventory` or `proposals`.'],
                 'back' => self::object(['href' => self::str(), 'label' => $text], ['href', 'label']),
                 'targets' => ['type' => 'array', 'items' => self::object([
                     'key' => self::str(),
