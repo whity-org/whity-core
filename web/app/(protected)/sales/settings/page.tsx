@@ -18,6 +18,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
+import { SalesSettingsNav } from '@/components/proposals/bits';
 import { SalesTabs } from '@/components/sales/sales-tabs';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -113,6 +114,7 @@ export default function SalesSettingsPage() {
         }
       />
       <SalesTabs current="settings" />
+      <SalesSettingsNav current="pipelines" />
 
       {problem && (
         <Alert variant="destructive">

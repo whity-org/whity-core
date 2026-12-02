@@ -44,7 +44,10 @@ const stock = {
       type: 'select',
       label: text('Shelf for rows that name none'),
       hint: null,
-      choices: [{ value: 3, label: text('Top shelf') }],
+      choices: [
+        { value: 3, label: text('Top shelf') },
+        { value: 4, label: text('Bottom shelf') },
+      ],
       default: null,
       required_unless: 'shelf',
       value_type: 'int',

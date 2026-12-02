@@ -68,7 +68,7 @@ final class Catalog
 
     /**
      * A catalog with its groups, its options (each with its current version
-     * and whether a draft waits) and its templates.
+     * and the draft that waits, if any) and its templates.
      *
      * @return array<string, mixed>
      */
@@ -80,18 +80,22 @@ final class Catalog
             [':tenant_id' => $tenantId, ':catalog_id' => $id]
         );
         $options = $this->db->all(
-            'SELECT o.*, d.version AS draft_version
+            'SELECT o.*, d.id AS draft_id, d.version AS draft_version
                FROM prop_options o
                LEFT JOIN prop_option_versions d ON d.tenant_id = o.tenant_id AND d.option_id = o.id AND d.published_at IS NULL
               WHERE o.tenant_id = :tenant_id AND o.catalog_id = :catalog_id' . ($withArchived ? '' : ' AND o.archived_at IS NULL') . '
               ORDER BY o.position, o.id',
             [':tenant_id' => $tenantId, ':catalog_id' => $id]
         );
-        $versions = $this->versionsById($tenantId, array_values(array_filter(array_map(static fn (array $o): ?int => InventoryDb::int($o['current_version_id']), $options))));
+        $versions = $this->versionsById($tenantId, array_values(array_filter(array_merge(
+            array_map(static fn (array $o): ?int => InventoryDb::int($o['current_version_id']), $options),
+            array_map(static fn (array $o): ?int => InventoryDb::int($o['draft_id']), $options),
+        ))));
 
         $catalog['groups'] = array_map(static fn (array $g): array => self::presentGroup($g), $groups);
         $catalog['options'] = array_map(static fn (array $o): array => self::presentOption($o) + [
             'current' => $versions[(int) ($o['current_version_id'] ?? 0)] ?? null,
+            'draft' => $versions[(int) ($o['draft_id'] ?? 0)] ?? null,
             'draft_version' => InventoryDb::int($o['draft_version']),
         ], $options);
         $catalog['templates'] = $this->templates($tenantId, $id);
