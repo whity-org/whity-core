@@ -68,6 +68,7 @@ final class OptionImportsRealEngineTest extends TestCase
         self::assertSame([['core-platform', true], ['growth', true]], array_map(static fn (array $g): array => [$g['key'], $g['is_phase']], $catalog['groups']));
         self::assertSame('المنصة الأساسية', $catalog['groups'][0]['names']['ar']);
         self::assertCount(4, $catalog['options']);
+        self::assertContains('Android app', array_column(array_column($catalog['options'], 'draft'), 'name'), 'the list can name an option never published');
         $drafts = $this->catalog->editable(1, $this->catalogId);
         self::assertSame([90, 750], [$this->draft('web')['default_minutes'], $this->draft('loyalty')['default_minutes']]);
         self::assertTrue($this->draft('found')['always_included']);

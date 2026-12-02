@@ -93215,7 +93215,7 @@
                 "tags": [
                     "proposals"
                 ],
-                "description": "Each option comes with its current published version (what new proposals use) and the number of its draft, if one waits.",
+                "description": "Each option comes with its current published version (what new proposals use) and its draft, if one waits.",
                 "parameters": [
                     {
                         "name": "id",
@@ -161606,7 +161606,7 @@
                                 "$ref": "#/components/schemas/ProposalOptionVersion"
                             }
                         ],
-                        "description": "On a single option: its draft."
+                        "description": "Its draft, if one waits."
                     },
                     "versions": {
                         "type": "array",

@@ -13446,7 +13446,7 @@ export interface paths {
         };
         /**
          * Get a catalog with its groups, options and templates
-         * @description Each option comes with its current published version (what new proposals use) and the number of its draft, if one waits.
+         * @description Each option comes with its current published version (what new proposals use) and its draft, if one waits.
          */
         get: operations["get_api_v1_proposals_catalogs_id"];
         put?: never;
@@ -28899,7 +28899,7 @@ export interface components {
             current?: components["schemas"]["ProposalOptionVersion"] | null;
             /** @description In a catalog: the number of the draft waiting, if any. */
             draft_version?: number | null;
-            /** @description On a single option: its draft. */
+            /** @description Its draft, if one waits. */
             draft?: components["schemas"]["ProposalOptionVersion"] | null;
             /** @description On a single option: every published version, newest first. */
             versions?: components["schemas"]["ProposalOptionVersion"][];

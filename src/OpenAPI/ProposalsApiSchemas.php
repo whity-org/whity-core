@@ -46,7 +46,7 @@ final class ProposalsApiSchemas
             ]),
             self::route('GET', '/api/proposals/catalogs/{id:\d+}', $read, [
                 'summary' => 'Get a catalog with its groups, options and templates',
-                'description' => 'Each option comes with its current published version (what new proposals use) and the number of its draft, if one waits.',
+                'description' => 'Each option comes with its current published version (what new proposals use) and its draft, if one waits.',
                 'tags' => $tags,
                 'parameters' => [self::param('archived', 'string', '`true` to include archived groups and options.')],
                 'responses' => [200 => self::json('The catalog', $catalog)] + $notFound + self::auth(),
@@ -305,7 +305,7 @@ final class ProposalsApiSchemas
                 'current_version_id' => self::int(true), 'archived_at' => self::str(true),
                 'current' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('ProposalOptionVersion')], 'description' => 'The published version new proposals use.'],
                 'draft_version' => self::int(true) + ['description' => 'In a catalog: the number of the draft waiting, if any.'],
-                'draft' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('ProposalOptionVersion')], 'description' => 'On a single option: its draft.'],
+                'draft' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('ProposalOptionVersion')], 'description' => 'Its draft, if one waits.'],
                 'versions' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalOptionVersion'), 'description' => 'On a single option: every published version, newest first.'],
             ], ['id', 'catalog_id', 'key', 'group_id', 'position', 'current_version_id', 'archived_at']),
             'ProposalOptionRequest' => self::object([
