@@ -21,6 +21,7 @@ import { api } from '@/lib/api/client';
 import { tasksResult, type TaskColumn, type TaskDetail } from './task-types';
 import { useTaskaat } from './use-taskaat';
 import { GateBadge } from './task-status';
+import { TaskTime } from '@/components/time/task-time';
 
 export function TaskPanel({ taskId, onClose, onChanged }: { taskId: string | null; onClose: () => void; onChanged: () => void }) {
   const t = useTranslation('tasks');
@@ -124,6 +125,8 @@ export function TaskPanel({ taskId, onClose, onChanged }: { taskId: string | nul
                   </div>
                 )}
               </section>
+
+              <TaskTime task={task} />
 
               {task.evidence.length > 0 && (
                 <section aria-labelledby="task-evidence" className="space-y-2">
