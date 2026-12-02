@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Whity\Core\Report\Feed;
 
+use Whity\Core\Container\HostWiredService;
 use Whity\Core\Report\FeedDataset;
 
 /**
  * The feed's entity sets, by name (WHIT-1469). Core datasets only in F1–F2;
  * plugin datasets come through the SDK point `FeedDatasets` in F3.
+ *
+ * Host-wired: public/index.php and BaseCommand::setupKernel() register the
+ * filled instance, so `\Whity\app()` never hands out an empty one.
  */
-final class FeedDatasetRegistry
+final class FeedDatasetRegistry implements HostWiredService
 {
     /** @var array<string, FeedDataset> */
     private array $datasets = [];

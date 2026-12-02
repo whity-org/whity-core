@@ -183,6 +183,12 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         $resourceTypeRegistry->registerCoreResourceTypes();
         \Whity\register_service(\Whity\Core\RBAC\ResourceTypeRegistry::class, $resourceTypeRegistry);
 
+        // WHIT-1469: the data feed's datasets, as public/index.php registers them.
+        \Whity\register_service(
+            \Whity\Core\Report\Feed\FeedDatasetRegistry::class,
+            \Whity\Core\Report\Feed\FeedDatasetRegistry::core($db->getPdo())
+        );
+
         // #1074: the narrowing check for plugin resource types, as public/index.php
         // registers it, over the same delegation-aware checker registered above.
         \Whity\register_service(
