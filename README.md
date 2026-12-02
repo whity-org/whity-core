@@ -226,6 +226,15 @@ The Commons Clause that previously accompanied this licence has been withdrawn i
 
 For a commercial licence, or any licence other than the AGPL: **amroksaleh@gmail.com**
 
+## Team
+
+Whity has grown to a full-time team of two:
+
+- **Amro Saleh**: founder, maintainer and copyright holder. Leads the product and the code.
+- **Bader Tamimi**: full time, runs the business and finance side. That covers paperwork and legal matters, commercial licences, offers and proposals, and arranging meetings.
+
+For business, licensing, offers or meetings, write to **amroksaleh@gmail.com** and the right person will pick it up.
+
 ## Getting help
 
 - 🐛 [Issues](https://github.com/whity-org/whity-core/issues) · 💬 [Discussions](https://github.com/whity-org/whity-core/discussions) · 🔒 [SECURITY.md](SECURITY.md)
