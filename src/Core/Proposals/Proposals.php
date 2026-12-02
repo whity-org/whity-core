@@ -715,6 +715,7 @@ final class Proposals
                 ];
                 if ($state === 'accepted') {
                     if ($this->mark($tenantId, (int) $phase['id'], 'accepted_at')) {
+                        (new ProposalTimeCodes($this->db))->open($tenantId, $id, (int) $phase['id']);
                         $events[] = [Events::PROPOSALS_PHASE_ACCEPTED, $payload];
                     }
                 } elseif ($state !== 'sent' && $this->mark($tenantId, (int) $phase['id'], 'closed_at')) {

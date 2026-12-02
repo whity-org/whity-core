@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.188
+
+ESTIMATES THAT LEARN FROM FINISHED WORK (design section 44 §7, §8, PQ.11-PQ.14): `Proposals\Calibration`, a host service from the container, reads the options with enough finished work, each with its default hours, the median, lowest and highest logged hours and a suggested default (`options()`), and one proposal's accepted options with estimated and logged hours (`project()`). Reads only: a person makes suggested hours the default. New event `proposals.rate.proposed`, with its `.async` twin, when the monthly look finds the hourly rate has moved more than 5% and one waits for a person. Core: the rate worked out from the books' running costs and billable hours with its working kept, `prop_hour_suggestions`, a time code per accepted option, and report sources for logged time, proposals sent and estimated against logged hours (WHIT-1484).
+
+Purely additive: one new interface only the host implements and one new event.
+
 ## 1.187
 
 PROPOSALS TO CUSTOMERS (design section 44 §5, §7, §10, PQ.5-PQ.9, PQ.13, PQ.19-PQ.21): `Proposals\Proposals`, a host service from the container, drafts a proposal from a template, an earlier one or a catalog (`createDraft()`, idempotent by your `externalRef`), picks options with what they need (`addItems()`), reads what it costs (`price()`, `get()`, `list()`) and sends it as one quote per phase (`send()`), as a person with `proposals:write`. Core works out every price: the hourly rate, shared work charged once, credits for earlier paid work, yearly care and tax. New events `proposals.proposal.sending` (veto), `proposals.proposal.sent`, `proposals.phase.accepted`, `proposals.phase.declined` and `proposals.rate.approved`, the last four each with their `.async` twin; `ProposalsRejected::FORBIDDEN`. Core: `prop_rates`, `prop_proposals`, `prop_proposal_items`, `prop_phase_quotes`, `prop_credit_uses`, `sales_quotes.proposal_id`, and routes under `/api/proposals` (WHIT-1479).

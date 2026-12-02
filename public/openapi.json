@@ -93289,6 +93289,363 @@
                 ]
             }
         },
+        "/api/v1/proposals/calibration": {
+            "get": {
+                "operationId": "get_api_v1_proposals_calibration",
+                "summary": "Compare estimated with logged hours, by option",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Options with at least three finished items in the last twelve months, and a better default when the median is more than 15% away.",
+                "parameters": [
+                    {
+                        "name": "catalog_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only this catalog.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The options",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ProposalCalibratedOption"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/calibration/{id}/accept": {
+            "post": {
+                "operationId": "post_api_v1_proposals_calibration_id_accept",
+                "summary": "Make the suggested hours an option's default",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Publishes a new version of the option. Proposals already made keep their hours.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProposalHoursAcceptRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The option",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalOption"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/calibration/{id}/dismiss": {
+            "post": {
+                "operationId": "post_api_v1_proposals_calibration_id_dismiss",
+                "summary": "Leave an option's default hours as they are",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "The suggestion comes back once another project finishes.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Left as it was",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "dismissed": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "dismissed"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/proposals/catalogs": {
             "get": {
                 "operationId": "get_api_v1_proposals_catalogs",
@@ -94236,6 +94593,15 @@
                                                     ],
                                                     "description": "What new drafts are priced at; null when none is set."
                                                 },
+                                                "proposed": {
+                                                    "nullable": true,
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/ProposalRate"
+                                                        }
+                                                    ],
+                                                    "description": "Worked out by the monthly look, waiting for a person."
+                                                },
                                                 "history": {
                                                     "type": "array",
                                                     "items": {
@@ -94245,6 +94611,7 @@
                                             },
                                             "required": [
                                                 "current",
+                                                "proposed",
                                                 "history"
                                             ]
                                         }
@@ -94421,6 +94788,463 @@
                     },
                     "422": {
                         "description": "A value that doesn't look right, or something still missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/catalogs/{id}/rate/setup": {
+            "patch": {
+                "operationId": "patch_api_v1_proposals_catalogs_id_rate_setup",
+                "summary": "Change how the hourly rate is worked out",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "The margin, the step and the accounts that count. The rate in use does not change. It shows salary totals, so it also needs accounting:read.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProposalRateSetupRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The setup",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "margin_bp": {
+                                                    "type": "integer",
+                                                    "nullable": true
+                                                },
+                                                "step_minor": {
+                                                    "type": "integer"
+                                                },
+                                                "accounts": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "boolean"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "margin_bp",
+                                                "step_minor",
+                                                "accounts"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/catalogs/{id}/rate/working": {
+            "get": {
+                "operationId": "get_api_v1_proposals_catalogs_id_rate_working",
+                "summary": "Work out a catalog's hourly rate",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Running costs from the books divided by the billable hours logged, then the margin, rounded up to the step. It shows salary totals, so it also needs accounting:read.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "description": "The first month, such as 2026-06; six months by default.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "description": "The last month; the last one that has ended by default.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "people",
+                        "in": "query",
+                        "required": false,
+                        "description": "For an estimate instead of the logged hours: how many people work for customers.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "hours_a_week",
+                        "in": "query",
+                        "required": false,
+                        "description": "Estimate: the hours each works in a week.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "weeks",
+                        "in": "query",
+                        "required": false,
+                        "description": "Estimate: the weeks worked in the period.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "billable_share_bp",
+                        "in": "query",
+                        "required": false,
+                        "description": "Estimate: the share of the time customers pay for, 6000 = 60%.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "How it is made",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalRateWorking"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_proposals_catalogs_id_rate_working",
+                "summary": "Approve the worked-out hourly rate",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "New drafts use it, and how it was made is kept. The time logged in its months can't change any more. It shows salary totals, so it also needs accounting:read.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProposalRateWorkingRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The rate",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalRate"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -96678,6 +97502,344 @@
                 ]
             }
         },
+        "/api/v1/proposals/rates/{id}/approve": {
+            "post": {
+                "operationId": "post_api_v1_proposals_rates_id_approve",
+                "summary": "Approve the hourly rate that waits",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "The one the monthly look worked out. It shows salary totals, so it also needs accounting:read.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The rate",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalRate"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/rates/{id}/dismiss": {
+            "post": {
+                "operationId": "post_api_v1_proposals_rates_id_dismiss",
+                "summary": "Turn down the hourly rate that waits",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "The rate in use stays. It shows salary totals, so it also needs accounting:read.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Left as it was",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "dismissed": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "dismissed"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/rates/{id}/working": {
+            "get": {
+                "operationId": "get_api_v1_proposals_rates_id_working",
+                "summary": "See how a rate was made",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "As it was that day, or null for a typed rate. It shows salary totals, so it also needs accounting:read.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "How it was made",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "nullable": true,
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ProposalRateMade"
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/proposals/templates/{id}": {
             "patch": {
                 "operationId": "patch_api_v1_proposals_templates_id",
@@ -97224,6 +98386,244 @@
                     },
                     "422": {
                         "description": "A value that doesn't look right, or something still missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/{id}/hours": {
+            "get": {
+                "operationId": "get_api_v1_proposals_id_hours",
+                "summary": "Compare estimated with logged hours, for one proposal",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Its accepted options, each with its time code.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The hours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalHours"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/{id}/hours/{itemId}": {
+            "patch": {
+                "operationId": "patch_api_v1_proposals_id_hours_itemid",
+                "summary": "Mark an accepted option's work as finished",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Or open it again. A finished one takes no more time and counts in Calibration.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "itemId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProposalHoursFinishRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The hours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalHours"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -164373,6 +165773,154 @@
                     "sent_back"
                 ]
             },
+            "ProposalCalibratedOption": {
+                "type": "object",
+                "properties": {
+                    "option_id": {
+                        "type": "integer"
+                    },
+                    "catalog_id": {
+                        "type": "integer"
+                    },
+                    "key": {
+                        "type": "string"
+                    },
+                    "version_id": {
+                        "type": "integer"
+                    },
+                    "names": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "default_minutes": {
+                        "type": "integer"
+                    },
+                    "finished_count": {
+                        "type": "integer"
+                    },
+                    "median_minutes": {
+                        "type": "integer"
+                    },
+                    "lowest_minutes": {
+                        "type": "integer"
+                    },
+                    "highest_minutes": {
+                        "type": "integer"
+                    },
+                    "overrun_bp": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The median difference from what was estimated: 2500 is a quarter over, below 0 is under."
+                    },
+                    "suggested_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "A better default; null while the default holds or after Not now."
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "item_id": {
+                                    "type": "integer"
+                                },
+                                "proposal_id": {
+                                    "type": "integer"
+                                },
+                                "number": {
+                                    "type": "string"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "contact_name": {
+                                    "type": "string"
+                                },
+                                "estimated_minutes": {
+                                    "type": "integer"
+                                },
+                                "logged_minutes": {
+                                    "type": "integer"
+                                },
+                                "finished_at": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "item_id",
+                                "proposal_id",
+                                "number",
+                                "title",
+                                "contact_name",
+                                "estimated_minutes",
+                                "logged_minutes",
+                                "finished_at"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "option_id",
+                    "catalog_id",
+                    "key",
+                    "version_id",
+                    "names",
+                    "default_minutes",
+                    "finished_count",
+                    "median_minutes",
+                    "lowest_minutes",
+                    "highest_minutes",
+                    "overrun_bp",
+                    "suggested_minutes",
+                    "items"
+                ]
+            },
+            "ProposalCapacityEstimate": {
+                "type": "object",
+                "properties": {
+                    "people": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "How many people work for customers."
+                    },
+                    "hours_a_week": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100,
+                        "description": "The hours each works in a week."
+                    },
+                    "weeks": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 110,
+                        "description": "The weeks worked in the period."
+                    },
+                    "billable_share_bp": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000,
+                        "description": "The share of the time customers pay for: 6000 = 60%."
+                    },
+                    "minutes": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "people",
+                    "hours_a_week",
+                    "weeks",
+                    "billable_share_bp",
+                    "minutes"
+                ]
+            },
             "ProposalCatalog": {
                 "type": "object",
                 "properties": {
@@ -165165,6 +166713,110 @@
                         "description": "True to archive it, false to bring it back."
                     }
                 }
+            },
+            "ProposalHours": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "item_id": {
+                                    "type": "integer"
+                                },
+                                "option_id": {
+                                    "type": "integer"
+                                },
+                                "names": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "phase_id": {
+                                    "type": "integer"
+                                },
+                                "time_code_id": {
+                                    "type": "integer"
+                                },
+                                "code": {
+                                    "type": "string"
+                                },
+                                "estimated_minutes": {
+                                    "type": "integer"
+                                },
+                                "logged_minutes": {
+                                    "type": "integer"
+                                },
+                                "difference_minutes": {
+                                    "type": "integer"
+                                },
+                                "finished_at": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "item_id",
+                                "option_id",
+                                "names",
+                                "phase_id",
+                                "time_code_id",
+                                "code",
+                                "estimated_minutes",
+                                "logged_minutes",
+                                "difference_minutes",
+                                "finished_at"
+                            ]
+                        }
+                    },
+                    "estimated_minutes": {
+                        "type": "integer"
+                    },
+                    "logged_minutes": {
+                        "type": "integer"
+                    },
+                    "finished": {
+                        "type": "boolean",
+                        "description": "Every accepted option is finished."
+                    }
+                },
+                "required": [
+                    "items",
+                    "estimated_minutes",
+                    "logged_minutes",
+                    "finished"
+                ]
+            },
+            "ProposalHoursAcceptRequest": {
+                "type": "object",
+                "properties": {
+                    "minutes": {
+                        "type": "integer",
+                        "description": "The suggested time you looked at, such as 2700 for 45 hours."
+                    }
+                },
+                "required": [
+                    "minutes"
+                ]
+            },
+            "ProposalHoursFinishRequest": {
+                "type": "object",
+                "properties": {
+                    "finished": {
+                        "type": "boolean",
+                        "description": "True when its work is done: it takes no more time and counts in Calibration."
+                    }
+                },
+                "required": [
+                    "finished"
+                ]
             },
             "ProposalItem": {
                 "type": "object",
@@ -166401,8 +168053,10 @@
                     "status": {
                         "type": "string",
                         "enum": [
+                            "proposed",
                             "approved",
-                            "replaced"
+                            "replaced",
+                            "dismissed"
                         ]
                     },
                     "note": {
@@ -166419,6 +168073,24 @@
                     "approved_at": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "worked_out": {
+                        "type": "boolean",
+                        "description": "Made from costs and hours, not typed."
+                    },
+                    "estimated": {
+                        "type": "boolean",
+                        "description": "Its hours are a typed estimate, not logged time."
+                    },
+                    "period_from": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date"
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date"
                     }
                 },
                 "required": [
@@ -166429,7 +168101,132 @@
                     "status",
                     "note",
                     "approved_by_name",
-                    "approved_at"
+                    "approved_at",
+                    "worked_out",
+                    "estimated",
+                    "period_from",
+                    "period_to"
+                ]
+            },
+            "ProposalRateMade": {
+                "type": "object",
+                "properties": {
+                    "period_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "accounts": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "account_id": {
+                                    "type": "integer"
+                                },
+                                "code": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "names": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "amount_minor": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "account_id",
+                                "code",
+                                "name",
+                                "names",
+                                "amount_minor"
+                            ]
+                        }
+                    },
+                    "costs_minor": {
+                        "type": "integer"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "profile_id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "billable_minutes": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "profile_id",
+                                "name",
+                                "billable_minutes"
+                            ]
+                        }
+                    },
+                    "estimate": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProposalCapacityEstimate"
+                            }
+                        ]
+                    },
+                    "billable_minutes": {
+                        "type": "integer"
+                    },
+                    "margin_bp": {
+                        "type": "integer"
+                    },
+                    "markup_bp": {
+                        "type": "integer"
+                    },
+                    "step_minor": {
+                        "type": "integer"
+                    },
+                    "cost_per_hour_minor": {
+                        "type": "integer"
+                    },
+                    "before_rounding_minor": {
+                        "type": "integer"
+                    },
+                    "rate_minor": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "period_from",
+                    "period_to",
+                    "accounts",
+                    "costs_minor",
+                    "people",
+                    "estimate",
+                    "billable_minutes",
+                    "margin_bp",
+                    "markup_bp",
+                    "step_minor",
+                    "cost_per_hour_minor",
+                    "before_rounding_minor",
+                    "rate_minor"
                 ]
             },
             "ProposalRateRequest": {
@@ -166444,6 +168241,270 @@
                         "type": "string",
                         "maxLength": 500,
                         "description": "A line on where it comes from."
+                    }
+                },
+                "required": [
+                    "rate_minor"
+                ]
+            },
+            "ProposalRateSetupRequest": {
+                "type": "object",
+                "properties": {
+                    "margin_bp": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9500,
+                        "description": "The share of the price that is profit: 4000 = 40%."
+                    },
+                    "step_minor": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The rate rounds up to this step, in the currency's smallest unit: 500 = JOD 0.500."
+                    },
+                    "accounts": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "boolean"
+                        },
+                        "description": "Account ids to count (true) or leave out (false); the others stay as they are."
+                    }
+                }
+            },
+            "ProposalRateWorking": {
+                "type": "object",
+                "properties": {
+                    "catalog_id": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "books_currency": {
+                        "type": "string"
+                    },
+                    "period_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "accounts": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "account_id": {
+                                    "type": "integer"
+                                },
+                                "code": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "names": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "running_costs",
+                                        "cost_of_sales"
+                                    ]
+                                },
+                                "amount_minor": {
+                                    "type": "integer"
+                                },
+                                "included": {
+                                    "type": "boolean"
+                                }
+                            },
+                            "required": [
+                                "account_id",
+                                "code",
+                                "name",
+                                "names",
+                                "kind",
+                                "amount_minor",
+                                "included"
+                            ]
+                        }
+                    },
+                    "costs_minor": {
+                        "type": "integer",
+                        "description": "The ticked accounts together."
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "profile_id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "billable_minutes": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "profile_id",
+                                "name",
+                                "billable_minutes"
+                            ]
+                        }
+                    },
+                    "logged_minutes": {
+                        "type": "integer"
+                    },
+                    "few_hours": {
+                        "type": "boolean",
+                        "description": "Under 100 billable hours were logged: an estimate may be fairer."
+                    },
+                    "estimate": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProposalCapacityEstimate"
+                            }
+                        ]
+                    },
+                    "billable_minutes": {
+                        "type": "integer",
+                        "description": "What the costs are divided by: the estimate when there is one, else the logged time."
+                    },
+                    "margin_bp": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "markup_bp": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The same margin as a share of the cost."
+                    },
+                    "step_minor": {
+                        "type": "integer"
+                    },
+                    "cost_per_hour_minor": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "before_rounding_minor": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "rate_minor": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "problems": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "other_currency",
+                                "no_costs",
+                                "no_hours",
+                                "no_margin"
+                            ]
+                        },
+                        "description": "Why there is no rate yet."
+                    }
+                },
+                "required": [
+                    "catalog_id",
+                    "currency",
+                    "books_currency",
+                    "period_from",
+                    "period_to",
+                    "accounts",
+                    "costs_minor",
+                    "people",
+                    "logged_minutes",
+                    "few_hours",
+                    "estimate",
+                    "billable_minutes",
+                    "margin_bp",
+                    "markup_bp",
+                    "step_minor",
+                    "cost_per_hour_minor",
+                    "before_rounding_minor",
+                    "rate_minor",
+                    "problems"
+                ]
+            },
+            "ProposalRateWorkingRequest": {
+                "type": "object",
+                "properties": {
+                    "rate_minor": {
+                        "type": "integer",
+                        "description": "The rate you looked at. Refused when the figures have changed since."
+                    },
+                    "from": {
+                        "type": "string",
+                        "description": "The first month, such as 2026-06."
+                    },
+                    "to": {
+                        "type": "string",
+                        "description": "The last month, such as 2026-11. Only months that have ended."
+                    },
+                    "estimate": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "people": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "description": "How many people work for customers."
+                                    },
+                                    "hours_a_week": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100,
+                                        "description": "The hours each works in a week."
+                                    },
+                                    "weeks": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 110,
+                                        "description": "The weeks worked in the period."
+                                    },
+                                    "billable_share_bp": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 10000,
+                                        "description": "The share of the time customers pay for: 6000 = 60%."
+                                    }
+                                },
+                                "required": [
+                                    "people",
+                                    "hours_a_week",
+                                    "weeks",
+                                    "billable_share_bp"
+                                ]
+                            }
+                        ],
+                        "description": "Typed instead of the logged hours."
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "description": "A line on why."
                     }
                 },
                 "required": [

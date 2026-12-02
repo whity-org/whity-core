@@ -461,6 +461,8 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `proposals.phase.declined.async` | `PROPOSALS_PHASE_DECLINED_ASYNC` | queued | 1.187 |  |  |
 | `proposals.rate.approved` | `PROPOSALS_RATE_APPROVED` | observe | 1.187 | `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`, `acting_profile_id` | A person approved a new hourly rate for a proposal catalog (SDK 1.187). |
 | `proposals.rate.approved.async` | `PROPOSALS_RATE_APPROVED_ASYNC` | queued | 1.187 |  |  |
+| `proposals.rate.proposed` | `PROPOSALS_RATE_PROPOSED` | observe | 1.188 | `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`, `current_rate_minor`, `period_from`, `period_to` | The monthly look found the hourly rate moved more than 5%, and a new one waits for a person (SDK 1.188). |
+| `proposals.rate.proposed.async` | `PROPOSALS_RATE_PROPOSED_ASYNC` | queued | 1.188 |  |  |
 
 ### Accounting
 

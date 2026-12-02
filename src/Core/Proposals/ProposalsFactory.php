@@ -7,9 +7,13 @@ namespace Whity\Core\Proposals;
 use PDO;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingWorkspace;
+use Whity\Core\Accounting\FinancialReports;
+use Whity\Core\Accounting\Periods;
+use Whity\Core\Accounting\Receivables;
 use Whity\Core\Accounting\Taxes;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Pipelines;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
@@ -18,6 +22,7 @@ use Whity\Core\Sales\QuoteConversions;
 use Whity\Core\Sales\Quotes;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Core\TimeLog\TimeLog;
 use Whity\Database\SequenceCounters;
 
 /**
@@ -28,6 +33,26 @@ final class ProposalsFactory
 {
     private function __construct()
     {
+    }
+
+    /**
+     * What {@see ProposalsMonthlyJob} works with.
+     *
+     * @return array{0: InventoryDb, 1: Rates, 2: RateWorking, 3: Calibration}
+     */
+    public static function monthly(PDO $pdo, SettingsService $settings, ?HookManager $hooks): array
+    {
+        $db = new InventoryDb($pdo);
+        $currency = static function (int $tenantId) use ($settings): string {
+            $code = $settings->effective($tenantId)[SettingsRegistry::BILLING_DEFAULT_CURRENCY] ?? '';
+
+            return preg_match('/^[A-Z]{3}$/', $code) === 1 ? $code : 'USD';
+        };
+        $accounting = new AccountingDb($pdo);
+        $books = new AccountingWorkspace($accounting, $currency);
+        $financial = new FinancialReports($accounting, $books, new Periods($accounting, $books), new Receivables($accounting, $books));
+
+        return [$db, new Rates($db, $hooks), new RateWorking($db, $financial->profitAndLoss(...)), new Calibration($db, new Catalog($db, $currency, $hooks), new TimeLog($db))];
     }
 
     public static function reader(PDO $pdo, SettingsService $settings): Proposals

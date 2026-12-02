@@ -241,7 +241,7 @@ final class ProposalsApiHandler
     public function rate(Request $request, array $params): Response
     {
         return $this->run($request, fn (int $tenantId): Response => Response::json(['data' => [
-            'current' => $this->rates->current($tenantId, (int) $params['id']), 'history' => $this->rates->history($tenantId, (int) $params['id']),
+            'current' => $this->rates->current($tenantId, (int) $params['id']), 'proposed' => $this->rates->proposed($tenantId, (int) $params['id']), 'history' => $this->rates->history($tenantId, (int) $params['id']),
         ]]));
     }
 

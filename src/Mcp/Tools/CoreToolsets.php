@@ -142,7 +142,7 @@ final class CoreToolsets
         'core.proposals' => [
             'title'       => 'Proposals',
             'titleAr'     => 'عروض المشاريع',
-            'description' => 'Proposals to customers: draft, price and send them, phase by phase. Also the option catalog, templates, the hourly rate and the provider price book.',
+            'description' => 'Proposals to customers: draft, price and send them. Also the option catalog, templates, the hourly rate, estimated against logged hours, and the price book.',
         ],
         'core.settings' => [
             'title'       => 'Workspace settings',

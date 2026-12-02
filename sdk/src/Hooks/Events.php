@@ -744,6 +744,14 @@ final class Events
      */
     public const PROPOSALS_RATE_APPROVED = 'proposals.rate.approved';
     public const PROPOSALS_RATE_APPROVED_ASYNC = 'proposals.rate.approved.async';
+    /**
+     * The monthly look found a catalog's hourly rate has moved more than 5%,
+     * and a new one waits for a person (SDK 1.188, WHIT-1484). Payload:
+     * `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`,
+     * `current_rate_minor`, `period_from`, `period_to`. Never the costs.
+     */
+    public const PROPOSALS_RATE_PROPOSED = 'proposals.rate.proposed';
+    public const PROPOSALS_RATE_PROPOSED_ASYNC = 'proposals.rate.proposed.async';
 
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**

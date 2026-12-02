@@ -349,6 +349,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1484: the hourly rate and the usual hours of proposals, on the fifth at 05:00 UTC.
+        if ($now->format('j G') === '5 5' && (int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Proposals\ProposalsMonthlyJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'proposals-monthly-' . $now->format('Ym'),
+            ]);
+        }
+
         // WHIT-1013: proof of life, due or not. A failed write must not fail the tick.
         try {
             $this->heartbeat?->beat($now->getTimestamp());
