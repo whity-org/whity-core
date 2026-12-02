@@ -3455,7 +3455,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             !isset($this->registeredPlugins[$pluginKey])
             && isset($this->disabledDirectoryPlugins[$pluginKey])
         ) {
-            $this->materializeDisabledDirectoryPlugin($pluginKey);
+            if (!$this->materializeDisabledDirectoryPlugin($pluginKey)) {
+                return false;
+            }
         }
 
         // A plugin disabled via disablePlugin() had its routes and hooks
@@ -3464,7 +3466,46 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // plugins keep their capabilities registered (short-circuited by the
         // error boundary) and so must not be re-registered.
         $info = $this->registeredPlugins[$pluginKey] ?? null;
-        $reRegister = isset($this->administrativelyDisabled[$pluginKey]) && $info !== null;
+        if ($info === null) {
+            return false;
+        }
+        $reRegister = isset($this->administrativelyDisabled[$pluginKey]);
+
+        // WC-210 / #2520: clear any persisted disable signal BEFORE transitioning
+        // lifecycle to Active, so a disk persistence failure leaves the plugin
+        // cleanly Disabled in memory instead of phantom-Active with a lingering
+        // .disabled sentinel on disk.
+        $this->clearDisableSignal($pluginKey, $info['plugin']->getName());
+
+        if ($reRegister) {
+            try {
+                $registered = $this->registerCapabilities(
+                    $info['plugin'],
+                    $info['namespacePrefix'],
+                    $pluginKey
+                );
+            } catch (Throwable $e) {
+                // Roll back partial registrations and restore disable sentinel so
+                // the plugin stays cleanly Disabled on capability registration failure.
+                $this->router->unregisterByNamespace($info['namespacePrefix']);
+                try {
+                    $this->persistDisableSignal($pluginKey, $info['plugin']->getName());
+                } catch (Throwable) {
+                    // Best-effort rollback; surface original capability registration error.
+                }
+                throw $e;
+            }
+            $this->registeredPlugins[$pluginKey] = [
+                'plugin' => $info['plugin'],
+                'namespacePrefix' => $info['namespacePrefix'],
+                'hooks' => $registered['hooks'],
+                'frontendFeatures' => $registered['frontendFeatures'],
+                'droppedFrontendFeatures' => $registered['droppedFrontendFeatures'],
+                'themeOverrideRoute' => $registered['themeOverrideRoute'],
+                'homeCard' => $registered['homeCard'],
+            ];
+            unset($this->administrativelyDisabled[$pluginKey]);
+        }
 
         $lifecycle->reEnable();
 
@@ -3475,26 +3516,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $this->roleSeeder?->catalogue($enabled);
         }
 
-        if ($reRegister) {
-            $registered = $this->registerCapabilities(
-                $info['plugin'],
-                $info['namespacePrefix'],
-                $pluginKey
-            );
-            $this->registeredPlugins[$pluginKey]['hooks'] = $registered['hooks'];
-            $this->registeredPlugins[$pluginKey]['frontendFeatures'] = $registered['frontendFeatures'];
-            $this->registeredPlugins[$pluginKey]['droppedFrontendFeatures'] = $registered['droppedFrontendFeatures'];
-            $this->registeredPlugins[$pluginKey]['themeOverrideRoute'] = $registered['themeOverrideRoute'];
-            $this->registeredPlugins[$pluginKey]['homeCard'] = $registered['homeCard'];
-            unset($this->administrativelyDisabled[$pluginKey]);
-        }
-
-        // WC-210: clear any persisted disable signal so a fresh worker loading
-        // this plugin sees it Active again, converging the fleet on re-enable.
-        if ($info !== null) {
-            $this->clearDisableSignal($pluginKey, $info['plugin']->getName());
-        }
         unset($this->discoveredDisabledByDisk[$pluginKey]);
+        $this->fingerprint = $this->computeFingerprint();
 
         $this->announceRegistryChange('enable');
 
@@ -3517,6 +3540,18 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function disablePlugin(string $pluginKey): bool
     {
         if (!$this->disableInMemory($pluginKey)) {
+            // #2520: an unloaded disabled directory plugin is already Disabled
+            // on disk and in the lifecycle table; treat disable as idempotent
+            // instead of returning false (404 Plugin not found).
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (
+                $lifecycle !== null
+                && $lifecycle->getState() === PluginState::Disabled
+                && isset($this->disabledDirectoryPlugins[$pluginKey])
+            ) {
+                return true;
+            }
+
             return false;
         }
 
@@ -3527,6 +3562,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($info !== null) {
             $this->persistDisableSignal($pluginKey, $info['plugin']->getName());
         }
+        $this->fingerprint = $this->computeFingerprint();
 
         // Announced from here rather than from disableInMemory(): that helper also
         // runs once per already-disabled plugin during loadDiscovered(), and a

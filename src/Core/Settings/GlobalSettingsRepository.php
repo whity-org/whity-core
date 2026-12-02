@@ -92,6 +92,27 @@ final class GlobalSettingsRepository
     }
 
     /**
+     * Atomically increment an integer-valued global setting and return the new value.
+     *
+     * Used for cross-worker topology/generation counters where concurrent writers
+     * must never lose an increment.
+     */
+    public function increment(string $key): int
+    {
+        // App_settings is a sanctioned global table (no tenant_id column); platform-wide defaults by design.
+        $stmt = $this->db->prepare(
+            "INSERT INTO app_settings (setting_key, value, updated_at)
+             VALUES (:key, '1', CURRENT_TIMESTAMP)
+             ON CONFLICT (setting_key) DO UPDATE SET
+                value = CAST(CAST(COALESCE(NULLIF(app_settings.value, ''), '0') AS INTEGER) + 1 AS TEXT),
+                updated_at = CURRENT_TIMESTAMP"
+        );
+        $stmt->execute([':key' => $key]);
+
+        return (int) ($this->get($key) ?? '1');
+    }
+
+    /**
      * Delete a single global setting, clearing the override so the registry
      * default applies again. Returns the number of rows removed (0 when absent).
      */

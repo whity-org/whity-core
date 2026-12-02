@@ -357,7 +357,8 @@ final class CodePluginActivation
                 trial_ends_at = excluded.trial_ends_at,
                 access_lapsed_at = NULL,
                 changed_by_profile_id = excluded.changed_by_profile_id,
-                changed_at = excluded.changed_at'
+                changed_at = excluded.changed_at
+             WHERE tenant_code_plugins.trial_started_at IS NULL'
         );
         $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':plugin', $pluginName);
@@ -368,7 +369,7 @@ final class CodePluginActivation
         $stmt->execute();
         $this->forget($tenantId);
 
-        return true;
+        return $stmt->rowCount() > 0;
     }
 
     /**

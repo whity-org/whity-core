@@ -34,10 +34,12 @@ use Whity\Core\Settings\GlobalSettingsRepository;
 final class StoreMarks
 {
     public const CACHE_PREFIX = 'plugins.store_mark.';
+    private const FAILURE_PREFIX = 'plugins.store_mark_failed.';
     public const TYP = 'whity-mark+jwt';
     public const OFFLINE_DAYS = 7;
     public const PAST_EXPIRY_DAYS = 6;
     public const REFRESH_AFTER = 3600;
+    public const FAILURE_BACKOFF = 300;
 
     /**
      * The mark keys each store signs with, base64url Ed25519 public keys. app.whity.dev's key is
@@ -125,21 +127,28 @@ final class StoreMarks
     {
         $checked = 0;
         $failed = 0;
+        $now = ($this->clock)();
         foreach ($this->records->installs() as $name => $install) {
             $target = self::target($install);
             if ($target === null || !isset($this->pinnedKeys[$target['host']])) {
                 continue;
             }
-            $cached = $this->cached((string) $name);
+            $pluginName = (string) $name;
+            $cached = $this->cached($pluginName);
             if (!$force && $cached !== null && $cached['host'] === $target['host'] && !$this->isDue($cached, $target)) {
+                continue;
+            }
+            if (!$force && $this->inFailureBackoff($pluginName, $now)) {
                 continue;
             }
             $jws = $this->fetch($target);
             if ($jws === null || $this->verify($jws, $target) === null) {
+                $this->globals->set(self::FAILURE_PREFIX . $pluginName, (string) $now);
                 $failed++;
                 continue;
             }
-            $this->globals->set(self::CACHE_PREFIX . $name, (string) json_encode([
+            $this->globals->delete(self::FAILURE_PREFIX . $pluginName);
+            $this->globals->set(self::CACHE_PREFIX . $pluginName, (string) json_encode([
                 'host' => $target['host'],
                 'jws' => $jws,
                 'checked_at' => ($this->clock)(),
@@ -154,6 +163,17 @@ final class StoreMarks
     public function forget(string $pluginName): void
     {
         $this->globals->delete(self::CACHE_PREFIX . $pluginName);
+        $this->globals->delete(self::FAILURE_PREFIX . $pluginName);
+    }
+
+    private function inFailureBackoff(string $pluginName, int $now): bool
+    {
+        $raw = $this->globals->get(self::FAILURE_PREFIX . $pluginName);
+        if ($raw === null || !is_numeric($raw)) {
+            return false;
+        }
+
+        return $now < ((int) $raw) + self::FAILURE_BACKOFF;
     }
 
     /**
