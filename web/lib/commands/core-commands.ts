@@ -312,7 +312,7 @@ export function buildCoreCommands(t: TranslateFn, ctx: CommandContext): PaletteC
     commands.push({
       name: 'ask',
       names: ['ask', 'agent', 'اسأل', 'مساعد', 'وكيل'],
-      description: t('palette.command.ask', 'Ask an agent; it proposes, you approve'),
+      description: t('palette.command.ask', 'Ask an agent; it suggests, you approve'),
       icon: 'robot',
       options: (rest) => {
         const words = rest.trim();
@@ -326,7 +326,7 @@ export function buildCoreCommands(t: TranslateFn, ctx: CommandContext): PaletteC
             {
               id: 'ask-connect',
               label: t('palette.agent.connect', 'Connect an agent'),
-              hint: t('palette.agent.hint', 'It proposes; you approve'),
+              hint: t('palette.agent.hint', 'It suggests; you approve'),
               icon: 'robot',
               agent: true,
               disabled: connect === null,

@@ -141,7 +141,7 @@ final class PipelineReportCsv
     {
         $words = $ar
             ? ['manual' => 'أُضيف يدويًا', 'lead' => 'من عميل محتمل', 'form' => 'من نموذج', 'chat' => 'من محادثة', 'import' => 'مستورد', 'agent' => 'اقترحه مساعد']
-            : ['manual' => 'Added by hand', 'lead' => 'From a lead', 'form' => 'From a form', 'chat' => 'From a chat', 'import' => 'Imported', 'agent' => 'Proposed by an agent'];
+            : ['manual' => 'Added by hand', 'lead' => 'From a lead', 'form' => 'From a form', 'chat' => 'From a chat', 'import' => 'Imported', 'agent' => 'Suggested by an agent'];
 
         return $words[$source] ?? $source;
     }

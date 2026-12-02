@@ -389,6 +389,12 @@ class EnforceTenantIsolation
         // link gets its 404 rather than a 401 asking them to sign in.
         '#^/api/v1/public/quotes/[^/]+$#',
         '#^/api/v1/public/quotes/[^/]+/(accept|decline)$#',
+        // WHIT-1482 (PQ, design section 44 §10): a customer opening a proposal
+        // link, and the printed QR's scope page. The same terms as quotes: the
+        // 256-bit token names its proposal and tenant, throttled by address.
+        '#^/api/v1/public/proposals/[^/]+(/pdf)?$#',
+        '#^/api/v1/public/proposals/[^/]+/phases/[0-9]{1,18}/(accept|decline)$#',
+        '#^/api/v1/public/proposal-scopes/[^/]+$#',
         '#^/api/v1/public/forms/[^/]+/uploads$#',
         '#^/api/v1/public/forms/[^/]+/submissions$#',
 

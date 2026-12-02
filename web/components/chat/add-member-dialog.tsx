@@ -238,7 +238,7 @@ export function AddMemberDialog({
                 </SelectContent>
               </Select>
               <small className="text-xs text-muted-foreground">
-                {t('add.worksForHint', 'Its proposals go to this person, and it acts as their delegate.')}
+                {t('add.worksForHint', 'Its suggestions go to this person, and it acts as their delegate.')}
               </small>
             </label>
 

@@ -83,7 +83,8 @@ final class ProposalFacts
     public static function totals(array $totals, int $taxBp): array
     {
         $rows = [];
-        $less = $totals['reuse_minor'] > 0 || $totals['credit_minor'] > 0;
+        // Without it, care would be added to a price nobody sees.
+        $less = $totals['reuse_minor'] > 0 || $totals['credit_minor'] > 0 || $totals['care_minor'] > 0;
         if ($less) {
             $rows[] = ['key' => 'built_alone', 'en' => 'Each option built on its own', 'ar' => 'كل بند لو بُني وحده', 'minor' => $totals['built_alone_minor']];
         }

@@ -163,7 +163,7 @@ export default function DelegationsPage() {
                 cover === 'flows'
                   ? t('away.cover.flows', 'Approvals in flows')
                   : cover === 'proposals'
-                    ? t('away.cover.proposals', "Your agents' proposals")
+                    ? t('away.cover.proposals', "Your agents' suggestions")
                     : cover === 'plugins'
                       ? t('away.cover.plugins', 'Approvals in plugins')
                       : t('away.cover.documents', 'Documents to sign'),

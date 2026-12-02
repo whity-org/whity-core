@@ -228,6 +228,7 @@ final class DiscoveryTools
         return [
             'name'        => self::GET_PROPOSAL,
             'description' => 'Check on something you asked to do that needs approval: pass the proposal id a call returned. '
+                . 'People see it as your suggestion; it is not a proposal to a customer. '
                 . 'Says whether it is still waiting, was approved (with the result), declined (with the reason, when the person gave one) or expired. Read-only.',
             'inputSchema' => [
                 'type'       => 'object',
@@ -237,7 +238,7 @@ final class DiscoveryTools
                 'required'             => ['id'],
                 'additionalProperties' => false,
             ],
-            'annotations' => ['title' => 'Check a proposal', 'readOnlyHint' => true, 'openWorldHint' => false],
+            'annotations' => ['title' => 'Check a suggestion', 'readOnlyHint' => true, 'openWorldHint' => false],
         ];
     }
 

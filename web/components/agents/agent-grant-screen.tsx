@@ -171,7 +171,7 @@ export function AgentGrantScreen({ subject, backHref, backLabel }: { subject: Gr
         title={grant?.name ?? t('agentGrant.title', 'What this agent may do')}
         description={t(
           'agentGrant.description',
-          'Off: it can’t. Ask first: it proposes and you approve in Approvals. Allowed: it acts, and you can see what it did.',
+          'Off: it can’t. Ask first: it suggests and you approve in Approvals. Allowed: it acts, and you can see what it did.',
         )}
         action={back}
       />

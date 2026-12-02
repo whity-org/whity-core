@@ -245,8 +245,8 @@ export function AgentRecord({ agent: initial, onChanged }: { agent: WorkspaceAge
         <Alert>
           <AlertDescription>
             {initial.pausedBy !== null
-              ? t('agentRecord.paused.by', '{name} paused this agent. It is refused on every call, and what it proposed can’t run until it is resumed.', { name: initial.pausedBy })
-              : t('agentRecord.paused', 'This agent is paused. It is refused on every call, and what it proposed can’t run until it is resumed.')}
+              ? t('agentRecord.paused.by', '{name} paused this agent. It is refused on every call, and what it suggested can’t run until it is resumed.', { name: initial.pausedBy })
+              : t('agentRecord.paused', 'This agent is paused. It is refused on every call, and what it suggested can’t run until it is resumed.')}
           </AlertDescription>
         </Alert>
       )}

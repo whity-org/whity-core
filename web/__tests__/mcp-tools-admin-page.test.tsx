@@ -111,7 +111,7 @@ describe('McpToolsPage', () => {
 
     expect(await screen.findByText('delete_api_users_id')).toBeInTheDocument();
     expect(screen.getByText('core.users')).toBeInTheDocument();
-    expect(screen.getAllByText('Proposes, a person approves').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Asks first, a person approves').length).toBeGreaterThan(0);
     expect(screen.getByText('users:manage')).toBeInTheDocument();
     // A core pick is always listed; a plugin's request waits for the admin.
     expect(screen.getAllByText('Always listed')).toHaveLength(1);
@@ -124,7 +124,7 @@ describe('McpToolsPage', () => {
 
     // Its ceiling says allow; the server says it proposes.
     const row = (await screen.findByText('Delete a user')).closest('tr') as HTMLElement;
-    expect(within(row).getByText('Proposes, a person approves')).toBeInTheDocument();
+    expect(within(row).getByText('Asks first, a person approves')).toBeInTheDocument();
     expect(within(row).queryByText('Can do it')).not.toBeInTheDocument();
     expect(within(row).getByText('Can’t be undone')).toBeInTheDocument();
     expect(within(row).getByText('People and roles')).toBeInTheDocument();
@@ -144,7 +144,7 @@ describe('McpToolsPage', () => {
     render(<Page technical={false} />);
 
     expect(await screen.findByText('Delete a user')).toBeInTheDocument();
-    expect(screen.getAllByText('Proposes, a person approves').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Asks first, a person approves').length).toBeGreaterThan(0);
     expect(screen.queryByText('delete_api_users_id')).not.toBeInTheDocument();
     expect(screen.queryByText('core.users')).not.toBeInTheDocument();
     expect(screen.queryByText(/about 2,000 tokens/)).not.toBeInTheDocument();
