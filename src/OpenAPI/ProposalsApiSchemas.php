@@ -30,7 +30,7 @@ final class ProposalsApiSchemas
         $read = 'proposals:read';
         $write = 'proposals:catalog';
 
-        return array_merge(self::proposalRoutes(), [
+        return array_merge(self::proposalRoutes(), self::publicRoutes(), [
             self::route('GET', '/api/proposals/catalogs', $read, [
                 'summary' => 'List proposal catalogs',
                 'description' => 'What the business offers in proposals, one catalog per line of business, with its currency, pricing rules and how many options it has.',
@@ -307,10 +307,10 @@ final class ProposalsApiSchemas
             ]),
             self::route('POST', $one . '/send', $write, [
                 'summary' => 'Send a proposal to its customer',
-                'description' => 'Freezes it and makes one quote per phase. When quotes are approved here first, it waits (`sent` is false); send it again once they are. Answers the customer\'s link once. 409 `stale_prices` when provider prices were checked more than 90 days ago: check them, or send with `confirm_stale`.',
+                'description' => 'Freezes it, makes one quote per phase and its PDF, and emails the customer their link. When quotes are approved here first, it waits (`sent` is false); send it again once they are. Answers the customer\'s link once. 409 `stale_prices` when provider prices were checked more than 90 days ago: check them, or send with `confirm_stale`.',
                 'tags' => $tags,
                 'request' => 'ProposalSendRequest',
-                'responses' => [200 => self::json('The proposal', self::object(['data' => SchemaBuilder::ref('Proposal'), 'sent' => self::bool(), 'link' => self::str(true)], ['data', 'sent', 'link']))] + $refused + $notFound + self::auth(),
+                'responses' => [200 => self::json('The proposal', self::object(['data' => SchemaBuilder::ref('Proposal'), 'sent' => self::bool(), 'link' => self::str(true), 'document_id' => self::int(true), 'emailed' => self::bool()], ['data', 'sent', 'link', 'document_id', 'emailed']))] + $refused + $notFound + self::auth(),
             ]),
             self::route('POST', $one . '/reopen', $write, [
                 'summary' => 'Take a proposal back from approval to a draft',
@@ -336,6 +336,35 @@ final class ProposalsApiSchemas
                 'tags' => $tags,
                 'request' => 'ProposalDecisionRequest',
                 'responses' => [200 => self::json('The proposal', $proposal)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', $one . '/phases/{phaseId:\d+}/paper', $write, [
+                'summary' => 'Record a phase signed on paper',
+                'description' => 'Accepts the phase with the scan of the signed copy: PDF, JPG or PNG, up to 20 MB.',
+                'tags' => $tags,
+                'requestBody' => ['required' => true, 'content' => ['multipart/form-data' => ['schema' => ['type' => 'object', 'required' => ['file', 'name'], 'properties' => [
+                    'file' => ['type' => 'string', 'format' => 'binary'], 'name' => self::str() + ['description' => 'Who signed, by name.'],
+                ]]]]],
+                'responses' => [200 => self::json('The proposal', $proposal)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('GET', $one . '/phases/{phaseId:\d+}/evidence', $read, [
+                'summary' => 'See what was kept when a phase was accepted',
+                'description' => 'The name, the words ticked, the time, hashes of the address, the PDF and the content, and whether the seal still checks.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('What was kept', self::data(SchemaBuilder::ref('ProposalEvidence')))] + $notFound + self::auth(),
+            ]),
+            self::route('GET', $one . '/phases/{phaseId:\d+}/scan', $read, [
+                'summary' => 'Download the scan of a phase signed on paper',
+                'tags' => $tags,
+                'responses' => [200 => ['description' => 'The scan', 'content' => ['application/octet-stream' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]] + $notFound + self::auth(),
+            ]),
+            self::route('POST', $one . '/print', $read, [
+                'summary' => 'Print a proposal',
+                'description' => 'The PDF it went out as, or a working copy of a draft. Where this instance can\'t make PDFs, 202 with the document\'s id.',
+                'tags' => $tags,
+                'responses' => [
+                    200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    202 => self::json('The document, without a PDF', self::data(self::object(['document_id' => self::int(), 'pdf' => self::bool()], ['document_id', 'pdf']))),
+                ] + $refused + $notFound + self::auth(),
             ]),
             self::route('GET', '/api/proposals/catalogs/{id:\d+}/rate', $read, [
                 'summary' => 'Get a catalog\'s hourly rate and its earlier ones',
@@ -405,7 +434,7 @@ final class ProposalsApiSchemas
             'note' => self::str() + ['maxLength' => 1000, 'description' => 'Anything worth knowing about this price, such as how it is billed.'],
         ];
 
-        return self::proposalComponents($names, $text) + [
+        return self::proposalComponents($names, $text) + self::publicComponents($names) + [
             'ProposalCatalog' => self::object([
                 'id' => self::int(), 'name' => self::str(), 'names' => $names, 'currency' => self::str(),
                 'archived_at' => self::str(true),
@@ -506,6 +535,98 @@ final class ProposalsApiSchemas
     }
 
     /**
+     * The customer's page, without an account: the link is the key.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    public static function publicRoutes(): array
+    {
+        $gone = [404 => self::error('This link is not valid any more'), 429 => self::error('Too many requests; Retry-After says when to try again')];
+        $token = ['name' => 'token', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'From the link the business sent.'];
+        $public = static fn (string $method, string $path, array $schema): array => [
+            'method' => $method, 'path' => $path, 'requiredRole' => null, 'requiredPermission' => null, 'schema' => $schema + ['tags' => ['proposals'], 'security' => []],
+        ];
+        $page = [200 => self::json('The proposal', self::data(SchemaBuilder::ref('PublicProposal')))];
+        $base = '/api/public/proposals/{token:[a-f0-9]{64}}';
+
+        return [
+            $public('GET', $base, ['summary' => 'The customer\'s proposal, by the link the business sent (public)', 'parameters' => [$token], 'responses' => $page + $gone]),
+            $public('GET', $base . '/pdf', [
+                'summary' => 'The PDF of the customer\'s proposal (public)', 'parameters' => [$token],
+                'responses' => [200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]] + $gone,
+            ]),
+            $public('POST', $base . '/phases/{phaseId:\d+}/accept', [
+                'summary' => 'Accept a phase of a proposal (public)',
+                'description' => 'Keeps the name, the words ticked, the time, and hashes of the address, the PDF and the content, sealed.',
+                'parameters' => [$token], 'request' => 'PublicProposalAccept',
+                'responses' => $page + $gone + [409 => self::error('Already answered, expired or withdrawn'), 422 => self::error('The name, the tick or the signature is missing')],
+            ]),
+            $public('POST', $base . '/phases/{phaseId:\d+}/decline', [
+                'summary' => 'Decline a phase of a proposal (public)', 'parameters' => [$token], 'request' => 'PublicProposalDecline',
+                'responses' => $page + $gone + [409 => self::error('Already answered, expired or withdrawn')],
+            ]),
+            $public('GET', '/api/public/proposal-scopes/{token:[a-f0-9]{64}}', [
+                'summary' => 'What a proposal includes, by the QR on its PDF (public)', 'description' => 'Only the scope: no prices and nothing about the customer.', 'parameters' => [$token],
+                'responses' => [200 => self::json('The scope', self::data(SchemaBuilder::ref('PublicProposalScope')))] + $gone,
+            ]),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $names
+     * @return array<string, array<string, mixed>>
+     */
+    private static function publicComponents(array $names): array
+    {
+        $workspace = self::object(['name' => self::str(), 'brand' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => true]], ['name', 'brand']);
+        $both = self::object(['en' => self::str(), 'ar' => self::str()], ['en', 'ar']);
+        $scope = ['names' => $names, 'summary' => $names, 'includes' => $names, 'excludes' => $names, 'limits' => $names];
+        $option = self::object($scope + [
+            'minutes' => self::int(true), 'list_price_minor' => self::int(), 'reuse_minor' => self::int(), 'credit_minor' => self::int(), 'price_minor' => self::int(),
+        ], array_merge(array_keys($scope), ['minutes', 'list_price_minor', 'reuse_minor', 'credit_minor', 'price_minor']));
+        $total = self::object(['key' => self::str(), 'en' => self::str(), 'ar' => self::str(), 'minor' => self::int()], ['key', 'en', 'ar', 'minor']);
+        $totals = ['type' => 'array', 'items' => $total, 'description' => 'In the order they show, without those that are nothing.'];
+        $head = ['number' => self::str(), 'title' => self::str(), 'status' => self::str(), 'language' => self::str() + ['enum' => ['en', 'ar', 'both']], 'sent_at' => self::str(true)];
+
+        return [
+            'PublicProposal' => self::object($head + [
+                'customer' => self::str(), 'contact_name' => self::str(), 'currency' => self::str(), 'valid_until' => self::str() + ['format' => 'date'], 'ask_signature' => self::bool(),
+                'phases' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(), 'names' => $names, 'status' => self::str() + ['description' => '`sent` can be answered; `accepted`, `declined`, `expired` or `cancelled` can\'t.'],
+                    'totals' => $totals, 'options' => ['type' => 'array', 'items' => $option], 'decided_by_name' => self::str(), 'decided_at' => self::str(true),
+                ], ['id', 'names', 'status', 'totals', 'options', 'decided_by_name', 'decided_at'])],
+                'totals' => $totals,
+                'running_costs' => ['type' => 'array', 'items' => self::object([
+                    'provider' => self::str(), 'items' => $names, 'price' => $both, 'source_url' => self::str(), 'checked_on' => self::str(true),
+                ], ['provider', 'items', 'price', 'source_url', 'checked_on'])],
+                'terms' => ['type' => 'array', 'items' => $both], 'has_pdf' => self::bool(), 'workspace' => $workspace,
+            ], array_merge(array_keys($head), ['customer', 'contact_name', 'currency', 'valid_until', 'ask_signature', 'phases', 'totals', 'running_costs', 'terms', 'has_pdf'])),
+            'PublicProposalScope' => self::object($head + [
+                'phases' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(), 'names' => $names, 'options' => ['type' => 'array', 'items' => self::object($scope, array_keys($scope))],
+                ], ['id', 'names', 'options'])],
+                'workspace' => $workspace,
+            ], array_merge(array_keys($head), ['phases'])),
+            'PublicProposalAccept' => self::object([
+                'name' => self::str() + ['maxLength' => 200, 'description' => 'The customer\'s name, typed.'],
+                'agreed' => self::bool() + ['description' => 'True: they ticked that they accept the phase and its scope.'],
+                'language' => self::str() + ['enum' => ['en', 'ar'], 'description' => 'The language they read it in.'],
+                'signature' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The drawn strokes, `{width, height, strokes}`, when the proposal asks for a signature.'],
+            ], ['name', 'agreed']),
+            'PublicProposalDecline' => self::object([
+                'name' => self::str() + ['maxLength' => 200, 'description' => 'The customer\'s name, if they give it.'],
+                'reason' => self::str() + ['maxLength' => 1000, 'description' => 'Why, if they say.'],
+            ], []),
+            'ProposalEvidence' => self::object([
+                'evidence' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => true, 'description' => 'As it was sealed; null for an answer recorded without it.'],
+                'sealed' => self::bool(), 'seal_valid' => self::bool(), 'seal_key_id' => self::str(true),
+                'content_unchanged' => ['type' => 'boolean', 'nullable' => true, 'description' => 'Whether the phase still reads as it did when it was accepted.'],
+                'scan' => ['type' => 'object', 'nullable' => true, 'properties' => ['filename' => self::str(), 'content_type' => self::str(), 'byte_size' => self::int()]],
+            ], ['evidence', 'sealed', 'seal_valid', 'seal_key_id', 'content_unchanged', 'scan']),
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $names
      * @param \Closure(string): array<string, mixed> $text
      * @return array<string, array<string, mixed>>
@@ -527,16 +648,18 @@ final class ProposalsApiSchemas
             'catalog_id' => self::int(), 'contact_id' => self::int(), 'contact_name' => self::str(), 'company_id' => self::int(true), 'company_name' => self::str(true),
             'deal_id' => self::int(true), 'currency' => self::str(), 'total_minor' => self::int() + ['description' => 'With tax, in the currency\'s smallest unit.'],
             'language' => self::str() + ['enum' => ['en', 'ar', 'both']], 'valid_until' => self::str() + ['format' => 'date'],
+            'ask_signature' => self::bool() + ['description' => 'Accepting online needs a drawn signature.'], 'document_id' => self::int(true) + ['description' => 'The PDF it went out as.'],
             'created_by_profile_id' => self::int(true), 'created_by_name' => self::str(true), 'agent_id' => self::int(true), 'on_behalf_of_profile_id' => self::int(true),
             'submitted_at' => self::str(true), 'sent_at' => self::str(true), 'cancelled_at' => self::str(true), 'created_at' => self::str(), 'updated_at' => self::str(),
         ];
-        $needed = ['id', 'number', 'title', 'status', 'catalog_id', 'contact_id', 'contact_name', 'company_id', 'company_name', 'deal_id', 'currency', 'total_minor', 'language', 'valid_until', 'created_by_name', 'sent_at', 'created_at', 'updated_at'];
+        $needed = ['id', 'number', 'title', 'status', 'catalog_id', 'contact_id', 'contact_name', 'company_id', 'company_name', 'deal_id', 'currency', 'total_minor', 'language', 'valid_until', 'ask_signature', 'document_id', 'created_by_name', 'sent_at', 'created_at', 'updated_at'];
         $details = [
             'title' => self::str() + ['maxLength' => 200, 'description' => 'What it is for, such as "Ordering app".'],
             'contact_id' => self::int() + ['description' => 'The customer: a contact, a person or a company.'],
             'deal_id' => self::int(true) + ['description' => 'The deal it belongs to; its customer is used when none is given.'],
             'language' => self::str() + ['enum' => ['en', 'ar', 'both'], 'description' => 'The customer\'s language, or both side by side.'],
             'valid_until' => self::str() + ['format' => 'date', 'description' => 'The last day it can be accepted, YYYY-MM-DD.'],
+            'ask_signature' => self::bool() + ['description' => 'Ask for a drawn signature when a phase is accepted online.'],
         ];
         $minutes = self::int() + ['minimum' => 1, 'description' => 'Its time for this customer in minutes, when not the usual.'];
         $why = self::str() + ['maxLength' => 300, 'description' => 'Why the hours differ; needed when they do.'];
@@ -604,7 +727,7 @@ final class ProposalsApiSchemas
             'ProposalRefreshRequest' => self::object([
                 'rate' => self::bool() + ['description' => 'Move to the approved rate; true by default.'], 'versions' => self::bool() + ['description' => 'Move to the options\' current versions; true by default.'],
             ], []),
-            'ProposalSendRequest' => self::object(['confirm_stale' => self::bool() + ['description' => 'True to send with provider prices checked more than 90 days ago.']], []),
+            'ProposalSendRequest' => self::object(['email' => self::bool() + ['description' => 'Email the customer their link; true by default.'], 'confirm_stale' => self::bool() + ['description' => 'True to send with provider prices checked more than 90 days ago.']], []),
             'ProposalDecisionRequest' => self::object([
                 'accepted' => self::bool() + ['description' => 'True when they accepted the phase, false when they declined.'],
                 'name' => self::str() + ['maxLength' => 200, 'description' => 'Who accepted, by name; needed when accepted.'],

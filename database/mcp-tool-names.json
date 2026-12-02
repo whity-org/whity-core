@@ -3304,6 +3304,22 @@
     "en": "Record the answer on a phase",
     "ar": "تسجيل رد العميل على مرحلة"
   },
+  "get_api_proposals_id_phases_phaseid_evidence": {
+    "en": "See what was kept when a phase was accepted",
+    "ar": "الاطلاع على ما حُفظ عند قبول مرحلة"
+  },
+  "get_api_proposals_id_phases_phaseid_scan": {
+    "en": "Download the scan of a signed phase",
+    "ar": "تنزيل نسخة مرحلة موقّعة"
+  },
+  "post_api_proposals_id_phases_phaseid_paper": {
+    "en": "Record a phase signed on paper",
+    "ar": "تسجيل مرحلة موقّعة على الورق"
+  },
+  "post_api_proposals_id_print": {
+    "en": "Print a proposal",
+    "ar": "طباعة عرض مشروع"
+  },
   "get_api_proposals_catalogs_id_rate": {
     "en": "See the hourly rate",
     "ar": "الاطلاع على سعر الساعة"

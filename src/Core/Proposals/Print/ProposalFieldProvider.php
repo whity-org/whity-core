@@ -278,6 +278,9 @@ final class ProposalFieldProvider extends InventoryPrintFields
                 'checked' => $cost['provider_quoted'] ? null : self::date($cost['checked_on']),
             ];
         }
+        if ($costs === []) {
+            $costs[] = ['item' => 'No outside services are needed', 'item_ar' => 'لا حاجة إلى خدمات خارجية'];
+        }
         $totals = array_map(static fn (array $t): array => ['label' => $t['en'], 'label_ar' => $t['ar'], 'amount' => self::money($t['minor'], $currency)], ProposalFacts::totals($p['totals'], (int) $p['tax_bp']));
         $terms = [];
         foreach (ProposalFacts::terms($p) as $i => $term) {

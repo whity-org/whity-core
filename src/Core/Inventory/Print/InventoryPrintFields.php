@@ -115,7 +115,7 @@ abstract class InventoryPrintFields implements DocumentFieldProvider
      * template that prints it (`…_ar` paths), not of the person printing, with
      * the day and year in Western digits.
      */
-    protected static function date(mixed $value, string $lang = 'en'): ?string
+    public static function date(mixed $value, string $lang = 'en'): ?string
     {
         if (!is_string($value) || $value === '') {
             return null;

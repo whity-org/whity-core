@@ -46,7 +46,8 @@ final class Proposals
 {
     public const STATUSES = ['draft', 'waiting_approval', 'sent', 'partly_accepted', 'accepted', 'declined', 'expired', 'cancelled'];
     public const LANGUAGES = ['en', 'ar', 'both'];
-    private const MAX_ITEMS = 200;
+    /** Annex A prints up to four rows an option, and a printed table holds 500. */
+    private const MAX_ITEMS = 100;
 
     /** @var \Closure(): \DateTimeImmutable */
     private readonly \Closure $now;
@@ -200,10 +201,10 @@ final class Proposals
         $id = $this->db->transaction(function () use ($tenantId, $actor, $data, $meta, $key, $template, $from, $catalog, $catalogId, $who, $title, $days, $today, $rate, &$skipped): int {
             $id = $this->db->insert(
                 "INSERT INTO prop_proposals (tenant_id, title, status, catalog_id, template_id, cloned_from_id, contact_id, company_id, deal_id, currency,
-                        rate_id, rate_minor, tax_category, language, valid_until, terms, payment_terms, idempotency_key, owner_plugin,
+                        rate_id, rate_minor, tax_category, language, ask_signature, valid_until, terms, payment_terms, idempotency_key, owner_plugin,
                         created_by_profile_id, agent_id, on_behalf_of_profile_id, created_at, updated_at)
                  VALUES (:tenant_id, :title, 'draft', :catalog_id, :template_id, :cloned_from_id, :contact_id, :company_id, :deal_id, :currency,
-                        :rate_id, :rate_minor, :tax_category, :language, :valid_until, :terms, :payment_terms, :key, :plugin,
+                        :rate_id, :rate_minor, :tax_category, :language, :ask_signature, :valid_until, :terms, :payment_terms, :key, :plugin,
                         :actor, :agent_id, :on_behalf_of, :now, :now2)",
                 [
                     ':tenant_id' => $tenantId, ':title' => self::title($title), ':catalog_id' => $catalogId, ':template_id' => $template['id'] ?? null,
@@ -211,6 +212,7 @@ final class Proposals
                     ':deal_id' => $who['deal_id'], ':currency' => $catalog['currency'], ':rate_id' => $rate['id'] ?? null, ':rate_minor' => $rate['rate_minor'] ?? null,
                     ':tax_category' => (string) ($from['tax_category'] ?? 'standard'),
                     ':language' => self::language($data['language'] ?? $from['language'] ?? 'en'),
+                    ':ask_signature' => self::yes($data['ask_signature'] ?? ($from !== null && DbBool::of($from['ask_signature'])), 'ask_signature'),
                     ':valid_until' => self::date($data['valid_until'] ?? $today->modify('+' . $days . ' days')->format('Y-m-d'), $today),
                     ':terms' => $template === null ? ($from['terms'] ?? null) : ProposalText::encode($template['terms']),
                     ':payment_terms' => $template === null ? ($from['payment_terms'] ?? null) : ProposalText::encode($template['payment_terms']),
@@ -247,7 +249,7 @@ final class Proposals
     }
 
     /**
-     * @param array<string, mixed> $changes `title`, `contact_id`, `deal_id`, `language`, `valid_until`, `terms`, `payment_terms`, `notes`, `tax_category`, `provider_quoted`
+     * @param array<string, mixed> $changes `title`, `contact_id`, `deal_id`, `language`, `ask_signature`, `valid_until`, `terms`, `payment_terms`, `notes`, `tax_category`, `provider_quoted`
      * @return array<string, mixed>
      */
     public function update(int $tenantId, int $id, array $changes, ?DealViewer $viewer = null): array
@@ -263,6 +265,9 @@ final class Proposals
         }
         if (array_key_exists('language', $changes)) {
             $set['language'] = self::language($changes['language']);
+        }
+        if (array_key_exists('ask_signature', $changes)) {
+            $set['ask_signature'] = self::yes($changes['ask_signature'], 'ask_signature');
         }
         if (array_key_exists('valid_until', $changes)) {
             $set['valid_until'] = self::date($changes['valid_until'], $this->today());
@@ -640,6 +645,15 @@ final class Proposals
         $this->change($tenantId, $id, ['public_token_hash' => PublicToken::hash($token)]);
 
         return $token;
+    }
+
+    /** The paper it went out as, kept once. */
+    public function keepDocument(int $tenantId, int $id, int $documentId): void
+    {
+        $this->db->run(
+            'UPDATE prop_proposals SET document_id = :document_id WHERE tenant_id = :tenant_id AND id = :id AND sent_at IS NOT NULL AND document_id IS NULL',
+            [':document_id' => $documentId, ':tenant_id' => $tenantId, ':id' => $id]
+        );
     }
 
     // ── deciding ─────────────────────────────────────────────────────────
@@ -1493,6 +1507,8 @@ final class Proposals
             'currency' => (string) $r['currency'],
             'total_minor' => (int) $r['total_minor'],
             'language' => (string) $r['language'],
+            'ask_signature' => DbBool::of($r['ask_signature']),
+            'document_id' => InventoryDb::int($r['document_id']),
             'valid_until' => substr((string) $r['valid_until'], 0, 10),
             'created_by_profile_id' => InventoryDb::int($r['created_by_profile_id']),
             'created_by_name' => is_string($r['created_by_name']) ? $r['created_by_name'] : null,
@@ -1652,6 +1668,16 @@ final class Proposals
     private static function in(array $text, string $lang): string
     {
         return $text[$lang] ?? $text['en'] ?? (string) reset($text);
+    }
+
+    /** A yes or no, as a database boolean. */
+    private static function yes(mixed $value, string $field): string
+    {
+        if (!is_bool($value)) {
+            throw ProposalsRejectedException::field($field, $field . ' is true or false');
+        }
+
+        return $value ? 'true' : 'false';
     }
 
     private function today(): \DateTimeImmutable

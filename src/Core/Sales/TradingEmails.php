@@ -79,6 +79,44 @@ final class TradingEmails
     }
 
     /**
+     * A proposal to its customer (WHIT-1480), in the language it is written
+     * in; one with both languages goes in the workspace's. The workspace's
+     * switch for quotes holds for it too.
+     *
+     * @param array{number: string, title: string, customer: string, language: string, phases: int, total_minor: int, currency: string, valid_until: string} $proposal
+     */
+    public function proposal(int $tenantId, string $to, array $proposal, string $link): bool
+    {
+        if (!$this->enabled($tenantId, self::QUOTE)) {
+            return false;
+        }
+        $ar = $proposal['language'] === 'both' ? $this->arabic($tenantId) : $proposal['language'] === 'ar';
+        $workspace = $this->workspace($tenantId);
+        $total = self::money($proposal['total_minor'], $proposal['currency'], $ar);
+        $valid = self::date($proposal['valid_until'], $ar);
+        $phases = $proposal['phases'] > 1
+            ? ($ar ? ' كل مرحلة تُقبل وحدها، فيمكنك أن تبدأ بما تحتاجه أولًا.' : ' Each phase is accepted on its own, so you can start with what you need first.')
+            : '';
+
+        return $this->deliver($tenantId, $to, $ar, $ar
+            ? 'عرض المشروع ' . $proposal['number'] . ' من ' . $workspace
+            : 'Proposal ' . $proposal['number'] . ' from ' . $workspace, new EmailContent(
+                heading: $proposal['title'],
+                paragraphs: [$ar
+                    ? 'مرحبًا ' . $proposal['customer'] . '، هذا عرضنا: ما ستحصلون عليه بالضبط، وما لا يشمله، وسعره.' . $phases
+                    : 'Hello ' . $proposal['customer'] . ', here is our proposal: exactly what you get, what is not included, and what it costs.' . $phases],
+                ctaLabel: $ar ? 'راجع واقبل' : 'Review and accept',
+                ctaUrl: $link,
+                footnote: $ar ? 'أسئلة أو تعديلات؟ فقط ردّ على هذه الرسالة.' : 'Questions or changes? Just reply to this email.',
+                preheader: $ar ? 'صالح حتى ' . $valid . '.' : 'Valid until ' . $valid . '.',
+                rows: [[$ar ? 'الإجمالي مع الضريبة' : 'Total with tax', $total], [$ar ? 'صالح حتى' : 'Valid until', $valid]],
+                notice: $this->notice($tenantId, $ar),
+                language: $ar ? 'ar' : 'en',
+                rowStyles: [0 => 'strong'],
+            ));
+    }
+
+    /**
      * A quote to its customer.
      *
      * @param array{number: string, customer: string, what: string, total_minor: int, currency: string, valid_until: string} $quote
