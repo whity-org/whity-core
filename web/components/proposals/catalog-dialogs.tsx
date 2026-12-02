@@ -293,7 +293,10 @@ export function TemplateDialog({ catalog, template, onClose, onSaved }: { catalo
     return null;
   };
 
-  const options = (catalog.options ?? []).filter((o) => o.archived_at === null || o.key in picks);
+  const place = new Map((catalog.groups ?? []).map((g, index) => [g.id, index]));
+  const options = (catalog.options ?? [])
+    .filter((o) => o.archived_at === null || o.key in picks)
+    .sort((a, b) => (place.get(a.group_id) ?? 0) - (place.get(b.group_id) ?? 0) || a.position - b.position);
 
   return (
     <FormDialog
