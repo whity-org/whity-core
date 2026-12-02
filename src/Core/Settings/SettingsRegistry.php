@@ -1073,6 +1073,13 @@ final class SettingsRegistry
     //     is posted (WHIT-1318 A3a); 0 means none.
     public const ACCOUNTING_BILL_ROUTE_TEMPLATE_ID = 'accounting.bill_route_template_id';
 
+    // ---- The data feed (WHIT-1470, design section 43 §6.4) ----
+    //   - feed.enabled: whether this workspace's feed keys work. On by
+    //     default; turning it off stops every key at once without deleting
+    //     them. Changed on Settings › Connect a tool. FEED_ENABLED=false in
+    //     the environment turns the feed off for the whole deployment.
+    public const FEED_ENABLED = 'feed.enabled';
+
     // ---- The customer area (WHIT-1416, design section 41, CA.22) ----
     //   - enabled: whether the workspace's customers can sign in to their own
     //     area at /@handle (on, Q2).
@@ -1136,6 +1143,7 @@ final class SettingsRegistry
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS,
         self::ACCOUNTING_PRICES_INCLUDE_TAX,
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
+        self::FEED_ENABLED,
         self::CUSTOMER_AREA_ENABLED,
         self::CUSTOMER_AREA_HIDDEN_TABS,
         self::CUSTOMER_AREA_TAB_ORDER,
@@ -1723,6 +1731,7 @@ final class SettingsRegistry
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => '0',
         self::ACCOUNTING_PRICES_INCLUDE_TAX => 'false',
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID => '0',
+        self::FEED_ENABLED => 'true',
         self::CUSTOMER_AREA_ENABLED => 'true',
         self::CUSTOMER_AREA_HIDDEN_TABS => '[]',
         self::CUSTOMER_AREA_TAB_ORDER => '[]',
@@ -2282,6 +2291,7 @@ final class SettingsRegistry
                 : $key . ' must be a route template id, or 0 for none.',
             self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => self::validateWholeNumberBetween($value, $key, 0, 365),
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
+            self::FEED_ENABLED => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_ENABLED => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),
             self::CUSTOMER_AREA_WELCOME_EN, self::CUSTOMER_AREA_WELCOME_AR => mb_strlen($value) <= 300

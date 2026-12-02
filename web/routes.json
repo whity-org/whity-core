@@ -588,6 +588,30 @@
       "since": "0.2.25"
     },
     {
+      "path": "/admin/settings/data-feed",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "data-feed"
+      ],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/admin/settings/data-feed/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "data-feed"
+      ],
+      "since": "0.2.32"
+    },
+    {
       "path": "/admin/settings/email",
       "kind": "page",
       "area": "protected",
@@ -1587,6 +1611,14 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.28"
+    },
+    {
+      "path": "/odata/v1/:path*?",
+      "kind": "file",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.32"
     },
     {
       "path": "/onboarding",

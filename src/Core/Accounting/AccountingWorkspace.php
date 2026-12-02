@@ -45,6 +45,7 @@ final class AccountingWorkspace
         CorePermissions::BILLS_WRITE,
         CorePermissions::EXPENSES_SUBMIT,
         CorePermissions::CONTACTS_READ,
+        CorePermissions::FEED_USE,
     ];
 
     /** @var array<int, true> */

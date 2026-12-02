@@ -58,11 +58,13 @@ export function CopyBlock({
   return (
     <div data-slot="copy-block" className={cn("space-y-1", className)} {...props}>
       {caption !== undefined && <div className="text-xs font-medium text-muted-foreground">{caption}</div>}
-      <div className="relative rounded-md border border-border bg-muted">
+      {/* Left to right as a whole, code and button side by side: the button
+          stays beside the code's end in an Arabic page, and a long value
+          scrolls inside its own box instead of running under the button. */}
+      <div dir="ltr" className="flex items-start gap-1 rounded-md border border-border bg-muted">
         <pre
-          dir="ltr"
           className={cn(
-            "overflow-x-auto py-2 ps-3 pe-12 text-start font-mono text-xs text-foreground",
+            "min-w-0 flex-1 overflow-x-auto py-2 ps-3 pe-1 text-start font-mono text-xs text-foreground",
             multiline ? "whitespace-pre" : "whitespace-nowrap"
           )}
         >
@@ -75,7 +77,7 @@ export function CopyBlock({
           onClick={copy}
           aria-label={copied ? copiedLabel : copyLabel}
           title={copied ? copiedLabel : copyLabel}
-          className="absolute end-1.5 top-1.5"
+          className="m-1.5 shrink-0"
         >
           {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
         </Button>

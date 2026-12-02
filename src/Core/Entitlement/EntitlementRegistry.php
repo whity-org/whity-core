@@ -176,6 +176,16 @@ final class EntitlementRegistry
     public const API_CALLS_PER_MONTH = 'api.calls.per_month';
 
     /**
+     * Rows the data feed may answer a workspace each day, across all its feed
+     * keys (WHIT-1470, design section 43 §5.4, Q4). Unlike the usage limits
+     * above it REFUSES: past it the feed answers 429 until the workspace's
+     * midnight, by the owner's decision of 2 December 2026. Unlimited by
+     * default, as a self-hosted install has no plan limits; Whity Cloud's
+     * plans set 2 million (Free, Team) or 20 million (Business, dedicated).
+     */
+    public const FEED_ROWS_PER_DAY = 'feed.rows.per_day';
+
+    /**
      * Limits that only ever warn: passing one is recorded and shown, never
      * refused, whatever an enforcement setting says. The business model's
      * promise ("passing a limit warns first; nothing is locked") applies to
@@ -214,6 +224,7 @@ final class EntitlementRegistry
         self::MESSAGES_OUTBOUND_PER_MONTH => EntitlementDefinition::PERIOD_MONTH,
         self::INVOICES_PER_MONTH         => EntitlementDefinition::PERIOD_MONTH,
         self::API_CALLS_PER_MONTH        => EntitlementDefinition::PERIOD_MONTH,
+        self::FEED_ROWS_PER_DAY          => EntitlementDefinition::PERIOD_DAY,
     ];
 
     /**
@@ -257,6 +268,7 @@ final class EntitlementRegistry
         // (BM.3 Q14). The Free base, 100 and 10,000, is set on the free plan.
         self::INVOICES_PER_MONTH     => '-1',
         self::API_CALLS_PER_MONTH    => '-1',
+        self::FEED_ROWS_PER_DAY      => '-1',
     ];
 
     /**
@@ -286,6 +298,7 @@ final class EntitlementRegistry
         self::INVENTORY_ITEMS_MAX    => 'int',
         self::INVOICES_PER_MONTH     => 'int',
         self::API_CALLS_PER_MONTH    => 'int',
+        self::FEED_ROWS_PER_DAY      => 'int',
     ];
 
     /**
@@ -314,6 +327,7 @@ final class EntitlementRegistry
         self::INVENTORY_ITEMS_MAX    => 'Items this workspace may keep in inventory, each variant counted on its own (-1 for unlimited). Passing it warns and never refuses an item.',
         self::INVOICES_PER_MONTH     => 'Invoices this workspace issues each calendar month (-1 for unlimited). Issuing past it is counted as usage and goes ahead.',
         self::API_CALLS_PER_MONTH    => 'MCP calls from a person\'s own AI and calls from any outside caller that is not one of Whity\'s apps, each calendar month (-1 for unlimited). Calls past it are counted as usage and go ahead.',
+        self::FEED_ROWS_PER_DAY      => 'Rows the data feed may answer this workspace each day, across its feed keys. Past it the feed refuses until midnight in the workspace (-1 for unlimited).',
     ];
 
     /**

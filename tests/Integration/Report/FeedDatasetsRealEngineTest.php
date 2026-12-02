@@ -26,6 +26,10 @@ use Whity\Core\Report\Feed\FeedDatasetRegistry;
 use Whity\Core\Report\Feed\FeedFilter;
 use Whity\Core\Report\Feed\FeedQuery;
 use Whity\Core\Report\Feed\FeedQueryException;
+use Whity\Core\Report\Feed\Keys\FeedAccess;
+use Whity\Core\Report\Feed\Keys\FeedGate;
+use Whity\Core\Report\Feed\Keys\FeedKeys;
+use Whity\Core\Store\ArraySharedStore;
 use Whity\Core\Report\FeedDataset;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
@@ -51,6 +55,10 @@ final class FeedDatasetsRealEngineTest extends TestCase
     private FeedDatasetRegistry $feed;
     /** @var list<string> */
     private array $granted = [];
+    private ?string $secret = null;
+    private bool $feedOn = true;
+    private int $rowsCounted = 0;
+    private ArraySharedStore $store;
 
     protected function setUp(): void
     {
@@ -92,7 +100,10 @@ final class FeedDatasetsRealEngineTest extends TestCase
         );
         $this->payments = new Payments($db, $books, $ledger, $this->invoices, new SequenceCounters($this->pdo));
         $this->feed = FeedDatasetRegistry::core($this->pdo);
-        $this->granted = [CorePermissions::INVOICES_READ, CorePermissions::PAYMENTS_READ, CorePermissions::CONTACTS_READ, CorePermissions::ACCOUNTING_READ];
+        $this->granted = [CorePermissions::INVOICES_READ, CorePermissions::PAYMENTS_READ, CorePermissions::CONTACTS_READ, CorePermissions::ACCOUNTING_READ, CorePermissions::FEED_USE];
+        $this->store = new ArraySharedStore();
+        $this->pdo->exec("INSERT OR IGNORE INTO roles (id, name, description, tenant_id, created_at) VALUES (1, 'admin', '', NULL, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES (11, 1, 1, 'active', 'member', CURRENT_TIMESTAMP)");
     }
 
     protected function tearDown(): void
@@ -268,13 +279,12 @@ final class FeedDatasetsRealEngineTest extends TestCase
         for ($i = 0; $i < 3; $i++) {
             $this->issued(41, 1000);
         }
-        $this->granted = [CorePermissions::INVOICES_READ];
+        $this->granted = [CorePermissions::INVOICES_READ, CorePermissions::FEED_USE];
         $handler = $this->handler();
-        TenantContext::setTenantId(1);
 
         $service = json_decode($handler->service($this->request('/odata/v1/'))->getBody(), true);
         self::assertSame(['Invoices', 'InvoiceLines'], array_column($service['value'], 'name'));
-        self::assertSame('http://localhost/odata/v1/$metadata', $service['@odata.context']);
+        self::assertSame('https://localhost/odata/v1/$metadata', $service['@odata.context']);
 
         $metadata = $handler->metadata($this->request('/odata/v1/$metadata'))->getBody();
         $xml = new \DOMDocument();
@@ -311,8 +321,7 @@ final class FeedDatasetsRealEngineTest extends TestCase
 
         self::assertSame('3', $handler->count($this->request('/odata/v1/Invoices/$count'), ['set' => 'Invoices'])->getBody());
 
-        $strings = new Request('GET', '/odata/v1/Invoices?$top=1', ['Accept' => 'application/json;IEEE754Compatible=true']);
-        $strings->user = (object) ['profile_id' => self::AMRO];
+        $strings = $this->request('/odata/v1/Invoices?$top=1', ['Accept' => 'application/json;IEEE754Compatible=true']);
         self::assertSame('1.160', json_decode($handler->entitySet($strings, ['set' => 'Invoices'])->getBody(), true)['value'][0]['total']);
     }
 
@@ -322,29 +331,34 @@ final class FeedDatasetsRealEngineTest extends TestCase
             $this->issued(41, 1000);
         }
         $handler = $this->handler(pageSize: 2);
-        TenantContext::setTenantId(1);
         $ids = [];
         $path = "/odata/v1/Invoices?\$filter=status%20eq%20'issued'";
         for ($guard = 0; $guard < 5 && $path !== null; $guard++) {
             $body = json_decode($handler->entitySet($this->request($path), ['set' => 'Invoices'])->getBody(), true);
             $ids = [...$ids, ...array_column($body['value'], 'id')];
             $next = $body['@odata.nextLink'] ?? null;
-            $path = $next === null ? null : (string) substr($next, strlen('http://localhost'));
+            $path = $next === null ? null : (string) substr($next, strlen('https://localhost'));
         }
         self::assertCount(3, $ids);
         self::assertSame($ids, array_values(array_unique($ids)));
     }
 
-    public function testTheFeedCanBeTurnedOffAndNeedsASignedInPerson(): void
+    public function testTheFeedCanBeTurnedOffAndNeedsAKey(): void
     {
-        TenantContext::setTenantId(1);
-        $off = new ODataFeedHandler($this->feed, new FeedCursor(str_repeat('k', 40)), fn (): callable => $this->can(), static fn (): callable => static fn (int $o): bool => true, false);
+        $this->secret = null;
+        $off = $this->handler(enabled: false);
         self::assertSame(404, $off->service($this->request('/odata/v1/'))->getStatusCode());
         self::assertFalse(ODataFeedHandler::enabledFromEnv(['FEED_ENABLED' => 'false']));
         self::assertTrue(ODataFeedHandler::enabledFromEnv([]));
 
-        $anonymous = new Request('GET', '/odata/v1/');
-        self::assertSame(401, $this->handler()->service($anonymous)->getStatusCode());
+        $handler = $this->handler();
+        $anonymous = new Request('GET', '/odata/v1/', ['Host' => 'localhost', 'X-Forwarded-Proto' => 'https']);
+        $refused = $handler->service($anonymous);
+        self::assertSame(401, $refused->getStatusCode());
+        self::assertStringStartsWith('Basic', (string) ($refused->getHeaders()['www-authenticate'] ?? ''));
+
+        $this->feedOn = false;
+        self::assertSame(403, $handler->service($this->request('/odata/v1/'))->getStatusCode(), 'the workspace turned its feed off');
     }
 
     // ── helpers ────────────────────────────────────────────────────────
@@ -382,23 +396,49 @@ final class FeedDatasetsRealEngineTest extends TestCase
         return static fn (string $permission, ?int $ou = null): bool => in_array($permission, $granted, true);
     }
 
-    private function handler(int $pageSize = FeedDataset::MAX_PAGE): ODataFeedHandler
+    private function handler(int $pageSize = FeedDataset::MAX_PAGE, bool $enabled = true): ODataFeedHandler
     {
         return new ODataFeedHandler(
             $this->feed,
             new FeedCursor(str_repeat('k', 40)),
-            fn (int $profile, int $tenant): callable => $this->can(),
+            $this->gate($enabled),
             static fn (int $tenant, int $profile): callable => static fn (int $o): bool => true,
-            true,
             $pageSize,
         );
     }
 
-    private function request(string $path): Request
+    private function gate(bool $enabled = true): FeedGate
     {
-        $request = new Request('GET', $path, ['Host' => 'localhost']);
-        $request->user = (object) ['profile_id' => self::AMRO];
+        $this->secret ??= $this->keys()->create(1, self::AMRO, 'Finance Power BI', null, FeedKeys::EXPIRY_1_YEAR)['secret'];
 
-        return $request;
+        return new FeedGate(
+            $this->pdo,
+            $this->keys(),
+            new FeedAccess($this->store, str_repeat('p', 32)),
+            fn (int $profile, int $tenant): callable => $this->can(),
+            fn (int $tenant): bool => $this->feedOn,
+            static fn (int $tenant): string => '2026-12-02',
+            static fn (int $tenant): ?array => null,
+            function (int $tenant, int $rows): void {
+                $this->rowsCounted += $rows;
+            },
+            null,
+            $enabled,
+        );
+    }
+
+    private function keys(): FeedKeys
+    {
+        return new FeedKeys($this->pdo);
+    }
+
+    /** @param array<string, string> $headers */
+    private function request(string $path, array $headers = []): Request
+    {
+        return new Request('GET', $path, $headers + [
+            'Host' => 'localhost',
+            'X-Forwarded-Proto' => 'https',
+            'Authorization' => 'Basic ' . base64_encode('key:' . (string) $this->secret),
+        ]);
     }
 }

@@ -110,6 +110,15 @@ final class RouteCatalogueCompletenessTest extends TestCase
         'GET /odata/v1/$metadata',
         'GET /odata/v1/{set}',
         'GET /odata/v1/{set}/$count',
+        // WHIT-1470: Settings › Connect a tool. Never declared: a declared route
+        // becomes an MCP tool, and agents never make or see feed keys (§8).
+        'GET /api/feed',
+        'PUT /api/feed/settings',
+        'GET /api/feed/keys',
+        'POST /api/feed/keys',
+        'GET /api/feed/keys/{id}',
+        'PATCH /api/feed/keys/{id}',
+        'POST /api/feed/keys/{id}/revoke',
         // WC-2686308f: MCP token management — schema to follow in documentation task.
         'DELETE /api/mcp/tokens/{jti}',
         'GET /api/mcp/tokens',
