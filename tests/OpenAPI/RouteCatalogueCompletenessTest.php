@@ -102,6 +102,23 @@ final class RouteCatalogueCompletenessTest extends TestCase
         // document defined by its RFC rather than an API operation.
         'GET /.well-known/oauth-protected-resource',
         'GET /.well-known/oauth-protected-resource/mcp',
+        // WHIT-1469: the data feed (design section 43). OData describes itself
+        // in its own `$metadata` (CSDL), which BI tools read; and a declared
+        // route becomes an MCP tool, while agents stay off the feed (§8).
+        'GET /odata/v1',
+        'GET /odata/v1/',
+        'GET /odata/v1/$metadata',
+        'GET /odata/v1/{set}',
+        'GET /odata/v1/{set}/$count',
+        // WHIT-1470: Settings › Connect a tool. Never declared: a declared route
+        // becomes an MCP tool, and agents never make or see feed keys (§8).
+        'GET /api/feed',
+        'PUT /api/feed/settings',
+        'GET /api/feed/keys',
+        'POST /api/feed/keys',
+        'GET /api/feed/keys/{id}',
+        'PATCH /api/feed/keys/{id}',
+        'POST /api/feed/keys/{id}/revoke',
         // WC-2686308f: MCP token management — schema to follow in documentation task.
         'DELETE /api/mcp/tokens/{jti}',
         'GET /api/mcp/tokens',

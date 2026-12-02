@@ -1,6 +1,6 @@
 # 44 · Proposals: fill-in-the-blanks quotes priced from real time and costs
 
-**Status: proposed (WHIT-1465). Nothing here is built until the owner answers section 13.** The register rows are PQ.1–PQ.24 (section "Proposals"), all proposed.
+**Status: decided by the owner on 2 December 2026 (WHIT-1465): "Accept all (Recommended)", every question in section 13 as recommended.** The register rows are PQ.1–PQ.24 (section "Proposals").
 
 Business model (BM, 21 November 2026): proposals are core and free on every plan and self-hosted. What is paid is seats and volume, and outside integrations a proposal may use later (a provider price feed, an outside e-signature service). Nothing in this section is a paid plugin.
 
@@ -36,7 +36,7 @@ A proposal is how a service business (an agency, a builder, a consultant, a clin
 
 | On screen (en / ar) | Code | Meaning |
 | --- | --- | --- |
-| Proposal / عرض مشروع | `proposal` | A quote built from catalog options, with a full written scope. Becomes a quote (QT) when sent. Name to confirm (Q1). |
+| Proposal / عرض مشروع | `proposal` | A quote built from catalog options, with a full written scope. Becomes a quote (QT) when sent. Agents' proposals are called Suggestions / اقتراحات on screen (Q1). |
 | Option / بند | `option` | One thing the business offers: a name, what it includes and excludes, its accepted limits and its hours. |
 | Phase / مرحلة | `group` with `is_phase` | A group of options sold as its own contract. Other groups (no phase) are only headings. |
 | Includes / يشمل · Not included / لا يشمل · Accepted limits / حدود متفق عليها | `includes`, `excludes`, `limits` | The written scope. Anything not written is a change request. |
@@ -242,7 +242,9 @@ Change requests are new proposals cloned from the accepted one with only the new
 
 About 7–8 migration numbers in all, asked for at PR time (380 is already used on develop; the next free is 381 or later), and one SDK minor per phase (next about 1.185). P2 can start alongside P1; P3 needs P2; P4 needs P1 and P3; P5 needs P3.
 
-## 13. Questions for the owner
+## 13. Questions for the owner (answered 2 December 2026)
+
+The owner answered **"Accept all (Recommended)"**, so each recommendation below is the decision. Renaming agents' proposals to Suggestions (Q1) ships with P3, when the word Proposal first appears on screen.
 
 1. **What do we call it?** "Proposal" already names agents' proposals on Approvals. **Recommended:** keep **Proposal / عرض مشروع** for this feature, and rename agents' items on screen to "Suggestions / اقتراحات" in the same release. Alternatives: call this **Project quote / عرض سعر مشروع** and leave agents' proposals alone; or **Estimate / تقدير**, which sounds non-binding to customers.
 2. **Where does the time log live?** **Recommended:** a **minimal time log in core now** (section 6: codes, entries, My time, a timer), because the rate and the calibration need real hours; budgets and time billing stay in L7 Projects. Alternatives: design L7 Projects first and build proposals after it (slower, but one design); or read time from Taskaat once Taskaat has time tracking (depends on another product's roadmap).

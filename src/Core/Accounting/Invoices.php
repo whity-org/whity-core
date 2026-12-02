@@ -9,6 +9,7 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
+use Whity\Core\Report\Feed\FeedDeletions;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Sdk\Accounting\EInvoiceResult;
 use Whity\Sdk\Accounting\Invoice;
@@ -236,7 +237,13 @@ final class Invoices
             if ($updated->rowCount() !== 1) {
                 throw new AccountingRejectedException('Only a draft invoice can be changed; credit an issued one instead', 409);
             }
+            // The replaced lines stay visible to the data feed as deleted (WHIT-1469).
+            $replaced = array_map('intval', array_column($this->db->all(
+                'SELECT id FROM acc_invoice_lines WHERE tenant_id = :tenant_id AND invoice_id = :id',
+                [':tenant_id' => $tenantId, ':id' => $id]
+            ), 'id'));
             $this->db->run('DELETE FROM acc_invoice_lines WHERE tenant_id = :tenant_id AND invoice_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
+            FeedDeletions::record($this->db->pdo, $tenantId, FeedDeletions::INVOICE_LINES, $replaced);
             $this->writeLines($tenantId, $id, $lines);
         });
 

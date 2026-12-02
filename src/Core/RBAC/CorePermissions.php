@@ -575,6 +575,10 @@ final class CorePermissions
     // granted like the invoice slugs.
     public const BILLS_READ = 'bills:read';
     public const BILLS_WRITE = 'bills:write';
+    // Make feed keys for Power BI, Excel and other reporting tools (migration
+    // 384, WHIT-1470, design section 43 §6.4): granted to the roles holding
+    // settings:write (Owner, Admin) and accounting:post (Accountant).
+    public const FEED_USE = 'feed:use';
     // A person claims back money they spent (migration 353, WHIT-1318 A3b).
     public const EXPENSES_SUBMIT = 'expenses:submit';
     // TASKS on Taskaat (A10, T.3). Tasks and boards live in the workspace's
@@ -759,6 +763,7 @@ final class CorePermissions
             self::PAYMENTS_WRITE,
             self::BILLS_READ,
             self::BILLS_WRITE,
+            self::FEED_USE,
             self::EXPENSES_SUBMIT,
             self::FIELDS_MANAGE,
             self::TASKS_READ,

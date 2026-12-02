@@ -168,6 +168,8 @@ class PluginsApiHandler
             );
         }
 
+        $this->bumpTopologyEpoch();
+
         return Response::json(['data' => $entry], 200);
     }
 
@@ -248,7 +250,9 @@ class PluginsApiHandler
 
                 if (is_dir($path) || $extension === 'php' || (strpos($file, '.php.disabled') !== false)) {
                     $id = str_replace(['.php.disabled', '.php'], '', $file);
-                    $enabled = !is_dir($path) ? $extension === 'php' : true;
+                    $enabled = is_dir($path)
+                        ? !file_exists($path . '/.disabled')
+                        : $extension === 'php';
 
                     $entry = [
                         'id' => $id,
@@ -289,15 +293,9 @@ class PluginsApiHandler
                 }
             }
 
-            // The operator looking at the list is a good moment to fetch marks that are due
-            // (at most hourly per plugin); the scheduler does it every 15 minutes otherwise.
-            if (PluginOperatorGate::isOperator()) {
-                try {
-                    $this->storeMarks?->refresh();
-                } catch (\Throwable $e) {
-                    error_log('[plugins] store mark refresh failed: ' . $e::class);
-                }
-            }
+            // #2522: never block GET /api/v1/plugins with synchronous outbound store
+            // requests; the 15-minute RefreshStoreMarksJob refreshes cached marks
+            // in the background and withRecords() reads from the cache only.
             $plugins = $this->withRecords($plugins);
 
             // What each plugin declared it uses (SDK 1.151, #1693); null when it
@@ -371,44 +369,54 @@ class PluginsApiHandler
         }
 
         // Prefer the live loader: re-enable a runtime-disabled/failed plugin.
-        $loader = $this->pluginLoader;
-        if ($loader !== null) {
-            $key = $this->resolvePluginKey($identifier);
-            if ($key !== null) {
-                // WC-220: BEFORE the plugin serves traffic, apply its declared
-                // migrations that are not yet recorded. The plugin is still
-                // disabled here, so on a migration FAILURE we leave it disabled
-                // (sentinel intact) and surface a typed 422 — never activating a
-                // plugin whose schema could not be applied. A second enable is a
-                // migration no-op (already-recorded migrations are skipped).
-                try {
-                    $this->applyMigrationsOnEnable($key);
-                } catch (PluginEnableMigrationFailed $e) {
-                    return $this->installError($e, 422);
+        return $this->withPluginOperationLock($identifier, function () use ($identifier): Response {
+            $loader = $this->pluginLoader;
+            if ($loader !== null) {
+                $key = $this->resolvePluginKey($identifier);
+                if ($key !== null) {
+                    // WC-220: BEFORE the plugin serves traffic, apply its declared
+                    // migrations that are not yet recorded. The plugin is still
+                    // disabled here, so on a migration FAILURE we leave it disabled
+                    // (sentinel intact) and surface a typed 422 — never activating a
+                    // plugin whose schema could not be applied. A second enable is a
+                    // migration no-op (already-recorded migrations are skipped).
+                    try {
+                        $this->applyMigrationsOnEnable($key);
+                    } catch (PluginEnableMigrationFailed $e) {
+                        return $this->installError($e, 422);
+                    }
+
+                    try {
+                        if (!$loader->reEnablePlugin($key)) {
+                            return Response::error('Plugin could not be enabled', 422);
+                        }
+                    } catch (PluginPersistenceException $e) {
+                        return $this->persistenceFailed('enabled', $e);
+                    }
+                    $lifecycle = $loader->getLifecycle($key);
+
+                    $this->auditLogger?->record('plugin.enable', [
+                        'target_type' => 'plugin',
+                        'metadata' => ['plugin' => $identifier, 'result' => 'enabled'],
+                    ]);
+                    $this->bumpTopologyEpoch();
+
+                    return Response::json([
+                        'data' => [
+                            'message' => "Plugin {$identifier} enabled",
+                            'state' => $lifecycle?->getState()->value,
+                        ],
+                    ], 200);
                 }
-
-                try {
-                    $loader->reEnablePlugin($key);
-                } catch (PluginPersistenceException $e) {
-                    return $this->persistenceFailed('enabled', $e);
-                }
-                $lifecycle = $loader->getLifecycle($key);
-
-                $this->auditLogger?->record('plugin.enable', [
-                    'target_type' => 'plugin',
-                    'metadata' => ['plugin' => $identifier, 'result' => 'enabled'],
-                ]);
-
-                return Response::json([
-                    'data' => [
-                        'message' => "Plugin {$identifier} enabled",
-                        'state' => $lifecycle?->getState()->value,
-                    ],
-                ], 200);
             }
-        }
 
-        return $this->enableOnDisk($identifier);
+            $response = $this->enableOnDisk($identifier);
+            if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
+                $this->bumpTopologyEpoch();
+            }
+
+            return $response;
+        });
     }
 
     /**
@@ -497,35 +505,43 @@ class PluginsApiHandler
         }
 
         // Prefer the live loader: tear down the plugin's runtime capabilities.
-        if ($this->pluginLoader !== null) {
-            $key = $this->resolvePluginKey($identifier);
-            if ($key !== null) {
-                try {
-                    if (!$this->pluginLoader->disablePlugin($key)) {
-                        return Response::error('Plugin not found', 404);
+        return $this->withPluginOperationLock($identifier, function () use ($identifier): Response {
+            if ($this->pluginLoader !== null) {
+                $key = $this->resolvePluginKey($identifier);
+                if ($key !== null) {
+                    try {
+                        if (!$this->pluginLoader->disablePlugin($key)) {
+                            return Response::error('Plugin not found', 404);
+                        }
+                    } catch (PluginPersistenceException $e) {
+                        return $this->persistenceFailed('disabled', $e);
                     }
-                } catch (PluginPersistenceException $e) {
-                    return $this->persistenceFailed('disabled', $e);
+
+                    $lifecycle = $this->pluginLoader->getLifecycle($key);
+                    $this->bumpTopologyEpoch();
+
+                    return Response::json([
+                        'data' => [
+                            'message' => "Plugin {$identifier} disabled",
+                            'state' => $lifecycle?->getState()->value,
+                        ],
+                    ], 200);
                 }
 
-                $lifecycle = $this->pluginLoader->getLifecycle($key);
-
-                return Response::json([
-                    'data' => [
-                        'message' => "Plugin {$identifier} disabled",
-                        'state' => $lifecycle?->getState()->value,
-                    ],
-                ], 200);
+                // A loader is present but the plugin is not loaded in-memory; only
+                // fall through to the filesystem path when a matching file exists.
+                if (!$this->hasPluginFile($identifier)) {
+                    return Response::error('Plugin not found', 404);
+                }
             }
 
-            // A loader is present but the plugin is not loaded in-memory; only
-            // fall through to the filesystem path when a matching file exists.
-            if (!$this->hasPluginFile($identifier)) {
-                return Response::error('Plugin not found', 404);
+            $response = $this->disableOnDisk($identifier);
+            if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
+                $this->bumpTopologyEpoch();
             }
-        }
 
-        return $this->disableOnDisk($identifier);
+            return $response;
+        });
     }
 
     /**
@@ -551,29 +567,41 @@ class PluginsApiHandler
             return Response::error('Plugin ID required', 400);
         }
 
-        if ($this->pluginLoader === null) {
+        $loader = $this->pluginLoader;
+        if ($loader === null) {
             return Response::error('Plugin lifecycle management is unavailable', 503);
         }
         if ($this->isRemoved($id)) {
             return Response::error('This plugin was uninstalled. Reinstall it to turn it on.', 409);
         }
 
-        try {
-            if (!$this->pluginLoader->reEnablePlugin($id)) {
-                return Response::error('Plugin not found', 404);
+        return $this->withPluginOperationLock($id, function () use ($id, $loader): Response {
+            // #2520: run pending migrations and install/upgrade callbacks on /re-enable
+            // just like /enable so a plugin is never activated without its schema.
+            try {
+                $this->applyMigrationsOnEnable($id);
+            } catch (PluginEnableMigrationFailed $e) {
+                return $this->installError($e, 422);
             }
-        } catch (PluginPersistenceException $e) {
-            return $this->persistenceFailed('re-enabled', $e);
-        }
 
-        $lifecycle = $this->pluginLoader->getLifecycle($id);
+            try {
+                if (!$loader->reEnablePlugin($id)) {
+                    return Response::error('Plugin not found', 404);
+                }
+            } catch (PluginPersistenceException $e) {
+                return $this->persistenceFailed('re-enabled', $e);
+            }
 
-        return Response::json([
-            'data' => [
-                'message' => "Plugin {$id} re-enabled",
-                'state' => $lifecycle?->getState()->value,
-            ],
-        ], 200);
+            $lifecycle = $loader->getLifecycle($id);
+            $this->bumpTopologyEpoch();
+
+            return Response::json([
+                'data' => [
+                    'message' => "Plugin {$id} re-enabled",
+                    'state' => $lifecycle?->getState()->value,
+                ],
+            ], 200);
+        });
     }
 
     /**
@@ -599,18 +627,22 @@ class PluginsApiHandler
             return $refusal;
         }
 
-        if ($this->pluginLoader === null) {
+        $loader = $this->pluginLoader;
+        if ($loader === null) {
             return Response::json(['data' => ['message' => 'Plugin loader unavailable; no reload performed']], 200);
         }
 
-        $changed = $this->pluginLoader->reload();
+        $changed = $loader->reload();
+        if ($changed) {
+            $this->bumpTopologyEpoch();
+        }
 
         // A modified already-loaded plugin cannot be hot-swapped in-process; the
         // loader requests a worker recycle instead. Surface that so the operator
         // knows the new code lands only after a worker restart (WC-212). Use the
         // non-clearing peek: the worker loop owns the single authoritative
         // consume, so REPORTING here must not clear the flag and defeat it.
-        $workerRestartRequired = $this->pluginLoader->isWorkerRecyclePending();
+        $workerRestartRequired = $loader->isWorkerRecyclePending();
 
         return Response::json([
             'data' => [
@@ -740,6 +772,7 @@ class PluginsApiHandler
 
             // Remove exactly the target the gate matched.
             $this->removePath($target);
+            $this->bumpTopologyEpoch();
 
             return Response::json([
                 'data' => [
@@ -756,8 +789,10 @@ class PluginsApiHandler
         // $key !== null here means $this->pluginLoader !== null (resolvePluginKey
         // is only asked when a loader is wired, and every null-key path returned above).
 
+        $loader = $this->pluginLoader;
+
         if ($dryRun) {
-            $plan = $this->pluginLoader->planUninstall($key);
+            $plan = $loader->planUninstall($key);
             if ($plan === null) {
                 return Response::error('Plugin not found', 404);
             }
@@ -765,18 +800,22 @@ class PluginsApiHandler
             return Response::json(['data' => $plan], 200);
         }
 
-        try {
-            $result = $this->pluginLoader->uninstallPlugin($key, $this->pdo, $force);
-        } catch (\Throwable $e) {
-            error_log('[PluginsApiHandler] uninstall failed: ' . $e->getMessage());
-            return Response::error('Uninstall failed', 500);
-        }
+        return $this->withPluginOperationLock($identifier, function () use ($key, $force, $loader): Response {
+            try {
+                $result = $loader->uninstallPlugin($key, $this->pdo, $force);
+            } catch (\Throwable $e) {
+                error_log('[PluginsApiHandler] uninstall failed: ' . $e->getMessage());
+                return Response::error('Uninstall failed', 500);
+            }
 
-        if ($result['errors'] !== [] && !$force) {
-            return Response::json(['data' => $result], 409);
-        }
+            if ($result['errors'] !== [] && !$force) {
+                return Response::json(['data' => $result], 409);
+            }
 
-        return Response::json(['data' => $result], 200);
+            $this->bumpTopologyEpoch();
+
+            return Response::json(['data' => $result], 200);
+        });
     }
 
     /**
@@ -988,6 +1027,7 @@ class PluginsApiHandler
             'target_type' => 'plugin',
             'metadata' => ['plugin' => $name, 'version' => $version, 'kept_days' => PluginRecords::KEEP_DAYS],
         ]);
+        $this->bumpTopologyEpoch();
 
         return Response::json(['data' => [
             'plugin' => $name,
@@ -1433,5 +1473,60 @@ class PluginsApiHandler
         }
 
         return Response::error('Failed to disable plugin', 500);
+    }
+
+    /**
+     * Acquire a non-blocking per-plugin PostgreSQL advisory lock around lifecycle
+     * write operations so overlapping enable/disable/re-enable/uninstall requests
+     * return 409 Conflict instead of racing on DDL or disk sentinels (#2521).
+     *
+     * @param callable(): Response $operation
+     */
+    private function withPluginOperationLock(string $identifier, callable $operation): Response
+    {
+        if ($this->pdo === null || $this->pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            return $operation();
+        }
+
+        $canonical = strtolower($this->resolvePluginKey($identifier) ?? $identifier);
+        $unsigned = crc32($canonical);
+        $lockId = $unsigned > 0x7FFFFFFF ? $unsigned - 0x100000000 : $unsigned;
+        $lockNs = 0x5748504C; // 'WHPL'
+
+        $tryLock = $this->pdo->prepare('SELECT pg_try_advisory_lock(:ns, :id)');
+        $tryLock->bindValue(':ns', $lockNs, \PDO::PARAM_INT);
+        $tryLock->bindValue(':id', $lockId, \PDO::PARAM_INT);
+        $tryLock->execute();
+        if (!DbBool::of($tryLock->fetchColumn())) {
+            return Response::error('Another lifecycle operation is already in progress for this plugin.', 409, [
+                'reason' => 'plugin_operation_in_progress',
+            ]);
+        }
+
+        try {
+            return $operation();
+        } finally {
+            try {
+                $unlock = $this->pdo->prepare('SELECT pg_advisory_unlock(:ns, :id)');
+                $unlock->bindValue(':ns', $lockNs, \PDO::PARAM_INT);
+                $unlock->bindValue(':id', $lockId, \PDO::PARAM_INT);
+                $unlock->execute();
+            } catch (\Throwable) {
+                // Connection closing or aborted; PostgreSQL releases session locks on disconnect.
+            }
+        }
+    }
+
+    /**
+     * Advance the shared plugin topology epoch so sibling FrankenPHP workers
+     * reload plugin state on their next request (#2519).
+     */
+    private function bumpTopologyEpoch(): void
+    {
+        if ($this->pdo === null) {
+            return;
+        }
+
+        (new \Whity\Core\Plugin\PluginTopologyEpoch($this->pdo))->bump();
     }
 }

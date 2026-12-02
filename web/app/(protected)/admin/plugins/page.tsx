@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import { NoAccess } from '@/components/no-access';
@@ -98,14 +98,28 @@ export default function PluginsPage() {
   // (#953). It arrives on the SAME response the navigation is built from, and
   // the server sends it only to a plugins:read caller — which this page has
   // already gated on above, so nothing further is needed here.
-  const { features, dropped } = usePluginFeatures();
+  const { features, dropped, refresh: refreshPluginFeatures } = usePluginFeatures();
+
+  type PendingPluginAction = 'enabling' | 'disabling' | 'reinstalling' | 'uninstalling';
+  const [pendingActions, setPendingActions] = useState<Record<string, PendingPluginAction>>({});
+  const [pendingWorkspacePlugins, setPendingWorkspacePlugins] = useState<Set<string>>(() => new Set());
+
+  const setPluginPending = (key: string, action: PendingPluginAction) =>
+    setPendingActions((prev) => ({ ...prev, [key]: action }));
+  const clearPluginPending = (key: string) =>
+    setPendingActions((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
 
   /** The refused descriptors belonging to one plugin, by its declared name. */
   const droppedFor = (pluginName: string) =>
     dropped.filter((entry) => entry.plugin === pluginName);
 
   // Fetch actual backend plugins using useFetch to avoid set-state-in-effect issues
-  const { data, loading: loadingPlugins, error, refetch: fetchPlugins } = useFetch(async () => {
+  const { data, loading: loadingPlugins, error, refetch: fetchPlugins, refetchSilent: fetchPluginsSilent } = useFetch(async () => {
     const { data: responseData } = await api.GET('/api/v1/plugins');
     if (responseData === undefined) {
       throw new Error(t('plugins.error.fetch', 'Failed to fetch plugins'));
@@ -120,33 +134,56 @@ export default function PluginsPage() {
   const dates = useDateDisplay();
 
   // What the operator sees beyond the list: kept plugins (S.7) and updates (S.6).
-  const { data: removed, refetch: refetchRemoved } = useFetch(async () => {
+  const { data: removed, refetchSilent: refetchRemovedSilent } = useFetch(async () => {
     const { data: responseData } = await api.GET('/api/v1/plugins/removed');
     return responseData?.data ?? [];
   }, []);
-  const { data: updates, refetch: refetchUpdates } = useFetch(async () => {
+  const { data: updates, refetchSilent: refetchUpdatesSilent } = useFetch(async () => {
     const { data: responseData } = await api.GET('/api/v1/plugins/updates');
     return responseData?.data ?? [];
   }, []);
   // Declarative plugins in this workspace (decision 2). The system tenant has none.
-  const { data: workspacePlugins, refetch: refetchWorkspacePlugins } = useFetch(async () => {
+  const { data: workspacePlugins, refetchSilent: refetchWorkspacePluginsSilent } = useFetch(async () => {
     const { data: responseData } = await api.GET('/api/v1/workspace-plugins');
     return responseData?.data ?? [];
   }, []);
   const switchWorkspacePlugin = async (slug: string, on: boolean) => {
-    const { error: switchError } = on
-      ? await api.POST('/api/v1/workspace-plugins/{plugin}/enable', { params: { path: { plugin: slug } } })
-      : await api.POST('/api/v1/workspace-plugins/{plugin}/disable', { params: { path: { plugin: slug } } });
-    if (switchError) {
+    if (pendingWorkspacePlugins.has(slug)) return;
+    setPendingWorkspacePlugins((prev) => {
+      const next = new Set(prev);
+      next.add(slug);
+      return next;
+    });
+    try {
+      const { error: switchError } = on
+        ? await api.POST('/api/v1/workspace-plugins/{plugin}/enable', { params: { path: { plugin: slug } } })
+        : await api.POST('/api/v1/workspace-plugins/{plugin}/disable', { params: { path: { plugin: slug } } });
+      if (switchError) {
+        addToast(
+          switchError.error ||
+            (on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
+          'error',
+        );
+        return;
+      }
+      await refetchWorkspacePluginsSilent();
+      void refreshNavigation();
+      void refreshPluginFeatures?.();
+    } catch (err) {
       addToast(
-        switchError.error ||
-          (on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
+        err instanceof Error
+          ? err.message
+          : (on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
         'error',
       );
-      return;
+    } finally {
+      setPendingWorkspacePlugins((prev) => {
+        if (!prev.has(slug)) return prev;
+        const next = new Set(prev);
+        next.delete(slug);
+        return next;
+      });
     }
-    refetchWorkspacePlugins();
-    void refreshNavigation();
   };
   const { data: trustStatus } = useFetch(async () => {
     const { data: responseData } = await api.GET('/api/v1/plugins/trust-status');
@@ -157,23 +194,37 @@ export default function PluginsPage() {
   const availableUpdateFor = (plugin: PluginEntry) =>
     (updates ?? []).find((update) => update.plugin === plugin.name || update.plugin === plugin.id);
 
-  const refetchAll = () => {
-    fetchPlugins();
-    refetchRemoved();
-    refetchUpdates();
+  const refetchAll = async () => {
+    await Promise.all([
+      fetchPluginsSilent(),
+      refetchRemovedSilent(),
+      refetchUpdatesSilent(),
+    ]);
   };
 
   const reinstall = async (name: string) => {
-    const { error: reinstallError } = await api.POST('/api/v1/plugins/{name}/reinstall', {
-      params: { path: { name } },
-    });
-    if (reinstallError) {
-      addToast(reinstallError.error || t('plugins.error.reinstall', 'Failed to reinstall plugin'), 'error');
-      return;
+    if (pendingActions[name]) return;
+    setPluginPending(name, 'reinstalling');
+    try {
+      const { error: reinstallError } = await api.POST('/api/v1/plugins/{name}/reinstall', {
+        params: { path: { name } },
+      });
+      if (reinstallError) {
+        addToast(reinstallError.error || t('plugins.error.reinstall', 'Failed to reinstall plugin'), 'error');
+        return;
+      }
+      addToast(t('plugins.toast.reinstalled', '{name} is back, with everything it had.', { name }), 'success');
+      await refetchAll();
+      void refreshNavigation();
+      void refreshPluginFeatures?.();
+    } catch (err) {
+      addToast(
+        err instanceof Error ? err.message : t('plugins.error.reinstall', 'Failed to reinstall plugin'),
+        'error',
+      );
+    } finally {
+      clearPluginPending(name);
     }
-    addToast(t('plugins.toast.reinstalled', '{name} is back, with everything it had.', { name }), 'success');
-    refetchAll();
-    void refreshNavigation();
   };
 
   useEffect(() => {
@@ -185,7 +236,7 @@ export default function PluginsPage() {
   // Modals & Dialogs
   const [detailPlugin, setDetailPlugin] = useState<PluginEntry | null>(null);
   const [uninstallTarget, setUninstallTarget] = useState<PluginEntry | null>(null);
-  const [, setUninstalling] = useState(false);
+  const [uninstalling, setUninstalling] = useState(false);
   const [reloadPending, setReloadPending] = useState(false);
 
   // Upload dialog state
@@ -218,12 +269,13 @@ export default function PluginsPage() {
   // After a state change that may add/remove a plugin's nav links, reflect it
   // in the sidebar immediately: optimistically drop the plugin's hrefs (only
   // meaningful for disable/uninstall; a no-op set on enable), then refresh the
-  // authoritative server-filtered nav. Both are additive — no page reload.
+  // authoritative server-filtered nav and plugin features. Both are additive — no page reload.
   const syncSidebar = (hrefs: string[]): void => {
     if (hrefs.length > 0) {
       removeItemsByHref(hrefs);
     }
     void refreshNavigation();
+    void refreshPluginFeatures?.();
   };
 
   // Enable/Disable a backend plugin. The action is derived from the plugin's
@@ -232,12 +284,14 @@ export default function PluginsPage() {
   // per-worker lifecycle `status` of `disabled`, so keying off `enabled` would
   // make the button do the opposite of its label.
   const togglePluginState = async (plugin: PluginEntry) => {
+    if (pendingActions[plugin.id]) return;
     const isCurrentlyActive = plugin.status === 'active';
     const action = isCurrentlyActive ? 'disable' : 'enable';
     // Capture the contributed nav hrefs BEFORE the await so an optimistic
     // removal on disable can fire the instant the request succeeds.
     const hrefs = pluginNavHrefs(plugin);
 
+    setPluginPending(plugin.id, isCurrentlyActive ? 'disabling' : 'enabling');
     addToast(
       isCurrentlyActive
         ? t('plugins.toast.disabling', 'Disabling plugin {name}...', { name: plugin.name })
@@ -276,7 +330,7 @@ export default function PluginsPage() {
             }),
         'success'
       );
-      fetchPlugins();
+      await fetchPluginsSilent();
       // Disabling drops the plugin's nav links optimistically; enabling has no
       // hrefs to remove yet, so the refresh alone restores them.
       syncSidebar(isCurrentlyActive ? hrefs : []);
@@ -286,11 +340,15 @@ export default function PluginsPage() {
           ? err.message
           : t('plugins.error.toggle', 'Error triggering plugin state');
       addToast(msg, 'error');
+    } finally {
+      clearPluginPending(plugin.id);
     }
   };
 
   // Re-enable a failed plugin
   const handleReEnable = async (pluginId: string) => {
+    if (pendingActions[pluginId]) return;
+    setPluginPending(pluginId, 'enabling');
     addToast(
       t('plugins.toast.reEnabling', 'Clearing failed state and re-enabling plugin...'),
       'info'
@@ -308,15 +366,18 @@ export default function PluginsPage() {
       if (detailPlugin) {
         setDetailPlugin(null);
       }
-      fetchPlugins();
-      // Re-enabling can restore contributed nav links — refresh the sidebar.
+      await fetchPluginsSilent();
+      // Re-enabling can restore contributed nav links — refresh the sidebar and features.
       void refreshNavigation();
+      void refreshPluginFeatures?.();
     } catch (err) {
       const msg =
         err instanceof Error
           ? err.message
           : t('plugins.error.reEnableUnknown', 'Error re-enabling plugin');
       addToast(msg, 'error');
+    } finally {
+      clearPluginPending(pluginId);
     }
   };
 
@@ -421,18 +482,21 @@ export default function PluginsPage() {
   // Execute Uninstall
   const handleUninstall = async () => {
     if (!uninstallTarget) return;
+    if (pendingActions[uninstallTarget.id]) return;
+    const target = uninstallTarget;
     setUninstalling(true);
-    const hrefs = pluginNavHrefs(uninstallTarget);
+    setPluginPending(target.id, 'uninstalling');
+    const hrefs = pluginNavHrefs(target);
 
     try {
       addToast(
         t('plugins.toast.uninstalling', 'Uninstalling plugin {name}...', {
-          name: uninstallTarget.name,
+          name: target.name,
         }),
         'info'
       );
       const { error: uninstallError } = await api.POST('/api/v1/plugins/{id}/uninstall', {
-        params: { path: { id: uninstallTarget.id } },
+        params: { path: { id: target.id } },
       });
 
       if (uninstallError) {
@@ -444,15 +508,15 @@ export default function PluginsPage() {
 
       addToast(
         t('plugins.toast.uninstalledKept', '{name} is uninstalled. You can reinstall it for 30 days.', {
-          name: uninstallTarget.name,
+          name: target.name,
         }),
         'success'
       );
       setUninstallTarget(null);
       if (detailPlugin) setDetailPlugin(null);
-      refetchAll();
+      await refetchAll();
       // Uninstalling removes the plugin's nav links — drop them optimistically
-      // then refresh the authoritative server-filtered nav.
+      // then refresh the authoritative server-filtered nav and features.
       syncSidebar(hrefs);
     } catch (err) {
       const msg =
@@ -460,6 +524,7 @@ export default function PluginsPage() {
       addToast(msg, 'error');
     } finally {
       setUninstalling(false);
+      clearPluginPending(target.id);
     }
   };
 
@@ -472,6 +537,13 @@ export default function PluginsPage() {
   };
 
   const stateOf = (plugin: PluginEntry): { label: string; variant: React.ComponentProps<typeof Badge>['variant'] } => {
+    const pending = pendingActions[plugin.id];
+    if (pending === 'enabling') {
+      return { label: t('plugins.state.waiting', 'Waiting'), variant: 'outline' };
+    }
+    if (pending === 'disabling' || pending === 'uninstalling') {
+      return { label: t('plugins.state.waiting', 'Waiting'), variant: 'outline' };
+    }
     switch (plugin.status) {
       case 'active':
         return { label: t('plugins.state.active', 'Active'), variant: 'success' };
@@ -517,7 +589,12 @@ export default function PluginsPage() {
       header: t('plugins.col.state', 'State'),
       cell: (plugin) => {
         const state = stateOf(plugin);
-        return <Badge variant={state.variant}>{state.label}</Badge>;
+        const pending = pendingActions[plugin.id];
+        return (
+          <Badge variant={state.variant} aria-busy={Boolean(pending)}>
+            {state.label}
+          </Badge>
+        );
       },
     },
     {
@@ -547,13 +624,19 @@ export default function PluginsPage() {
 
   const rowActions = (plugin: PluginEntry) => {
     const isActive = plugin.status === 'active';
+    const isPending = Boolean(pendingActions[plugin.id]);
     const toggleAllowed = isOperator && hasPermission(isActive ? PLUGINS_DISABLE : PLUGINS_ENABLE);
     const available = availableUpdateFor(plugin);
     const waiting = plugin.install?.update_waiting;
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={t('plugins.row.menu', 'More actions for {name}', { name: plugin.name })}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={isPending}
+            aria-label={t('plugins.row.menu', 'More actions for {name}', { name: plugin.name })}
+          >
             <IconDots size={16} />
           </Button>
         </DropdownMenuTrigger>
@@ -563,18 +646,19 @@ export default function PluginsPage() {
           </DropdownMenuItem>
           {isOperator && hasPermission(PLUGINS_INSTALL) && available && !waiting && (
             <DropdownMenuItem
+              disabled={isPending}
               onClick={() => setUpdateTarget({ kind: 'fetch', plugin: plugin.name, version: available.latest_version })}
             >
               {t('plugins.action.update', 'Update to {version}', { version: available.latest_version })}
             </DropdownMenuItem>
           )}
           {plugin.status === 'failed' && isOperator && hasPermission(PLUGINS_ENABLE) && (
-            <DropdownMenuItem onClick={() => handleReEnable(plugin.id)}>
+            <DropdownMenuItem disabled={isPending} onClick={() => handleReEnable(plugin.id)}>
               {t('plugins.action.tryAgain', 'Try again')}
             </DropdownMenuItem>
           )}
           {plugin.status !== 'failed' && toggleAllowed && (
-            <DropdownMenuItem onClick={() => togglePluginState(plugin)}>
+            <DropdownMenuItem disabled={isPending} onClick={() => togglePluginState(plugin)}>
               {isActive ? t('plugins.action.turnOff', 'Turn off') : t('plugins.action.turnOn', 'Turn on')}
             </DropdownMenuItem>
           )}
@@ -583,6 +667,7 @@ export default function PluginsPage() {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="text-destructive focus:text-destructive"
+                disabled={isPending}
                 onClick={() => confirmUninstall(plugin)}
               >
                 {t('plugins.detail.uninstall', 'Uninstall')}
@@ -740,7 +825,12 @@ export default function PluginsPage() {
                   </Badge>
                 </div>
                 {hasPermission(entry.enabled ? PLUGINS_DISABLE : PLUGINS_ENABLE) ? (
-                  <Button variant="outline" onClick={() => void switchWorkspacePlugin(entry.slug, !entry.enabled)}>
+                  <Button
+                    variant="outline"
+                    disabled={pendingWorkspacePlugins.has(entry.slug)}
+                    loading={pendingWorkspacePlugins.has(entry.slug)}
+                    onClick={() => void switchWorkspacePlugin(entry.slug, !entry.enabled)}
+                  >
                     {entry.enabled ? t('plugins.action.turnOff', 'Turn off') : t('plugins.action.turnOn', 'Turn on')}
                   </Button>
                 ) : null}
@@ -774,7 +864,12 @@ export default function PluginsPage() {
                   </p>
                 </div>
                 {hasPermission(PLUGINS_INSTALL) ? (
-                  <Button variant="outline" onClick={() => void reinstall(entry.name)}>
+                  <Button
+                    variant="outline"
+                    disabled={Boolean(pendingActions[entry.name])}
+                    loading={Boolean(pendingActions[entry.name])}
+                    onClick={() => void reinstall(entry.name)}
+                  >
                     {t('plugins.removed.reinstall', 'Reinstall')}
                   </Button>
                 ) : null}
@@ -788,8 +883,9 @@ export default function PluginsPage() {
         target={updateTarget}
         onClose={() => setUpdateTarget(null)}
         onChanged={() => {
-          refetchAll();
+          void refetchAll();
           void refreshNavigation();
+          void refreshPluginFeatures?.();
         }}
       />
 
@@ -943,7 +1039,12 @@ export default function PluginsPage() {
                       )}
                     </TechnicalDetails>
                     {isOperator && hasPermission(PLUGINS_ENABLE) && (
-                      <Button variant="outline" onClick={() => handleReEnable(detailPlugin.id)}>
+                      <Button
+                        variant="outline"
+                        disabled={Boolean(pendingActions[detailPlugin.id])}
+                        loading={Boolean(pendingActions[detailPlugin.id])}
+                        onClick={() => handleReEnable(detailPlugin.id)}
+                      >
                         {t('plugins.action.tryAgain', 'Try again')}
                       </Button>
                     )}
@@ -1041,6 +1142,7 @@ export default function PluginsPage() {
         )}
         confirmLabel={t('plugins.uninstall.submit', 'Uninstall plugin')}
         cancelLabel={t('plugins.uninstall.cancel', 'Cancel')}
+        loading={uninstalling}
         onConfirm={handleUninstall}
       />
     </div>

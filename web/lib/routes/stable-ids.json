@@ -71,6 +71,7 @@
     "sso": "/admin/settings/sso",
     "email": "/admin/settings/email",
     "public-forms": "/admin/settings/public-forms",
+    "data-feed": "/admin/settings/data-feed",
     "messages": "/admin/settings/messages",
     "email-domains": "/admin/settings/email-domains",
     "storage": "/admin/settings/storage",

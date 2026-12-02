@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import {
   fetchPluginFeatures,
@@ -21,6 +21,8 @@ interface PluginFeaturesContextType {
   dropped: DroppedPluginFeature[];
   /** True until auth has settled and the fetch for the current user resolved. */
   isLoading: boolean;
+  /** Re-fetch the current user's plugin features after a plugin lifecycle change (#2525). */
+  refresh: () => Promise<void>;
 }
 
 const PluginFeaturesContext = createContext<
@@ -49,10 +51,31 @@ export function PluginFeaturesProvider({
   const [features, setFeatures] = useState<PluginFeature[]>([]);
   const [dropped, setDropped] = useState<DroppedPluginFeature[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // The stable identity driving refetches: a login, logout, or user switch
   // changes it; token refreshes for the same user do not.
   const userId = user !== null ? user.id : null;
+
+  const refresh = useCallback(async (): Promise<void> => {
+    const seq = ++requestSeqRef.current;
+    const fetched = await (userId === null
+      ? Promise.resolve({ features: [], dropped: [] })
+      : fetchPluginFeatures());
+    if (mountedRef.current && seq === requestSeqRef.current) {
+      setFeatures(fetched.features);
+      setDropped(fetched.dropped);
+      setIsLoading(false);
+    }
+  }, [userId]);
 
   useEffect(() => {
     if (isAuthLoading) {
@@ -60,6 +83,7 @@ export function PluginFeaturesProvider({
     }
 
     let cancelled = false;
+    const seq = ++requestSeqRef.current;
 
     // Fetcher defined inside the effect so no setState runs synchronously in
     // the effect body (react-hooks/set-state-in-effect); the signed-out
@@ -71,7 +95,7 @@ export function PluginFeaturesProvider({
       const fetched = await (userId === null
         ? Promise.resolve({ features: [], dropped: [] })
         : fetchPluginFeatures());
-      if (!cancelled) {
+      if (!cancelled && mountedRef.current && seq === requestSeqRef.current) {
         setFeatures(fetched.features);
         setDropped(fetched.dropped);
         setIsLoading(false);
@@ -86,7 +110,7 @@ export function PluginFeaturesProvider({
   }, [userId, isAuthLoading]);
 
   return (
-    <PluginFeaturesContext.Provider value={{ features, dropped, isLoading }}>
+    <PluginFeaturesContext.Provider value={{ features, dropped, isLoading, refresh }}>
       {children}
     </PluginFeaturesContext.Provider>
   );

@@ -1229,13 +1229,13 @@ The owner, 1 December 2026, chose "CRM pipeline next" after the Money screens. S
 | CR.28 | Agents and SDK | Tools derived from the `/api/crm/*` routes in the `core.crm` toolset; agent writes are proposals (notes and follow-ups tier 1; deals, moves, wins and losses tier 2); a Sales assistant preset; SDK `Pipelines`, `Deals`, `Activities`, `Leads`, `PipelineReports`, events `crm.*`, extension points `WorkspaceActivityKinds` and `WorkspaceTimelineSource` |
 | CR.29 | Later phases | Segments and campaigns (P6) and duplicate merge (P7) get their own spec sections before any build |
 
-## Proposals (proposed 2 December 2026)
+## Proposals (decided 2 December 2026)
 
-Specified in section 44 (`44-proposals.md`, WHIT-1465): fill-in-the-blanks quotes priced from the business's real time and costs, with a versioned option catalog, a provider price book, an approved hourly rate and a calibration loop. Proposed; nothing is built until the owner answers section 13.
+Specified in section 44 (`44-proposals.md`, WHIT-1465): fill-in-the-blanks quotes priced from the business's real time and costs, with a versioned option catalog, a provider price book, an approved hourly rate and a calibration loop. The owner answered section 13 on 2 December 2026 with "Accept all (Recommended)".
 
-| # | Decision | Proposed |
+| # | Decision | Choice |
 | --- | --- | --- |
-| PQ.1 | Words | Proposal (عرض مشروع, name to confirm, Q1), Option (بند), Phase (مرحلة), Includes, Not included, Accepted limits, Needs, Instead of, Shared work, Credit, Hourly rate, Price book, Running costs, Time code |
+| PQ.1 | Words | Proposal (عرض مشروع; agents' proposals become Suggestions, اقتراحات, on screen, Q1), Option (بند), Phase (مرحلة), Includes, Not included, Accepted limits, Needs, Instead of, Shared work, Credit, Hourly rate, Price book, Running costs, Time code |
 | PQ.2 | Core and free | Proposals are core and free on every plan: a quote built from a catalog of service options with a written scope, priced from the business's real costs and hours. Outside price feeds and outside e-signature services are paid integrations |
 | PQ.3 | Versioned options | Each option has frozen, published versions (name, summary, includes, excludes, limits in English and Arabic, hours or fixed price, feature key); editing makes the next version; a sent proposal points at versions and never changes |
 | PQ.4 | Needs and instead of | Options can need other options (picking adds them, removing asks) or replace each other (picking one takes out the other); cycles are refused on publish |
@@ -1259,6 +1259,72 @@ Specified in section 44 (`44-proposals.md`, WHIT-1465): fill-in-the-blanks quote
 | PQ.22 | After acceptance | The deal's owner is asked to mark it won (CR.13); the annex is filed on the deal, contact and customer area; a Taskaat project with a task per accepted option; a billable time code per option; instalment invoices from the phase's quote |
 | PQ.23 | Agents | Tools in `core.proposals`; drafts, price updates and time entries tier 1, sending and rate or hours changes tier 2; nothing changes without a person |
 | PQ.24 | Build plan | P1 time log, P2 catalog and price book, P3 proposals, P4 rate and calibration, P5 after acceptance and running costs, P6 guided setup; each phase asks the orchestrator for migration numbers and an SDK minor |
+
+## The data feed (decided 2 December 2026)
+
+The owner, 1 December 2026, asked how Power BI and similar standards plug into the reporting engine. Specified in section 43 (`43-data-feed-odata.md`, WHIT-1467): a read-only OData v4 feed over report sources, per-person feed keys, and Settings › Connect a tool. Decided by the owner on 2 December 2026: **"Accept all (Recommended)"**, so every recommendation in section 43 §12 stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| DF.1 | One feed | Whity's data reaches BI tools through one read-only OData v4 feed (`/odata/v1/`), not vendor connectors |
+| DF.2 | Datasets | A dataset is a report source with a key column, a change column and keyset paging; it keeps the literal tenant predicate, the existing permission and OU reach |
+| DF.3 | Row-level first | Row-level facts and dimensions first; aggregated reports are also offered, flattened |
+| DF.4 | Plugins | Plugin `WorkspaceReports` reports appear automatically; row-level plugin datasets come through `Contribute\FeedDatasets` (SDK 1.x) |
+| DF.5 | Filters | `$filter` is pushed down only on declared columns, anything else is 501; never assembled into SQL |
+| DF.6 | Paging | Server paging of at most 5,000 rows with a signed cursor; no `$skip` |
+| DF.7 | Refresh | Incremental refresh by `updated_at`; deletions stay visible for 90 days |
+| DF.8 | Money | Decimal in normal units with a currency column; never minor units, never mixed sums |
+| DF.9 | Names | Column names are stable English identifiers; labels in both languages go in `$metadata` |
+| DF.10 | Staff | Staff appear by name only, with no personal data |
+| DF.11 | Feed keys | Per person and workspace, read-only, hashed, shown once, acting with the person's current permissions |
+| DF.12 | Sending keys | Basic or Bearer only, never in the address, HTTPS only |
+| DF.13 | Expiry | 1-year default; keys that never expire only for owners and admins (Q3) |
+| DF.14 | Who makes keys | `feed:use`, granted to Owner, Admin and Accountant by default (Q7); owners see and revoke every key |
+| DF.15 | Limits | Rate limits per key and workspace; 2 million rows a day on Free and Team, 20 million on Business and dedicated (Q4) |
+| DF.16 | Screens | Settings › Connect a tool with step-by-step instructions per tool; English Power BI and Excel screenshots from the brand team, in both language pages (Q6) |
+| DF.17 | Core or paid | The feed is core and free on every plan and self-hosted; the warehouse export and a certified Power BI connector are paid outside integrations (Q1) |
+| DF.18 | SAF-T | SAF-T belongs with accounting, as a file, not in the feed |
+| DF.19 | First datasets | Money first (Invoices, InvoiceLines, Payments, Contacts, Branches, Accounts), then CRM and bookings (Q2) |
+| DF.20 | Google tools | Signed, revocable CSV links per dataset for Google Sheets and Looker Studio (Q5) |
+
+## Marketplace building blocks (decided 2 December 2026)
+
+Specified in section 45 (`45-marketplace-building-blocks.md`, WHIT-1473): the core blocks that let marketplace-style apps (delivery, classifieds, home services, recipes, profiles, loyalty, rentals) be built as plugins without changing core. The owner answered section 45 §16 on 2 December 2026 with "Accept all (Recommended)", so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| MK.1 | The rule | A block is core when two or more verticals need it; one vertical's need is its plugin; anything calling an outside service is an adapter behind a core interface, so core runs with none installed |
+| MK.2 | Platform | A platform is a row (`platforms`) owned by one workspace, over many vendor workspaces; it is not tenant 0 and not a new kind of tenant (Q1, Q11) |
+| MK.3 | Platform predicate | Tables a platform owner reads across vendors carry `platform_id` and are listed in `PlatformSharedTables`; the tenant guard accepts a literal `platform_id` predicate only on those |
+| MK.4 | What the owner sees | Vendor name, status, plan, platform orders, ledger, statements, posts and reviews; never a vendor's books, contacts, staff, chats or off-platform sales |
+| MK.5 | Vendor sign-up | `/@platform/sell`, Whity ID, a new or owned workspace, a core form, verification if required; join mode closed, approval or open; approval is a person's act on Waiting for you |
+| MK.6 | Rules and plans | Typed, append-only platform rules from core and plugins; plans a platform sells its vendors go through the subscription path with the platform owner as seller; one platform per workspace at first (Q10) |
+| MK.7 | One customer | The person is one profile; `platform_customers` and append-only `customer_consents`; inside each vendor the customer stays a contact |
+| MK.8 | Sharing | A vendor sees what fulfils its own orders until 30 days after closing; marketing needs consent per vendor; other vendors see nothing (Q4) |
+| MK.9 | Catalogue | Listings make inventory items and variants sellable, with media, add-ons, substitutions; `opening_hours` is one generic table for branches, listings and zones |
+| MK.10 | State machine | A core service for orders, field jobs, posts and reviews; plugins add namespaced states and transitions, never remove core's; every transition logged, vetoable and an event |
+| MK.11 | Orders | One order per vendor under one checkout; gapless numbers per vendor; inventory sales orders built on `ord_orders` (Q5) |
+| MK.12 | Gateway interface | `PaymentGateway` (intents, capture now or later, void, refund, signed webhooks) for a workspace's customers; `PaymentProviderAdapter` and `BillingPortal` keep their jobs; Whity Pay implements all |
+| MK.13 | Local payments | A Jordanian card gateway (Q2) and CliQ are paid adapters; cash on delivery is core |
+| MK.14 | Capture later | Authorise at order, capture on completion or confirmation, void on cancel; methods without holds are hidden for such orders |
+| MK.15 | Platform ledger | Double entry, append-only, hash-chained sub-ledger of who owes whom; named flows from core and plugins; `Money::allocate()`; never inside a vendor's books |
+| MK.16 | No stored balance | No wallet, top-up, gift card or store credit in core; refunds to the original method; points never cash out |
+| MK.17 | Statements and payouts | Per vendor and mover per period; payout runs approved by a person; sent through a payout rail or a bank file; agents only draft |
+| MK.18 | Who takes the money | The platform owner is seller of record for platform orders, with its own legal footing (Q6) |
+| MK.19 | Maps | `MapProvider`: straight line in core, OpenStreetMap adapter, Google Maps paid (Q9) |
+| MK.20 | Zones | GeoJSON polygons with a bounding box; point-in-polygon in PHP; no PostGIS dependency |
+| MK.21 | Movers | Online, offline, busy; location only while online; locations kept 30 days |
+| MK.22 | Field jobs | `field_job` (not `job`, which is a background job); stops, offers, proofs; manual, broadcast and nearest-first strategies; plugins add types and strategies |
+| MK.23 | Realtime | A core hub on Mercure with long polling as fallback; topic tokens per subscriber; chat moves onto it (Q7) |
+| MK.24 | Conversations | On any registered resource type; guests from other workspaces and customers; owned by one workspace; numbers never shown |
+| MK.25 | Notifications and messaging | Native push as a core transport; quiet hours; phone one-time-code sign-in and templates through `MessageChannel` |
+| MK.26 | Posts | Plugin-registered post types on `DataType` with fields, media, location, price, expiry and moderation; follows and a feed |
+| MK.27 | Search and reviews | One search index across workspaces with a Postgres backend (Q8); reviews on any object, buyers only if the platform says so |
+| MK.28 | Moderation | One queue for reports, pre-moderated posts and verification; Verified badges say what and until when; hiding is tier 2 for agents |
+| MK.29 | Loyalty | Points and stamps, append-only, funder recorded on each earn; redeeming is a promotion, never cash; wallet passes an adapter |
+| MK.30 | Reports | Vendor and platform report sources; datasets added to the section 43 feed through `FeedDatasets`; section 43 unchanged |
+| MK.31 | Mobile shell | One Whity app with role modes and server-driven plugin screens; white-label builds are configuration; store ownership decided before client builds; client native modules wait for the business model (Q3) |
+| MK.32 | SDK | Every new contract additive in SDK 1.x, with a contract test and a fake; plugins declare running costs; build order MK1–MK15, each asking the orchestrator for migration numbers and an SDK minor |
 
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.

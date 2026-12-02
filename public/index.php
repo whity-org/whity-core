@@ -4231,6 +4231,90 @@ $router->register('POST', '/api/reports/{source:[a-z][a-z0-9_]*}/document', [$re
 // workbook spends no render, so documents:render does not apply.
 $router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet', [$reportsHandler, 'spreadsheet'], null);
 
+// WHIT-1469, WHIT-1470 (design section 43, DF.1–DF.16): the data feed, OData
+// v4 for Power BI, Excel and other BI tools. Unversioned: `/v1` is the feed's
+// own version. Its routes carry no route permission and no session: a feed
+// key (Basic, user `key`, or Bearer) names the workspace and the person, and
+// FeedGate checks it, the person's `feed:use`, the workspace's `feed.enabled`,
+// HTTPS, the lock-out and the limits. Each dataset names its own permission
+// (invoices:read, payments:read, contacts:read, accounting:read), and one the
+// person cannot read answers 404. EnforceTenantIsolation lists /odata/v1 as
+// public for that reason. FEED_ENABLED=false turns the feed off.
+$feedDatasets = \Whity\Core\Report\Feed\FeedDatasetRegistry::core($db->getPdo());
+\Whity\register_service(\Whity\Core\Report\Feed\FeedDatasetRegistry::class, $feedDatasets); // @phpstan-ignore-line
+$feedEnabled = \Whity\Api\ODataFeedHandler::enabledFromEnv($_ENV);
+$feedKeys = new \Whity\Core\Report\Feed\Keys\FeedKeys($db->getPdo());
+$feedPermissionsFor = static fn (int $profileId, int $tenantId): callable
+    => \Whity\Core\RBAC\ScopedPermissionSet::forProfile($roleChecker, $profileId, $tenantId);
+$feedWorkspaceOn = static fn (int $tenantId): bool
+    => ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::FEED_ENABLED] ?? 'true') !== 'false';
+$feedTodayFor = static function (int $tenantId) use ($settingsService): string {
+    $zone = $settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC';
+    try {
+        return (new \DateTimeImmutable('now', new \DateTimeZone(is_string($zone) && $zone !== '' ? $zone : 'UTC')))->format('Y-m-d');
+    } catch (\Exception) {
+        return gmdate('Y-m-d');
+    }
+};
+$feedGate = new \Whity\Core\Report\Feed\Keys\FeedGate(
+    $db->getPdo(),
+    $feedKeys,
+    new \Whity\Core\Report\Feed\Keys\FeedAccess(
+        new DatabaseSharedStore($db->getPdo()),
+        hash('sha256', 'whity.feed.ip|' . $jwtSecret),
+    ),
+    $feedPermissionsFor,
+    $feedWorkspaceOn,
+    $feedTodayFor,
+    static function (int $tenantId) use ($planLimitMeters): ?array {
+        $key = \Whity\Core\Entitlement\EntitlementRegistry::FEED_ROWS_PER_DAY;
+        $meter = $planLimitMeters->peek($tenantId, [$key])[$key] ?? null;
+
+        return $meter === null || $meter['limit'] < 0
+            ? null
+            : ['used' => $meter['used'], 'limit' => $meter['limit'], 'resets_at' => $meter['resets_at']];
+    },
+    static function (int $tenantId, int $rows) use ($planLimitMeters): void {
+        $planLimitMeters->record($tenantId, [\Whity\Core\Entitlement\EntitlementRegistry::FEED_ROWS_PER_DAY], $rows);
+    },
+    $auditLogger,
+    $feedEnabled,
+    in_array(strtolower((string) ($_ENV['APP_ENV'] ?? 'production')), ['local', 'development', 'dev', 'testing'], true),
+);
+$odataFeedHandler = new \Whity\Api\ODataFeedHandler(
+    $feedDatasets,
+    \Whity\Core\Report\Feed\FeedCursor::fromDeploymentSecret($jwtSecret),
+    $feedGate,
+    static fn (int $tenantId, int $profileId): callable => $ouReachResolver->reachFor($tenantId, $profileId),
+);
+$router->registerUnversioned('GET', '/odata/v1', [$odataFeedHandler, 'service']);
+$router->registerUnversioned('GET', '/odata/v1/', [$odataFeedHandler, 'service']);
+$router->registerUnversioned('GET', '/odata/v1/$metadata', [$odataFeedHandler, 'metadata']);
+$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*}', [$odataFeedHandler, 'entitySet']);
+$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*}/$count', [$odataFeedHandler, 'count']);
+
+// WHIT-1470: Settings › Connect a tool. Every route needs feed:use; the handler
+// adds settings:write for turning the feed off and for keys that never expire,
+// and lets a person see their own keys and an owner every key.
+$feedKeysHandler = new \Whity\Api\FeedKeysApiHandler(
+    $feedKeys,
+    $feedDatasets,
+    $feedWorkspaceOn,
+    static fn (int $tenantId, bool $on) => $settingsService->setTenant($tenantId, \Whity\Core\Settings\SettingsRegistry::FEED_ENABLED, $on ? 'true' : 'false'),
+    $feedPermissionsFor,
+    static fn (int $tenantId, int $profileId): bool => (new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()))->isOwner($tenantId, $profileId),
+    $feedTodayFor,
+    $auditLogger,
+    $feedEnabled,
+);
+$router->register('GET',   '/api/feed',                          [$feedKeysHandler, 'overview'],       null, null, CorePermissions::FEED_USE);
+$router->register('PUT',   '/api/feed/settings',                 [$feedKeysHandler, 'updateSettings'], null, null, CorePermissions::FEED_USE);
+$router->register('GET',   '/api/feed/keys',                     [$feedKeysHandler, 'list'],           null, null, CorePermissions::FEED_USE);
+$router->register('POST',  '/api/feed/keys',                     [$feedKeysHandler, 'create'],         null, null, CorePermissions::FEED_USE);
+$router->register('GET',   '/api/feed/keys/{id:\d+}',            [$feedKeysHandler, 'show'],           null, null, CorePermissions::FEED_USE);
+$router->register('PATCH', '/api/feed/keys/{id:\d+}',            [$feedKeysHandler, 'rename'],         null, null, CorePermissions::FEED_USE);
+$router->register('POST',  '/api/feed/keys/{id:\d+}/revoke',     [$feedKeysHandler, 'revoke'],         null, null, CorePermissions::FEED_USE);
+
 // #1019. The names of a few units and roles, for a screen that holds their ids.
 // Registered without a route permission because the permission depends on the
 // `surface` in the body (documents:read for `documents`, documents:route for
@@ -8204,6 +8288,11 @@ if ($isWorker) {
     error_log("[FrankenPHP Worker] Booting...");
     $hookManager->dispatch('worker.boot', []);
 
+    // #2519: track the shared plugin-topology epoch so admin plugin mutations
+    // on one FrankenPHP worker converge across the rest of the fleet.
+    $pluginTopologyEpoch = new \Whity\Core\Plugin\PluginTopologyEpoch($globalSettingsRepository);
+    $workerPluginEpoch = $pluginTopologyEpoch->current();
+
     // Get max requests from env
     $maxRequests = (int)($_ENV['MAX_REQUESTS'] ?? $_SERVER['MAX_REQUESTS'] ?? 0);
 
@@ -8213,7 +8302,7 @@ if ($isWorker) {
         // are gated behind development/DEBUG. Decision is computed once per
         // iteration and captured by the request closure below.
         $logLifecycle = WorkerRuntime::shouldLogLifecycle($_ENV);
-        $keepRunning = \frankenphp_handle_request(static function () use ($kernel, $hookManager, $pluginLoader, $db, $logLifecycle, $securityHeaders, $errorTracker, $tenantManifestHost, $documentFieldRegistry, $publicFormGate, $codePluginActivation) {
+        $keepRunning = \frankenphp_handle_request(static function () use ($kernel, $hookManager, $pluginLoader, $db, $logLifecycle, $securityHeaders, $errorTracker, $tenantManifestHost, $documentFieldRegistry, $publicFormGate, $codePluginActivation, $pluginTopologyEpoch, &$workerPluginEpoch) {
             try {
                 // Dispatch request start hook
                 if ($logLifecycle) {
@@ -8229,9 +8318,12 @@ if ($isWorker) {
                 // WC-160: development only. In any other env a file dropped into
                 // plugins/ must NOT start executing on the next request (deploy-
                 // less code execution); changes take effect via restart/deploy or
-                // an explicit, RBAC-protected admin action.
+                // an explicit, RBAC-protected admin action — which bumps the shared
+                // topology epoch (#2519) so sibling workers converge cleanly.
                 if (($_ENV['APP_ENV'] ?? 'production') === 'development') {
                     $pluginLoader->reload();
+                } else {
+                    $pluginTopologyEpoch->syncIfStale($pluginLoader, $workerPluginEpoch);
                 }
 
                 // Create request from PHP superglobals

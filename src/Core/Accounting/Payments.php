@@ -263,6 +263,12 @@ final class Payments
             [':tenant_id' => $tenantId, ':invoice_id' => $invoiceId, ':payment_id' => $paymentId, ':amount' => $share,
                 ':date' => max(substr((string) $payment['paid_on'], 0, 10), substr((string) $invoice['issue_date'], 0, 10)), ':actor' => $actor]
         );
+        // What the payment has allocated changed: the data feed's incremental
+        // refresh reads that from updated_at (WHIT-1469).
+        $this->db->run(
+            'UPDATE acc_payments SET updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id',
+            [':tenant_id' => $tenantId, ':id' => $paymentId]
+        );
         $this->invoices->refresh($tenantId, $invoiceId);
         $this->notify(Events::ACCOUNTING_PAYMENT_ALLOCATED, $tenantId, $paymentId, $actor, ['invoice_id' => $invoiceId, 'amount_minor' => $share]);
         $status = (string) ($this->invoices->row($tenantId, $invoiceId)['status'] ?? '');

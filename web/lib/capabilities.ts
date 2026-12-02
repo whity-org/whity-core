@@ -78,6 +78,8 @@ export const EMAIL_DOMAINS_MANAGE = 'email_domains:manage';
 export const PUBLIC_FORM_KEYS_MANAGE = 'public_form_keys:manage';
 // WHIT-915: a workspace's own customer sign-up — Settings, Sign-up.
 export const SIGNUP_MANAGE = 'signup:manage';
+// WHIT-1470: Settings › Connect a tool — make feed keys for Power BI, Excel and other reporting tools.
+export const FEED_USE = 'feed:use';
 // Messages (ADR 0016): read the inbox, reply and note, assign and set channels up.
 export const MESSAGES_READ = 'messages:read';
 export const MESSAGES_REPLY = 'messages:reply';

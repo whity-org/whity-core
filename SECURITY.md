@@ -18,7 +18,7 @@ older tags while the project is pre-1.0.
 **Do not open public issues for security vulnerabilities.** This keeps
 exploit details out of the public tracker until a fix ships.
 
-Email: **amroksaleh@gmail.com**
+Email: **amro@whity.dev**
 
 Include: description, affected versions, reproduction steps, potential impact.
 
