@@ -579,7 +579,7 @@ final class Proposals
         if ($this->row($tenantId, $id)['status'] !== 'waiting_approval') {
             throw ProposalsRejectedException::conflict('Only a proposal waiting for approval goes back to a draft. To change a sent one, start a new one from it.', 'not_waiting');
         }
-        $this->selling(fn (): mixed => $this->db->transaction(function () use ($tenantId, $id, $actor): void {
+        $this->selling(fn (): bool => $this->db->transaction(function () use ($tenantId, $id, $actor): bool {
             $quotes = $this->phaseRows($tenantId, $id);
             $this->releaseCredits($tenantId, $id, null);
             $this->db->run('UPDATE prop_proposal_items SET phase_quote_id = NULL WHERE tenant_id = :tenant_id AND proposal_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
@@ -591,6 +591,8 @@ final class Proposals
                 }
             }
             $this->store($tenantId, $id);
+
+            return true;
         }));
 
         return $this->get($tenantId, $id);
@@ -608,7 +610,7 @@ final class Proposals
         if (!in_array($row['status'], ['draft', 'waiting_approval', 'sent', 'partly_accepted'], true)) {
             throw ProposalsRejectedException::conflict('This proposal is already ' . str_replace('_', ' ', (string) $row['status']), (string) $row['status']);
         }
-        $this->selling(fn (): mixed => $this->db->transaction(function () use ($tenantId, $id, $actor, $row): void {
+        $this->selling(fn (): bool => $this->db->transaction(function () use ($tenantId, $id, $actor, $row): bool {
             $open = array_filter($this->phaseRows($tenantId, $id), static fn (array $q): bool => in_array($q['quote_status'], ['draft', 'waiting_approval', 'ready', 'sent'], true));
             if (in_array($row['status'], ['draft', 'waiting_approval'], true)) {
                 $this->releaseCredits($tenantId, $id, null);
@@ -619,6 +621,8 @@ final class Proposals
             foreach ($open as $q) {
                 $this->quotes->cancel($tenantId, (int) $q['quote_id'], $actor);
             }
+
+            return true;
         }));
         $this->sync($tenantId, $id);
 

@@ -217,8 +217,9 @@ final class ProposalsRealEngineTest extends TestCase
         $declined = $this->proposals->decide(1, $second, $sent['contracts'][0]['phase_id'], false, '', 'Too late this year', null, true);
         self::assertSame('declined', $declined['status']);
         self::assertSame(603000, $this->proposals->get(1, $third)['totals']['credit_minor'], 'given back');
-        self::assertSame(Events::PROPOSALS_PHASE_DECLINED, end($this->events)[0]);
-        self::assertSame('Too late this year', end($this->events)[1]['reason']);
+        $last = $this->events[count($this->events) - 1];
+        self::assertSame(Events::PROPOSALS_PHASE_DECLINED, $last[0]);
+        self::assertSame('Too late this year', $last[1]['reason']);
 
         // Another customer gets none of it.
         $cafe = $this->proposals->create(1, self::AMRO, ['catalog_id' => $this->catalogId, 'contact_id' => 43])['proposal'];
@@ -365,13 +366,15 @@ final class ProposalsRealEngineTest extends TestCase
             {
             }
 
-            public function issue(int $tenantId, ?int $actor, array $quote): ?int
+            public function issue(int $tenantId, ?int $actor, array $quote): int
             {
                 // Any route row: the route engine has its own tests.
                 $this->pdo->exec("INSERT INTO documents (tenant_id, template_name, title, created_by, created_at) VALUES ({$tenantId}, 'x', 'x', 11, CURRENT_TIMESTAMP)");
                 $this->pdo->exec("INSERT INTO document_routes (tenant_id, document_id, title) SELECT {$tenantId}, MAX(id), 'x' FROM documents");
 
-                return (int) $this->pdo->query('SELECT MAX(id) FROM document_routes')->fetchColumn();
+                $route = $this->pdo->query('SELECT MAX(id) FROM document_routes');
+
+                return $route === false ? 0 : (int) $route->fetchColumn();
             }
         });
         $id = $this->draft(['driver']);
@@ -438,7 +441,7 @@ final class ProposalsRealEngineTest extends TestCase
         self::assertSame(['Bakery app', self::BAKERY, 'Bakery app'], [$p['title'], $p['contact_id'], $p['deal_title']]);
         $this->assertField('contact_id', fn () => $this->proposals->create(1, self::AMRO, ['catalog_id' => $this->catalogId, 'deal_id' => $deal['id'], 'contact_id' => 43]));
         $sent = $this->proposals->send(1, $p['id'], self::AMRO)['proposal'];
-        self::assertSame($deal['id'], (int) $this->pdo->query('SELECT deal_id FROM sales_quotes WHERE id = ' . (int) $sent['contracts'][0]['quote_id'])->fetchColumn());
+        self::assertSame($deal['id'], (int) ($this->db->one('SELECT deal_id FROM sales_quotes WHERE id = :id', [':id' => (int) $sent['contracts'][0]['quote_id']])['deal_id'] ?? 0));
         self::assertSame([$p['id']], array_column($this->proposals->list(1, ['deal_id' => $deal['id']])['data'], 'id'));
         self::assertSame(1, $this->proposals->list(1, ['q' => 'prp-0001'])['total']);
 
@@ -556,11 +559,11 @@ final class ProposalsRealEngineTest extends TestCase
         self::assertNotFalse($roles);
         $role = (int) $roles->fetchColumn();
         $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status) VALUES (11, 1, {$role}, 'active')");
-        $may = true;
+        $granted = ['proposals:write'];
         $host = new HostProposals(
             $this->proposals, $this->db,
-            static function (int $profileId, string $permission, int $tenantId) use (&$may): bool {
-                return $may && $permission === 'proposals:write';
+            static function (int $profileId, string $permission, int $tenantId) use (&$granted): bool {
+                return in_array($permission, $granted, true);
             },
             static fn (int $t, ?int $actor): DealViewer => DealViewer::everyone(), 'https://app.example.com', static fn (): int => 1,
         );
@@ -587,7 +590,7 @@ final class ProposalsRealEngineTest extends TestCase
         self::assertTrue($sent['sent']);
         self::assertStringStartsWith('https://app.example.com/proposal/', (string) $sent['link']);
 
-        $may = false;
+        $granted = [];
         foreach ([self::AMRO, 999] as $person) {
             try {
                 $host->createDraft($person, $start);
@@ -615,7 +618,7 @@ final class ProposalsRealEngineTest extends TestCase
             ['driver', $delivery, 'Driver app foundation', 'أساس تطبيق السائق', 1200, ['feature_key' => 'found', 'requires' => ['order']]],
         ] as [$key, $group, $en, $ar, $minutes, $more]) {
             foreach (['requires', 'replaces'] as $link) {
-                $more[$link] = array_map(fn (string $k): int => $this->options[$k], $more[$link] ?? []);
+                $more[$link] = array_map(fn (string|int $k): int => $this->options[$k], $more[$link] ?? []);
             }
             $option = $this->catalog->createOption(1, $this->catalogId, ['key' => $key, 'group_id' => $group, 'name' => ['en' => $en, 'ar' => $ar], 'default_minutes' => $minutes] + $more, self::AMRO);
             $this->options[$key] = $option['id'];
