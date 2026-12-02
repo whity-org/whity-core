@@ -205,6 +205,11 @@ final class CoreTables
         'prop_price_entries' => '386_create_proposal_price_book.php',
         'prop_price_checks' => '386_create_proposal_price_book.php',
         'prop_option_costs' => '386_create_proposal_price_book.php',
+        'prop_rates' => '387_create_proposals.php',
+        'prop_proposals' => '387_create_proposals.php',
+        'prop_phase_quotes' => '387_create_proposals.php',
+        'prop_proposal_items' => '387_create_proposals.php',
+        'prop_credit_uses' => '387_create_proposals.php',
         // Company stamps (#1729).
         'company_stamps' => '336_create_company_stamps.php',
         'company_stamp_holders' => '336_create_company_stamps.php',

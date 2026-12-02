@@ -833,6 +833,17 @@ final class Catalog
     }
 
     /**
+     * Versions by id, published or not, as {@see version()} answers one.
+     *
+     * @param list<int> $ids
+     * @return array<int, array<string, mixed>>
+     */
+    public function versions(int $tenantId, array $ids): array
+    {
+        return $this->versionsById($tenantId, array_values(array_unique($ids)));
+    }
+
+    /**
      * @param list<int> $ids
      * @return array<int, array<string, mixed>>
      */

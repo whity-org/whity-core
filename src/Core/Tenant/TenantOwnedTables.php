@@ -722,6 +722,11 @@ final class TenantOwnedTables
         'prop_price_entries' => '386_create_proposal_price_book.php',
         'prop_price_checks' => '386_create_proposal_price_book.php',
         'prop_option_costs' => '386_create_proposal_price_book.php',
+        'prop_rates' => '387_create_proposals.php',
+        'prop_proposals' => '387_create_proposals.php',
+        'prop_phase_quotes' => '387_create_proposals.php',
+        'prop_proposal_items' => '387_create_proposals.php',
+        'prop_credit_uses' => '387_create_proposals.php',
         // Accounting (WHIT-1318, design section 32). Every query binds tenant_id;
         // acc_entries and acc_lines are append-only (a trigger refuses UPDATE and DELETE).
         'acc_books' => '344_create_accounting_chart.php',
