@@ -160,6 +160,18 @@ describe('isolateForeignRuns in an LTR document', () => {
   });
 });
 
+describe('the full stop that ends an Arabic sentence (WHIT-1481)', () => {
+  test('stays with the sentence, not with the number before it', () => {
+    expect(isolateForeignRuns('حتى 12 كانون الأول 2026.', 'rtl')).toBe('حتى <bdi>12</bdi> كانون الأول <bdi>2026</bdi>.');
+    expect(isolateForeignRuns('في متجر Google Play.', 'rtl')).toBe('في متجر <bdi>Google Play</bdi>.');
+  });
+
+  test('a name keeps its own, alone or before more words', () => {
+    expect(isolateForeignRuns('Example Co.', 'rtl')).toBe('<bdi>Example Co.</bdi>');
+    expect(isolateForeignRuns('شركة Example Co. للتجارة', 'rtl')).toBe('شركة <bdi>Example Co.</bdi> للتجارة');
+  });
+});
+
 describe('the same rule is available to the browser', () => {
   // src/flow/html.js ships this module's SOURCE into the page so the
   // paginator's generated front matter and running heads isolate identically.

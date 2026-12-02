@@ -42,33 +42,35 @@ export class ProposalsRequestError extends Error {
     message: string,
     public readonly status: number,
     public readonly serverMessage: string | null,
-    public readonly code: string | null = null
+    public readonly code: string | null = null,
+    /** What the server said about it, such as the options that need this one. */
+    public readonly details: Record<string, unknown> = {}
   ) {
     super(message);
     this.name = 'ProposalsRequestError';
   }
 }
 
-interface Result {
+export interface Result {
   data?: unknown;
   error?: unknown;
   response: Response;
 }
 
-function refused(result: Result, fallback: string): ProposalsRequestError {
-  const error = result.error as { error?: unknown; details?: { code?: unknown } } | null | undefined;
+export function refused(result: Result, fallback: string): ProposalsRequestError {
+  const error = result.error as { error?: unknown; details?: Record<string, unknown> } | null | undefined;
   const text = typeof error?.error === 'string' && error.error !== '' ? error.error : null;
   const code = typeof error?.details?.code === 'string' ? error.details.code : null;
-  return new ProposalsRequestError(fallback, result.response.status, text, code);
+  return new ProposalsRequestError(fallback, result.response.status, text, code, error?.details ?? {});
 }
 
-function read<T>(result: Result, fallback: string): T {
+export function read<T>(result: Result, fallback: string): T {
   if (result.response.status === 403) throw new ForbiddenError();
   if (!result.response.ok) throw refused(result, fallback);
   return (result.data as { data: T }).data;
 }
 
-function send<T>(result: Result, fallback: string): T {
+export function send<T>(result: Result, fallback: string): T {
   if (!result.response.ok) throw refused(result, fallback);
   return (result.data as { data: T }).data;
 }

@@ -253,7 +253,7 @@ final class ProposalStarter
     /** @param array{0: string, 1: string} $label */
     private function label(array $label): string
     {
-        return $label[0] === $label[1] ? $label[0] : $this->t($label[0], $label[1], $label[0] . ' · ' . $label[1]);
+        return $label[0] === $label[1] ? $label[0] : $this->t($label[0], $label[1], $label[0] . " · \u{2067}" . $label[1] . "\u{2069}");
     }
 
     private function id(): string
