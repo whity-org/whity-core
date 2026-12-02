@@ -134,6 +134,11 @@ final class CoreToolsets
             'titleAr'     => 'الفترات الزمنية',
             'description' => 'Working hours, periods and other time windows.',
         ],
+        'core.timelog' => [
+            'title'       => 'Time log',
+            'titleAr'     => 'سجل الوقت',
+            'description' => 'Hours people log against codes, a timer, and totals per person and per code.',
+        ],
         'core.settings' => [
             'title'       => 'Workspace settings',
             'titleAr'     => 'إعدادات مساحة العمل',
@@ -199,6 +204,7 @@ final class CoreToolsets
         'taxonomy'                 => 'core.taxonomy',
         'data-types'               => 'core.taxonomy',
         'time-windows'             => 'core.time',
+        'time-log'                 => 'core.timelog',
         'settings'                 => 'core.settings',
         'branding'                 => 'core.settings',
         'theme'                    => 'core.settings',

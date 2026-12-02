@@ -3203,5 +3203,53 @@
   "post_api_accounting_years_id_reopen": {
     "en": "Reopen a closed year",
     "ar": "إعادة فتح سنة مقفلة"
+  },
+  "get_api_time_codes": {
+    "en": "List time codes",
+    "ar": "عرض رموز الوقت"
+  },
+  "post_api_time_codes": {
+    "en": "Add a time code",
+    "ar": "إضافة رمز وقت"
+  },
+  "patch_api_time_codes_id": {
+    "en": "Change or close a time code",
+    "ar": "تعديل رمز وقت أو إغلاقه"
+  },
+  "get_api_time_entries": {
+    "en": "List logged time",
+    "ar": "عرض الوقت المسجل"
+  },
+  "post_api_time_entries": {
+    "en": "Log time",
+    "ar": "تسجيل وقت"
+  },
+  "get_api_time_entries_id": {
+    "en": "Show a time entry",
+    "ar": "عرض قيد وقت"
+  },
+  "patch_api_time_entries_id": {
+    "en": "Change a time entry",
+    "ar": "تعديل قيد وقت"
+  },
+  "delete_api_time_entries_id": {
+    "en": "Delete a time entry",
+    "ar": "حذف قيد وقت"
+  },
+  "get_api_time_timer": {
+    "en": "Show the running timer",
+    "ar": "عرض المؤقت الجاري"
+  },
+  "post_api_time_timer_start": {
+    "en": "Start a timer",
+    "ar": "تشغيل مؤقت"
+  },
+  "post_api_time_timer_stop": {
+    "en": "Stop the timer",
+    "ar": "إيقاف المؤقت"
+  },
+  "get_api_time_summary": {
+    "en": "Show time per person and code",
+    "ar": "عرض الوقت لكل شخص ورمز"
   }
 }

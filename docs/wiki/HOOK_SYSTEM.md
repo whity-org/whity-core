@@ -437,6 +437,13 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `crm.lead.disqualified` | `CRM_LEAD_DISQUALIFIED` | observe | 1.181 | `tenant_id`, `lead_id`, `source`, `status`, `owner_profile_id`, `contact_id`, `deal_id`, `reason`, `acting_profile_id` | A lead was marked not a fit, with a short reason (SDK 1.181). |
 | `crm.lead.disqualified.async` | `CRM_LEAD_DISQUALIFIED_ASYNC` | queued | 1.181 |  |  |
 
+### Time log
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `time.entry.logged` | `TIME_ENTRY_LOGGED` | observe | 1.185 | `tenant_id`, `entry_id`, `profile_id`, `work_date`, `minutes`, `time_code_id`, `billable`, `source`, `acting_profile_id` | Someone logged time against a code, or stopped a timer (SDK 1.185). |
+| `time.entry.logged.async` | `TIME_ENTRY_LOGGED_ASYNC` | queued | 1.185 |  |  |
+
 ### Accounting
 
 | Event | Constant | Kind | Since | Payload | Notes |

@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.185
+
+THE TIME LOG (design section 44 §6, PQ.10; owner, 2 Dec 2026, Q2: a minimal core time log): `Time\TimeEntries`, a host service from the container, logs the acting person's own minutes on a day against a time code as a person with `time:log` (`log()`, idempotent by your `externalRef`; a day holds at most 24 hours, a closed code takes no new time), reads a person's entries between two days (`forPerson()`) and the workspace's open codes (`codes()`), as `Time\TimeEntry`; refusals throw `Time\TimeRejected` with a stable reason. New event `time.entry.logged`, with its `.async` twin. Core: `time_codes` and `time_entries`, routes under `/api/time` (codes, entries, a timer, a summary per person and per code), permissions `time:log` and `time:read:all` (WHIT-1466).
+
+Purely additive: one new interface only the host implements, two new classes and one new event.
+
 ## 1.184
 
 REOPENING A YEAR (design section 32 §3.4): new event `accounting.year.reopened`, with an `.async` twin, when an owner of the workspace reopens a closed year: its closing entry is reversed by a mirror entry dated the same day, the year is open again and its months go back from locked to closed. The payload carries the closing entry reversed, the reversal and the reason. Core: `POST /api/accounting/years/{id}/reopen` (owners only, audited), and closing the year again posts a new closing entry (WHIT-1462).

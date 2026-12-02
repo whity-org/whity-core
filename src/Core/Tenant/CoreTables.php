@@ -187,6 +187,9 @@ final class CoreTables
         'crm_deal_moves' => '374_create_crm_pipeline.php',
         'crm_activities' => '376_create_crm_activities.php',
         'crm_leads' => '378_create_crm_leads.php',
+        // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
+        'time_codes' => '381_create_time_log.php',
+        'time_entries' => '381_create_time_log.php',
         // Company stamps (#1729).
         'company_stamps' => '336_create_company_stamps.php',
         'company_stamp_holders' => '336_create_company_stamps.php',
