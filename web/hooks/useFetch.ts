@@ -61,17 +61,35 @@ export function useFetch<T>(
   const refetchSilent = useCallback((): Promise<void> => execute(true), [execute]);
 
   useEffect(() => {
-    let active = true;
-    void Promise.resolve().then(() => {
-      if (active) {
-        void execute(false);
+    const seq = ++seqRef.current;
+
+    const run = async () => {
+      setLoading(true);
+      setError(null);
+      setForbidden(false);
+      try {
+        const result = await stableFetch();
+        if (mountedRef.current && seq === seqRef.current) {
+          setData(result);
+        }
+      } catch (err: unknown) {
+        if (mountedRef.current && seq === seqRef.current) {
+          setForbidden(isForbiddenError(err));
+          setError(err instanceof Error ? err.message : 'An error occurred');
+        }
+      } finally {
+        if (mountedRef.current && seq === seqRef.current) {
+          setLoading(false);
+        }
       }
-    });
+    };
+
+    void run();
+
     return () => {
-      active = false;
       seqRef.current += 1;
     };
-  }, [execute]);
+  }, [stableFetch]);
 
   return { data, loading, error, forbidden, refetch, refetchSilent };
 }
