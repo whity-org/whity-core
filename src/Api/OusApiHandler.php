@@ -823,6 +823,10 @@ class OusApiHandler
                 (new LocalizedTexts($this->db))->forget((int) $tenantId, LocalizedTexts::ENTITY_OU, (int) $id);
                 $deleteStmt = $this->db->prepare('DELETE FROM organizational_units WHERE id = ? AND tenant_id = ?');
                 $deleteStmt->execute([$id, $tenantId]);
+                if ($deleteStmt->rowCount() > 0 && (int) $tenantId > 0) {
+                    // The data feed answers the branch as deleted for 90 days (WHIT-1469).
+                    \Whity\Core\Report\Feed\FeedDeletions::record($this->db, (int) $tenantId, \Whity\Core\Report\Feed\FeedDeletions::BRANCHES, [(int) $id]);
+                }
 
                 // Synchronous cleanup hook, still INSIDE the transaction: a
                 // listener that throws takes the delete down with it instead of
@@ -1191,7 +1195,8 @@ class OusApiHandler
             return;
         }
 
-        $assignments = implode(', ', $sets);
+        // The data feed's Branches dataset reads what changed from updated_at (WHIT-1469).
+        $assignments = implode(', ', [...$sets, 'updated_at = CURRENT_TIMESTAMP']);
 
         if ($tenantId === 0) {
             $sql = 'UPDATE organizational_units SET ' . $assignments . ' WHERE id = ?';

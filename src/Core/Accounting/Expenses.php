@@ -285,7 +285,7 @@ final class Expenses
         if ($contact !== null) {
             if (!DbBool::of($contact['is_supplier']) || $contact['archived_at'] !== null) {
                 $this->db->run(
-                    'UPDATE contacts SET is_supplier = TRUE, archived_at = NULL WHERE tenant_id = :tenant_id AND id = :id',
+                    'UPDATE contacts SET is_supplier = TRUE, archived_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id',
                     [':tenant_id' => $tenantId, ':id' => (int) $contact['id']]
                 );
             }

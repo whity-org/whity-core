@@ -165,6 +165,8 @@ final class CoreTables
         'acc_payments' => '351_create_accounting_payments.php',
         'acc_periods' => '344_create_accounting_chart.php',
         'acc_tax_codes' => '350_create_accounting_invoices.php',
+        // The data feed (WHIT-1469, design section 43).
+        'feed_deletions' => '383_add_data_feed_change_tracking.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
         'inv_categories' => '317_create_inventory_items.php',

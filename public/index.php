@@ -4231,6 +4231,28 @@ $router->register('POST', '/api/reports/{source:[a-z][a-z0-9_]*}/document', [$re
 // workbook spends no render, so documents:render does not apply.
 $router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet', [$reportsHandler, 'spreadsheet'], null);
 
+// WHIT-1469 (design section 43, DF.1–DF.9): the data feed, OData v4 for Power
+// BI, Excel and other BI tools. Unversioned: `/v1` is the feed's own version.
+// Registered without a route permission because each dataset names its own
+// (invoices:read, payments:read, contacts:read, accounting:read) and the
+// handler checks it, answering 404 for a dataset the caller cannot read.
+// Until feed keys (F2) it answers a signed-in session only;
+// FEED_ENABLED=false turns it off for the deployment.
+$feedDatasets = \Whity\Core\Report\Feed\FeedDatasetRegistry::core($db->getPdo());
+\Whity\register_service(\Whity\Core\Report\Feed\FeedDatasetRegistry::class, $feedDatasets); // @phpstan-ignore-line
+$odataFeedHandler = \Whity\Api\ODataFeedHandler::create(
+    $feedDatasets,
+    \Whity\Core\Report\Feed\FeedCursor::fromDeploymentSecret($jwtSecret),
+    $roleChecker,
+    $ouReachResolver,
+    \Whity\Api\ODataFeedHandler::enabledFromEnv($_ENV),
+);
+$router->registerUnversioned('GET', '/odata/v1', [$odataFeedHandler, 'service']);
+$router->registerUnversioned('GET', '/odata/v1/', [$odataFeedHandler, 'service']);
+$router->registerUnversioned('GET', '/odata/v1/$metadata', [$odataFeedHandler, 'metadata']);
+$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*}', [$odataFeedHandler, 'entitySet']);
+$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*}/$count', [$odataFeedHandler, 'count']);
+
 // #1019. The names of a few units and roles, for a screen that holds their ids.
 // Registered without a route permission because the permission depends on the
 // `surface` in the body (documents:read for `documents`, documents:route for

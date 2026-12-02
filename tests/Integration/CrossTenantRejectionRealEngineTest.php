@@ -2953,6 +2953,86 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
 
     // ==================== accounting invoices (WHIT-1318 A2a, migration 350) ====================
 
+    /**
+     * WHIT-1469: the data feed's datasets (design section 43 §8). Each runs its
+     * own literal `tenant_id` predicate; Tenant B pages, counts and filters
+     * every dataset and sees none of Tenant A's rows, deletions included, and
+     * a cursor signed for Tenant A does not open for Tenant B.
+     */
+    public function testDataFeedDatasetsAreTenantScoped(): void
+    {
+        $db = new \Whity\Core\Accounting\AccountingDb($this->pdo);
+        $books = new \Whity\Core\Accounting\AccountingWorkspace($db, static fn (int $t): string => 'USD');
+        $periods = new \Whity\Core\Accounting\Periods($db, $books);
+        $ledger = new \Whity\Core\Accounting\Ledger($db, $books, $periods, new \Whity\Database\SequenceCounters($this->pdo));
+        $invDb = new \Whity\Core\Inventory\InventoryDb($this->pdo);
+        $invWorkspace = new \Whity\Core\Inventory\InventoryWorkspace($invDb);
+        $units = new \Whity\Core\Inventory\UnitCatalog($invDb, $invWorkspace);
+        $invoices = new \Whity\Core\Accounting\Invoices(
+            $db,
+            $books,
+            $ledger,
+            new \Whity\Core\Accounting\Taxes($db, $books),
+            new \Whity\Core\Inventory\ItemService($invDb, $invWorkspace, $units, static fn (int $t): string => 'USD'),
+            $units,
+            new \Whity\Database\SequenceCounters($this->pdo),
+            static fn (int $t): array => [],
+            null,
+            static fn (): ?\Whity\Sdk\Contribute\WorkspaceEInvoicing => null,
+        );
+        $payments = new \Whity\Core\Accounting\Payments($db, $books, $ledger, $invoices, new \Whity\Database\SequenceCounters($this->pdo));
+        $this->pdo->exec("INSERT INTO contacts (tenant_id, name, is_customer, is_supplier) VALUES (1, 'Feed Cafe', true, false), (1, 'Feed Gone', true, false)");
+        $idOf = function (string $name): int {
+            $found = $this->pdo->prepare('SELECT id FROM contacts WHERE tenant_id = 1 AND name = :name');
+            $found->execute([':name' => $name]);
+
+            return (int) $found->fetchColumn();
+        };
+        $customerA = $idOf('Feed Cafe');
+        $goneA = $idOf('Feed Gone');
+        $draft = $invoices->create(self::TENANT_A, null, ['contact_id' => $customerA, 'lines' => [['description' => 'Cake', 'unit_price_minor' => 500, 'ou_id' => 10]]])['invoice'];
+        $invoices->update(self::TENANT_A, $draft['id'], ['lines' => [['description' => 'Bread', 'unit_price_minor' => 700, 'ou_id' => 10]]]);
+        $invoices->issue(self::TENANT_A, $draft['id'], null);
+        $payments->receive(self::TENANT_A, null, ['contact_id' => $customerA, 'amount_minor' => 100, 'method' => 'cash']);
+        (new \Whity\Core\Contacts\ContactRepository($this->pdo))->delete(self::TENANT_A, $goneA);
+
+        $everything = static fn (string $permission, ?int $ou = null): bool => true;
+        $reach = static fn (int $ou): bool => true;
+        $feed = \Whity\Core\Report\Feed\FeedDatasetRegistry::core($this->pdo);
+        $idsOfA = [];
+        foreach ($feed->all() as $dataset) {
+            $rowsA = $dataset->page(self::TENANT_A, 99, $everything, $reach, new \Whity\Core\Report\Feed\FeedQuery())->rows;
+            self::assertNotSame([], $rowsA, $dataset->entitySet() . ' has rows in Tenant A');
+            $idsOfA[$dataset->entitySet()] = array_column($rowsA, 'id');
+        }
+        foreach ($feed->all() as $dataset) {
+            $set = $dataset->entitySet();
+            foreach ([
+                new \Whity\Core\Report\Feed\FeedQuery(),
+                new \Whity\Core\Report\Feed\FeedQuery([new \Whity\Core\Report\Feed\FeedFilter('deleted', 'eq', true)]),
+                new \Whity\Core\Report\Feed\FeedQuery([new \Whity\Core\Report\Feed\FeedFilter('updated_at', 'ge', '2000-01-01 00:00:00')], true),
+                new \Whity\Core\Report\Feed\FeedQuery([], false, 5000, null, ['k' => 0, 'u' => null]),
+            ] as $query) {
+                $rowsB = $dataset->page(self::TENANT_B, 99, $everything, $reach, $query)->rows;
+                self::assertSame([], array_values(array_intersect(array_column($rowsB, 'id'), $idsOfA[$set])), "Tenant B read Tenant A's {$set}");
+                if ($set !== 'Branches' && $set !== 'Contacts') {
+                    self::assertSame(0, $dataset->count(self::TENANT_B, 99, $everything, $reach, $query), "Tenant B counted Tenant A's {$set}");
+                }
+            }
+        }
+        $contactsA = $feed->get('Contacts')?->page(self::TENANT_A, 99, $everything, $reach, new \Whity\Core\Report\Feed\FeedQuery())->rows ?? [];
+        self::assertContains($goneA, array_column(array_filter($contactsA, static fn (array $r): bool => $r['deleted'] === true), 'id'), "Tenant A's deleted contact is answered to Tenant A");
+
+        $cursor = new \Whity\Core\Report\Feed\FeedCursor(str_repeat('c', 40));
+        $token = $cursor->sign(self::TENANT_A, 'Invoices', 'q', ['k' => 0, 'u' => null], null);
+        try {
+            $cursor->open($token, self::TENANT_B, 'Invoices', 'q');
+            self::fail("Tenant B opened Tenant A's cursor");
+        } catch (\Whity\Core\Report\Feed\FeedQueryException $e) {
+            self::assertSame(400, $e->status);
+        }
+    }
+
     public function testInvoicesAreTenantScopedAndForeignInvoicesCannotBeTouched(): void
     {
         $db = new \Whity\Core\Accounting\AccountingDb($this->pdo);

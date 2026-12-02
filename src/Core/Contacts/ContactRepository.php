@@ -189,8 +189,13 @@ final class ContactRepository
         $tags->execute([':tenant_id' => $tenantId, ':id' => $id]);
         $stmt = $this->db->prepare('DELETE FROM contacts WHERE tenant_id = :tenant_id AND id = :id');
         $stmt->execute([':tenant_id' => $tenantId, ':id' => $id]);
+        if ($stmt->rowCount() === 0) {
+            return false;
+        }
+        // The data feed answers it as deleted for 90 days (WHIT-1469).
+        \Whity\Core\Report\Feed\FeedDeletions::record($this->db, $tenantId, \Whity\Core\Report\Feed\FeedDeletions::CONTACTS, [$id]);
 
-        return $stmt->rowCount() > 0;
+        return true;
     }
 
     /**
