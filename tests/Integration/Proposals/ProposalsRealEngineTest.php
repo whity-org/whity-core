@@ -618,7 +618,7 @@ final class ProposalsRealEngineTest extends TestCase
             ['driver', $delivery, 'Driver app foundation', 'أساس تطبيق السائق', 1200, ['feature_key' => 'found', 'requires' => ['order']]],
         ] as [$key, $group, $en, $ar, $minutes, $more]) {
             foreach (['requires', 'replaces'] as $link) {
-                $more[$link] = array_map(fn (string|int $k): int => $this->options[$k], $more[$link] ?? []);
+                $more[$link] = array_map(fn (string|int $k): int => $this->options[$k] ?? 0, $more[$link] ?? []);
             }
             $option = $this->catalog->createOption(1, $this->catalogId, ['key' => $key, 'group_id' => $group, 'name' => ['en' => $en, 'ar' => $ar], 'default_minutes' => $minutes] + $more, self::AMRO);
             $this->options[$key] = $option['id'];
