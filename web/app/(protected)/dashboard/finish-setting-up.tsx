@@ -153,7 +153,7 @@ export function FinishSettingUp({ canSetUp, apps }: { canSetUp: boolean; apps: D
     agent: {
       icon: 'robot',
       label: t('dashboard.setup.agent', 'Connect an agent'),
-      why: t('dashboard.setup.agentWhy', 'It proposes the routine work, and you decide'),
+      why: t('dashboard.setup.agentWhy', 'It suggests the routine work, and you decide'),
       action: t('dashboard.setup.agentAction', 'Connect'),
       href: '/admin/agents',
     },

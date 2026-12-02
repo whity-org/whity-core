@@ -52,8 +52,8 @@ final class AuditSentences
      *   audit.sentence.agent_assignment_revoked = {actor} removed an assignment of agent {target}
      *   audit.sentence.agent_created = {actor} created agent {target}
      *   audit.sentence.agent_credential_issued = {actor} issued a credential for agent {target}
-     *   audit.sentence.agent_proposal_approved = {actor} approved a proposal
-     *   audit.sentence.agent_proposal_declined = {actor} declined a proposal
+     *   audit.sentence.agent_proposal_approved = {actor} approved a suggestion
+     *   audit.sentence.agent_proposal_declined = {actor} declined a suggestion
      *   audit.sentence.agent_updated = {actor} changed agent {target}
      *   audit.sentence.audit_exported = {actor} exported the audit log
      *   audit.sentence.auth_2fa_disabled = {actor} turned off two-step sign-in
@@ -180,8 +180,8 @@ final class AuditSentences
         'agent.assignment.revoked' => '{actor} removed an assignment of agent {target}',
         'agent.created' => '{actor} created agent {target}',
         'agent.credential.issued' => '{actor} issued a credential for agent {target}',
-        'agent.proposal.approved' => '{actor} approved a proposal',
-        'agent.proposal.declined' => '{actor} declined a proposal',
+        'agent.proposal.approved' => '{actor} approved a suggestion',
+        'agent.proposal.declined' => '{actor} declined a suggestion',
         'agent.updated' => '{actor} changed agent {target}',
         'audit.exported' => '{actor} exported the audit log',
         'auth.2fa.disabled' => '{actor} turned off two-step sign-in',

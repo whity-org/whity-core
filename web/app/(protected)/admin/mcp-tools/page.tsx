@@ -129,7 +129,7 @@ export default function McpToolsPage() {
   const accessLabelOf = (value: McpAgentAccess): string =>
     ({
       can: t('mcpTools.agentPolicy.allow', 'Can do it'),
-      proposes: t('mcpTools.agentPolicy.propose', 'Proposes, a person approves'),
+      proposes: t('mcpTools.agentPolicy.propose', 'Asks first, a person approves'),
       suggests: t('mcpTools.agentPolicy.suggestOnly', 'Suggests only'),
       never: t('mcpTools.agentPolicy.refuse', 'Never'),
     })[value];
@@ -299,7 +299,7 @@ export default function McpToolsPage() {
               options={[
                 { value: 'all', label: t('mcpTools.filter.all', 'All') },
                 { value: 'can', label: t('mcpTools.filter.allow', 'Do it') },
-                { value: 'proposes', label: t('mcpTools.filter.propose', 'Propose') },
+                { value: 'proposes', label: t('mcpTools.filter.propose', 'Ask first') },
                 { value: 'suggests', label: t('mcpTools.filter.suggest', 'Suggest') },
                 { value: 'never', label: t('mcpTools.filter.refuse', 'Never') },
               ]}

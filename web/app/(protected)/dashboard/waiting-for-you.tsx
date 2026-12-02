@@ -222,7 +222,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           </span>
         </h2>
         <p className="text-sm text-muted-foreground">
-          {t('dashboard.waiting.hint', 'Oldest first. Agent proposals are dashed until you decide.')}
+          {t('dashboard.waiting.hint', 'Oldest first. Agents’ suggestions are dashed until you decide.')}
         </p>
       </div>
       <ul className="grid gap-3">

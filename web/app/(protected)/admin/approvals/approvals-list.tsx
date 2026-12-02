@@ -68,7 +68,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
   const columns: DataTableColumn<AgentProposal>[] = [
     {
       id: 'proposal',
-      header: t('approvals.list.proposal', 'Proposal'),
+      header: t('approvals.list.proposal', 'Suggestion'),
       enableHiding: false,
       cell: (proposal) => (
         <div className="flex items-center gap-3">

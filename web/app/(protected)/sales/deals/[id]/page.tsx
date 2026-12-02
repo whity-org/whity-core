@@ -373,7 +373,7 @@ function DealDetails({ deal }: { deal: CrmDeal }) {
     form: t('deals.source.form', 'From a form'),
     chat: t('deals.source.chat', 'From a chat'),
     import: t('deals.source.import', 'Imported'),
-    agent: t('deals.source.agent', 'Proposed by an agent'),
+    agent: t('deals.source.agent', 'Suggested by an agent'),
   };
 
   return (
