@@ -6267,7 +6267,13 @@ $router->register('GET',    '/api/crm/people',                           [$crmHa
 $router->register('GET',    '/api/crm/settings',                         [$crmHandler, 'showSettings'],     null, null, CorePermissions::DEALS_READ);
 $router->register('PATCH',  '/api/crm/settings',                         [$crmHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);
 // WHIT-1466: the time log (design section 44 §6): codes, entries, the timer.
-$timeLog = new \Whity\Core\TimeLog\TimeLog($inventoryDb, $hookManager);
+$timeLog = new \Whity\Core\TimeLog\TimeLog($inventoryDb, $hookManager, null, static function (int $tenantId) use ($settingsService): \DateTimeZone {
+    try {
+        return new \DateTimeZone((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'));
+    } catch (\Throwable) {
+        return new \DateTimeZone('UTC');
+    }
+});
 \Whity\register_service(\Whity\Core\TimeLog\TimeLog::class, $timeLog); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Time\TimeEntries::class, new \Whity\Core\TimeLog\Host\HostTimeEntries( // @phpstan-ignore-line
     $timeLog,

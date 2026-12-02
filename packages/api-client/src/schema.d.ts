@@ -31921,6 +31921,11 @@ export interface components {
             time_code_id: number;
             /** @description What you are working on. */
             note?: string;
+            /**
+             * Format: date
+             * @description Your own today, YYYY-MM-DD; the workspace's when left out.
+             */
+            work_date?: string;
         };
         TimeWindow: {
             id: number;

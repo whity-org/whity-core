@@ -81,7 +81,7 @@ export const timeApi = {
     send<{ deleted: boolean }>(await api.DELETE('/api/v1/time/entries/{id}', { params: { path: { id } } }), 'The time could not be deleted'),
   timer: async () => read<TimeEntry | null>(await api.GET('/api/v1/time/timer'), 'The timer could not be loaded'),
   start: async (timeCodeId: number, note = '') =>
-    send<{ entry: TimeEntry; stopped: TimeEntry | null }>(await api.POST('/api/v1/time/timer/start', { body: { time_code_id: timeCodeId, note } }), 'The timer could not start'),
+    send<{ entry: TimeEntry; stopped: TimeEntry | null }>(await api.POST('/api/v1/time/timer/start', { body: { time_code_id: timeCodeId, note, work_date: dayKey(new Date()) } }), 'The timer could not start'),
   stop: async () => send<TimeEntry>(await api.POST('/api/v1/time/timer/stop'), 'The timer could not stop'),
 };
 

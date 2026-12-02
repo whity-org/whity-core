@@ -222,6 +222,22 @@ final class TimeLogRealEngineTest extends TestCase
         self::assertCount(2, $this->events, 'each stop is logged time');
     }
 
+    public function testATimerBelongsToThePersonsOwnDay(): void
+    {
+        [$client] = $this->codeIds();
+        // 22:30 UTC on 2 December is already the 3rd in Amman.
+        $this->now = new \DateTimeImmutable('2026-12-02 22:30:00', new \DateTimeZone('UTC'));
+        self::assertSame('2026-12-03', $this->log->start(1, self::AMRO, ['time_code_id' => $client, 'work_date' => '2026-12-03'])['entry']['work_date']);
+
+        $amman = new TimeLog(new InventoryDb($this->pdo), null, fn (): \DateTimeImmutable => $this->now, static fn (int $tenantId): \DateTimeZone => new \DateTimeZone('Asia/Amman'));
+        self::assertSame('2026-12-03', $amman->start(1, self::AMRO, ['time_code_id' => $client])['entry']['work_date'], 'the workspace\'s day when nobody says');
+        self::assertSame('2026-12-02', $this->log->start(1, self::AHMAD, ['time_code_id' => $client])['entry']['work_date']);
+
+        $this->assertRejected('work_date', fn () => $this->log->start(1, self::AMRO, ['time_code_id' => $client, 'work_date' => '2026-11-30']));
+        $this->assertRejected('work_date', fn () => $this->log->start(1, self::AMRO, ['time_code_id' => $client, 'work_date' => '2026-12-04']));
+        self::assertNotNull($this->log->running(1, self::AMRO), 'a refused start leaves the running timer alone');
+    }
+
     public function testTheSummaryAddsUpPerPersonAndPerCode(): void
     {
         [$client, $internal] = $this->codeIds();
