@@ -97956,6 +97956,465 @@
                 ]
             }
         },
+        "/api/v1/proposals/{id}/phases/{phaseId}/evidence": {
+            "get": {
+                "operationId": "get_api_v1_proposals_id_phases_phaseid_evidence",
+                "summary": "See what was kept when a phase was accepted",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "The name, the words ticked, the time, hashes of the address, the PDF and the content, and whether the seal still checks.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "phaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What was kept",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalEvidence"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/{id}/phases/{phaseId}/paper": {
+            "post": {
+                "operationId": "post_api_v1_proposals_id_phases_phaseid_paper",
+                "summary": "Record a phase signed on paper",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Accepts the phase with the scan of the signed copy: PDF, JPG or PNG, up to 20 MB.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "phaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The proposal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Proposal"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state; `code` says why",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right, or something still missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/{id}/phases/{phaseId}/scan": {
+            "get": {
+                "operationId": "get_api_v1_proposals_id_phases_phaseid_scan",
+                "summary": "Download the scan of a phase signed on paper",
+                "tags": [
+                    "proposals"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "phaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The scan",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/{id}/print": {
+            "post": {
+                "operationId": "post_api_v1_proposals_id_print",
+                "summary": "Print a proposal",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "The PDF it went out as, or a working copy of a draft. Where this instance can't make PDFs, 202 with the document's id.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The PDF",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "The document, without a PDF",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "document_id": {
+                                                    "type": "integer"
+                                                },
+                                                "pdf": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "document_id",
+                                                "pdf"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state; `code` says why",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right, or something still missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/proposals/{id}/refresh": {
             "post": {
                 "operationId": "post_api_v1_proposals_id_refresh",
@@ -98213,7 +98672,7 @@
                 "tags": [
                     "proposals"
                 ],
-                "description": "Freezes it and makes one quote per phase. When quotes are approved here first, it waits (`sent` is false); send it again once they are. Answers the customer's link once. 409 `stale_prices` when provider prices were checked more than 90 days ago: check them, or send with `confirm_stale`.",
+                "description": "Freezes it, makes one quote per phase and its PDF, and emails the customer their link. When quotes are approved here first, it waits (`sent` is false); send it again once they are. Answers the customer's link once. 409 `stale_prices` when provider prices were checked more than 90 days ago: check them, or send with `confirm_stale`.",
                 "parameters": [
                     {
                         "name": "id",
@@ -98251,12 +98710,21 @@
                                         "link": {
                                             "type": "string",
                                             "nullable": true
+                                        },
+                                        "document_id": {
+                                            "type": "integer",
+                                            "nullable": true
+                                        },
+                                        "emailed": {
+                                            "type": "boolean"
                                         }
                                     },
                                     "required": [
                                         "data",
                                         "sent",
-                                        "link"
+                                        "link",
+                                        "document_id",
+                                        "emailed"
                                     ]
                                 }
                             }
@@ -101406,6 +101874,527 @@
                     },
                     "503": {
                         "description": "Temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/proposal-scopes/{token}": {
+            "get": {
+                "operationId": "get_api_v1_public_proposal_scopes_token",
+                "summary": "What a proposal includes, by the QR on its PDF (public)",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Only the scope: no prices and nothing about the customer.",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "From the link the business sent."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The scope",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PublicProposalScope"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This link is not valid any more",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests; Retry-After says when to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/proposals/{token}": {
+            "get": {
+                "operationId": "get_api_v1_public_proposals_token",
+                "summary": "The customer's proposal, by the link the business sent (public)",
+                "tags": [
+                    "proposals"
+                ],
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "From the link the business sent."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The proposal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PublicProposal"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This link is not valid any more",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests; Retry-After says when to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/proposals/{token}/pdf": {
+            "get": {
+                "operationId": "get_api_v1_public_proposals_token_pdf",
+                "summary": "The PDF of the customer's proposal (public)",
+                "tags": [
+                    "proposals"
+                ],
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "From the link the business sent."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The PDF",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This link is not valid any more",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests; Retry-After says when to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/proposals/{token}/phases/{phaseId}/accept": {
+            "post": {
+                "operationId": "post_api_v1_public_proposals_token_phases_phaseid_accept",
+                "summary": "Accept a phase of a proposal (public)",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Keeps the name, the words ticked, the time, and hashes of the address, the PDF and the content, sealed.",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "phaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "From the link the business sent."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PublicProposalAccept"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The proposal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PublicProposal"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This link is not valid any more",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Already answered, expired or withdrawn",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The name, the tick or the signature is missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests; Retry-After says when to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/proposals/{token}/phases/{phaseId}/decline": {
+            "post": {
+                "operationId": "post_api_v1_public_proposals_token_phases_phaseid_decline",
+                "summary": "Decline a phase of a proposal (public)",
+                "tags": [
+                    "proposals"
+                ],
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "phaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "From the link the business sent."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PublicProposalDecline"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The proposal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PublicProposal"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This link is not valid any more",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Already answered, expired or withdrawn",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests; Retry-After says when to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -163066,6 +164055,15 @@
                         "type": "string",
                         "format": "date"
                     },
+                    "ask_signature": {
+                        "type": "boolean",
+                        "description": "Accepting online needs a drawn signature."
+                    },
+                    "document_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The PDF it went out as."
+                    },
                     "created_by_profile_id": {
                         "type": "integer",
                         "nullable": true
@@ -163315,6 +164313,8 @@
                     "total_minor",
                     "language",
                     "valid_until",
+                    "ask_signature",
+                    "document_id",
                     "created_by_name",
                     "sent_at",
                     "created_at",
@@ -163689,6 +164689,10 @@
                         "format": "date",
                         "description": "The last day it can be accepted, YYYY-MM-DD."
                     },
+                    "ask_signature": {
+                        "type": "boolean",
+                        "description": "Ask for a drawn signature when a phase is accepted online."
+                    },
                     "idempotency_key": {
                         "type": "string",
                         "maxLength": 128,
@@ -163893,6 +164897,55 @@
                         }
                     }
                 }
+            },
+            "ProposalEvidence": {
+                "type": "object",
+                "properties": {
+                    "evidence": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": true,
+                        "description": "As it was sealed; null for an answer recorded without it."
+                    },
+                    "sealed": {
+                        "type": "boolean"
+                    },
+                    "seal_valid": {
+                        "type": "boolean"
+                    },
+                    "seal_key_id": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "content_unchanged": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "Whether the phase still reads as it did when it was accepted."
+                    },
+                    "scan": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                            "filename": {
+                                "type": "string"
+                            },
+                            "content_type": {
+                                "type": "string"
+                            },
+                            "byte_size": {
+                                "type": "integer"
+                            }
+                        }
+                    }
+                },
+                "required": [
+                    "evidence",
+                    "sealed",
+                    "seal_valid",
+                    "seal_key_id",
+                    "content_unchanged",
+                    "scan"
+                ]
             },
             "ProposalGroup": {
                 "type": "object",
@@ -165495,6 +166548,10 @@
             "ProposalSendRequest": {
                 "type": "object",
                 "properties": {
+                    "email": {
+                        "type": "boolean",
+                        "description": "Email the customer their link; true by default."
+                    },
                     "confirm_stale": {
                         "type": "boolean",
                         "description": "True to send with provider prices checked more than 90 days ago."
@@ -165568,6 +166625,15 @@
                         "type": "string",
                         "format": "date"
                     },
+                    "ask_signature": {
+                        "type": "boolean",
+                        "description": "Accepting online needs a drawn signature."
+                    },
+                    "document_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The PDF it went out as."
+                    },
                     "created_by_profile_id": {
                         "type": "integer",
                         "nullable": true
@@ -165624,6 +166690,8 @@
                     "total_minor",
                     "language",
                     "valid_until",
+                    "ask_signature",
+                    "document_id",
                     "created_by_name",
                     "sent_at",
                     "created_at",
@@ -165976,6 +167044,10 @@
                         "type": "string",
                         "format": "date",
                         "description": "The last day it can be accepted, YYYY-MM-DD."
+                    },
+                    "ask_signature": {
+                        "type": "boolean",
+                        "description": "Ask for a drawn signature when a phase is accepted online."
                     },
                     "terms": {
                         "description": "The terms printed on it. Text, or {\"en\": \u2026, \"ar\": \u2026}; text alone is English. Publishing needs both.",
@@ -167385,6 +168457,535 @@
                     "updatedAt",
                     "plans",
                     "dedicatedHosting"
+                ]
+            },
+            "PublicProposal": {
+                "type": "object",
+                "properties": {
+                    "number": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar",
+                            "both"
+                        ]
+                    },
+                    "sent_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "customer": {
+                        "type": "string"
+                    },
+                    "contact_name": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "valid_until": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "ask_signature": {
+                        "type": "boolean"
+                    },
+                    "phases": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "names": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "description": "`sent` can be answered; `accepted`, `declined`, `expired` or `cancelled` can't."
+                                },
+                                "totals": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "en": {
+                                                "type": "string"
+                                            },
+                                            "ar": {
+                                                "type": "string"
+                                            },
+                                            "minor": {
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [
+                                            "key",
+                                            "en",
+                                            "ar",
+                                            "minor"
+                                        ]
+                                    },
+                                    "description": "In the order they show, without those that are nothing."
+                                },
+                                "options": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "names": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "summary": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "includes": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "excludes": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "limits": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "minutes": {
+                                                "type": "integer",
+                                                "nullable": true
+                                            },
+                                            "list_price_minor": {
+                                                "type": "integer"
+                                            },
+                                            "reuse_minor": {
+                                                "type": "integer"
+                                            },
+                                            "credit_minor": {
+                                                "type": "integer"
+                                            },
+                                            "price_minor": {
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [
+                                            "names",
+                                            "summary",
+                                            "includes",
+                                            "excludes",
+                                            "limits",
+                                            "minutes",
+                                            "list_price_minor",
+                                            "reuse_minor",
+                                            "credit_minor",
+                                            "price_minor"
+                                        ]
+                                    }
+                                },
+                                "decided_by_name": {
+                                    "type": "string"
+                                },
+                                "decided_at": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "names",
+                                "status",
+                                "totals",
+                                "options",
+                                "decided_by_name",
+                                "decided_at"
+                            ]
+                        }
+                    },
+                    "totals": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "en": {
+                                    "type": "string"
+                                },
+                                "ar": {
+                                    "type": "string"
+                                },
+                                "minor": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "en",
+                                "ar",
+                                "minor"
+                            ]
+                        },
+                        "description": "In the order they show, without those that are nothing."
+                    },
+                    "running_costs": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "provider": {
+                                    "type": "string"
+                                },
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "price": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "en",
+                                        "ar"
+                                    ]
+                                },
+                                "source_url": {
+                                    "type": "string"
+                                },
+                                "checked_on": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "provider",
+                                "items",
+                                "price",
+                                "source_url",
+                                "checked_on"
+                            ]
+                        }
+                    },
+                    "terms": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "en": {
+                                    "type": "string"
+                                },
+                                "ar": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "en",
+                                "ar"
+                            ]
+                        }
+                    },
+                    "has_pdf": {
+                        "type": "boolean"
+                    },
+                    "workspace": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "brand": {
+                                "type": "object",
+                                "nullable": true,
+                                "additionalProperties": true
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "brand"
+                        ]
+                    }
+                },
+                "required": [
+                    "number",
+                    "title",
+                    "status",
+                    "language",
+                    "sent_at",
+                    "customer",
+                    "contact_name",
+                    "currency",
+                    "valid_until",
+                    "ask_signature",
+                    "phases",
+                    "totals",
+                    "running_costs",
+                    "terms",
+                    "has_pdf"
+                ]
+            },
+            "PublicProposalAccept": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "The customer's name, typed."
+                    },
+                    "agreed": {
+                        "type": "boolean",
+                        "description": "True: they ticked that they accept the phase and its scope."
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar"
+                        ],
+                        "description": "The language they read it in."
+                    },
+                    "signature": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "The drawn strokes, `{width, height, strokes}`, when the proposal asks for a signature."
+                    }
+                },
+                "required": [
+                    "name",
+                    "agreed"
+                ]
+            },
+            "PublicProposalDecline": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "The customer's name, if they give it."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 1000,
+                        "description": "Why, if they say."
+                    }
+                }
+            },
+            "PublicProposalScope": {
+                "type": "object",
+                "properties": {
+                    "number": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar",
+                            "both"
+                        ]
+                    },
+                    "sent_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "phases": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "names": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "options": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "names": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "summary": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "includes": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "excludes": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "limits": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "required": [
+                                            "names",
+                                            "summary",
+                                            "includes",
+                                            "excludes",
+                                            "limits"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "names",
+                                "options"
+                            ]
+                        }
+                    },
+                    "workspace": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "brand": {
+                                "type": "object",
+                                "nullable": true,
+                                "additionalProperties": true
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "brand"
+                        ]
+                    }
+                },
+                "required": [
+                    "number",
+                    "title",
+                    "status",
+                    "language",
+                    "sent_at",
+                    "phases"
                 ]
             },
             "PublicSalesQuote": {

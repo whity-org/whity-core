@@ -70,6 +70,21 @@ final class TradingEmailsTest extends TestCase
         self::assertStringContainsString('21 كانون الأول 2026', $text);
     }
 
+    public function testAProposalSaysWhatItIsItsTotalAndThatPhasesAreAcceptedOneByOne(): void
+    {
+        $proposal = ['number' => 'PRP-0042', 'title' => 'Ordering app', 'customer' => 'Ibrahim Mansour', 'language' => 'en', 'phases' => 2, 'total_minor' => 1595000, 'currency' => 'JOD', 'valid_until' => '2026-12-13'];
+        self::assertTrue($this->emails->proposal(self::TENANT, 'ibrahim@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+        self::assertTrue($this->emails->proposal(self::TENANT, 'ibrahim@example.test', ['language' => 'ar', 'phases' => 1] + $proposal, 'https://app.example.test/proposal/abc'));
+
+        [, $subject, $text] = $this->mailer->sent[0];
+        self::assertSame('Proposal PRP-0042 from Example Bakery', $subject);
+        foreach (['Ordering app', 'JOD 1,595.000', '13 December 2026', 'Each phase is accepted on its own', 'Review and accept: https://app.example.test/proposal/abc'] as $words) {
+            self::assertStringContainsString($words, $text);
+        }
+        self::assertStringContainsString('راجع واقبل', $this->mailer->sent[1][2]);
+        self::assertStringNotContainsString('كل مرحلة', $this->mailer->sent[1][2], 'one phase needs no explaining');
+    }
+
     public function testAnInvoiceOffersPayNowOnlyWithAPaymentLink(): void
     {
         $invoice = ['number' => 'INV-1042', 'customer' => 'Example Clinic', 'total_minor' => 301600, 'currency' => 'JOD', 'due_date' => '2026-12-05'];

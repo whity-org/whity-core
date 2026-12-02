@@ -39,7 +39,7 @@ final class ProposalsFactory
         $currency = static function (int $tenantId) use ($settings): string {
             $code = $settings->effective($tenantId)[SettingsRegistry::BILLING_DEFAULT_CURRENCY] ?? '';
 
-            return is_string($code) && preg_match('/^[A-Z]{3}$/', $code) === 1 ? $code : 'USD';
+            return preg_match('/^[A-Z]{3}$/', $code) === 1 ? $code : 'USD';
         };
         $accounting = new AccountingDb($pdo);
         $taxes = new Taxes($accounting, new AccountingWorkspace($accounting, $currency));

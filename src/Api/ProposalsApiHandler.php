@@ -178,11 +178,8 @@ final class ProposalsApiHandler
             } catch (UploadedFilePartException $e) {
                 return Response::error($e->clientMessage, $e->status);
             }
-            $fields = $request->getParsedBody();
-            $name = is_array($fields) && is_string($fields['name'] ?? null) ? $fields['name'] : '';
-
             return Response::json(['data' => $this->answers->acceptOnPaper(
-                $tenantId, (int) $params['id'], (int) $params['phaseId'], $name, ['bytes' => $part['bytes'], 'filename' => $part['filename']], $actor
+                $tenantId, (int) $params['id'], (int) $params['phaseId'], UploadedFilePart::text($request, 'name'), ['bytes' => $part['bytes'], 'filename' => $part['filename']], $actor
             )]);
         });
     }
