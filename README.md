@@ -19,7 +19,7 @@
 
 Whity Core is a foundation for building data-driven, multi-tenant applications. It pairs a [FrankenPHP](https://frankenphp.dev/) worker runtime with a logical multi-tenant data model, a hot-loadable plugin system, and a permission-mesh RBAC layer — plus a token-driven design system and a Next.js admin UI.
 
-> **License:** AGPL for everyone, or a commercial licence: contact us. Whity Core is AGPL-3.0-only with the [Whity Plugin Exception](LICENSE): free software, commercial use permitted, and plugins are yours to license as you wish. If the AGPL doesn't fit your business, a commercial licence is available from **amroksaleh@gmail.com**. See [License](#license).
+> **License:** AGPL for everyone, or a commercial licence: contact us. Whity Core is AGPL-3.0-only with the [Whity Plugin Exception](LICENSE): free software, commercial use permitted, and plugins are yours to license as you wish. If the AGPL doesn't fit your business, a commercial licence is available from **bader@whity.dev**. See [License](#license).
 
 ---
 
@@ -212,7 +212,7 @@ Embedding an n8n workflow engine was **deferred, not adopted** — [ADR 0008](do
 **AGPL for everyone, or a commercial licence: contact us.** You choose which applies to you:
 
 - **The AGPL**, free of charge, for everyone (below).
-- **A commercial licence** for Whity Core, if you can't or don't want to meet the AGPL. For example, you may want to keep changes to the core private while offering it over a network, or ship it inside a product on other terms. Contact **amroksaleh@gmail.com**. The [CLA](CLA.md) is what lets us offer this.
+- **A commercial licence** for Whity Core, if you can't or don't want to meet the AGPL. For example, you may want to keep changes to the core private while offering it over a network, or ship it inside a product on other terms. Contact **bader@whity.dev**. The [CLA](CLA.md) is what lets us offer this.
 
 **[AGPL-3.0-only with the Whity Plugin Exception](LICENSE)** — genuine free software. Run it, modify it, deploy it, sell services around it. If you modify Whity Core and offer it to users over a network, you owe those users your source; that is the whole of the bargain.
 
@@ -224,16 +224,17 @@ Contributing? Sign the [CLA](CLA.md) in your first pull request.
 
 The Commons Clause that previously accompanied this licence has been withdrawn in full. It forbade commercial use, which made Whity neither open source nor safely adoptable, and contradicted the AGPL text it was attached to.
 
-For a commercial licence, or any licence other than the AGPL: **amroksaleh@gmail.com**
+For a commercial licence, or any licence other than the AGPL: **bader@whity.dev**
 
 ## Team
 
-Whity has grown to a full-time team of two:
+Whity is a team of three:
 
-- **Amro Saleh**: founder, maintainer and copyright holder. Leads the product and the code.
-- **Bader Tamimi**: full time, runs the business and finance side. That covers paperwork and legal matters, commercial licences, offers and proposals, and arranging meetings.
-
-For business, licensing, offers or meetings, write to **amroksaleh@gmail.com** and the right person will pick it up.
+| Who | Looks after | Write to |
+| --- | --- | --- |
+| **Amro Saleh** | Founder, maintainer and copyright holder; the product and the code | amro@whity.dev |
+| **Bader Tamimi** | Business and finance: paperwork, legal matters, commercial licences, offers and proposals, arranging meetings | bader@whity.dev |
+| **Ala'a Yousef** | Marketing: campaigns, SEO and GEO (being found by search engines and AI answers), and marketing offers | alaa@whity.dev |
 
 ## Getting help
 

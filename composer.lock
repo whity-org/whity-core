@@ -612,7 +612,7 @@
             "authors": [
                 {
                     "name": "Amro K. Saleh",
-                    "email": "amroksaleh@gmail.com"
+                    "email": "amro@whity.dev"
                 }
             ],
             "description": "Standalone plugin contract package for the Whity platform: plugin/migration interfaces, HTTP shapes, hook event constants, and the tenant-isolation and offline-host conformance kits. Depends on nothing but PHP at runtime.",
