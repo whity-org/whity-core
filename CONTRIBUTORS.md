@@ -18,4 +18,4 @@ commercially. See the Whity Plugin Exception in [LICENSE](LICENSE).
 
 ---
 
-- Amro K. Saleh <amroksaleh@gmail.com> — project maintainer and copyright holder
+- Amro K. Saleh <amro@whity.dev> — project maintainer and copyright holder

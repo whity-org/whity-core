@@ -36,8 +36,14 @@ developer guides all live there. The GitHub wiki mirrors `docs/wiki/` as well
 
 There is no paid support tier today. If you need dedicated help (custom
 deployment, plugin development, integration work), a commercial licence, or an
-offer, reach out to **amroksaleh@gmail.com**.
+offer, reach out to **bader@whity.dev**.
 
-Business, finance, legal matters, offers and meetings are handled by **Bader
-Tamimi**, who works on Whity full time. Product and technical questions go to
-**Amro Saleh**. See [Team](README.md#team).
+Who to write to:
+
+- **Business, finance, legal matters, commercial licences, offers and
+  meetings:** Bader Tamimi, **bader@whity.dev**.
+- **Marketing, campaigns, SEO and GEO:** Ala'a Yousef,
+  **alaa@whity.dev**.
+- **Product and technical questions:** Amro Saleh, **amro@whity.dev**.
+
+See [Team](README.md#team).
