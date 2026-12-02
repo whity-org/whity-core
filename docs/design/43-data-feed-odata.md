@@ -1,8 +1,8 @@
 # 43 · The data feed: Power BI, Excel and other BI tools read Whity over OData
 
-**Status: proposed (WHIT-1467). Not decided.** On 1 December 2026 the owner asked "how can we integrate Power BI and similar standards into our reporting engine". This section answers that question with one open standard, so no vendor-specific connector is needed. The owner's questions are in section 12, each with a recommended answer. Nothing is built until they are answered.
+**Status: decided by the owner on 2 December 2026 (WHIT-1467): "Accept all (Recommended)", every question in section 12 as recommended.** On 1 December 2026 the owner asked "how can we integrate Power BI and similar standards into our reporting engine". This section answers that with one open standard instead of a connector per vendor.
 
-Register rows proposed here: DF.1–DF.18 (section 11). They join `00-decision-register.md` once decided.
+The register rows are DF.1–DF.20 (section "The data feed").
 
 ## 1. What exists today (origin/develop, 2 December 2026)
 
@@ -248,7 +248,7 @@ About 4–5 migrations and one SDK minor (F3). Numbers and the SDK minor come fr
 
 **Proven end to end** in CI with a headless OData client: read `$metadata`, page through `Invoices`, filter on `updated_at`, and refuse a key from another workspace. Before F2 merges, checked by hand in Power BI Desktop and Excel against a local stack.
 
-## 11. Register rows (proposed)
+## 11. Register rows (decided; DF.19 and DF.20 record Q2 and Q5)
 
 - **DF.1** Whity's data reaches BI tools through one read-only OData v4 feed, not vendor connectors.
 - **DF.2** A dataset is a report source with a key column, a change column and keyset paging. It keeps the literal tenant predicate, the existing permission and OU reach.
@@ -269,7 +269,7 @@ About 4–5 migrations and one SDK minor (F3). Numbers and the SDK minor come fr
 - **DF.17** The feed is in core and free, on every plan and when self-hosted. The warehouse export and a certified connector are outside integrations.
 - **DF.18** SAF-T belongs with accounting, as a file, not in the feed.
 
-## 12. Questions for the owner
+## 12. Questions for the owner (answered 2 December 2026: Accept all)
 
 Each has a recommended answer first.
 
