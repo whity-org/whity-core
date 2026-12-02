@@ -1260,5 +1260,32 @@ Specified in section 44 (`44-proposals.md`, WHIT-1465): fill-in-the-blanks quote
 | PQ.23 | Agents | Tools in `core.proposals`; drafts, price updates and time entries tier 1, sending and rate or hours changes tier 2; nothing changes without a person |
 | PQ.24 | Build plan | P1 time log, P2 catalog and price book, P3 proposals, P4 rate and calibration, P5 after acceptance and running costs, P6 guided setup; each phase asks the orchestrator for migration numbers and an SDK minor |
 
+## The data feed (decided 2 December 2026)
+
+The owner, 1 December 2026, asked how Power BI and similar standards plug into the reporting engine. Specified in section 43 (`43-data-feed-odata.md`, WHIT-1467): a read-only OData v4 feed over report sources, per-person feed keys, and Settings › Connect a tool. Decided by the owner on 2 December 2026: **"Accept all (Recommended)"**, so every recommendation in section 43 §12 stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| DF.1 | One feed | Whity's data reaches BI tools through one read-only OData v4 feed (`/odata/v1/`), not vendor connectors |
+| DF.2 | Datasets | A dataset is a report source with a key column, a change column and keyset paging; it keeps the literal tenant predicate, the existing permission and OU reach |
+| DF.3 | Row-level first | Row-level facts and dimensions first; aggregated reports are also offered, flattened |
+| DF.4 | Plugins | Plugin `WorkspaceReports` reports appear automatically; row-level plugin datasets come through `Contribute\FeedDatasets` (SDK 1.x) |
+| DF.5 | Filters | `$filter` is pushed down only on declared columns, anything else is 501; never assembled into SQL |
+| DF.6 | Paging | Server paging of at most 5,000 rows with a signed cursor; no `$skip` |
+| DF.7 | Refresh | Incremental refresh by `updated_at`; deletions stay visible for 90 days |
+| DF.8 | Money | Decimal in normal units with a currency column; never minor units, never mixed sums |
+| DF.9 | Names | Column names are stable English identifiers; labels in both languages go in `$metadata` |
+| DF.10 | Staff | Staff appear by name only, with no personal data |
+| DF.11 | Feed keys | Per person and workspace, read-only, hashed, shown once, acting with the person's current permissions |
+| DF.12 | Sending keys | Basic or Bearer only, never in the address, HTTPS only |
+| DF.13 | Expiry | 1-year default; keys that never expire only for owners and admins (Q3) |
+| DF.14 | Who makes keys | `feed:use`, granted to Owner, Admin and Accountant by default (Q7); owners see and revoke every key |
+| DF.15 | Limits | Rate limits per key and workspace; 2 million rows a day on Free and Team, 20 million on Business and dedicated (Q4) |
+| DF.16 | Screens | Settings › Connect a tool with step-by-step instructions per tool; English Power BI and Excel screenshots from the brand team, in both language pages (Q6) |
+| DF.17 | Core or paid | The feed is core and free on every plan and self-hosted; the warehouse export and a certified Power BI connector are paid outside integrations (Q1) |
+| DF.18 | SAF-T | SAF-T belongs with accounting, as a file, not in the feed |
+| DF.19 | First datasets | Money first (Invoices, InvoiceLines, Payments, Contacts, Branches, Accounts), then CRM and bookings (Q2) |
+| DF.20 | Google tools | Signed, revocable CSV links per dataset for Google Sheets and Looker Studio (Q5) |
+
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.
