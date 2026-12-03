@@ -27,6 +27,7 @@ import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { cn } from '@/lib/utils';
+import { parseChatBlocks, parseChatInline, plainChatText, type ChatInline } from '@/lib/chat-format';
 import type { ChatLayout, ChatMention, ChatMessage, ChatReadMark } from '@/lib/chat-wire';
 import { MessageAttachments, attachmentsLine } from './attachments';
 import { MessageBlock } from './blocks';
@@ -65,34 +66,117 @@ export interface MessageActions {
   onVote?: (m: ChatMessage, choices: number[]) => void;
 }
 
-/** The text, with the people and agents it mentions in the main colour and searched words marked. */
-export function MessageBody({ text, mentions, highlight }: { text: string; mentions: ChatMention[]; highlight?: string }) {
-  const parts = useMemo(() => {
-    const names = mentions.map((m) => `@${m.name}`);
-    const terms = [...names, ...(highlight && highlight.trim() !== '' ? [highlight.trim()] : [])].sort((a, b) => b.length - a.length);
-    if (terms.length === 0) return [text];
-    const escaped = terms.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    return text.split(new RegExp(`(${escaped.join('|')})`, 'gi'));
-  }, [text, mentions, highlight]);
-  const names = new Set(mentions.map((m) => `@${m.name}`.toLowerCase()));
-  const term = highlight?.trim().toLowerCase() ?? '';
-  return (
-    <p dir="auto" className="text-start text-base whitespace-pre-wrap break-words max-sm:text-lg">
-      {parts.map((p, i) =>
-        names.has(p.toLowerCase()) ? (
-          <span key={i} className="font-medium text-primary">
-            {p}
-          </span>
-        ) : term !== '' && p.toLowerCase() === term ? (
-          <mark key={i} className="rounded-control-sm bg-warning-tint text-foreground">
-            {p}
-          </mark>
-        ) : (
-          <span key={i}>{p}</span>
-        )
-      )}
-    </p>
+/** Searched words, marked. */
+function Marked({ text, term }: { text: string; term: string }) {
+  if (term === '') return text;
+  const parts = text.split(new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+  return parts.map((p, i) =>
+    p.toLowerCase() === term.toLowerCase() ? (
+      <mark key={i} className="rounded-control-sm bg-warning-tint text-foreground">
+        {p}
+      </mark>
+    ) : (
+      p
+    )
   );
+}
+
+function Inline({ nodes, term }: { nodes: ChatInline[]; term: string }) {
+  return nodes.map((n, i) => {
+    switch (n.type) {
+      case 'text':
+        return (
+          <span key={i}>
+            <Marked text={n.text} term={term} />
+          </span>
+        );
+      case 'code':
+        return (
+          <code key={i} dir="ltr" className="rounded-control-sm bg-muted px-1 py-px font-mono text-sm">
+            <Marked text={n.text} term={term} />
+          </code>
+        );
+      case 'link':
+        return (
+          <a key={i} dir="ltr" href={n.href} target="_blank" rel="noopener noreferrer" className="[overflow-wrap:anywhere] text-primary underline underline-offset-2">
+            <Marked text={n.href} term={term} />
+          </a>
+        );
+      case 'mention':
+        return (
+          <span key={i} className="font-medium text-primary">
+            {n.text}
+          </span>
+        );
+      case 'bold':
+        return (
+          <strong key={i} className="font-semibold">
+            <Inline nodes={n.children} term={term} />
+          </strong>
+        );
+      case 'italic':
+        return (
+          <em key={i}>
+            <Inline nodes={n.children} term={term} />
+          </em>
+        );
+      case 'strike':
+        return (
+          <s key={i}>
+            <Inline nodes={n.children} term={term} />
+          </s>
+        );
+    }
+  });
+}
+
+/**
+ * The text as its writer marked it (bold, code, lists, web addresses), with the
+ * people and agents it mentions in the main colour and searched words marked.
+ */
+export function MessageBody({ text, mentions, highlight }: { text: string; mentions: ChatMention[]; highlight?: string }) {
+  const blocks = useMemo(() => {
+    const names = mentions.map((m) => `@${m.name}`);
+    return parseChatBlocks(text).map((b) => {
+      if (b.type === 'code') return { type: b.type, text: b.text };
+      if (b.type === 'list') return { type: b.type, items: b.items.map((i) => parseChatInline(i, names)) };
+      return { type: b.type, nodes: parseChatInline(b.text, names) };
+    });
+  }, [text, mentions]);
+  const term = highlight?.trim() ?? '';
+  const size = 'text-base max-sm:text-lg';
+  return blocks.map((b, i) => {
+    switch (b.type) {
+      case 'code':
+        return (
+          <pre key={i} dir="ltr" className="my-1 max-w-full overflow-x-auto rounded-control border border-border bg-muted px-3 py-2 text-start font-mono text-sm">
+            <Marked text={b.text} term={term} />
+          </pre>
+        );
+      case 'list':
+        return (
+          <ul key={i} dir="auto" className={cn('list-disc ps-5 text-start break-words', size)}>
+            {b.items.map((nodes, j) => (
+              <li key={j}>
+                <Inline nodes={nodes} term={term} />
+              </li>
+            ))}
+          </ul>
+        );
+      case 'quote':
+        return (
+          <blockquote key={i} dir="auto" className={cn('border-s-[3px] border-input ps-2.5 text-start whitespace-pre-wrap break-words text-muted-foreground', size)}>
+            <Inline nodes={b.nodes} term={term} />
+          </blockquote>
+        );
+      default:
+        return (
+          <p key={i} dir="auto" className={cn('text-start whitespace-pre-wrap break-words', size)}>
+            <Inline nodes={b.nodes} term={term} />
+          </p>
+        );
+    }
+  });
 }
 
 function Quote({ t, message, onOpen }: { t: TranslateFn; message: ChatMessage; onOpen: (id: number) => void }) {
@@ -107,7 +191,7 @@ function Quote({ t, message, onOpen }: { t: TranslateFn; message: ChatMessage; o
     >
       <span className="truncate font-medium text-primary">{q.author_name}</span>
       <span dir="auto" className="truncate text-start text-muted-foreground">
-        {q.deleted ? t('msg.deleted', 'This message was deleted') : q.body || t('file.attachment', 'Photo or file')}
+        {q.deleted ? t('msg.deleted', 'This message was deleted') : plainChatText(q.body) || t('file.attachment', 'Photo or file')}
       </span>
     </button>
   );
@@ -316,6 +400,8 @@ export function MessageItem({
   highlight,
   agentTag,
   forLine,
+  continued = false,
+  continues = false,
   children,
 }: {
   t: TranslateFn;
@@ -330,6 +416,10 @@ export function MessageItem({
   agentTag?: ReactNode;
   /** "for Amro", for an agent's message. */
   forLine?: string | null;
+  /** Follows a line by the same writer: their name and picture are already above. */
+  continued?: boolean;
+  /** The next line is by the same writer: in bubbles the picture waits for the last one. */
+  continues?: boolean;
   children?: ReactNode;
 }) {
   const { time } = useDateDisplay();
@@ -404,15 +494,23 @@ export function MessageItem({
     />
   );
 
+  // The name is not drawn again, but a screen reader still hears whose line it is.
+  const heard = continued && <span className="sr-only">{author?.name}</span>;
+
   if (bubbles) {
     return (
       <div
         id={`chat-msg-${message.id}`}
         {...touch.handlers}
         style={touch.style}
-        className={cn('group relative flex gap-2 select-text', mine ? 'justify-end' : 'justify-start')}
+        className={cn('group relative flex gap-2 select-text', mine ? 'justify-end' : 'justify-start', continued && '-mt-2')}
       >
-        {!mine && <Avatar name={author?.name ?? ''} kind={isAgent ? 'agent' : 'person'} size={32} className="mt-auto" />}
+        {!mine &&
+          (continues ? (
+            <span className="w-8 shrink-0" aria-hidden="true" />
+          ) : (
+            <Avatar name={author?.name ?? ''} kind={isAgent ? 'agent' : 'person'} size={32} className="mt-auto" />
+          ))}
         <div className={cn('grid max-w-[min(32.5rem,85%)] justify-items-start', mine && 'justify-items-end')}>
           <div
             className={cn(
@@ -422,7 +520,8 @@ export function MessageItem({
               deleted && 'bg-muted'
             )}
           >
-            {!mine && (
+            {!mine && heard}
+            {!mine && !continued && (
               <p className="flex flex-wrap items-center gap-1.5 text-sm">
                 <span className={cn('font-semibold', nameTone(author?.name ?? ''))}>{author?.name}</span>
                 {agentTag}
@@ -446,17 +545,26 @@ export function MessageItem({
       id={`chat-msg-${message.id}`}
       {...touch.handlers}
       style={touch.style}
-      className="group relative grid grid-cols-[2rem_minmax(0,1fr)] gap-2.5 rounded-control px-1 py-1 hover:bg-muted/50"
+      className={cn(
+        'group relative grid grid-cols-[2rem_minmax(0,1fr)] gap-2.5 rounded-control px-1 hover:bg-muted/50',
+        continued ? '-mt-1.5 py-0.5' : 'py-1'
+      )}
     >
-      <Avatar name={author?.name ?? ''} kind={isAgent ? 'agent' : 'person'} size={32} />
+      {continued ? <span aria-hidden="true" /> : <Avatar name={author?.name ?? ''} kind={isAgent ? 'agent' : 'person'} size={32} />}
       <div className="min-w-0">
-        <div className="mb-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <b className={cn('text-sm font-semibold', nameTone(author?.name ?? ''))}>{author?.name}</b>
-          {agentTag}
-          {forLine && <span>{forLine}</span>}
-          {meta}
+        {heard}
+        {!continued && (
+          <div className="mb-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <b className={cn('text-sm font-semibold', nameTone(author?.name ?? ''))}>{author?.name}</b>
+            {agentTag}
+            {forLine && <span>{forLine}</span>}
+            {meta}
+          </div>
+        )}
+        <div className={cn(continued && 'flex items-end justify-between gap-3')}>
+          <div className={cn('min-w-0', isAgent && 'border-s-2 border-primary-tint ps-2.5')}>{body}</div>
+          {continued && <span className="shrink-0">{meta}</span>}
         </div>
-        <div className={cn(isAgent && 'border-s-2 border-primary-tint ps-2.5')}>{body}</div>
         <Reactions t={t} message={message} onReact={(e) => actions.onReact(message, e)} />
         {thread}
       </div>
@@ -659,6 +767,17 @@ export function NewLine({ t, count }: { t: TranslateFn; count: number }) {
   );
 }
 
+/** The day the lines under it were written. */
+export function DayLine({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-3 py-1 text-sm text-muted-foreground" role="separator" aria-label={label}>
+      <span className="h-px flex-1 bg-border" />
+      {label}
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  );
+}
+
 /** The pinned bar under the header: the newest pin, and how many more (UC.8). */
 export function PinnedBar({ t, pinned, onOpen }: { t: TranslateFn; pinned: ChatMessage[]; onOpen: (id: number) => void }) {
   if (pinned.length === 0) return null;
@@ -672,7 +791,7 @@ export function PinnedBar({ t, pinned, onOpen }: { t: TranslateFn; pinned: ChatM
       <Icon name="star" size={14} />
       <b className="font-semibold">{t('pinned.label', 'Pinned')}</b>
       <span dir="auto" className="min-w-0 flex-1 truncate text-start">
-        {top.body || attachmentsLine(t, top.attachments)}
+        {plainChatText(top.body) || attachmentsLine(t, top.attachments)}
       </span>
       {pinned.length > 1 && <span className="shrink-0 text-muted-foreground">{t('pinned.more', '{count} more', { count: String(pinned.length - 1) })}</span>}
     </button>
