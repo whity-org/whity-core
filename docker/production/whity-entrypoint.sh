@@ -31,12 +31,20 @@ set -eu
 if [ "$(id -u)" = "0" ] && [ "${WHITY_RUN_AS_ROOT:-}" != "1" ]; then
     owner_uid="$(id -u www-data)"
     for dir in /app/storage /app/plugins /data /config; do
+        if [ -L "$dir" ]; then
+            echo "[entrypoint] WARNING: refusing symlinked directory $dir" >&2
+            continue
+        fi
         [ -d "$dir" ] || mkdir -p "$dir"
         marker="$dir/.whity-owner-www-data"
+        if [ -L "$marker" ]; then
+            rm -f "$marker"
+        fi
         if [ ! -f "$marker" ] || [ "$(stat -c %u "$dir")" != "$owner_uid" ]; then
             started="$(date +%s)"
-            if chown -R www-data:www-data "$dir" 2>/dev/null; then
-                touch "$marker" && chown www-data:www-data "$marker"
+            if chown -hR www-data:www-data "$dir" 2>/dev/null; then
+                rm -f "$marker"
+                (umask 077 && : > "$marker") && chown -h www-data:www-data "$marker"
                 echo "[entrypoint] $dir now belongs to www-data ($(( $(date +%s) - started ))s)" >&2
             else
                 echo "[entrypoint] WARNING: could not give $dir to www-data; writes there may fail. Set WHITY_RUN_AS_ROOT=1 to run as root." >&2

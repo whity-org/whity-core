@@ -78,6 +78,30 @@ const FLOW_REQUIRES_CAPABILITIES = process.env.RENDER_FLOW_REQUIRE_CAPABILITIES 
 // scaled today) — the limit/window are env-overridable so an operator can
 // tune them without a code change; swap in a shared store (e.g. Redis) if
 // this service is ever run as multiple replicas.
+// #2674: bound concurrent Chromium renders so a burst cannot OOM the single
+// shared browser process.
+const MAX_CONCURRENT_RENDERS = Math.max(1, Number(process.env.RENDER_MAX_CONCURRENT) || 4);
+let activeRenders = 0;
+
+function concurrencyGate(_req, res, next) {
+  if (activeRenders >= MAX_CONCURRENT_RENDERS) {
+    res.set('Retry-After', '2');
+    res.status(503).json({ error: 'Render service is busy; please retry shortly' });
+    return;
+  }
+  activeRenders += 1;
+  let released = false;
+  const release = () => {
+    if (!released) {
+      released = true;
+      activeRenders = Math.max(0, activeRenders - 1);
+    }
+  };
+  res.on('finish', release);
+  res.on('close', release);
+  next();
+}
+
 const renderRateLimiter = rateLimit({
   windowMs: Number(process.env.RENDER_RATE_LIMIT_WINDOW_MS || 60_000),
   limit: Number(process.env.RENDER_RATE_LIMIT_MAX || 30),
@@ -315,7 +339,7 @@ app.get('/auth-check', authCheckRateLimiter, (req, res) => {
  * Chromium instance. Two independent windows would let a caller drive twice
  * the concurrent renders by alternating endpoints.
  */
-app.post('/render/flow', renderRateLimiter, async (req, res) => {
+app.post('/render/flow', renderRateLimiter, concurrencyGate, async (req, res) => {
   if (!isAuthorized(req)) {
     refuse(res);
     return;
@@ -390,7 +414,7 @@ app.post('/render/flow', renderRateLimiter, async (req, res) => {
  * X-Render-Labels-Clipped says how many labels were cut at their edge.
  * Same auth and rate limiter as the other routes (one Chromium).
  */
-app.post('/render/labels', renderRateLimiter, async (req, res) => {
+app.post('/render/labels', renderRateLimiter, concurrencyGate, async (req, res) => {
   if (!isAuthorized(req)) {
     refuse(res);
     return;
