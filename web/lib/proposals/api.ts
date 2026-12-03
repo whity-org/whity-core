@@ -140,6 +140,13 @@ export function proposalsErrorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Where a suggested rate or usual hours waiting in the inbox is decided; null for anything else. */
+export function proposalsInboxHref(item: { resource_type?: string | null; meta?: unknown }): string | null {
+  if (item.resource_type === 'proposal_option') return '/sales/proposals/calibration';
+  const catalog = (item.meta as { catalog_id?: unknown } | null | undefined)?.catalog_id;
+  return item.resource_type === 'proposal_rate' && typeof catalog === 'number' ? `/sales/settings/rates/${catalog}` : null;
+}
+
 /** Arabic digits a person typed, as the ones the server reads. */
 export function westernDigits(text: string): string {
   return text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));

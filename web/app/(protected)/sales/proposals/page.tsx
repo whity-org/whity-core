@@ -86,14 +86,19 @@ export default function ProposalsPage() {
         title={t('sales.title', 'Sales')}
         description={t('proposals.description', 'Pick options from your catalog, and send your customer a proposal with its scope and its price.')}
         action={
-          has(PROPOSALS_WRITE) ? (
-            <Button asChild data-testid="proposal-new">
-              <Link href="/sales/proposals/new">
-                <Icon name="plus" />
-                {t('proposals.new', 'New proposal')}
-              </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" asChild data-testid="proposal-calibration">
+              <Link href="/sales/proposals/calibration">{t('proposals.calibration.title', 'Calibration')}</Link>
             </Button>
-          ) : undefined
+            {has(PROPOSALS_WRITE) && (
+              <Button asChild data-testid="proposal-new">
+                <Link href="/sales/proposals/new">
+                  <Icon name="plus" />
+                  {t('proposals.new', 'New proposal')}
+                </Link>
+              </Button>
+            )}
+          </div>
         }
       />
 
