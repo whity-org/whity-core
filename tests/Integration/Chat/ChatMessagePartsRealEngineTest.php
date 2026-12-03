@@ -54,7 +54,7 @@ final class ChatMessagePartsRealEngineTest extends TestCase
         $asked = $this->say(self::AWSS, 'Can someone look at the mixer?');
         $reply = $this->ok($this->handler->post($this->as(self::AMRO, ['body' => 'I will', 'reply_to' => $asked]), $this->id()), 201);
 
-        self::assertSame(['id' => $asked, 'author_name' => 'Awss Haddad', 'body' => 'Can someone look at the mixer?', 'deleted' => false], $reply['reply_to']);
+        self::assertSame(['id' => $asked, 'author_name' => 'Awss Haddad', 'body' => 'Can someone look at the mixer?', 'posted' => null, 'deleted' => false], $reply['reply_to']);
 
         // Only a message in the same chat can be quoted.
         $other = (int) $this->ok($this->handler->create($this->as(self::AMRO, ['type' => 'group', 'title' => 'Payroll', 'people' => []])), 201)['id'];

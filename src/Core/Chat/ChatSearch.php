@@ -307,6 +307,7 @@ final class ChatSearch
                     : ['kind' => 'team'] + $chats[(int) $r['conversation_id']],
                 'author' => ['name' => $name, 'agent' => $agent],
                 'body' => (string) $r['body_text'],
+                'posted' => ChatService::postedEvent($meta),
                 'files' => $files[(int) $r['id']] ?? [],
                 'created_at' => gmdate('Y-m-d\TH:i:s\Z', (int) strtotime((string) $r['created_at'] . ' UTC')),
             ];

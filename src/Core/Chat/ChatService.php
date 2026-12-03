@@ -687,12 +687,14 @@ final class ChatService
     }
 
     /**
-     * What a program posted to a channel's webhook ({@see ChatWebhooks}). It has
-     * no person behind it: nobody reads for it and it names nobody.
+     * What a program posted to a channel's webhook ({@see ChatWebhooks}), or
+     * Whity itself ({@see ChatEventPosts}). It has no person behind it: nobody
+     * reads for it and it names nobody.
      *
      * @param array{id: int, name: string} $webhook
+     * @param array{event: string, record: string, id: int, key: string}|null $posted the Whity event, and the record it is about
      */
-    public function postFromWebhook(int $tenantId, int $chatId, array $webhook, string $body): int
+    public function postFromWebhook(int $tenantId, int $chatId, array $webhook, string $body, ?array $posted = null): int
     {
         $chat = $this->repo->findChat($tenantId, $chatId);
         if ($chat === null) {
@@ -704,7 +706,7 @@ final class ChatService
         if (mb_strlen($body) > self::MAX_BODY) {
             $body = mb_substr($body, 0, self::MAX_BODY - 1) . '…';
         }
-        $id = (int) $this->repo->insertMessage($tenantId, $chatId, null, false, 'chat.webhook', $body, ['webhook' => $webhook]);
+        $id = (int) $this->repo->insertMessage($tenantId, $chatId, null, false, 'chat.webhook', $body, ['webhook' => $webhook] + ($posted !== null ? ['posted' => $posted] : []));
         $this->links?->noticed($tenantId, $id, $body);
         $this->nudge($tenantId, $chatId, null, 'message');
         $this->pushLine($tenantId, $chatId, $id, null, $webhook['name'], $body, []);
@@ -965,12 +967,24 @@ final class ChatService
         $blocks = $this->blocks?->present($tenantId, $stored, $viewer->isAgent() ? 0 : $viewer->profileId, $viewer->profileId) ?? [];
 
         $linked = [];
+        $about = [];
         foreach ($viewer->isAgent() ? [] : $rows as $r) {
             if (($r['deleted_at'] ?? null) === null && !isset($r['chat_meta']['no_preview']) && !isset($r['chat_meta']['held']) && (string) $r['source'] !== 'chat.system') {
-                $linked[(int) $r['id']] = (string) $r['body_text'];
+                if (is_array($r['chat_meta']['posted'] ?? null)) {
+                    $about[(int) $r['id']] = $r['chat_meta']['posted'];
+                } else {
+                    $linked[(int) $r['id']] = (string) $r['body_text'];
+                }
             }
         }
         $previews = $this->links?->present($tenantId, $linked, $viewer->profileId) ?? [];
+        foreach ($about as $id => $posted) {
+            $card = $this->links?->record($tenantId, $viewer->profileId, (string) ($posted['record'] ?? ''), (int) ($posted['id'] ?? 0));
+            // The words say what happened; a card that only says "not for you" adds nothing.
+            if ($card !== null && $card['seen'] === true) {
+                $previews[$id] = $card;
+            }
+        }
 
         // What programs posted is tidied by whoever looks after the channel.
         $tidies = [];
@@ -1043,6 +1057,7 @@ final class ChatService
                     'id' => (int) $q['id'],
                     'author_name' => $q['by_agent'] ? (string) ($q['chat_meta']['agent']['name'] ?? '') : (string) ($q['author_name'] ?? ''),
                     'body' => $q['deleted_at'] !== null ? '' : mb_substr((string) $q['body_text'], 0, 160),
+                    'posted' => $q['deleted_at'] === null ? self::postedEvent($q['chat_meta']) : null,
                     'deleted' => $q['deleted_at'] !== null,
                 ],
                 'thread_root_id' => isset($r['thread_root_id']) ? (int) $r['thread_root_id'] : null,
@@ -1057,14 +1072,15 @@ final class ChatService
                 'block' => $blocks[$id] ?? null,
                 // What its first link is about (WHIT-1502), and whether the viewer may take that away.
                 'preview' => isset($previews[$id]) ? $previews[$id] + ['can_remove' => $tidy] : null,
+                'posted' => $deleted ? null : self::postedEvent($meta),
                 'forwarded_from' => is_array($meta['forwarded'] ?? null) ? (string) ($meta['forwarded']['from'] ?? '') : null,
                 // The sender's browser swaps the line it drew itself for this one.
                 'client_id' => $mine && ($r['client_id'] ?? null) !== null ? (string) $r['client_id'] : null,
                 'pinned' => ($r['pinned_at'] ?? null) !== null,
                 'edited' => ($r['edited_at'] ?? null) !== null,
                 'deleted' => $deleted,
-                // A poll, a record or files without words have nothing to edit.
-                'can_edit' => $mine && !$deleted && (string) $r['body_text'] !== '' && !is_array($meta['block'] ?? null),
+                // A poll, a record, a Whity event or files without words have nothing to edit.
+                'can_edit' => $mine && !$deleted && (string) $r['body_text'] !== '' && !is_array($meta['block'] ?? null) && !isset($meta['posted']),
                 'can_delete' => $tidy && !$deleted && $sent !== false && time() - $sent <= self::DELETE_WINDOW_SECONDS,
             ];
 
@@ -1182,6 +1198,17 @@ final class ChatService
     private function managesAs(array $chat, ChatViewer $viewer, bool $admin): bool
     {
         return $admin || (int) ($chat['created_by_profile_id'] ?? 0) === $viewer->profileId;
+    }
+
+    /** @return array<string, mixed> the channel, when the viewer looks after it */
+    public function lookedAfter(int $tenantId, ChatViewer $viewer, int $chatId): array
+    {
+        [$chat] = $this->channel($tenantId, $viewer, $chatId);
+        if (!$this->managesChannel($tenantId, $viewer, $chat)) {
+            throw new ChatException('Only the person who made this channel and the admins can do that.', 403);
+        }
+
+        return $chat;
     }
 
     private function tidies(int $tenantId, ChatViewer $viewer, int $chatId): bool
@@ -1313,6 +1340,19 @@ final class ChatService
             }
         }
         $this->live->toPeople($tenantId, $people, ['chat' => $chatId, 'kind' => $kind]);
+    }
+
+    /**
+     * The Whity event a message says happened: its words are a name the reader's
+     * own language has.
+     *
+     * @param array<string, mixed> $meta
+     */
+    public static function postedEvent(array $meta): ?string
+    {
+        $event = is_array($meta['posted'] ?? null) ? ($meta['posted']['event'] ?? null) : null;
+
+        return is_string($event) ? $event : null;
     }
 
     private static function clientId(?string $id): ?string
@@ -1798,6 +1838,9 @@ final class ChatService
             foreach ($this->attachments->forMessages($tenantId, [$messageId])[$messageId] ?? [] as $file) {
                 $copies[] = $this->attachments->copyForChat($tenantId, (int) $file['id'], $toChatId, $viewer->profileId);
             }
+        }
+        if (is_array($message['chat_meta']['posted'] ?? null)) {
+            $meta['posted'] = array_diff_key($message['chat_meta']['posted'], ['key' => true]);
         }
         $id = (int) $this->repo->insertMessage($tenantId, $toChatId, $viewer->profileId, false, 'chat.person', (string) $message['body_text'], $meta);
         $this->links?->noticed($tenantId, $id, (string) $message['body_text']);

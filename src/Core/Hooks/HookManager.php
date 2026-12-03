@@ -38,6 +38,9 @@ class HookManager
 
     private ?LoggerInterface $logger;
 
+    /** @var array{0: string, 1: string}|null the stored event being delivered: its name and its id */
+    private ?array $delivering = null;
+
     /**
      * Namespace slug => plugin name, for every plugin registered with a host
      * that wired this hook manager (#843).
@@ -132,6 +135,9 @@ class HookManager
             'tenant_id' => TenantContext::getTenantId(),
             'timestamp' => time(),
         ];
+        if ($this->delivering !== null && $this->delivering[0] === $eventName) {
+            $context['event_id'] = $this->delivering[1];
+        }
 
         // Return early if no listeners for this event. Most events legitimately
         // have none, so this stays a plain return — but a NAMESPACED name that
@@ -156,6 +162,23 @@ class HookManager
         }
 
         return $data;
+    }
+
+    /**
+     * Deliver an event kept in the outbox ({@see dispatchAsync()}). Its id is in
+     * the context as `event_id`, the same each time it is delivered, so a
+     * listener can tell a repeat.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function deliver(string $eventName, array $data, string $eventId): void
+    {
+        $this->delivering = [$eventName, $eventId];
+        try {
+            $this->dispatch($eventName, $data);
+        } finally {
+            $this->delivering = null;
+        }
     }
 
     /**

@@ -65,6 +65,7 @@ final class AuditSentences
      *   audit.sentence.auth_2fa_enabled = {actor} turned on two-step sign-in
      *   audit.sentence.calendar_attendance_marked = {actor} marked whether a customer came
      *   audit.sentence.calendar_attendance_reset = {actor} started a customer's count again
+     *   audit.sentence.chat_events_changed = {actor} changed what Whity posts in a channel
      *   audit.sentence.chat_webhook_created = {actor} let a program post to a channel
      *   audit.sentence.chat_webhook_deleted = {actor} stopped a program posting to a channel
      *   audit.sentence.auth_2fa_recovery_approved = {actor} approved a two-step recovery
@@ -199,6 +200,7 @@ final class AuditSentences
         'auth.2fa.disabled' => '{actor} turned off two-step sign-in',
         'calendar.attendance.marked' => '{actor} marked whether a customer came',
         'calendar.attendance.reset' => '{actor} started a customer\'s count again',
+        'chat.events.changed' => '{actor} changed what Whity posts in a channel',
         'chat.webhook.created' => '{actor} let a program post to a channel',
         'chat.webhook.deleted' => '{actor} stopped a program posting to a channel',
         // WHIT-1443 (AP.21): every read and change of a visit record.

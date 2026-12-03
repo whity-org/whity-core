@@ -121,7 +121,7 @@ final class EventRelay
             // relay started, and carry the previous event's actor into its
             // audit rows.
             self::resetPerEventState();
-            $this->hooks->dispatch($eventName, $payload);
+            $this->hooks->deliver($eventName, $payload, $eventId);
             $this->store->markRelayed($eventId);
 
             $this->logger->info('[events:relay] relayed', [

@@ -28,6 +28,7 @@ import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
+import { messageWords } from './channel-news';
 import { findWords, parseChatBlocks, parseChatInline, plainChatText, type ChatInline } from '@/lib/chat-format';
 import type { ChatLayout, ChatMention, ChatMessage, ChatReadMark } from '@/lib/chat-wire';
 import { MessageAttachments, attachmentsLine } from './attachments';
@@ -223,7 +224,7 @@ function Quote({ t, message, onOpen }: { t: TranslateFn; message: ChatMessage; o
     >
       <span className="truncate font-medium text-primary">{q.author_name}</span>
       <span dir="auto" className="truncate text-start text-muted-foreground">
-        {q.deleted ? t('msg.deleted', 'This message was deleted') : plainChatText(q.body) || t('file.attachment', 'Photo or file')}
+        {q.deleted ? t('msg.deleted', 'This message was deleted') : plainChatText(messageWords(q, t)) || t('file.attachment', 'Photo or file')}
       </span>
     </button>
   );
@@ -512,7 +513,7 @@ export function MessageItem({
       <Quote t={t} message={message} onOpen={actions.onQuote} />
       <MessageAttachments t={t} attachments={message.attachments ?? []} />
       {message.block && <MessageBlock t={t} block={message.block} onVote={actions.onVote ? (choices) => actions.onVote!(message, choices) : undefined} />}
-      {children ?? (message.body !== '' ? <MessageBody text={message.body} mentions={message.mentions} highlight={highlight} /> : null)}
+      {children ?? (message.body !== '' ? <MessageBody text={messageWords(message, t)} mentions={message.mentions} highlight={highlight} /> : null)}
       {message.preview && !onItsWay && <LinkPreview preview={message.preview} />}
     </>
   );
@@ -741,7 +742,7 @@ function ActionSheet({
         <SheetContent side="bottom" closeLabel={t('action.close', 'Close')} className="gap-2 rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <SheetHeader className="sr-only">
             <SheetTitle>{t('msg.actions', 'Message actions')}</SheetTitle>
-            <SheetDescription>{message.body.slice(0, 80)}</SheetDescription>
+            <SheetDescription>{messageWords(message, t).slice(0, 80)}</SheetDescription>
           </SheetHeader>
           <div aria-hidden="true" className="mx-auto h-1 w-10 rounded-full bg-border" />
           <div className="flex justify-between px-2 py-2">
@@ -900,7 +901,7 @@ export function PinnedBar({ t, pinned, onOpen }: { t: TranslateFn; pinned: ChatM
       <Icon name="star" size={14} />
       <b className="font-semibold">{t('pinned.label', 'Pinned')}</b>
       <span dir="auto" className="min-w-0 flex-1 truncate text-start">
-        {plainChatText(top.body) || attachmentsLine(t, top.attachments)}
+        {plainChatText(messageWords(top, t)) || attachmentsLine(t, top.attachments)}
       </span>
       {pinned.length > 1 && <span className="shrink-0 text-muted-foreground">{t('pinned.more', '{count} more', { count: String(pinned.length - 1) })}</span>}
     </button>

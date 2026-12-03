@@ -7363,12 +7363,24 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
     // Commands that plugins add (WHIT-1503).
     new \Whity\Core\Chat\ChatCommands($pluginLoader, $roleChecker),
 );
+// Whity's own events in the channels that asked for them (WHIT-1504), from the outbox.
+$chatEventPosts = new \Whity\Core\Chat\ChatEventPosts($db->getPdo(), $chatService, $chatRecordAccess, $chatStore, $auditLogger);
+foreach (\Whity\Core\Events\PublicEvents::ALL as $publicEventName => $publicEvent) {
+    $hookManager->listen($publicEvent['hook'], static function (array $data, array $context) use ($chatEventPosts, $publicEventName): array {
+        $chatEventPosts->happened($publicEventName, $data, (string) ($context['event_id'] ?? ''));
+
+        return $data;
+    });
+}
 // Incoming webhooks: other programs post to a channel (WHIT-1501).
 $chatWebhooksHandler = new \Whity\Api\ChatWebhooksApiHandler(
     new \Whity\Core\Chat\ChatWebhooks($db->getPdo(), $chatService, $auditLogger),
     $chatRepository,
     $chatStore,
+    $chatEventPosts,
 );
+$router->register('GET',    '/api/chat/chats/{id:\d+}/events',                  [$chatWebhooksHandler, 'events'],  null);
+$router->register('PUT',    '/api/chat/chats/{id:\d+}/events',                  [$chatWebhooksHandler, 'events'],  null);
 $router->register('GET',    '/api/chat/chats/{id:\d+}/webhooks',                [$chatWebhooksHandler, 'list'],    null);
 $router->register('POST',   '/api/chat/chats/{id:\d+}/webhooks',                [$chatWebhooksHandler, 'create'],  null);
 $router->register('DELETE', '/api/chat/chats/{id:\d+}/webhooks/{webhook:\d+}',  [$chatWebhooksHandler, 'delete'],  null);

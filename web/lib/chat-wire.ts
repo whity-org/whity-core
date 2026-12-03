@@ -62,6 +62,13 @@ export interface ChatWebhook {
   created_at: string;
 }
 
+/** A Whity event a channel can post (WHIT-1504), such as `deal.won`. */
+export interface ChatChannelEvent {
+  name: string;
+  group: 'sales' | 'money' | 'stock';
+  on: boolean;
+}
+
 export interface ChatWebhookMade {
   id: number;
   name: string;
@@ -103,7 +110,8 @@ export interface ChatEvent {
     | 'posting'
     | 'archived'
     | 'unarchived'
-    | 'webhook_added';
+    | 'webhook_added'
+    | 'news_changed';
   /** It happened in a channel (WHIT-1496). */
   channel?: boolean;
   topic?: string;
@@ -141,6 +149,8 @@ export interface ChatMessage {
   block: ChatBlock | null;
   /** What its first link is about (WHIT-1502). */
   preview?: ChatPreview | null;
+  /** The Whity event it says happened (WHIT-1504); `messageWords` has its words. */
+  posted?: string | null;
   /** Forwarded from another chat: who wrote it there. */
   forwarded_from?: string | null;
   pinned: boolean;
@@ -182,6 +192,7 @@ export interface ChatQuote {
   id: number;
   author_name: string;
   body: string;
+  posted?: string | null;
   deleted: boolean;
 }
 
@@ -519,6 +530,7 @@ export interface ChatFound {
   chat: { id: number; kind: 'team' | 'customer'; type?: string | null; title: string };
   author: { name: string; agent: boolean };
   body: string;
+  posted?: string | null;
   /** Each file's name, or what a voice message says. */
   files: { kind: string; text: string }[];
   created_at: string;

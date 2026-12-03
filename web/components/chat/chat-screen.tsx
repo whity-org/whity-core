@@ -47,6 +47,7 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } from './customer-chat';
 import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi, type SearchAsked } from './chat-api';
+import { ChannelNewsDialog, messageWords } from './channel-news';
 import { ChannelProgramsDialog } from './channel-programs';
 import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
 import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './keeping-up';
@@ -888,7 +889,7 @@ function preview(c: ChatSummary, t: TranslateFn): string {
   }
   if (m.kind === 'line') return `${m.author?.name ?? ''} ${m.body}`.trim();
   if (m.kind === 'system') return systemText(m, t);
-  const words = plainChatText(m.body);
+  const words = plainChatText(messageWords(m, t));
   if (!m.author || c.type === 'direct') return words;
   return `${shortName(m.author)}: ${words}`;
 }
@@ -984,6 +985,7 @@ function OpenChat({
   const [adding, setAdding] = useState<'person' | 'agent' | null>(null);
   const [managing, setManaging] = useState(false);
   const [programs, setPrograms] = useState(false);
+  const [news, setNews] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [focusAgent, setFocusAgent] = useState<number | null>(null);
   const [readMarks, setReadMarks] = useState<ChatReadMark[]>([]);
@@ -1202,7 +1204,7 @@ function OpenChat({
         api.pinMessage(m.id, on).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
       },
       onCopy: (m) => {
-        void navigator.clipboard?.writeText(m.body).catch(() => undefined);
+        void navigator.clipboard?.writeText(messageWords(m, t)).catch(() => undefined);
       },
       onEdit: (m) => {
         setReplyTo(null);
@@ -1401,11 +1403,13 @@ function OpenChat({
           onFocusAgent={setFocusAgent}
           onAdd={(kind) => setAdding(kind)}
           onManage={() => setManaging(true)}
+          onNews={() => setNews(true)}
           onPrograms={() => setPrograms(true)}
           onRemove={removeMember}
           onLeave={() => (info?.visibility === 'private' ? setLeaving(true) : leave())}
         />
       )}
+      {news && <ChannelNewsDialog chat={chat} api={api} onClose={() => setNews(false)} />}
       {programs && <ChannelProgramsDialog chat={chat} api={api} onClose={() => setPrograms(false)} />}
       {managing && info !== null && (
         <ChannelSettingsDialog
@@ -1486,9 +1490,9 @@ function OpenChat({
       )}
       {tasking !== null && (
         <NewTaskDialog
-          initialTitle={taskTitle(tasking.body || (tasking.block?.type === 'poll' ? tasking.block.question : tasking.block?.type === 'record' ? tasking.block.title : ''))}
+          initialTitle={taskTitle(messageWords(tasking, t) || (tasking.block?.type === 'poll' ? tasking.block.question : tasking.block?.type === 'record' ? tasking.block.title : ''))}
           initialDetail={t('task.detail', '{text}\n\nFrom {name} in {chat}: {link}', {
-            text: tasking.body,
+            text: messageWords(tasking, t),
             name: tasking.author?.name ?? '',
             chat: chat.title,
             link: `${window.location.origin}/chat?c=${chat.id}&m=${tasking.id}${tasking.thread_root_id !== null && !tasking.in_chat ? `&t=${tasking.thread_root_id}` : ''}`,
@@ -1829,7 +1833,7 @@ function SystemLine({ t, message }: { t: TranslateFn; message: ChatMessage }) {
   const text = message.kind === 'line' ? `${message.author?.name ?? ''} ${message.body}`.trim() : systemText(message, t);
   return (
     <div className="flex max-w-[90%] items-center gap-1.5 self-center rounded-full bg-muted px-3 py-1 text-center text-xs text-muted-foreground">
-      <Icon name={message.kind === 'line' ? 'transfer' : message.event?.event === 'webhook_added' ? 'trigger' : message.event?.event?.startsWith('agent') ? 'robot' : 'users'} size={12} />
+      <Icon name={message.kind === 'line' ? 'transfer' : message.event?.event === 'webhook_added' ? 'trigger' : message.event?.event === 'news_changed' ? 'activity' : message.event?.event?.startsWith('agent') ? 'robot' : 'users'} size={12} />
       <span>{text}</span>
     </div>
   );
@@ -1884,6 +1888,8 @@ function systemText(m: ChatMessage, t: TranslateFn): string {
       });
     case 'left':
       return t('sys.left', '{by} left.', { by });
+    case 'news_changed':
+      return t('sys.newsChanged', '{by} changed what Whity posts here.', { by });
     case 'webhook_added':
       return t('sys.webhookAdded', '{by} let {title} post here.', { by, title: e.title ?? '' });
     case 'joined':
@@ -2458,7 +2464,7 @@ function Composer({
         alsoToChat,
         text,
         mentions: picked.filter((m) => text.includes(mentionText(m))),
-        replyTo: replyTo ? { id: replyTo.id, author_name: replyTo.author?.name ?? '', body: replyTo.body.slice(0, 160), deleted: replyTo.deleted } : null,
+        replyTo: replyTo ? { id: replyTo.id, author_name: replyTo.author?.name ?? '', body: replyTo.body.slice(0, 160), posted: replyTo.posted, deleted: replyTo.deleted } : null,
         attachments: ready.map((f) => f.attachment!),
       };
       ready.forEach((f) => removePending(f.key));
@@ -2487,7 +2493,7 @@ function Composer({
         <ComposerBanner
           tone="reply"
           title={t('compose.replyingTo', 'Replying to {name}', { name: replyTo.author?.name ?? '' })}
-          text={replyTo.body}
+          text={messageWords(replyTo, t)}
           closeLabel={t('compose.cancelReply', 'Stop replying')}
           onClose={() => onCancelReply?.()}
         />
@@ -3104,7 +3110,7 @@ function SearchPane({
                   <span className="font-medium text-foreground">{m.author?.name}</span>
                   {dateTime(m.created_at)}
                 </span>
-                <MessageBody text={m.body} mentions={m.mentions} highlight={words.split(/\s+/)} />
+                <MessageBody text={messageWords(m, t)} mentions={m.mentions} highlight={words.split(/\s+/)} />
               </button>
             </li>
           ))}
@@ -3130,6 +3136,7 @@ function SidePanel({
   onFocusAgent,
   onAdd,
   onManage,
+  onNews,
   onPrograms,
   onRemove,
   onLeave,
@@ -3147,6 +3154,7 @@ function SidePanel({
   onFocusAgent: (id: number | null) => void;
   onAdd: (kind: 'person' | 'agent') => void;
   onManage: () => void;
+  onNews: () => void;
   onPrograms: () => void;
   onRemove: (memberId: number) => Promise<void>;
   onLeave: () => void;
@@ -3166,7 +3174,7 @@ function SidePanel({
       onClose={onClose}
       closeLabel={t('details.close', 'Close details')}
     >
-      {info !== null && <ChannelAbout info={info} onEdit={onManage} onPrograms={onPrograms} />}
+      {info !== null && <ChannelAbout info={info} onEdit={onManage} onNews={onNews} onPrograms={onPrograms} />}
       <h2 className="text-xs font-semibold text-muted-foreground">{t('side.people', 'People · {count}', { count: String(people.length) })}</h2>
       <ul className="grid gap-3">
         {(everyone ? people : people.slice(0, PEOPLE_SHOWN)).map((p) =>

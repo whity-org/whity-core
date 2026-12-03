@@ -196,6 +196,14 @@ final class ChatLinks
         return $out;
     }
 
+    /** @return array<string, mixed>|null the card of one of Whity's own records, for the person reading */
+    public function record(int $tenantId, int $profileId, string $kind, int $id): ?array
+    {
+        $link = ChatRecordLinks::link($kind, $id);
+
+        return $link === null ? null : $this->records?->card($tenantId, $profileId, $link);
+    }
+
     /** @return array{bytes: string, type: string}|null only somebody who knows the address can ask for its picture */
     public function picture(int $tenantId, string $hash): ?array
     {

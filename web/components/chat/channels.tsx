@@ -249,7 +249,7 @@ export function ChannelNotice({ chat, info, api, onChanged }: { chat: ChatDetail
 }
 
 /** In the details pane: what the channel is for, who sees it and who writes. */
-export function ChannelAbout({ info, onEdit, onPrograms }: { info: ChatChannelInfo; onEdit: () => void; onPrograms: () => void }) {
+export function ChannelAbout({ info, onEdit, onNews, onPrograms }: { info: ChatChannelInfo; onEdit: () => void; onNews: () => void; onPrograms: () => void }) {
   const t = useTranslation('chat');
   const facts = [
     info.visibility === 'private'
@@ -276,6 +276,9 @@ export function ChannelAbout({ info, onEdit, onPrograms }: { info: ChatChannelIn
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" icon="settings" onClick={onEdit}>
             {t('channel.manage', 'Channel settings')}
+          </Button>
+          <Button variant="outline" size="sm" icon="activity" onClick={onNews}>
+            {t('news.title', 'What Whity posts here')}
           </Button>
           <Button variant="outline" size="sm" icon="trigger" onClick={onPrograms}>
             {t('hooks.title', 'Programs that post here')}

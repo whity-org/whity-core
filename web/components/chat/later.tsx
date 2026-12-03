@@ -25,6 +25,7 @@ import { chatDraftKey, dropChatDraft } from '@/lib/chat-drafts';
 import { cn } from '@/lib/utils';
 import type { ChatDraftKept, ChatLater, ChatReminder, ChatSaved, ChatScheduled } from '@/lib/chat-wire';
 import { attachmentsLine } from './attachments';
+import { messageWords } from './channel-news';
 import { chatErrorText, type ChatApi } from './chat-api';
 import { ViewHeader, Where, chip, chipOff, chipOn, type ChatPlace } from './keeping-up';
 import { chatTitle } from './channels';
@@ -363,7 +364,7 @@ function SavedItem({ t, api, saved, onOpen, change, tryTo }: { t: TranslateFn; a
   const { dateTime } = useDateDisplay();
   const [reminding, setReminding] = useState(false);
   const m = saved.message;
-  const words = plainChatText(m.body) || (m.block?.type === 'poll' ? m.block.question : (m.block?.title ?? attachmentsLine(t, m.attachments)));
+  const words = plainChatText(messageWords(m, t)) || (m.block?.type === 'poll' ? m.block.question : (m.block?.title ?? attachmentsLine(t, m.attachments)));
   return (
     <>
       <Card

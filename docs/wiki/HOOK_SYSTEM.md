@@ -550,7 +550,7 @@ That prefix is also how the audit trail attributes a plugin's activity. A plugin
 ## Summary
 
 - `HookManager` is an instance-based Mediator/Observer; `dispatch()` is a synchronous filter chain, `dispatchAsync()` queues background work.
-- Listeners run in ascending priority (default 10); every dispatch injects `{tenant_id, timestamp}` context.
+- Listeners run in ascending priority (default 10); every dispatch injects `{tenant_id, timestamp}` context. An `.async` event also has `event_id`, the same each time it is delivered, so a listener can tell a repeat.
 - Plugins declare hooks via `PluginInterface::getHooks()`; the loader subscribes them through `HookManager::listen()` inside a per-plugin error boundary and unsubscribes them on disable/reload via `removeListener()`.
 - A plugin's OWN events are namespaced under it (`Events::forPlugin(…)` → `acme:task.completed`); declaring them via `PluginEventsInterface` puts them in the audit trail under that same prefix, and the loader unsubscribes those listeners on disable alongside the plugin's other hooks.
 - Core fires worker lifecycle, navigation, permission-registration, and role lifecycle events; confirm `user.*`/`tenant.*`/`ou.*` payload shapes in their handlers.
