@@ -806,7 +806,7 @@ class EnforceTenantIsolation
         // Path-encoded tenant resource: /api/tenants/{id}. The {id} is a run of
         // ASCII digits only, so it shares the same fail-closed parsing as the
         // header/query below.
-        if (preg_match('#^/api/tenants/(\d+)(?:/.*)?$#', $path, $matches) === 1) {
+        if (preg_match('#^/api(?:/v1)?/tenants/(\d+)(?:/.*)?$#', $path, $matches) === 1) {
             return (int) $matches[1];
         }
 

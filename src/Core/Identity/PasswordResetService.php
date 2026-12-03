@@ -217,7 +217,7 @@ final class PasswordResetService
 
             if ($requireApproval) {
                 // Stage only — profiles is untouched until an admin approves.
-                $this->db->prepare(
+                $update = $this->db->prepare(
                     "UPDATE password_resets
                         SET status = '" . self::STATUS_AWAITING_APPROVAL . "',
                             staged_password_hash = :hash,
@@ -225,8 +225,34 @@ final class PasswordResetService
                             consumed_at = :now,
                             updated_at = NOW()
                       WHERE id = :id AND consumed_at IS NULL"
-                )->execute([':hash' => $newHash, ':reason' => $reason, ':now' => $now, ':id' => $requestId]);
+                );
+                $update->execute([':hash' => $newHash, ':reason' => $reason, ':now' => $now, ':id' => $requestId]);
+                if ($update->rowCount() !== 1) {
+                    if ($ownTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+
+                    return null;
+                }
             } else {
+                // #2680: atomically claim the token BEFORE writing the new password
+                // hash so a concurrent replay cannot overwrite the password twice.
+                $update = $this->db->prepare(
+                    "UPDATE password_resets
+                        SET status = '" . self::STATUS_APPLIED . "',
+                            consumed_at = :now,
+                            updated_at = NOW()
+                      WHERE id = :id AND consumed_at IS NULL"
+                );
+                $update->execute([':now' => $now, ':id' => $requestId]);
+                if ($update->rowCount() !== 1) {
+                    if ($ownTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+
+                    return null;
+                }
+
                 // Apply immediately: new password hash + token_epoch bump
                 // (invalidates every existing session for this profile, exactly
                 // like a self-service password change via PATCH /api/me).
@@ -234,14 +260,6 @@ final class PasswordResetService
                 // profiles.password_hash (#917), which refuses an IdP-backed
                 // profile a second time in the same statement that writes.
                 (new AuthMethod($this->db))->setPasswordHash($profileId, $newHash);
-
-                $this->db->prepare(
-                    "UPDATE password_resets
-                        SET status = '" . self::STATUS_APPLIED . "',
-                            consumed_at = :now,
-                            updated_at = NOW()
-                      WHERE id = :id AND consumed_at IS NULL"
-                )->execute([':now' => $now, ':id' => $requestId]);
             }
 
             if ($ownTx) {

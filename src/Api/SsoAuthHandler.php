@@ -301,6 +301,12 @@ final class SsoAuthHandler
             return $back('sign_in_failed', 'not_wired');
         }
 
+        // #2660: a workspace-scoped IdP (tenantId > 0) may only re-authenticate
+        // actions for its own workspace, never another workspace or system tenant 0.
+        if ($tenantId !== 0 && $tenantId !== $signingTenantId) {
+            return $back('sign_in_mismatch', 'cross_tenant_provider');
+        }
+
         $link = $tenantId === 0
             ? $this->identities->findGlobalByIssuerSubject($identity->issuer, $identity->subject)
             : $this->identities->findByProviderSubject($providerId, $identity->subject);
@@ -643,7 +649,11 @@ final class SsoAuthHandler
         $providerId = (int) ($flow['provider_id'] ?? 0);
         $tenantId   = (int) ($flow['tenant_id'] ?? -1);
         $config = $this->providers->findById($providerId, $tenantId);
-        if ($config === null || (string) $config['provider_key'] !== $providerKey) {
+        if (
+            $config === null
+            || (string) $config['provider_key'] !== $providerKey
+            || !\Whity\Core\Db\DbBool::of($config['enabled'] ?? false)
+        ) {
             return $this->fail('provider_unavailable');
         }
 
@@ -1429,7 +1439,7 @@ final class SsoAuthHandler
         if (strtolower(trim((string) ($request->getHeader('X-Auth-Mode') ?? ''))) !== 'token') {
             return Response::error('Send X-Auth-Mode: token', 400);
         }
-        $ip = isset($_SERVER['REMOTE_ADDR']) && is_string($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : null;
+        $ip = \Whity\Core\RateLimit\ClientIp::fromRequest($request);
         if ($this->throttle !== null && $this->throttle->isThrottled(null, $ip)) {
             return \Whity\Core\RateLimit\RateLimited::response(60);
         }

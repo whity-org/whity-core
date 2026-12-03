@@ -20,12 +20,23 @@ final class EmailVerificationPolicy
     public const ENV_FLAG = 'EMAIL_VERIFICATION_ENFORCED';
 
     /**
-     * True when the email-verification step must be enforced. Default: false.
+     * True when the email-verification step must be enforced.
+     *
+     * #2658: defaults to true outside explicit local/development/testing
+     * environments so self-registered emails are never written as verified=true
+     * without proof of ownership in production/staging.
      */
     public static function isEnforced(): bool
     {
-        $raw = (string) ($_ENV[self::ENV_FLAG] ?? getenv(self::ENV_FLAG) ?: '0');
+        $raw = $_ENV[self::ENV_FLAG] ?? getenv(self::ENV_FLAG);
+        if (is_string($raw) && trim($raw) !== '') {
+            $normalized = strtolower(trim($raw));
 
-        return $raw === '1' || strtolower($raw) === 'true';
+            return $normalized === '1' || $normalized === 'true';
+        }
+
+        $appEnv = strtolower(trim((string) ($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: '')));
+
+        return !in_array($appEnv, ['local', 'development', 'dev', 'testing'], true);
     }
 }

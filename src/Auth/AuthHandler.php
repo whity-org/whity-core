@@ -546,6 +546,7 @@ class AuthHandler
         if ($claims === null
             || ($claims['type'] ?? null) !== 'tenant_select'
             || !isset($claims['profile_id']) || !is_int($claims['profile_id']) || $claims['profile_id'] <= 0
+            || !$this->signInStepTokenIsLive($claims)
         ) {
             return Response::error('Invalid or expired selection token', 401);
         }
