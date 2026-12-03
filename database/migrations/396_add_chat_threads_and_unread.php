@@ -37,6 +37,7 @@ final class AddChatThreadsAndUnread
                 root_message_id      BIGINT    NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
                 profile_id           INTEGER   NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
                 following            BOOLEAN   NOT NULL DEFAULT TRUE,
+                -- @reference-lint-ignore: a read mark, a position in the thread, not a message
                 last_read_message_id BIGINT    NOT NULL DEFAULT 0,
                 created_at           TIMESTAMP NOT NULL DEFAULT NOW(),
                 PRIMARY KEY (root_message_id, profile_id)

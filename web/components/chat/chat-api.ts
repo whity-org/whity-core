@@ -3,6 +3,7 @@
  * messages: the server's own sentence for a refusal, ours otherwise.
  */
 
+import { deviceTimeZone } from '@whity/features/datetime';
 import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatFoundPage, ChatInbox, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatReads, ChatState, ChatSections, ChatSummary, ChatLink } from '@/lib/chat-wire';
 
 /** What can be changed about a channel; the server decides who may change what. */
@@ -86,7 +87,7 @@ export function chatApi(api: ApiClient) {
     pinMessage: (messageId: number, pinned: boolean) => call<ChatMessage>(api, `/api/v1/chat/messages/${messageId}/pin`, json('POST', { pinned })),
     // Keeping up (WHIT-1498): search in every chat, followed threads, mark unread.
     searchEverywhere: (asked: SearchAsked, cursor?: number) => {
-      const query = new URLSearchParams({ q: asked.q.trim(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone ?? '' });
+      const query = new URLSearchParams({ q: asked.q.trim(), tz: deviceTimeZone() ?? '' });
       if (asked.from !== null) query.set('from', String(asked.from.id));
       if (asked.in !== null) query.set('in', String(asked.in.id));
       if (asked.after !== '') query.set('after', asked.after);
