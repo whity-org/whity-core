@@ -146,6 +146,7 @@ describe('choosing when', () => {
 describe('the Later view', () => {
   const place = { id: 4, type: 'group', title: 'Ovens' };
   const all: ChatLater = {
+    reminders: [],
     saved: [],
     scheduled: [
       { id: 3, chat_id: 4, thread_root: null, body: 'Good morning', files: 0, send_at: '2027-01-01T06:00:00Z', not_sent: null, chat: place },

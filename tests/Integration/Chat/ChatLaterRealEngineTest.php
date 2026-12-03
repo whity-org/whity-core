@@ -80,6 +80,73 @@ final class ChatLaterRealEngineTest extends TestCase
         exec('rm -rf ' . escapeshellarg($this->files));
     }
 
+    // ── Reminders in one's own words (WHIT-1503) ─────────────────────────────
+
+    public function testAReminderInTheirOwnWordsComesOnceToThemAlone(): void
+    {
+        $chat = $this->group(self::AWSS, 'Ovens', [self::EMAD]);
+        $later = $this->remind(self::AWSS, $chat, 'Order flour', 7200);
+        $soon = $this->remind(self::AWSS, $chat, '  Call Sara  ', 600);
+
+        $all = $this->all(self::AWSS)['reminders'];
+        self::assertSame([
+            ['id' => $soon, 'body' => 'Call Sara', 'chat' => ['id' => $chat, 'type' => 'group', 'title' => 'Ovens'], 'remind_at' => $this->at(600), 'reminded_at' => null],
+            ['id' => $later, 'body' => 'Order flour', 'chat' => ['id' => $chat, 'type' => 'group', 'title' => 'Ovens'], 'remind_at' => $this->at(7200), 'reminded_at' => null],
+        ], $all);
+        self::assertSame([], $this->all(self::EMAD)['reminders']);
+        self::assertFalse(ChatLater::anythingDue($this->pdo, $this->now));
+
+        $this->now += 601;
+        self::assertTrue(ChatLater::anythingDue($this->pdo, $this->now));
+        self::assertSame(1, $this->later->run()['reminded']);
+        self::assertSame(0, $this->later->run()['reminded']);
+        $notices = $this->notices(self::AWSS);
+        self::assertCount(1, $notices);
+        self::assertSame(['Reminder', 'Call Sara', '/chat?view=later'], [$notices[0]['subject'], $notices[0]['body'], $notices[0]['data']['url']]);
+        self::assertSame([], $this->notices(self::EMAD));
+        self::assertSame(1, $this->summary(self::AWSS)['due']);
+
+        // Moved, it comes again; done, it never does.
+        $this->ok($this->handler->reminders($this->as(self::AWSS, ['at' => $this->at(60)], 'PATCH'), ['id' => (string) $soon]));
+        self::assertSame(0, $this->summary(self::AWSS)['due']);
+        $this->now += 61;
+        self::assertSame(1, $this->later->run()['reminded']);
+        $this->ok($this->handler->reminders($this->as(self::AWSS, [], 'DELETE'), ['id' => (string) $soon]));
+        $this->ok($this->handler->reminders($this->as(self::AWSS, [], 'DELETE'), ['id' => (string) $later]));
+        $this->now += 9000;
+        self::assertSame(0, $this->later->run()['reminded']);
+        self::assertSame([], $this->all(self::AWSS)['reminders']);
+    }
+
+    public function testNobodyElseTouchesAReminder(): void
+    {
+        $chat = $this->group(self::AWSS, 'Ovens', [self::EMAD]);
+        $id = $this->remind(self::AWSS, $chat, 'Order flour', 600);
+        self::assertSame(404, $this->handler->reminders($this->as(self::EMAD, ['at' => $this->at(60)], 'PATCH'), ['id' => (string) $id])->getStatusCode());
+        $this->ok($this->handler->reminders($this->as(self::EMAD, [], 'DELETE'), ['id' => (string) $id]));
+        self::assertCount(1, $this->all(self::AWSS)['reminders']);
+
+        $mine = $this->group(self::AWSS, 'Two', []);
+        self::assertSame(404, $this->handler->reminders($this->as(self::EMAD, ['chat_id' => $mine, 'body' => 'x', 'at' => $this->at(60)]))->getStatusCode());
+        foreach ([['body' => ' ', 'at' => $this->at(60)], ['body' => str_repeat('a', 501), 'at' => $this->at(60)], ['body' => 'x', 'at' => $this->at(-60)]] as $bad) {
+            self::assertSame(422, $this->handler->reminders($this->as(self::AWSS, $bad + ['chat_id' => $chat]))->getStatusCode());
+        }
+
+        // Out of the chat, the reminder is still theirs; where it was written is not said.
+        $theirs = $this->remind(self::EMAD, $chat, 'Ring the oven man', 600);
+        $this->pdo->exec("UPDATE chat_members SET removed_at = CURRENT_TIMESTAMP WHERE conversation_id = {$chat} AND profile_id = " . self::EMAD);
+        $left = $this->all(self::EMAD)['reminders'];
+        self::assertSame([$theirs, null], [$left[0]['id'], $left[0]['chat']]);
+        $this->now += 601;
+        self::assertSame(2, $this->later->run()['reminded']);
+        self::assertCount(1, $this->notices(self::EMAD));
+    }
+
+    private function remind(int $who, int $chat, string $body, int $in): int
+    {
+        return (int) $this->ok($this->handler->reminders($this->as($who, ['chat_id' => $chat, 'body' => $body, 'at' => $this->at($in)])), 201)['id'];
+    }
+
     // ── Saved messages ───────────────────────────────────────────────────────
 
     public function testASavedMessageIsTheirsAloneUntilDone(): void
@@ -367,7 +434,7 @@ final class ChatLaterRealEngineTest extends TestCase
         $this->ok($this->handler->draft($this->as($who, ['body' => $body, 'mentions' => $mentions] + ($root !== null ? ['thread_root' => $root] : []), 'PUT'), ['id' => (string) $chat]));
     }
 
-    /** @return array{saved: list<array<string, mixed>>, scheduled: list<array<string, mixed>>, drafts: list<array<string, mixed>>} */
+    /** @return array{reminders: list<array<string, mixed>>, saved: list<array<string, mixed>>, scheduled: list<array<string, mixed>>, drafts: list<array<string, mixed>>} */
     private function all(int $who): array
     {
         return $this->ok($this->handler->later($this->as($who)));

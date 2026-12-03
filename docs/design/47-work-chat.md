@@ -123,6 +123,14 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - **Show what web links are about** in Settings › Chat turns web previews off for the workspace. Cards of Whity's own records stay, as nothing leaves Whity for them.
 - Agents get the message's words alone.
 
+**Built in WHIT-1503** (slash commands):
+
+- A command is the first thing in the box. `/` lists them; arrows, Enter, Tab and Escape work as in the mention list, and **Commands** is in the + menu. The words written after one fill in what it opens, and stay in the box until it is done. Words that start with a slash but name no command are sent like any others.
+- `/task` needs `tasks:write` and links back to the chat. `/poll` asks the question. `/away` sets the status. `/meet` opens the calendar's own dialog at the next half hour with up to 20 of the chat's people invited, and says how many have no calendar here. A meeting link comes with the Call button (W6).
+- `/remind` keeps a reminder in the person's own words, 100 at most. It comes to their Inbox and waits in Later until it is done. Nobody else can tell.
+- Plugins add commands with `Contribute\PluginChatCommandsInterface` (SDK 1.191): each runs one of the plugin's own routes under the plugin's own permission, as the person. The plugin gets what was typed and which chat, never its messages or people. Its answer is shown to that person only, and they may send it as their own message.
+- If the plugins' commands can't be read just then, words that look like a command are not sent to the chat.
+
 ## 7. Calls, history and moving in (W6)
 
 - **Calls:** a Call button makes a meeting link through the workspace's meeting tool and posts it. Whity does not build its own calling.

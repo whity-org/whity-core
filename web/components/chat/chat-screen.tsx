@@ -32,7 +32,7 @@ import { useLanguageDirection, useTranslation, type TranslateFn } from '@whity/f
 import { useDateDisplay } from '@whity/features/datetime';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
-import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatDetail, ChatInbox, ChatInboxItem, ChatLaterSummary, ChatLayout, ChatLayoutChoice, ChatMember, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReadMark, ChatSections, ChatSummary } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatCommandAnswer, ChatDetail, ChatInbox, ChatInboxItem, ChatLaterSummary, ChatLayout, ChatLayoutChoice, ChatMember, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReadMark, ChatSections, ChatSummary } from '@/lib/chat-wire';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { PollDialog, RecordDialog } from './blocks';
 import { LinkedRecord } from './discuss-in-chat';
@@ -51,6 +51,7 @@ import { ChannelProgramsDialog } from './channel-programs';
 import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
 import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './keeping-up';
 import { LaterView, RemindDialog, SendLaterDialog } from './later';
+import { CommandAnswer, CommandDialog, commandQuery, readCommand, useChatCommands, type ChatCommand } from './commands';
 import { ChatSectionList, isAgentChat } from './chat-sections';
 import { MyStatus, StatusMark, StatusNotice, statusEmoji, useStatusLine } from './chat-status';
 import { AddMemberDialog } from './add-member-dialog';
@@ -996,7 +997,7 @@ function OpenChat({
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
   const [tasking, setTasking] = useState<ChatMessage | null>(null);
   const [reminding, setReminding] = useState<ChatMessage | null>(null);
-  const canTask = useActionPermission('tasks:write');
+  const canTask = useActionPermission('tasks:write').allowed;
   const { addToast } = useToast();
   // The first unread line when the chat opened; it stays put while the chat is open.
   const [newFrom, setNewFrom] = useState<number | null>(null);
@@ -2175,6 +2176,13 @@ function Composer({
   const [recording, setRecording] = useState(false);
   // UC.5: a poll or a Whity record to send.
   const [blockDialog, setBlockDialog] = useState<'poll' | 'record' | null>(null);
+  // WHIT-1503: commands, what one opened, and what a plugin answered.
+  const { commands, load: loadCommands } = useChatCommands(api);
+  const [slash, setSlash] = useState<string | null>(null);
+  const [running, setRunning] = useState<{ command: 'task' | 'remind' | 'away' | 'meet'; words: string } | null>(null);
+  const [pollWords, setPollWords] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [answer, setAnswer] = useState<{ name: string; plugin: string; answer: ChatCommandAnswer } | null>(null);
   const sendBlock = async (block: Record<string, unknown>) => {
     try {
       onSent(
@@ -2185,6 +2193,7 @@ function Composer({
         })
       );
       setBlockDialog(null);
+      if (block.type === 'poll') commandDone();
     } catch (e) {
       onError(chatErrorText(e, ''));
     }
@@ -2339,6 +2348,60 @@ function Composer({
     setMention(at ? { mark: at[2] as '@' | '#', query: at[3] } : null);
     if (at?.[2] === '#') lookUpChannels();
     setMentionAt(0);
+    const typed = editing ? null : commandQuery(value);
+    setSlash(typed);
+    // Not there yet: sending waits for them, and says so when they can't be asked.
+    if (typed !== null) void loadCommands().catch(() => undefined);
+  };
+
+  const offered = useMemo(() => (slash === null ? [] : commands.filter((c) => c.name.startsWith(slash))), [commands, slash]);
+  const typed = editing || slash !== null ? null : readCommand(draft);
+  const command = typed === null ? null : (commands.find((c) => c.name === typed.name) ?? null);
+
+  /** It is done, so what was typed for it goes; words written since then stay. */
+  const commandDone = () => {
+    setSlash(null);
+    setDraft((now) => (now.startsWith('/') ? '' : now));
+  };
+
+  const run = async (c: ChatCommand, words: string) => {
+    setSlash(null);
+    onError(null);
+    if (c.route === null) {
+      if (c.name === 'poll') {
+        setPollWords(words);
+        setBlockDialog('poll');
+      } else setRunning({ command: c.name as 'task' | 'remind' | 'away' | 'meet', words });
+      return;
+    }
+    if (c.hint !== null && words === '') {
+      setDraft(`/${c.name} `);
+      box.current?.focus();
+      return;
+    }
+    setAsking(true);
+    try {
+      const said = await api.runCommand(c.route, { text: words, chat_id: chat.id, thread_root: threadRoot ?? null });
+      setAnswer({ name: c.name, plugin: c.plugin ?? '', answer: said });
+      commandDone();
+    } catch (e) {
+      onError(chatErrorText(e, t('command.error', '/{name} did not work. Please try again.', { name: c.name })));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const sendAnswer = async () => {
+    if (answer === null) return;
+    setAsking(true);
+    try {
+      onSent(await api.post(chat.id, answer.answer.text, [], threadRoot ? { thread_root: threadRoot, also_to_chat: alsoToChat } : {}));
+      setAnswer(null);
+    } catch (e) {
+      onError(chatErrorText(e, ''));
+    } finally {
+      setAsking(false);
+    }
   };
 
   const pick = (m: ChatMention) => {
@@ -2354,7 +2417,7 @@ function Composer({
   const ready = pending.filter((f) => f.status === 'ready' && f.attachment);
   const uploading = pending.some((f) => f.status === 'uploading');
   // Only an edit waits for the server; a new message goes to the outbox.
-  const canSend = !sending && !uploading && (draft.trim() !== '' || (ready.length > 0 && !editing));
+  const canSend = !sending && !asking && !uploading && (draft.trim() !== '' || (ready.length > 0 && !editing));
 
   const sendLater = async (at: string) => {
     const text = draft.trim();
@@ -2376,6 +2439,16 @@ function Composer({
     const text = draft.trim();
     if (!canSend) return;
     onError(null);
+    const asked = editing ? null : readCommand(text);
+    if (asked !== null) {
+      // Words meant for a command are never sent to everyone because the list had not come yet.
+      setAsking(true);
+      const all = await loadCommands().catch(() => null);
+      setAsking(false);
+      const found = (all ?? commands).find((c) => c.name === asked.name);
+      if (found) return run(found, asked.words);
+      if (all === null) return onError(t('command.unknownYet', 'The commands could not be read just now. Please try again.'));
+    }
     if (!editing) {
       // It shows in the chat at once, and stays there with Try again if it can't be sent.
       const item: Omit<OutboxItem, 'id' | 'at' | 'status' | 'error'> = {
@@ -2409,7 +2482,7 @@ function Composer({
   };
 
   return (
-    <div className="grid gap-2 px-4 pb-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pb-4">
       {replyTo && (
         <ComposerBanner
           tone="reply"
@@ -2427,6 +2500,20 @@ function Composer({
           closeLabel={t('compose.cancelEdit', 'Stop editing')}
           onClose={() => onCancelEdit?.()}
         />
+      )}
+      {answer !== null && (
+        <CommandAnswer name={answer.name} plugin={answer.plugin} answer={answer.answer} busy={asking} onSend={() => void sendAnswer()} onClose={() => setAnswer(null)} />
+      )}
+      {command !== null && typed !== null && (
+        <p className="text-sm text-muted-foreground" role="status">
+          <bdi className="font-medium text-foreground">/{command.name}</bdi> · {command.about}
+          {typed.words === '' && command.hint !== null && (
+            <>
+              {' · '}
+              <bdi>{command.hint}</bdi>
+            </>
+          )}
+        </p>
       )}
       <PendingFiles
         t={t}
@@ -2469,7 +2556,16 @@ function Composer({
                   <Icon name="plus" size={18} />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="top">
+              <DropdownMenuContent
+                align="start"
+                side="top"
+                onCloseAutoFocus={(e) => {
+                  // Commands: go on writing in the box, not back to the button.
+                  if (slash === null) return;
+                  e.preventDefault();
+                  box.current?.focus();
+                }}
+              >
                 <DropdownMenuItem onSelect={() => photoInput.current?.click()}>
                   <Icon name="image" size={16} />
                   {t('attach.photos', 'Photos and videos')}
@@ -2485,13 +2581,74 @@ function Composer({
                     <small className="text-xs text-muted-foreground">{t('attach.recordHint', 'Booking or document')}</small>
                   </span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setBlockDialog('poll')}>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setPollWords('');
+                    setBlockDialog('poll');
+                  }}
+                >
                   <Icon name="list-bullet" size={16} />
                   {t('attach.poll', 'Poll')}
                 </DropdownMenuItem>
+                {draft === '' && (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      onChange('/');
+                    }}
+                  >
+                    <Icon name="trigger" size={16} />
+                    <span className="grid">
+                      {t('command.menu', 'Commands')}
+                      <small className="text-xs text-muted-foreground">{t('command.menuHint', 'Or type / in the box')}</small>
+                    </span>
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </>
+        )}
+        {offered.length > 0 && (
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label={t('command.menu', 'Commands')}
+            className="absolute bottom-full start-0 mb-1 max-h-80 w-96 max-w-full overflow-y-auto rounded-card border border-border bg-popover py-1 shadow-md"
+          >
+            {offered.map((c, i) => (
+              <li key={c.key}>
+                <button
+                  type="button"
+                  role="option"
+                  id={`${listId}-${i}`}
+                  aria-selected={i === mentionAt}
+                  tabIndex={-1}
+                  ref={
+                    i === mentionAt
+                      ? (el) => {
+                          el?.scrollIntoView?.({ block: 'nearest' });
+                        }
+                      : undefined
+                  }
+                  className={cn('grid w-full gap-0.5 px-3 py-2 text-start text-sm hover:bg-muted max-sm:min-h-12 max-sm:text-base', i === mentionAt && 'bg-muted')}
+                  onClick={() => void run(c, '')}
+                >
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <bdi className="font-medium">/{c.name}</bdi>
+                    {c.hint !== null && <span className="truncate text-muted-foreground">{c.hint}</span>}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {c.about}
+                    {c.plugin !== null && (
+                      <>
+                        {' · '}
+                        <bdi>{c.plugin}</bdi>
+                      </>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
         {candidates.length > 0 && (
           <ul
@@ -2560,6 +2717,24 @@ function Composer({
           onKeyDown={(e) => {
             // A key that finishes a word in an input method is not for us.
             if (e.nativeEvent.isComposing) return;
+            if (offered.length > 0) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                setMentionAt((mentionAt + (e.key === 'ArrowDown' ? 1 : offered.length - 1)) % offered.length);
+                return;
+              }
+              if (e.key === 'Tab' && !e.shiftKey) {
+                // Finishes the name, to write something after it.
+                e.preventDefault();
+                onChange(`/${offered[mentionAt].name} `);
+                return;
+              }
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void run(offered[mentionAt], '');
+                return;
+              }
+            }
             if (candidates.length > 0) {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault();
@@ -2582,39 +2757,55 @@ function Composer({
               void send();
             }
             if (e.key === 'Escape') {
-              if (mention !== null) setMention(null);
+              if (slash !== null) setSlash(null);
+              else if (mention !== null) setMention(null);
               else if (editing) onCancelEdit?.();
               else if (replyTo) onCancelReply?.();
             }
           }}
           aria-label={t('compose.label', 'Message')}
           aria-autocomplete="list"
-          aria-controls={candidates.length > 0 ? listId : undefined}
-          aria-activedescendant={candidates.length > 0 ? `${listId}-${mentionAt}` : undefined}
+          aria-controls={candidates.length + offered.length > 0 ? listId : undefined}
+          aria-activedescendant={candidates.length + offered.length > 0 ? `${listId}-${mentionAt}` : undefined}
           placeholder={placeholder ?? t('compose.placeholderShort', 'Message {name}', { name: chatTitle(chat) })}
-          className="max-h-36 min-h-10 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-2 text-base shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none max-sm:text-lg md:text-base"
+          className="max-h-36 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-2 text-base shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none max-sm:text-lg md:text-base"
         />
         {!editing && draft.trim() === '' && ready.length === 0 && (
           <Button type="button" variant="ghost" size="icon" aria-label={t('voice.record', 'Record a voice message')} onClick={() => setRecording(true)}>
             <Icon name="microphone" size={18} />
           </Button>
         )}
-        {!editing && !replyTo && canSend && <IconButton icon="clock" label={t('later.sendTitle', 'Send later')} onClick={() => setTiming(true)} />}
+        {!editing && !replyTo && canSend && command === null && slash === null && <IconButton icon="clock" label={t('later.sendTitle', 'Send later')} onClick={() => setTiming(true)} />}
         <Button
           type="button"
           size="icon-sm"
           className="mb-1 rtl:[&_svg]:-scale-x-100"
           disabled={!canSend}
           onClick={() => void send()}
-          aria-label={editing ? t('compose.save', 'Save') : t('compose.send', 'Send')}
-          title={editing ? t('compose.save', 'Save') : t('compose.send', 'Send')}
+          aria-label={editing ? t('compose.save', 'Save') : command ? t('command.run', 'Run /{name}', { name: command.name }) : t('compose.send', 'Send')}
+          title={editing ? t('compose.save', 'Save') : command ? t('command.run', 'Run /{name}', { name: command.name }) : t('compose.send', 'Send')}
         >
           <Icon name={editing ? 'check' : 'send'} size={16} />
         </Button>
       </div>
       )}
       {timing && <SendLaterDialog onPick={sendLater} onClose={() => setTiming(false)} />}
-      <PollDialog t={t} open={blockDialog === 'poll'} onOpenChange={(o) => setBlockDialog(o ? 'poll' : null)} onSend={(block) => sendBlock(block)} />
+      {running !== null && (
+        <CommandDialog
+          api={api}
+          chat={chat}
+          myId={myId}
+          threadRoot={threadRoot}
+          command={running.command}
+          words={running.words}
+          onDone={() => {
+            commandDone();
+            onScheduled?.();
+          }}
+          onClose={() => setRunning(null)}
+        />
+      )}
+      <PollDialog key={`${blockDialog === 'poll'}${pollWords}`} t={t} initialQuestion={pollWords} open={blockDialog === 'poll'} onOpenChange={(o) => setBlockDialog(o ? 'poll' : null)} onSend={(block) => sendBlock(block)} />
       {blockDialog === 'record' && (
         <RecordDialog t={t} api={api} open onOpenChange={(o) => setBlockDialog(o ? 'record' : null)} onPick={(block) => sendBlock(block)} />
       )}

@@ -23,7 +23,7 @@ import { Input } from '@/components/ui/input';
 import { plainChatText } from '@/lib/chat-format';
 import { chatDraftKey, dropChatDraft } from '@/lib/chat-drafts';
 import { cn } from '@/lib/utils';
-import type { ChatDraftKept, ChatLater, ChatSaved, ChatScheduled } from '@/lib/chat-wire';
+import type { ChatDraftKept, ChatLater, ChatReminder, ChatSaved, ChatScheduled } from '@/lib/chat-wire';
 import { attachmentsLine } from './attachments';
 import { chatErrorText, type ChatApi } from './chat-api';
 import { ViewHeader, Where, chip, chipOff, chipOn, type ChatPlace } from './keeping-up';
@@ -52,6 +52,8 @@ export function WhenDialog({
   title,
   description,
   action,
+  ready = true,
+  children,
   onPick,
   onClose,
 }: {
@@ -59,6 +61,10 @@ export function WhenDialog({
   description: string;
   /** What the button says for a day and time of one's own. */
   action: string;
+  /** Whether what `children` asks for is there. */
+  ready?: boolean;
+  /** Asked before the time. */
+  children?: ReactNode;
   /** Closes by itself once this is done; throws to say why not. */
   onPick: (at: string) => Promise<void>;
   onClose: () => void;
@@ -101,14 +107,15 @@ export function WhenDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <ul className="grid gap-1.5">
           {offers.map(([label, at]) => (
             <li key={label}>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !ready}
                 onClick={() => void pick(at)}
-                className="flex min-h-10 w-full items-center justify-between gap-3 rounded-control border border-border px-3 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring max-sm:min-h-12 max-sm:text-base"
+                className="flex min-h-10 w-full items-center justify-between gap-3 rounded-control border border-border px-3 text-start text-sm enabled:hover:bg-muted disabled:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring max-sm:min-h-12 max-sm:text-base"
               >
                 {label}
                 <span className="text-muted-foreground">{dateTime(iso(at))}</span>
@@ -138,7 +145,7 @@ export function WhenDialog({
             </p>
           )}
           <DialogFooter>
-            <Button type="submit" disabled={busy || day === ''}>
+            <Button type="submit" disabled={busy || !ready || day === ''}>
               {action}
             </Button>
           </DialogFooter>
@@ -207,12 +214,12 @@ export function LaterView({
   };
 
   const parts: [LaterPart, string, number][] = [
-    ['saved', t('later.saved', 'Saved'), later?.saved.length ?? 0],
+    ['saved', t('later.saved', 'Saved'), (later?.saved.length ?? 0) + (later?.reminders.length ?? 0)],
     ['scheduled', t('later.scheduled', 'To send'), later?.scheduled.length ?? 0],
     ['drafts', t('later.drafts', 'Drafts'), later?.drafts.length ?? 0],
   ];
   const empty: Record<LaterPart, [string, string]> = {
-    saved: [t('later.savedNone', 'Nothing saved'), t('later.savedAbout', 'Open a message’s ⋯ and choose Save for later, or Remind me to find it in your Inbox at a time you choose. Only you see what you save.')],
+    saved: [t('later.savedNone', 'Nothing saved'), t('later.savedAbout', 'Open a message’s ⋯ and choose Save for later, or Remind me to find it in your Inbox at a time you choose. To be reminded of something else, write /remind in any chat. Only you see what is here.')],
     scheduled: [t('later.scheduledNone', 'Nothing to send'), t('later.scheduledAbout', 'Write a message, then press the clock beside Send to choose when it goes out.')],
     drafts: [t('later.draftsNone', 'No drafts'), t('later.draftsAbout', 'What you start writing is kept here, on all your devices, until you send it.')],
   };
@@ -245,10 +252,11 @@ export function LaterView({
               ))}
             </div>
           )
-        ) : later[part].length === 0 ? (
+        ) : later[part].length + (part === 'saved' ? later.reminders.length : 0) === 0 ? (
           <EmptyState icon={<Icon name="clock" size={28} />} title={empty[part][0]} description={empty[part][1]} />
         ) : (
           <ul className="grid gap-3">
+            {part === 'saved' && later.reminders.map((r) => <ReminderItem key={`r${r.id}`} t={t} api={api} reminder={r} onOpen={onOpen} change={change} tryTo={tryTo} />)}
             {part === 'saved' && later.saved.map((s) => <SavedItem key={s.message.id} t={t} api={api} saved={s} onOpen={onOpen} change={change} tryTo={tryTo} />)}
             {part === 'scheduled' && later.scheduled.map((s) => <ScheduledItem key={s.id} t={t} api={api} message={s} onOpen={onOpen} change={change} tryTo={tryTo} />)}
             {part === 'drafts' &&
@@ -274,16 +282,25 @@ export function LaterView({
 }
 
 /** One of them: where it is, its words (which open it), and what can be done. */
-function Card({ where, at, marked = false, openLabel, onOpen, children, actions }: { where: ReactNode; at: ReactNode; marked?: boolean; openLabel?: string; onOpen: () => void; children: ReactNode; actions: ReactNode }) {
+function Card({ where, at, marked = false, openLabel, onOpen, children, actions }: { where: ReactNode; at: ReactNode; marked?: boolean; openLabel?: string; onOpen?: () => void; children: ReactNode; actions: ReactNode }) {
+  const about = (
+    <>
+      <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        {where}
+        {at}
+      </span>
+      {children}
+    </>
+  );
   return (
     <li className={cn('grid gap-2.5 rounded-card border border-border border-s-[3px] bg-card px-4 py-3', marked && 'border-s-primary')}>
-      <button type="button" aria-label={openLabel} onClick={onOpen} className="grid w-full gap-2 rounded-control text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
-        <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          {where}
-          {at}
-        </span>
-        {children}
-      </button>
+      {onOpen ? (
+        <button type="button" aria-label={openLabel} onClick={onOpen} className="grid w-full gap-2 rounded-control text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+          {about}
+        </button>
+      ) : (
+        <div className="grid gap-2">{about}</div>
+      )}
       <div className="flex flex-wrap gap-2">{actions}</div>
     </li>
   );
@@ -292,6 +309,54 @@ function Card({ where, at, marked = false, openLabel, onOpen, children, actions 
 interface Doing {
   change: (what: () => Promise<unknown>) => Promise<void>;
   tryTo: (what: () => Promise<unknown>) => void;
+}
+
+/** Where it stands: the reminder came, or comes then. */
+function Reminds({ t, of: { remind_at: at, reminded_at: came } }: { t: TranslateFn; of: Pick<ChatReminder, 'remind_at' | 'reminded_at'> }) {
+  const { dateTime } = useDateDisplay();
+  if (came !== null) return <span className="text-sm font-medium text-primary">{t('later.reminded', 'Reminder came {time}', { time: dateTime(came) ?? '' })}</span>;
+  return <span className="text-sm">{t('later.remindsAt', 'Reminder {time}', { time: dateTime(at) ?? '' })}</span>;
+}
+
+/** In the person's own words (`/remind`). */
+function ReminderItem({ t, api, reminder: r, onOpen, change, tryTo }: { t: TranslateFn; api: ChatApi; reminder: ChatReminder; onOpen: (place: ChatPlace) => void } & Doing) {
+  const [moving, setMoving] = useState(false);
+  const chat = r.chat;
+  return (
+    <>
+      <Card
+        where={chat ? <Where t={t} title={chatTitle(chat)} inThread={false} /> : <span className="text-sm text-muted-foreground">{t('later.yourReminder', 'Your reminder')}</span>}
+        at={<Reminds t={t} of={r} />}
+        marked={r.reminded_at !== null}
+        onOpen={chat ? () => onOpen({ chatId: chat.id }) : undefined}
+        actions={
+          <>
+            <Button type="button" size="sm" variant="outline" onClick={() => tryTo(() => api.reminderDone(r.id))}>
+              <Icon name="check" size={14} />
+              {t('later.done', 'Done')}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setMoving(true)}>
+              <Icon name="clock" size={14} />
+              {r.reminded_at !== null ? t('later.again', 'Remind me again') : t('later.changeTime', 'Change time')}
+            </Button>
+          </>
+        }
+      >
+        <span dir="auto" className="line-clamp-4 text-start text-base break-words whitespace-pre-line">
+          {r.body}
+        </span>
+      </Card>
+      {moving && (
+        <WhenDialog
+          title={t('later.remindTitle', 'Remind me')}
+          description={t('command.remindAbout', 'It comes to your Inbox then. Only you know.')}
+          action={t('later.remindSet', 'Set the reminder')}
+          onPick={(at) => change(() => api.moveReminder(r.id, at))}
+          onClose={() => setMoving(false)}
+        />
+      )}
+    </>
+  );
 }
 
 function SavedItem({ t, api, saved, onOpen, change, tryTo }: { t: TranslateFn; api: ChatApi; saved: ChatSaved; onOpen: (place: ChatPlace) => void } & Doing) {
@@ -304,10 +369,8 @@ function SavedItem({ t, api, saved, onOpen, change, tryTo }: { t: TranslateFn; a
       <Card
         where={<Where t={t} title={chatTitle(saved.chat)} inThread={m.thread_root_id !== null} />}
         at={
-          saved.reminded_at !== null ? (
-            <span className="text-sm font-medium text-primary">{t('later.reminded', 'Reminder came {time}', { time: dateTime(saved.reminded_at) ?? '' })}</span>
-          ) : saved.remind_at !== null ? (
-            <span className="text-sm">{t('later.remindsAt', 'Reminder {time}', { time: dateTime(saved.remind_at) ?? '' })}</span>
+          saved.reminded_at !== null || saved.remind_at !== null ? (
+            <Reminds t={t} of={saved} />
           ) : (
             <span className="text-xs text-muted-foreground">{dateTime(m.created_at)}</span>
           )

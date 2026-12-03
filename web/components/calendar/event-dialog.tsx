@@ -47,7 +47,7 @@ import {
   zonedIsoFor,
   type CalendarDate,
 } from '@/lib/calendar/layout';
-import { timeOptions, timeToMinute } from '@/lib/calendar/times';
+import { minuteToTime, timeOptions, timeToMinute } from '@/lib/calendar/times';
 import { useCalendarWords } from './use-calendar-words';
 
 export interface EventDialogProps {
@@ -61,6 +61,13 @@ export interface EventDialogProps {
   canManage: boolean;
   canChange: boolean;
   initialDate?: CalendarDate | null;
+  /** A new event starts then, for half an hour; 09:00 to 10:00 without it. */
+  initialMinute?: number;
+  initialTitle?: string;
+  /** Invited from the start. */
+  initialPeople?: number[];
+  /** Something to know before filling it in. */
+  note?: string;
   onSaved: () => void;
   /** Rooms it can be held in. */
   rooms?: CalendarRoom[];
@@ -78,7 +85,7 @@ const STARTS = timeOptions(15);
 const NO_ROOM = 'none';
 const ENDS = timeOptions(15, true);
 
-function EventForm({ onOpenChange, event, staff, timeZone, me, canManage, canChange, initialDate = null, onSaved, rooms = [] }: EventDialogProps) {
+function EventForm({ onOpenChange, event, staff, timeZone, me, canManage, canChange, initialDate = null, initialMinute, initialTitle = '', initialPeople = [], note, onSaved, rooms = [] }: EventDialogProps) {
   const t = useTranslation('calendar');
   const words = useCalendarWords();
   const { addToast } = useToast();
@@ -91,16 +98,16 @@ function EventForm({ onOpenChange, event, staff, timeZone, me, canManage, canCha
       : dateInZone(new Date(event.ends_at), timeZone)
     : startDate;
 
-  const [title, setTitle] = useState(event?.title ?? '');
+  const [title, setTitle] = useState(event?.title ?? initialTitle);
   const [person, setPerson] = useState<string>(String(event?.profile_id ?? me ?? ''));
   const [from, setFrom] = useState(dateKey(startDate));
   const [until, setUntil] = useState(dateKey(lastDate));
   const [allDay, setAllDay] = useState(event?.all_day ?? false);
-  const [startTime, setStartTime] = useState(event && !event.all_day ? timeFieldValue(event.starts_at, timeZone) : '09:00');
-  const [endTime, setEndTime] = useState(event && !event.all_day ? timeFieldValue(event.ends_at, timeZone) : '10:00');
+  const [startTime, setStartTime] = useState(event && !event.all_day ? timeFieldValue(event.starts_at, timeZone) : minuteToTime(initialMinute ?? 540));
+  const [endTime, setEndTime] = useState(event && !event.all_day ? timeFieldValue(event.ends_at, timeZone) : minuteToTime(initialMinute === undefined ? 600 : initialMinute + 30));
   const [busy, setBusy] = useState(event?.busy ?? true);
   const [notes, setNotes] = useState(event?.notes ?? '');
-  const [guests, setGuests] = useState<Set<number>>(() => new Set((event?.people ?? []).map((p) => p.profile_id)));
+  const [guests, setGuests] = useState<Set<number>>(() => new Set(event ? (event.people ?? []).map((p) => p.profile_id) : initialPeople));
   const [roomId, setRoomId] = useState<string>(event?.room_id ? String(event.room_id) : NO_ROOM);
   const [location, setLocation] = useState(event?.location ?? '');
   const [saving, setSaving] = useState(false);
@@ -198,6 +205,7 @@ function EventForm({ onOpenChange, event, staff, timeZone, me, canManage, canCha
             : t('event.description', 'Time that is not a booking, such as a meeting or a break.')}
         </DialogDescription>
       </DialogHeader>
+      {note && <p className="rounded-control bg-muted px-3 py-2 text-sm">{note}</p>}
 
       <form
         className="space-y-4"

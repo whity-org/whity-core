@@ -2232,6 +2232,43 @@ What to know:
 - **Invoice instead of posting by hand (SDK 1.155).** A plugin that sells (rentals, bookings, subscriptions) drafts a sales invoice with `$books->invoices()->createDraft([...], $profileId, 'booking-' . $id)` and issues it with `issue()`: core numbers it, taxes each line from its tax category (`$books->taxes()`), posts it and shows it in the customer's invoices. Credit it with `credit()`; an issued invoice is never edited. `accounting.invoice.issuing` lets a plugin refuse one (a credit limit).
 - **Record what was paid (SDK 1.156).** A payment plugin records each payment that succeeded with `$books->payments()->recordReceived(new PaymentRequest($profileId, $customerId, $amountMinor, 'whity_pay', invoiceId: $invoiceId, feeMinor: $fee, externalRef: $providerPaymentId))`; the same `externalRef` records once, so a webhook delivered twice is harmless. When the provider pays out, `recordTransfer($clearing->id, $bank->id, $amountMinor, $profileId)` moves it from Money at payment providers to the bank.
 
+## Step 12l — Add a command to team chat (SDK 1.191)
+
+Someone typing `/` in a team chat sees Whity's commands and the ones your plugin adds. Implement `Contribute\PluginChatCommandsInterface` and point each command at one of your own POST routes:
+
+```php
+public function getChatCommands(): array
+{
+    return [[
+        'name' => 'stock',
+        'description' => ['en' => 'How many are left', 'ar' => 'كم بقي منها'],
+        'hint' => ['en' => 'product', 'ar' => 'المنتج'],
+        'permission' => 'bakery:read',
+        'route' => '/api/bakery/chat/stock',
+    ]];
+}
+```
+
+The route must be registered under the same permission. It is called as the person:
+
+```php
+public function stock(Request $request): Response
+{
+    $typed = (string) (json_decode($request->getBody(), true)['text'] ?? '');
+    $product = $this->products->find($typed);
+    if ($product === null) {
+        return Response::error("There is no product called “{$typed}”.", 404);
+    }
+
+    return Response::json(['data' => ['text' => "**{$product->name}**: {$product->left} left", 'share' => true]]);
+}
+```
+
+- The body is `text` (what they wrote after the command), `chat_id` and `thread_root`. You never get the chat's messages or who is in it.
+- `text` in your answer is shown to that person only, formatted like a message. With `share`, they can send it to the chat as their own message.
+- A 4xx with a plain `error` sentence is shown to them, and what they typed stays in the box.
+- Up to ten commands. `task`, `remind`, `poll`, `away` and `meet` are Whity's. A bad command is dropped with a logged reason.
+
 ## Step 13 — Declare it in `plugin.json` instead (SDK 1.47)
 
 Everything a plugin only *declares* can live in a JSON file instead of PHP methods: its identity and requirements, permissions, roles, `blocks` screens, owned tables, data types and limits. Put `plugin.json` next to an empty class:

@@ -7941,7 +7941,28 @@ final class CoreApiSchemas
                 'name' => self::str(),
             ], ['type', 'id', 'name']),
             'ChatPlaceName' => self::object(['id' => self::int(), 'type' => self::str(), 'title' => self::str()], ['id', 'type', 'title']),
+            'ChatReminderRequest' => self::object([
+                'chat_id' => self::int() + ['description' => 'The chat it was written in.'],
+                'body' => self::str() + ['description' => 'What to be reminded of, at most 500 characters.'],
+                'at' => self::str() + ['description' => 'When (ISO 8601), within a year.'],
+            ], ['chat_id', 'body', 'at']),
+            'ChatReminderMoveRequest' => self::object(['at' => self::str() + ['description' => 'When (ISO 8601), within a year.']], ['at']),
+            'ChatCommandWords' => self::object(['en' => self::str(), 'ar' => self::str()], ['en', 'ar']),
+            'ChatCommandsResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
+                'name' => self::str() + ['description' => 'What is typed after the slash.'],
+                'plugin' => SchemaBuilder::ref('ChatCommandWords'),
+                'description' => SchemaBuilder::ref('ChatCommandWords'),
+                'hint' => ['oneOf' => [SchemaBuilder::ref('ChatCommandWords'), ['type' => 'null']], 'description' => 'What to write after it; null when it runs by itself.'],
+                'route' => self::str() + ['description' => "The plugin's own POST route, called with text, chat_id and thread_root."],
+            ], ['name', 'plugin', 'description', 'hint', 'route'])]),
             'ChatLaterResponse' => self::dataEnvelope(self::object([
+                'reminders' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'body' => self::str(),
+                    'chat' => ['oneOf' => [SchemaBuilder::ref('ChatPlaceName'), ['type' => 'null']], 'description' => 'Where it was written; null when the person is no longer in that chat.'],
+                    'remind_at' => self::str(true) + ['description' => 'When it comes (ISO 8601, UTC).'],
+                    'reminded_at' => self::str(true) + ['description' => 'When it came.'],
+                ], ['id', 'body', 'chat', 'remind_at', 'reminded_at'])],
                 'saved' => ['type' => 'array', 'items' => self::object([
                     'message' => SchemaBuilder::ref('ChatMessage'),
                     'chat' => SchemaBuilder::ref('ChatPlaceName'),
@@ -7960,7 +7981,7 @@ final class CoreApiSchemas
                     'chat' => SchemaBuilder::ref('ChatPlaceName'),
                 ], ['id', 'chat_id', 'thread_root', 'body', 'files', 'send_at', 'not_sent', 'chat'])],
                 'drafts' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatDraft')],
-            ], ['saved', 'scheduled', 'drafts'])),
+            ], ['reminders', 'saved', 'scheduled', 'drafts'])),
             'ChatSaveRequest' => self::object([
                 'remind_at' => self::str(true) + ['description' => 'When to be reminded (ISO 8601), within a year. Without it, the message is only kept.'],
             ], []),
@@ -15166,6 +15187,32 @@ final class CoreApiSchemas
                 'summary' => 'What you put off: saved messages, messages to send later and drafts',
                 'tags' => ['chat'],
                 'responses' => [200 => self::jsonResponse('Reminders that came first, then the newest saved', 'ChatLaterResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/reminders', [
+                'mcp' => $personOnly,
+                'summary' => 'Be reminded of something in your own words, in your Inbox',
+                'tags' => ['chat'],
+                'request' => 'ChatReminderRequest',
+                'responses' => [201 => self::jsonResponse('Its id', 'ChatDoneResponse'), 422 => self::errorResponse('Empty, too long, not a later time, or too many')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PATCH', '/api/chat/reminders/{id:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Move a reminder to another time',
+                'tags' => ['chat'],
+                'request' => 'ChatReminderMoveRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse'), 422 => self::errorResponse('Not a later time')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/reminders/{id:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Done with a reminder',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/commands', [
+                'mcp' => $personOnly,
+                'summary' => 'The commands plugins add to Chat that you can use',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('In the order the plugins load', 'ChatCommandsResponse')] + self::authErrors(),
             ]),
             self::ungatedRoute('PUT', '/api/chat/messages/{id:\d+}/saved', [
                 'mcp' => $personOnly,

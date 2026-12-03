@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.191
+
+COMMANDS IN TEAM CHAT (design section 47 §6): `Contribute\PluginChatCommandsInterface`, a plugin's own `/commands`, each with a name, a description and a hint in English and Arabic, one of the plugin's permissions and a POST route of its own under it. Core calls the route as the person with what they typed (`text`, `chat_id`, `thread_root`) and shows the answer to them only; with `share` they can send it to the chat as their own message. Core: `/task`, `/remind`, `/poll`, `/away` and `/meet` (WHIT-1503).
+
+Purely additive: one new optional interface.
+
 ## 1.190
 
 QUESTIONS BEFORE A PROPOSAL (design section 44 §12 P6): a proposal template has `questions` (`Proposals\Catalog::catalog()`), each with one or several answers that add options or take them out. `Proposals\Proposals::createDraft()` takes `answers` with a `template_id` (question key => the keys of the chosen answers), and `get()` answers them as `setup`. New event `proposals.setup.answered`, with its `.async` twin, when a customer answers from a link they were sent and a draft is made. Core: `prop_setup_links`, and a public page without an account (WHIT-1488).

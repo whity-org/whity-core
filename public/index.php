@@ -7360,6 +7360,8 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
     $chatPersonal,
     // Saved messages, reminders, send later and drafts (WHIT-1500).
     new \Whity\Core\Chat\ChatLater($db->getPdo(), $chatService, $notificationDispatcher, $logger),
+    // Commands that plugins add (WHIT-1503).
+    new \Whity\Core\Chat\ChatCommands($pluginLoader, $roleChecker),
 );
 // Incoming webhooks: other programs post to a channel (WHIT-1501).
 $chatWebhooksHandler = new \Whity\Api\ChatWebhooksApiHandler(
@@ -7374,6 +7376,10 @@ $router->register('POST',   '/api/public/chat-webhooks/{secret}',               
 $router->register('GET',    '/api/chat/search',                                 [$chatHandler, 'searchEverywhere'], null);
 $router->register('GET',    '/api/chat/threads',                                [$chatHandler, 'threads'],       null);
 $router->register('GET',    '/api/chat/later',                                  [$chatHandler, 'later'],         null);
+$router->register('POST',   '/api/chat/reminders',                              [$chatHandler, 'reminders'],     null);
+$router->register('PATCH',  '/api/chat/reminders/{id:\d+}',                     [$chatHandler, 'reminders'],     null);
+$router->register('DELETE', '/api/chat/reminders/{id:\d+}',                     [$chatHandler, 'reminders'],     null);
+$router->register('GET',    '/api/chat/commands',                               [$chatHandler, 'commands'],      null);
 $router->register('PUT',    '/api/chat/messages/{id:\d+}/saved',                [$chatHandler, 'saveMessage'],   null);
 $router->register('DELETE', '/api/chat/messages/{id:\d+}/saved',                [$chatHandler, 'saveMessage'],   null);
 $router->register('POST',   '/api/chat/chats/{id:\d+}/scheduled',               [$chatHandler, 'schedule'],      null);

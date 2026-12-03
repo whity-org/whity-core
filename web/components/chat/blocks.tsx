@@ -43,7 +43,7 @@ function PollBlock({ t, poll, onVote }: { t: TranslateFn; poll: ChatPollBlock; o
   };
 
   return (
-    <div className="grid min-w-64 gap-2 rounded-control border border-border bg-card p-3">
+    <div className="grid min-w-[min(16rem,100%)] gap-2 rounded-control border border-border bg-card p-3">
       <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <Icon name="list-bullet" size={14} />
         {t('poll.label', 'Poll')}
@@ -119,7 +119,7 @@ function RecordBlock({ t, record }: { t: TranslateFn; record: ChatRecordBlock })
     withdrawn: t('record.withdrawn', 'Withdrawn'),
   };
   return (
-    <div className="grid min-w-64 gap-2 rounded-control border border-border bg-card p-3">
+    <div className="grid min-w-[min(16rem,100%)] gap-2 rounded-control border border-border bg-card p-3">
       <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <Icon name={booking ? 'calendar' : 'document'} size={14} />
         {booking ? t('record.booking', 'Booking') : record.kind || t('record.document', 'Document')}
@@ -164,8 +164,8 @@ export function MessageBlock({ t, block, onVote }: { t: TranslateFn; block: Chat
   return block.type === 'poll' ? <PollBlock t={t} poll={block} onVote={onVote} /> : <RecordBlock t={t} record={block} />;
 }
 
-export function PollDialog({ t, open, onOpenChange, onSend }: { t: TranslateFn; open: boolean; onOpenChange: (open: boolean) => void; onSend: (block: { type: 'poll'; question: string; options: string[]; multiple: boolean }) => Promise<void> }) {
-  const [question, setQuestion] = useState('');
+export function PollDialog({ t, open, initialQuestion = '', onOpenChange, onSend }: { t: TranslateFn; open: boolean; initialQuestion?: string; onOpenChange: (open: boolean) => void; onSend: (block: { type: 'poll'; question: string; options: string[]; multiple: boolean }) => Promise<void> }) {
+  const [question, setQuestion] = useState(initialQuestion.slice(0, 300));
   const [options, setOptions] = useState(['', '']);
   const [multiple, setMultiple] = useState(false);
   const [busy, setBusy] = useState(false);

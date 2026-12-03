@@ -11,8 +11,9 @@ use Whity\Core\Notification\NotificationDispatcher;
 
 /**
  * What a person puts off in team chat (design section 47 §6, WHIT-1500):
- * messages saved for later, with a reminder when they want one, messages that
- * go out at a time they chose, and drafts, the same on every device.
+ * messages saved for later, with a reminder when they want one, reminders in
+ * their own words (`/remind`, WHIT-1503), messages that go out at a time they
+ * chose, and drafts, the same on every device.
  *
  * All of it is theirs alone: nobody else in the chat can tell.
  *
@@ -29,6 +30,9 @@ final class ChatLater
 
     public const MAX_SAVED = 300;
     public const MAX_SCHEDULED = 100;
+    public const MAX_REMINDERS = 100;
+    /** Characters in a reminder. */
+    public const MAX_REMINDER = 500;
     public const MAX_DRAFTS = 100;
 
     private const PREVIEW = 140;
@@ -62,6 +66,9 @@ final class ChatLater
             $saved[] = ['message_id' => (int) $row['message_id'], 'remind_at' => $row['reminded_at'] === null ? self::iso($row['remind_at']) : null];
             $due += $row['reminded_at'] !== null ? 1 : 0;
         }
+        $came = $this->db->prepare('SELECT COUNT(*) FROM chat_reminders WHERE tenant_id = :tid AND profile_id = :pid AND reminded_at IS NOT NULL');
+        $came->execute([':tid' => $tenantId, ':pid' => $viewer->profileId]);
+        $due += (int) $came->fetchColumn();
         $failed = $this->db->prepare('SELECT COUNT(*) FROM chat_scheduled WHERE tenant_id = :tid AND profile_id = :pid AND failed_reason IS NOT NULL');
         $failed->execute([':tid' => $tenantId, ':pid' => $viewer->profileId]);
 
@@ -72,13 +79,13 @@ final class ChatLater
      * Everything put off: reminders that came first, then the newest saved;
      * scheduled messages by when they go.
      *
-     * @return array{saved: list<array<string, mixed>>, scheduled: list<array<string, mixed>>, drafts: list<array<string, mixed>>}
+     * @return array{reminders: list<array<string, mixed>>, saved: list<array<string, mixed>>, scheduled: list<array<string, mixed>>, drafts: list<array<string, mixed>>}
      */
     public function all(int $tenantId, ChatViewer $viewer): array
     {
         self::personOnly($viewer);
 
-        return ['saved' => $this->saved($tenantId, $viewer), 'scheduled' => $this->scheduled($tenantId, $viewer), 'drafts' => $this->titled($tenantId, $viewer, $this->drafts($tenantId, $viewer))];
+        return ['reminders' => $this->reminders($tenantId, $viewer), 'saved' => $this->saved($tenantId, $viewer), 'scheduled' => $this->scheduled($tenantId, $viewer), 'drafts' => $this->titled($tenantId, $viewer, $this->drafts($tenantId, $viewer))];
     }
 
     // ── Saved messages and reminders ─────────────────────────────────────────
@@ -158,6 +165,79 @@ final class ChatLater
         $stmt->execute([':tid' => $tenantId, ':pid' => $viewer->profileId, ':me' => $viewer->profileId]);
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    // ── Reminders in one's own words ─────────────────────────────────────────
+
+    /** @return int the reminder's id */
+    public function addReminder(int $tenantId, ChatViewer $viewer, int $chatId, string $body, string $at): int
+    {
+        self::personOnly($viewer);
+        $this->chat->assertMember($tenantId, $viewer, $chatId);
+        $body = trim($body);
+        if ($body === '') {
+            throw new ChatException('Write what to be reminded of.');
+        }
+        if (mb_strlen($body) > self::MAX_REMINDER) {
+            throw new ChatException('The reminder is too long (' . self::MAX_REMINDER . ' characters at most).');
+        }
+        $when = $this->later($at);
+        $count = $this->db->prepare('SELECT COUNT(*) FROM chat_reminders WHERE tenant_id = :tid AND profile_id = :pid');
+        $count->execute([':tid' => $tenantId, ':pid' => $viewer->profileId]);
+        if ((int) $count->fetchColumn() >= self::MAX_REMINDERS) {
+            throw new ChatException('You can have up to ' . self::MAX_REMINDERS . ' reminders. Mark some as done first.');
+        }
+        $stmt = $this->db->prepare('INSERT INTO chat_reminders (tenant_id, profile_id, conversation_id, body, remind_at, created_at) VALUES (:tid, :pid, :cid, :body, :at, :now) RETURNING id');
+        $stmt->execute([':tid' => $tenantId, ':pid' => $viewer->profileId, ':cid' => $chatId, ':body' => $body, ':at' => $when, ':now' => $this->stamp()]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /** Another time; one that came already comes again then. */
+    public function moveReminder(int $tenantId, ChatViewer $viewer, int $id, string $at): void
+    {
+        self::personOnly($viewer);
+        $stmt = $this->db->prepare('UPDATE chat_reminders SET remind_at = :at, reminded_at = NULL WHERE tenant_id = :tid AND profile_id = :pid AND id = :id');
+        $stmt->execute([':at' => $this->later($at), ':tid' => $tenantId, ':pid' => $viewer->profileId, ':id' => $id]);
+        if ($stmt->rowCount() === 0) {
+            throw new ChatException('This reminder is not there any more.', 404);
+        }
+    }
+
+    public function reminderDone(int $tenantId, ChatViewer $viewer, int $id): void
+    {
+        self::personOnly($viewer);
+        $this->db->prepare('DELETE FROM chat_reminders WHERE tenant_id = :tid AND profile_id = :pid AND id = :id')
+            ->execute([':tid' => $tenantId, ':pid' => $viewer->profileId, ':id' => $id]);
+    }
+
+    /**
+     * Those that came first, then the soonest. `chat` is where it was written,
+     * while the person is still in it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function reminders(int $tenantId, ChatViewer $viewer): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT r.id, r.body, r.remind_at, r.reminded_at,
+                    (SELECT MAX(m.conversation_id) FROM chat_members m WHERE m.tenant_id = r.tenant_id AND m.conversation_id = r.conversation_id
+                        AND m.profile_id = r.profile_id AND m.removed_at IS NULL) AS chat_id
+               FROM chat_reminders r
+              WHERE r.tenant_id = :tid AND r.profile_id = :pid
+              ORDER BY CASE WHEN r.reminded_at IS NULL THEN 1 ELSE 0 END, r.remind_at, r.id'
+        );
+        $stmt->execute([':tid' => $tenantId, ':pid' => $viewer->profileId]);
+        $rows = array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+        $titles = $this->chat->titles($tenantId, $viewer, array_values(array_unique(array_filter(array_map(static fn (array $r): int => (int) $r['chat_id'], $rows)))));
+
+        return array_map(static fn (array $r): array => [
+            'id' => (int) $r['id'],
+            'body' => (string) $r['body'],
+            'chat' => $titles[(int) $r['chat_id']] ?? null,
+            'remind_at' => $r['reminded_at'] === null ? self::iso($r['remind_at']) : null,
+            'reminded_at' => self::iso($r['reminded_at']),
+        ], $rows);
     }
 
     // ── Send later ───────────────────────────────────────────────────────────
@@ -360,6 +440,7 @@ final class ChatLater
         // @tenant-guard-ignore: the minute check finds what is due in every workspace; it answers only yes or no
         foreach ([
             'SELECT 1 FROM chat_saved WHERE reminded_at IS NULL AND remind_at <= :now LIMIT 1',
+            'SELECT 1 FROM chat_reminders WHERE reminded_at IS NULL AND remind_at <= :now LIMIT 1',
             'SELECT 1 FROM chat_scheduled WHERE failed_reason IS NULL AND send_at <= :now LIMIT 1',
         ] as $sql) {
             $stmt = $db->prepare($sql);
@@ -386,6 +467,16 @@ final class ChatLater
         foreach ($due->fetchAll(PDO::FETCH_ASSOC) as $row) {
             try {
                 $out['reminded'] += $this->remind($row) ? 1 : 0;
+            } catch (\Throwable $e) {
+                $this->logger?->error('[chat] a reminder failed', ['id' => (int) $row['id'], 'error' => $e->getMessage()]);
+            }
+        }
+        // @tenant-guard-ignore: the minute check finds what is due in every workspace; each row is then handled with its own tenant_id
+        $due = $this->db->prepare('SELECT * FROM chat_reminders WHERE reminded_at IS NULL AND remind_at <= :now ORDER BY remind_at, id LIMIT ' . self::BATCH);
+        $due->execute([':now' => $this->stamp()]);
+        foreach ($due->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            try {
+                $out['reminded'] += $this->remindOwnWords($row) ? 1 : 0;
             } catch (\Throwable $e) {
                 $this->logger?->error('[chat] a reminder failed', ['id' => (int) $row['id'], 'error' => $e->getMessage()]);
             }
@@ -440,6 +531,22 @@ final class ChatLater
         $chatId = (int) $message['conversation_id'];
         $url = '/chat?c=' . $chatId . '&m=' . (int) $message['id'] . ($message['thread_root_id'] !== null ? '&t=' . (int) $message['thread_root_id'] : '');
         $this->tell($tenantId, $profileId, self::TYPE_REMINDER, $subject, $subjectAr, (string) $message['body_text'], $url, $chatId);
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function remindOwnWords(array $row): bool
+    {
+        $tenantId = (int) $row['tenant_id'];
+        $profileId = (int) $row['profile_id'];
+        // Claimed first, so two workers never remind twice.
+        $claim = $this->db->prepare('UPDATE chat_reminders SET reminded_at = :now WHERE tenant_id = :tid AND id = :id AND reminded_at IS NULL AND remind_at = :at');
+        $claim->execute([':now' => $this->stamp(), ':tid' => $tenantId, ':id' => (int) $row['id'], ':at' => $row['remind_at']]);
+        if ($claim->rowCount() === 0 || !$this->chat->repository()->isStaff($tenantId, $profileId)) {
+            return false;
+        }
+        $this->tell($tenantId, $profileId, self::TYPE_REMINDER, 'Reminder', 'تذكير', (string) $row['body'], '/chat?view=later', (int) $row['conversation_id']);
 
         return true;
     }
