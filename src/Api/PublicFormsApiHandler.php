@@ -361,6 +361,17 @@ final class PublicFormsApiHandler
                 return Response::error('This form does not ask for a file', 422);
             }
 
+            // #2682: run honeypot/CAPTCHA check before consuming the per-form upload ceiling.
+            $botPayload = [
+                'website' => is_string($_POST['website'] ?? null) ? $_POST['website'] : '',
+                'bot_token' => $request->getHeader('X-Bot-Token')
+                    ?? (is_string($_POST['bot_token'] ?? null) ? $_POST['bot_token'] : ''),
+            ];
+            $notAPerson = $this->botRefusal($request, $botPayload);
+            if ($notAPerson instanceof Response) {
+                return $notAPerson;
+            }
+
             $ceiling = RateLimits::publicFormUploadPerForm()->take($this->store, 'pubform:upload:form:' . $tenantId . ':' . $formId);
             if ($ceiling instanceof Response) {
                 return $ceiling;

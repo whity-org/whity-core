@@ -148,6 +148,13 @@ final class FeedKeysApiHandler
             $datasets = array_values(array_unique($datasets));
         }
 
+        // #2673: cap active keys per user to prevent unbounded key minting.
+        $existing = $this->keys->list($tenantId, $profileId, ($this->todayFor)($tenantId));
+        $activeCount = count(array_filter($existing, static fn (array $k): bool => ($k['revoked_at'] ?? null) === null));
+        if ($activeCount >= 25) {
+            return Response::error('You have reached the maximum of 25 active feed keys. Revoke an unused key before creating another.', 429);
+        }
+
         $made = $this->keys->create($tenantId, $profileId, $name, $datasets, $expiry);
         $this->audit?->record('feed.key.created', [
             'tenant_id' => $tenantId,

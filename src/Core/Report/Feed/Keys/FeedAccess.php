@@ -129,6 +129,9 @@ final class FeedAccess
         }
     }
 
+    /** Maximum concurrent feed requests across a single workspace (#2673). */
+    public const WORKSPACE_AT_ONCE = 12;
+
     /**
      * Takes one request against the key's and the workspace's limits. Answers
      * null when it may go ahead (and must then be {@see release()}d), or the
@@ -149,13 +152,22 @@ final class FeedAccess
 
             return 2;
         }
+        if ($this->store->increment('feed:busy:t:' . $tenantId, 60) > self::WORKSPACE_AT_ONCE) {
+            $this->store->decrement('feed:busy:t:' . $tenantId);
+            $this->store->decrement('feed:busy:' . $keyId);
+
+            return 2;
+        }
 
         return null;
     }
 
     /** Ends a request {@see admit()} let in. */
-    public function release(int $keyId): void
+    public function release(int $keyId, ?int $tenantId = null): void
     {
         $this->store->decrement('feed:busy:' . $keyId);
+        if ($tenantId !== null) {
+            $this->store->decrement('feed:busy:t:' . $tenantId);
+        }
     }
 }

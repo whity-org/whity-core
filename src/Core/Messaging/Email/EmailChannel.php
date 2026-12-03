@@ -180,6 +180,15 @@ final class EmailChannel implements MessageChannel
             return [];
         }
 
+        // #2685: enforce a 5-minute replay window when the webhook sender
+        // supplies X-Whity-Timestamp.
+        $tsHeader = $headers['x-whity-timestamp'] ?? $headers['X-Whity-Timestamp'] ?? null;
+        if ($tsHeader !== null && $tsHeader !== '') {
+            if (!is_numeric($tsHeader) || abs(time() - (int) $tsHeader) > 300) {
+                return [];
+            }
+        }
+
         $raw = $rawBody;
         $trimmed = ltrim($rawBody);
         if (str_starts_with($trimmed, '{')) {
