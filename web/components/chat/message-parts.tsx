@@ -27,6 +27,7 @@ import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { cn } from '@/lib/utils';
+import Link from 'next/link';
 import { parseChatBlocks, parseChatInline, plainChatText, type ChatInline } from '@/lib/chat-format';
 import type { ChatLayout, ChatMention, ChatMessage, ChatReadMark } from '@/lib/chat-wire';
 import { MessageAttachments, attachmentsLine } from './attachments';
@@ -64,6 +65,8 @@ export interface MessageActions {
   onTask?: (m: ChatMessage) => void;
   /** Vote in a poll (UC.5); absent where nobody can vote (a preview). */
   onVote?: (m: ChatMessage, choices: number[]) => void;
+  /** Reading without writing: a channel not joined, or an archived one. */
+  readOnly?: boolean;
 }
 
 /** Searched words, marked. */
@@ -81,7 +84,8 @@ function Marked({ text, term }: { text: string; term: string }) {
   );
 }
 
-function Inline({ nodes, term }: { nodes: ChatInline[]; term: string }) {
+/** `links`: where each #channel in the text leads, by its words in lower case. */
+function Inline({ nodes, term, links }: { nodes: ChatInline[]; term: string; links: Map<string, string> }) {
   return nodes.map((n, i) => {
     switch (n.type) {
       case 'text':
@@ -102,28 +106,37 @@ function Inline({ nodes, term }: { nodes: ChatInline[]; term: string }) {
             <Marked text={n.href} term={term} />
           </a>
         );
-      case 'mention':
+      case 'mention': {
+        const href = links.get(n.text.toLowerCase());
+        if (href !== undefined) {
+          return (
+            <Link key={i} href={href} className="font-medium text-primary underline-offset-2 hover:underline">
+              {n.text}
+            </Link>
+          );
+        }
         return (
           <span key={i} className="font-medium text-primary">
             {n.text}
           </span>
         );
+      }
       case 'bold':
         return (
           <strong key={i} className="font-semibold">
-            <Inline nodes={n.children} term={term} />
+            <Inline nodes={n.children} term={term} links={links} />
           </strong>
         );
       case 'italic':
         return (
           <em key={i}>
-            <Inline nodes={n.children} term={term} />
+            <Inline nodes={n.children} term={term} links={links} />
           </em>
         );
       case 'strike':
         return (
           <s key={i}>
-            <Inline nodes={n.children} term={term} />
+            <Inline nodes={n.children} term={term} links={links} />
           </s>
         );
     }
@@ -136,13 +149,14 @@ function Inline({ nodes, term }: { nodes: ChatInline[]; term: string }) {
  */
 export function MessageBody({ text, mentions, highlight }: { text: string; mentions: ChatMention[]; highlight?: string }) {
   const blocks = useMemo(() => {
-    const names = mentions.map((m) => `@${m.name}`);
+    const names = mentions.map((m) => `${m.type === 'channel' ? '#' : '@'}${m.name}`);
     return parseChatBlocks(text).map((b) => {
       if (b.type === 'code') return { type: b.type, text: b.text };
       if (b.type === 'list') return { type: b.type, items: b.items.map((i) => parseChatInline(i, names)) };
       return { type: b.type, nodes: parseChatInline(b.text, names) };
     });
   }, [text, mentions]);
+  const links = useMemo(() => new Map(mentions.flatMap((m): [string, string][] => (m.type === 'channel' ? [[`#${m.name}`.toLowerCase(), `/chat?c=${m.id}`]] : []))), [mentions]);
   const term = highlight?.trim() ?? '';
   const size = 'text-base max-sm:text-lg';
   return blocks.map((b, i) => {
@@ -158,7 +172,7 @@ export function MessageBody({ text, mentions, highlight }: { text: string; menti
           <ul key={i} dir="auto" className={cn('list-disc ps-5 text-start break-words', size)}>
             {b.items.map((nodes, j) => (
               <li key={j}>
-                <Inline nodes={nodes} term={term} />
+                <Inline nodes={nodes} term={term} links={links} />
               </li>
             ))}
           </ul>
@@ -166,13 +180,13 @@ export function MessageBody({ text, mentions, highlight }: { text: string; menti
       case 'quote':
         return (
           <blockquote key={i} dir="auto" className={cn('border-s-[3px] border-input ps-2.5 text-start whitespace-pre-wrap break-words text-muted-foreground', size)}>
-            <Inline nodes={b.nodes} term={term} />
+            <Inline nodes={b.nodes} term={term} links={links} />
           </blockquote>
         );
       default:
         return (
           <p key={i} dir="auto" className={cn('text-start whitespace-pre-wrap break-words', size)}>
-            <Inline nodes={b.nodes} term={term} />
+            <Inline nodes={b.nodes} term={term} links={links} />
           </p>
         );
     }
@@ -434,7 +448,7 @@ export function MessageItem({
   const deleted = message.deleted;
   // UC.13: on a phone, press and hold opens the actions; swiping a message replies.
   const [sheet, setSheet] = useState(false);
-  const inert = deleted || onItsWay !== undefined;
+  const inert = deleted || onItsWay !== undefined || actions.readOnly === true;
   const touch = useTouchActions(() => !inert && setSheet(true), () => !inert && actions.onReply(message));
   const sheetEl = !inert && <ActionSheet t={t} open={sheet} onOpenChange={setSheet} message={message} actions={actions} inThread={inThread} />;
 

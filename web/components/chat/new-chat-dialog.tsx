@@ -2,7 +2,8 @@
 
 /**
  * Starting a chat: a direct chat with a person or one of your agents (one per
- * pair, so this opens it if it exists), or a group with a name and people.
+ * pair, so this opens it if it exists), a group with a name and people, or a
+ * channel (WHIT-1496), where this person may make one.
  */
 
 import { useEffect, useState } from 'react';
@@ -15,10 +16,14 @@ import { Textarea } from '@whity/ui/textarea';
 import { ToggleGroup } from '@whity/ui/toggle-group';
 import { useLanguageDirection, useTranslation } from '@whity/features/i18n';
 import type { ChatDirectory } from '@/lib/chat-wire';
+import { CHANNEL_NAME_MAX, CHANNEL_TOPIC_MAX, channelNameTyped } from './channels';
 import { chatErrorText, type ChatApi } from './chat-api';
+
+export type NewChatKind = 'direct' | 'group' | 'channel' | 'customer';
 
 export function NewChatDialog({
   open,
+  initialKind = 'direct',
   onOpenChange,
   api,
   myId,
@@ -26,6 +31,7 @@ export function NewChatDialog({
   customers = false,
 }: {
   open: boolean;
+  initialKind?: NewChatKind;
   onOpenChange: (open: boolean) => void;
   api: ChatApi;
   myId: number;
@@ -35,7 +41,11 @@ export function NewChatDialog({
 }) {
   const t = useTranslation('chat');
   const dir = useLanguageDirection();
-  const [kind, setKind] = useState<'direct' | 'group' | 'customer'>('direct');
+  const [kind, setKind] = useState<NewChatKind>(initialKind);
+  const [topic, setTopic] = useState('');
+  const [visibility, setVisibility] = useState<'public' | 'private'>('public');
+  // Only admins make channels where the workspace says so (WC.3).
+  const [makesChannels, setMakesChannels] = useState(initialKind === 'channel');
   const [to, setTo] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [firstMessage, setFirstMessage] = useState('');
@@ -58,6 +68,18 @@ export function NewChatDialog({
     };
   }, [open, q, api]);
 
+  useEffect(() => {
+    if (!open || makesChannels) return;
+    let live = true;
+    api.channels('').then(
+      (found) => live && setMakesChannels(found.can_create),
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, makesChannels, api]);
+
   const run = async (fn: () => Promise<{ id: number }>) => {
     setBusy(true);
     setError(null);
@@ -77,16 +99,21 @@ export function NewChatDialog({
       <DialogContent className="sm:max-w-[32rem]" closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
           <DialogTitle>{t('new.title', 'New chat')}</DialogTitle>
-          <DialogDescription>{t('new.description', 'Write to one person or agent, or start a group.')}</DialogDescription>
+          <DialogDescription>{t('new.description', 'Write to one person or agent, or start a group or a channel.')}</DialogDescription>
         </DialogHeader>
         <ToggleGroup
           label={t('new.kind', 'Kind of chat')}
           required
           value={kind}
-          onChange={(v) => setKind((v as 'direct' | 'group' | 'customer') ?? 'direct')}
+          onChange={(v) => {
+            setKind((v as NewChatKind) ?? 'direct');
+            setTitle('');
+          }}
+          className="flex-wrap"
           options={[
             { value: 'direct', label: t('new.direct', 'One person or agent') },
             { value: 'group', label: t('new.group', 'A group') },
+            ...(makesChannels ? [{ value: 'channel', label: t('new.channel', 'A channel') }] : []),
             ...(customers ? [{ value: 'customer', label: t('new.customer', 'A customer') }] : []),
           ]}
         />
@@ -140,6 +167,43 @@ export function NewChatDialog({
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t('new.namePlaceholder', 'For example, Ramadan boxes')}
           />
+        )}
+        {kind === 'channel' && (
+          <>
+            <Input
+              dir="auto"
+              label={t('channel.name', 'Name')}
+              value={title}
+              maxLength={CHANNEL_NAME_MAX}
+              onChange={(e) => setTitle(channelNameTyped(e.target.value))}
+              placeholder={t('new.channelPlaceholder', 'For example, deliveries')}
+            />
+            <Input
+              dir="auto"
+              label={t('new.channelTopic', 'Topic (optional)')}
+              value={topic}
+              maxLength={CHANNEL_TOPIC_MAX}
+              onChange={(e) => setTopic(e.target.value)}
+              placeholder={t('new.channelTopicPlaceholder', 'What it is for')}
+            />
+            <div className="grid gap-1.5">
+              <ToggleGroup
+                label={t('new.channelWho', 'Who sees it')}
+                required
+                value={visibility}
+                onChange={(v) => setVisibility(v === 'private' ? 'private' : 'public')}
+                options={[
+                  { value: 'public', label: t('new.public', 'Public') },
+                  { value: 'private', label: t('new.private', 'Private'), icon: 'lock' },
+                ]}
+              />
+              <p className="text-sm text-muted-foreground">
+                {visibility === 'public'
+                  ? t('new.publicHint', 'Anyone on your team can find it, read it and join it.')
+                  : t('new.privateHint', 'Only the people you add see it. It can’t be made public later.')}
+              </p>
+            </div>
+          </>
         )}
         <Input
           value={q}
@@ -197,6 +261,16 @@ export function NewChatDialog({
           <p role="alert" className="text-sm text-error-text">
             {error || t('error.generic', 'Something went wrong with Chat. Please try again.')}
           </p>
+        )}
+        {kind === 'channel' && (
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+              {t('action.cancel', 'Cancel')}
+            </Button>
+            <Button loading={busy} disabled={title.trim() === ''} onClick={() => void run(() => api.createChannel(title, topic.trim(), visibility, people))}>
+              {t('new.makeChannel', 'Make the channel')}
+            </Button>
+          </DialogFooter>
         )}
         {kind === 'group' && (
           <DialogFooter>

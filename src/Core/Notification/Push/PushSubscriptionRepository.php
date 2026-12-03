@@ -84,6 +84,15 @@ final class PushSubscriptionRepository
         return array_values(array_map(self::row(...), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
+    /** @return list<int> the people of this workspace with at least one device */
+    public function profilesWithDevice(int $tenantId): array
+    {
+        $stmt = $this->db->prepare('SELECT DISTINCT profile_id FROM push_subscriptions WHERE tenant_id = :tenant_id');
+        $stmt->execute([':tenant_id' => $tenantId]);
+
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
     /** Whether this person has this browser on. */
     public function findForProfileByEndpoint(int $tenantId, int $profileId, string $endpoint): ?int
     {

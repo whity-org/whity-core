@@ -131,6 +131,8 @@ export function AppCommandPalette() {
     open,
     wantWaiting: parsedNow !== null && parsedNow.named && APPROVE_NAMES.some((n) => fold(n) === fold(parsedNow.name)),
     chat: chatAvailable,
+    words: parsedNow === null ? query.trim() : '',
+    me: Number((user as { profile_id?: number } | null)?.profile_id ?? user?.id ?? 0) || null,
     documents: has('documents:read'),
     approvalsHref: approvalsPage?.href ?? null,
     arabic: currentLanguage === 'ar',
@@ -484,6 +486,17 @@ export function AppCommandPalette() {
       }
     }
 
+    const chatRows: CommandPaletteItem[] = data.chats.map((c) => ({
+      id: `chat-${c.kind}-${c.id}`,
+      group: t('palette.group.chat', 'Chat'),
+      label: c.name,
+      hint: c.kind === 'person' ? t('palette.chat.person', 'Write to them') : c.topic || t('palette.chat.channel', 'Channel'),
+      // The server matched it; a topic can hold the words when the name doesn't.
+      keywords: query,
+      icon: <Icon name={c.kind === 'person' ? 'user' : 'comment'} size={16} />,
+      onSelect: () => router.push(c.kind === 'person' ? `/chat?with=${c.id}` : `/chat?c=${c.id}`),
+    }));
+
     // 2.1c: the last row asks an agent. With an agent to ask, it carries the
     // words into `/ask`, where the person picks which; without one it offers
     // to connect one (D2), to people who may open AI principals.
@@ -519,8 +532,8 @@ export function AppCommandPalette() {
         ]
       : [];
 
-    return [...recentRows, ...settingRows, ...records, ...pages, ...actions, ...commandRows, ...agent];
-  }, [groups, navItems, navLabels, settingsHidden, settingsLabel, settingsIndex, isSystemTenant, ta, workspaceName, currentLanguage, theme, toggleTheme, router, t, query, commands, commandRow, recent, data.recentDocuments, data.agents, aiPage, openPlace]);
+    return [...recentRows, ...settingRows, ...records, ...chatRows, ...pages, ...actions, ...commandRows, ...agent];
+  }, [groups, navItems, navLabels, settingsHidden, settingsLabel, settingsIndex, isSystemTenant, ta, workspaceName, currentLanguage, theme, toggleTheme, router, t, query, commands, commandRow, recent, data.recentDocuments, data.chats, data.agents, aiPage, openPlace]);
 
   const commandMode = commandItems !== null;
 

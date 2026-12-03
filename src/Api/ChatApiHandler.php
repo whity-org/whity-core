@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Whity\Core\Chat\ChatException;
 use Whity\Core\Chat\ChatBlocking;
 use Whity\Core\Chat\ChatBots;
+use Whity\Core\Chat\ChatChannels;
 use Whity\Core\Chat\ChatInbox;
 use Whity\Core\Chat\CustomerBlocks;
 use Whity\Core\Messaging\MessagesPresenter;
@@ -48,7 +49,59 @@ final class ChatApiHandler
         private readonly ?CustomerBlocks $customerBlocks = null,
         private readonly ?MessagingService $messaging = null,
         private readonly ?RealtimeHub $live = null,
+        private readonly ?ChatChannels $channels = null,
     ) {
+    }
+
+    // ── Channels (section 47 §5, WHIT-1496) ──────────────────────────────────
+
+    /** The channels the caller can find, and what they may do about channels. */
+    /** @param array<string, string> $params */
+    public function browseChannels(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            $q = MessagesApiHandler::query($request);
+            if (!$v->isAgent()) {
+                $this->theChannels()->ensure($t);
+            }
+
+            return Response::json($this->theChannels()->browse($t, $v, (string) ($q['q'] ?? ''), ($q['archived'] ?? '') === '1'));
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function joinChannel(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
+            $id = (int) ($params['id'] ?? 0);
+            $this->theChannels()->join($t, $v, $id);
+
+            return Response::json(['data' => $this->chat->show($t, $v, $id)]);
+        });
+    }
+
+    /** Who makes channels: everyone, or admins only. */
+    /** @param array<string, string> $params */
+    public function channelSettings(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            $adminsOnly = JsonBody::parsed($request)['admins_only'] ?? null;
+            if (!is_bool($adminsOnly)) {
+                return Response::error('admins_only is true or false.', 422);
+            }
+            $this->theChannels()->setAdminsOnly($t, $v, $adminsOnly);
+
+            return Response::json(['data' => ['admins_only' => $adminsOnly]]);
+        });
+    }
+
+    private function theChannels(): ChatChannels
+    {
+        if ($this->channels === null) {
+            throw new \LogicException('ChatApiHandler was built without its ChatChannels.');
+        }
+
+        return $this->channels;
     }
 
     // ── Forward and customer blocks (UC.5, UC.9, UC.10; WHIT-1106) ───────────
@@ -223,6 +276,9 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v): Response {
             $customers = $this->readsCustomers($t, $v);
+            if (!$v->isAgent()) {
+                $this->channels?->ensure($t);
+            }
 
             return Response::json(['data' => $this->theInbox()->list($t, $v, $customers), 'customers' => $customers]);
         });
@@ -296,11 +352,22 @@ final class ChatApiHandler
                 $id = isset($body['agent_id'])
                     ? $this->chat->directWithAgent($t, $v, (int) $body['agent_id'])
                     : $this->chat->directWithPerson($t, $v, (int) ($body['profile_id'] ?? 0));
-            } elseif ($type === 'group') {
+            } elseif ($type === 'group' || $type === 'channel') {
                 $people = is_array($body['people'] ?? null) ? array_values($body['people']) : [];
-                $id = $this->chat->createGroup($t, $v, (string) ($body['title'] ?? ''), array_values(array_map('intval', array_filter($people, 'is_numeric'))), self::linkOf($body['link'] ?? null));
+                $people = array_values(array_map('intval', array_filter($people, 'is_numeric')));
+                $title = is_string($body['title'] ?? null) ? $body['title'] : '';
+                $id = $type === 'group'
+                    ? $this->chat->createGroup($t, $v, $title, $people, self::linkOf($body['link'] ?? null))
+                    : $this->theChannels()->create(
+                        $t,
+                        $v,
+                        $title,
+                        is_string($body['topic'] ?? null) ? $body['topic'] : '',
+                        is_string($body['visibility'] ?? null) ? $body['visibility'] : 'public',
+                        $people,
+                    );
             } else {
-                return Response::error('type is group or direct.', 422);
+                return Response::error('type is channel, group or direct.', 422);
             }
 
             return Response::json(['data' => $this->chat->show($t, $v, $id)], 201);
@@ -334,6 +401,11 @@ final class ChatApiHandler
         return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
             $body = JsonBody::parsed($request);
             $id = (int) ($params['id'] ?? 0);
+            if ($this->channels?->isChannel($t, $id) === true) {
+                $this->channels->update($t, $v, $id, $body);
+
+                return Response::json(['data' => $this->chat->show($t, $v, $id)]);
+            }
             $this->chat->update(
                 $t,
                 $v,
@@ -579,7 +651,7 @@ final class ChatApiHandler
         });
     }
 
-    /** Bubbles or compact rows, the person's own choice (UC.7). */
+    /** The person's own choices for their chat: layout (UC.7), sections and whether they show as active. */
     /** @param array<string, string> $params */
     public function preferences(Request $request, array $params = []): Response
     {
@@ -587,7 +659,11 @@ final class ChatApiHandler
             if ($request->getMethod() === 'PUT') {
                 $body = JsonBody::parsed($request);
                 $shows = $body['show_active'] ?? null;
-                if (array_key_exists('layout', $body) || !is_bool($shows)) {
+                $sections = $body['sections'] ?? null;
+                if (is_array($sections)) {
+                    $this->chat->setSections($v->profileId, $sections);
+                }
+                if (array_key_exists('layout', $body) || (!is_bool($shows) && !is_array($sections))) {
                     $this->chat->setLayout($v->profileId, (string) ($body['layout'] ?? ''));
                 }
                 if (is_bool($shows)) {
@@ -598,6 +674,7 @@ final class ChatApiHandler
             return Response::json(['data' => [
                 'layout' => $this->chat->layout($v->profileId),
                 'show_active' => $this->chat->showsActive($v->profileId),
+                'sections' => $this->chat->sections($v->profileId),
             ]]);
         });
     }

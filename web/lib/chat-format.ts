@@ -12,6 +12,15 @@
  * stay as typed.
  */
 
+/**
+ * A channel as it is written: its name after a #. On a right-to-left screen the
+ * two are kept together, or the # of a Latin name would land behind it.
+ */
+export function channelLabel(name: string): string {
+  const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+  return rtl ? `⁨#${name}⁩` : `#${name}`;
+}
+
 export type ChatInline =
   | { type: 'text'; text: string }
   | { type: 'code'; text: string }

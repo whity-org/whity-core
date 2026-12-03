@@ -4197,6 +4197,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find channels: the public ones, and the private ones you are in */
+        get: operations["get_api_v1_chat_channels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat/channels/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose who makes channels (admins) */
+        put: operations["put_api_v1_chat_channels_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/chats": {
         parameters: {
             query?: never;
@@ -4210,7 +4244,7 @@ export interface paths {
          */
         get: operations["get_api_v1_chat_chats"];
         put?: never;
-        /** Start a group chat, or open a direct chat with a person or one of your agents */
+        /** Make a channel, start a group chat, or open a direct chat with a person or one of your agents */
         post: operations["post_api_v1_chat_chats"];
         delete?: never;
         options?: never;
@@ -4255,7 +4289,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename a group chat or link the chat to a board, a meeting or a record */
+        /** Rename a group chat, link a chat to a board, a meeting or a record, or change a channel */
         patch: operations["patch_api_v1_chat_chats_id"];
         trace?: never;
     };
@@ -4293,6 +4327,23 @@ export interface paths {
          * @description While a person looks at a chat, its new lines are not pushed to their devices (WHIT-1077).
          */
         post: operations["post_api_v1_chat_chats_id_focus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat/chats/{id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Join a public channel */
+        post: operations["post_api_v1_chat_chats_id_join"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4772,9 +4823,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Your chat layout, and whether your team sees when you are active */
+        /** Your chat layout, the sections of your list, and whether your team sees when you are active */
         get: operations["get_api_v1_chat_preferences"];
-        /** Choose bubbles or compact rows, and whether your team sees when you are active */
+        /** Choose your chat layout, the sections of your list, and whether your team sees when you are active */
         put: operations["put_api_v1_chat_preferences"];
         post?: never;
         delete?: never;
@@ -21791,8 +21842,11 @@ export interface components {
         Chat: {
             id: number;
             /** @enum {string} */
-            type: "group" | "direct";
+            type: "group" | "direct" | "channel";
+            /** @description A channel's name, without the #. */
             title: string;
+            /** @description Channels only. */
+            channel_info?: components["schemas"]["ChatChannelInfo"] | null;
             with?: components["schemas"]["ChatMember"] | null;
             people_count: number;
             agents_count: number;
@@ -21902,15 +21956,71 @@ export interface components {
         ChatBotsResponse: {
             data: components["schemas"]["ChatBot"][];
         };
-        ChatCreateRequest: {
+        ChatChannel: {
+            id: number;
+            name: string;
+            topic: string;
+            /** @enum {string} */
+            visibility: "public" | "private";
+            general: boolean;
+            default: boolean;
+            archived: boolean;
+            joined: boolean;
+            people_count: number;
+        };
+        ChatChannelInfo: {
+            topic: string;
             /**
-             * @description group (the default) or direct.
+             * @description public: any staff member finds, reads and joins it.
              * @enum {string}
              */
-            type?: "group" | "direct";
-            /** @description The group's name, at most 120 characters. */
+            visibility: "public" | "private";
+            /**
+             * @description managers: only the person who made it and the admins start messages; everyone answers in threads.
+             * @enum {string}
+             */
+            posting: "all" | "managers";
+            /** @description The channel that holds everyone who works here. */
+            general: boolean;
+            /** @description Everyone is added to it, and new people join it by themselves. */
+            default: boolean;
+            /** @description Read only. */
+            archived: boolean;
+            joined: boolean;
+            can_post: boolean;
+            /** @description Rename it, set its topic and who writes, remove people, archive it. */
+            can_manage: boolean;
+            /** @description Make it private, and choose whether everyone joins it. */
+            can_administer: boolean;
+        };
+        ChatChannelListResponse: {
+            data: components["schemas"]["ChatChannel"][];
+            /** @description Whether you may make a channel. */
+            can_create: boolean;
+            can_administer: boolean;
+            /** @description Only admins make channels in this workspace. */
+            admins_only: boolean;
+        };
+        ChatChannelSettingsRequest: {
+            /** @description True: only admins make channels. False: everyone does. */
+            admins_only: boolean;
+        };
+        ChatCreateRequest: {
+            /**
+             * @description group (the default), direct or channel.
+             * @enum {string}
+             */
+            type?: "group" | "direct" | "channel";
+            /** @description The group's name, at most 120 characters. A channel's: at most 80 letters, numbers, - and _; spaces become -. */
             title?: string;
-            /** @description For a group: the people to add (user ids), besides you. */
+            /** @description For a channel: what it is for, at most 250 characters. */
+            topic?: string;
+            /**
+             * @description For a channel: public (the default) or private.
+             * @enum {string}
+             */
+            visibility?: "public" | "private";
+            /** @description For a group or a channel: the people to add (user ids), besides you. */
             people?: number[];
             /** @description For a direct chat with a person: their user id. */
             profile_id?: number;
@@ -21980,7 +22090,8 @@ export interface components {
                 members: components["schemas"]["ChatMember"][];
                 messages: components["schemas"]["ChatMessage"][];
                 has_earlier?: boolean;
-                my_member_id?: number;
+                /** @description Null while reading a public channel you have not joined. */
+                my_member_id?: number | null;
                 last_read_message_id?: number;
             };
         };
@@ -22009,7 +22120,8 @@ export interface components {
                 members: components["schemas"]["ChatMember"][];
                 messages: components["schemas"]["ChatMessage"][];
                 has_earlier?: boolean;
-                my_member_id?: number;
+                /** @description Null while reading a public channel you have not joined. */
+                my_member_id?: number | null;
                 last_read_message_id?: number;
                 /** @description True when this call started the chat. */
                 created: boolean;
@@ -22038,7 +22150,9 @@ export interface components {
             /** @enum {string} */
             kind: "team" | "customer";
             /** @enum {string} */
-            type: "group" | "direct" | "customer";
+            type: "group" | "direct" | "channel" | "customer";
+            /** @description Team channels only. */
+            channel_info?: components["schemas"]["ChatChannelInfo"] | null;
             title?: string | null;
             pinned: boolean;
             unread: number;
@@ -22127,7 +22241,7 @@ export interface components {
             author?: components["schemas"]["ChatAuthor"] | null;
             mentions?: {
                 /** @enum {string} */
-                type: "person" | "agent" | "everyone";
+                type: "person" | "agent" | "everyone" | "channel";
                 id: number;
                 name: string;
             }[];
@@ -22217,10 +22331,10 @@ export interface components {
         ChatPostRequest: {
             /** @description The message, in plain words, at most 4000 characters. */
             body: string;
-            /** @description People (user id) and agents (agent id) in the chat this message mentions; everyone in a group. */
+            /** @description People (user id) and agents (agent id) in the chat this message mentions; everyone in a group or a channel; and the channels it links with #. */
             mentions?: {
                 /** @enum {string} */
-                type: "person" | "agent" | "everyone";
+                type: "person" | "agent" | "everyone" | "channel";
                 id: number;
             }[];
             /**
@@ -22244,16 +22358,21 @@ export interface components {
             client_id?: string;
         };
         ChatPreferencesRequest: {
-            /** @enum {string} */
-            layout?: "bubbles" | "rows";
+            /**
+             * @description auto: rows in channels, bubbles elsewhere.
+             * @enum {string}
+             */
+            layout?: "auto" | "bubbles" | "rows";
+            sections?: components["schemas"]["ChatSections"];
             /** @description Whether your team sees when you have Whity open. */
             show_active?: boolean;
         };
         ChatPreferencesResponse: {
             data: {
                 /** @enum {string} */
-                layout: "bubbles" | "rows";
+                layout: "auto" | "bubbles" | "rows";
                 show_active: boolean;
+                sections: components["schemas"]["ChatSections"];
             };
         };
         ChatReactRequest: {
@@ -22266,6 +22385,10 @@ export interface components {
         };
         ChatRecordsResponse: {
             data: components["schemas"]["ChatBlock"][];
+        };
+        ChatSections: {
+            order: ("starred" | "channels" | "direct" | "customers" | "agents")[];
+            folded: ("starred" | "channels" | "direct" | "customers" | "agents")[];
         };
         ChatShareProposalRequest: {
             /** @description One of your waiting proposals (from an Ask-first call). */
@@ -22309,8 +22432,24 @@ export interface components {
             };
         };
         ChatUpdateRequest: {
-            /** @description A group's new name. */
+            /** @description A group's or a channel's new name. */
             title?: string;
+            /** @description Channels. */
+            topic?: string;
+            /**
+             * @description Channels: admins make a public one private. A private one stays private.
+             * @enum {string}
+             */
+            visibility?: "public" | "private";
+            /**
+             * @description Channels: who starts messages.
+             * @enum {string}
+             */
+            posting?: "all" | "managers";
+            /** @description Channels, admins only: add everyone now, and new people as they come. */
+            default?: boolean;
+            /** @description Channels: true makes it read only, false brings it back. */
+            archived?: boolean;
             /** @description What the chat is about, or null to remove the link. */
             link?: components["schemas"]["ChatLink"] | null;
         };
@@ -56903,6 +57042,163 @@ export interface operations {
             };
         };
     };
+    get_api_v1_chat_channels: {
+        parameters: {
+            query?: {
+                /** @description Words in the name or the topic */
+                q?: string;
+                /** @description 1 for the archived ones */
+                archived?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Channels, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannelListResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_chat_channels_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatChannelSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Only admins choose who makes channels */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description admins_only is true or false */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_chat_chats: {
         parameters: {
             query?: never;
@@ -57008,7 +57304,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Insufficient permissions */
+            /** @description Only admins make channels in this workspace */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -57028,6 +57324,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description There is already a channel with that name */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -57260,7 +57565,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Insufficient permissions */
+            /** @description Not a channel you look after, or only admins do that */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -57280,6 +57585,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The name is taken, or the channel is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -57452,6 +57766,82 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_chat_chats_id_join: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatDetailResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chat not found, or you are not in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The channel is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
