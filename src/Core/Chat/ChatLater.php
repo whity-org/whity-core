@@ -357,6 +357,7 @@ final class ChatLater
     public static function anythingDue(PDO $db, ?int $now = null): bool
     {
         $at = gmdate('Y-m-d H:i:s', $now ?? time());
+        // @tenant-guard-ignore: the minute check finds what is due in every workspace; it answers only yes or no
         foreach ([
             'SELECT 1 FROM chat_saved WHERE reminded_at IS NULL AND remind_at <= :now LIMIT 1',
             'SELECT 1 FROM chat_scheduled WHERE failed_reason IS NULL AND send_at <= :now LIMIT 1',
@@ -379,6 +380,7 @@ final class ChatLater
     public function run(): array
     {
         $out = ['reminded' => 0, 'sent' => 0, 'not_sent' => 0];
+        // @tenant-guard-ignore: the minute check finds what is due in every workspace; each row is then handled with its own tenant_id
         $due = $this->db->prepare('SELECT * FROM chat_saved WHERE reminded_at IS NULL AND remind_at <= :now ORDER BY remind_at, id LIMIT ' . self::BATCH);
         $due->execute([':now' => $this->stamp()]);
         foreach ($due->fetchAll(PDO::FETCH_ASSOC) as $row) {
@@ -388,6 +390,7 @@ final class ChatLater
                 $this->logger?->error('[chat] a reminder failed', ['id' => (int) $row['id'], 'error' => $e->getMessage()]);
             }
         }
+        // @tenant-guard-ignore: the minute check finds what is due in every workspace; each row is then handled with its own tenant_id
         $due = $this->db->prepare('SELECT * FROM chat_scheduled WHERE failed_reason IS NULL AND send_at <= :now ORDER BY send_at, id LIMIT ' . self::BATCH);
         $due->execute([':now' => $this->stamp()]);
         foreach ($due->fetchAll(PDO::FETCH_ASSOC) as $row) {
