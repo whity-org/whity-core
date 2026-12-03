@@ -86,7 +86,7 @@ final class ChatWebhooksApiHandler
         } catch (ChatException $e) {
             return self::plain($e->plain(), $e->status());
         } catch (\Throwable $e) {
-            error_log('[ChatWebhooksApiHandler] a post failed: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[ChatWebhooksApiHandler] a post failed', $e);
 
             return self::plain('It was not posted. Try again later.', 500);
         }
@@ -116,7 +116,7 @@ final class ChatWebhooksApiHandler
         } catch (ChatException $e) {
             return Response::error($e->plain(), $e->status());
         } catch (\Throwable $e) {
-            error_log('[ChatWebhooksApiHandler] request failed: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[ChatWebhooksApiHandler] request failed', $e);
 
             return Response::error('Something went wrong with Chat. Please try again.', 500);
         }
