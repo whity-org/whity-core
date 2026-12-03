@@ -76,7 +76,7 @@ final class TimeLogApiHandler
                 };
             }
 
-            return Response::json($this->log->entries($tenantId, $actor, $this->canSeeAll($tenantId, $actor), $filter));
+            return Response::json($this->log->entries($tenantId, $actor, $this->canSeeAll($request, $tenantId, $actor), $filter));
         });
     }
 
@@ -96,7 +96,7 @@ final class TimeLogApiHandler
     public function entry(Request $request, array $params): Response
     {
         return $this->run($request, 'entries', fn (int $tenantId, int $actor): Response => Response::json([
-            'data' => $this->log->entry($tenantId, $actor, $this->canSeeAll($tenantId, $actor), (int) $params['id']),
+            'data' => $this->log->entry($tenantId, $actor, $this->canSeeAll($request, $tenantId, $actor), (int) $params['id']),
         ]));
     }
 
@@ -142,15 +142,17 @@ final class TimeLogApiHandler
             $q = self::query($request);
             $filter = ['from' => $q['from'] ?? null, 'to' => $q['to'] ?? null, 'profile_id' => self::person($q['profile_id'] ?? null) ?? 'me'];
 
-            return Response::json(['data' => $this->log->summary($tenantId, $actor, $this->canSeeAll($tenantId, $actor), $filter)]);
+            return Response::json(['data' => $this->log->summary($tenantId, $actor, $this->canSeeAll($request, $tenantId, $actor), $filter)]);
         });
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
 
-    private function canSeeAll(int $tenantId, int $actor): bool
+    private function canSeeAll(Request $request, int $tenantId, int $actor): bool
     {
-        return $this->roleChecker !== null && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::TIME_READ_ALL, $tenantId);
+        return $this->roleChecker !== null
+            && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::TIME_READ_ALL, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits($request->user, CorePermissions::TIME_READ_ALL, true);
     }
 
     /** @param callable(int, int): Response $work */

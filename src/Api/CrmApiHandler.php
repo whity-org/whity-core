@@ -520,7 +520,7 @@ final class CrmApiHandler
             return Response::json(['data' => [
                 'quotes' => $can(CorePermissions::QUOTES_READ) ? $this->links()->quotes($tenantId, $dealId) : null,
                 'invoices' => $can(CorePermissions::INVOICES_READ) ? $this->links()->invoices($tenantId, $dealId) : null,
-                'accepted_quote' => $this->links()->acceptedQuote($tenantId, $dealId),
+                'accepted_quote' => $can(CorePermissions::QUOTES_READ) ? $this->links()->acceptedQuote($tenantId, $dealId) : null,
             ]]);
         });
     }
@@ -648,13 +648,23 @@ final class CrmApiHandler
         return $this->links ?? throw new CrmRejectedException('Deal links are not available here', 503);
     }
 
+    private mixed $activeUser = null;
+
     /** @return \Closure(string): bool whether the caller holds a permission here */
     private function can(int $tenantId, ?int $actor): \Closure
     {
         $checker = $this->roleChecker;
+        $user = $this->activeUser ?? \Whity\Mcp\Auth\McpCallerScope::active();
 
-        return static fn (string $permission): bool => $actor === null
-            || ($checker !== null && $checker->hasPermissionForProfile($actor, $permission, $tenantId));
+        return static function (string $permission) use ($actor, $checker, $tenantId, $user): bool {
+            $readOnly = str_ends_with($permission, ':read') || str_ends_with($permission, ':reports');
+            if (!\Whity\Mcp\Auth\McpCallerScope::permits($user, $permission, $readOnly)) {
+                return false;
+            }
+
+            return $actor === null
+                || ($checker !== null && $checker->hasPermissionForProfile($actor, $permission, $tenantId));
+        };
     }
 
     private function needs(int $tenantId, ?int $actor, string $permission): void
@@ -678,13 +688,18 @@ final class CrmApiHandler
             // An API key or a system call with no person: the router already checked deals:read.
             return DealViewer::everyone();
         }
-        $canManage = $this->roleChecker !== null && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::DEALS_MANAGE, $tenantId);
+        $user = $this->activeUser ?? \Whity\Mcp\Auth\McpCallerScope::active();
+        $canManage = $this->roleChecker !== null
+            && $this->roleChecker->hasPermissionForProfile($actor, CorePermissions::DEALS_MANAGE, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits($user, CorePermissions::DEALS_MANAGE, false);
 
         return DealViewer::person($actor, $this->ownDealsOnly($tenantId), $canManage);
     }
 
     private function run(Request $request, string $area, callable $work): Response
     {
+        $prevUser = $this->activeUser;
+        $this->activeUser = $request->user;
         try {
             $tenantId = TenantContext::getTenantId();
             if ($tenantId === null || $tenantId === 0) {
@@ -700,6 +715,8 @@ final class CrmApiHandler
             ScrubbedErrorLog::failure('[CrmApiHandler] ' . $area . ' failed', $e);
 
             return Response::error('Something went wrong with the sales pipeline. Try again.', 500);
+        } finally {
+            $this->activeUser = $prevUser;
         }
     }
 

@@ -463,9 +463,11 @@ final class DocumentRoutingApiHandler
             return Response::json(['data' => new \stdClass()]);
         }
 
-        $withCodes = $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::DOCUMENTS_READ, $tenantId);
+        $withCodes = $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::DOCUMENTS_READ, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits($request->user, CorePermissions::DOCUMENTS_READ, true);
         $withScanners = $withCodes
-            && $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId);
+            && $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits($request->user, CorePermissions::USERS_READ, true);
         $names = $this->people->names(
             $tenantId,
             $this->people->idsOnRecord($tenantId, (int) $document['id'], $withCodes, $withScanners),

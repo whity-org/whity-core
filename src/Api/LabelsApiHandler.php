@@ -78,7 +78,10 @@ final class LabelsApiHandler
         }
 
         $permission = self::SURFACES[$surface];
-        if (!$this->roleChecker->hasPermissionForProfile($callerId, $permission, $tenantId)) {
+        if (
+            !$this->roleChecker->hasPermissionForProfile($callerId, $permission, $tenantId)
+            || !\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $permission, true)
+        ) {
             return Response::json(['error' => 'Insufficient permissions', 'required' => $permission], 403);
         }
 

@@ -529,15 +529,38 @@ final class Deals
         // A win the workspace routes waits for its approval; the deal stays open meanwhile (§10.1).
         $routes = $this->winRoutes;
         if ($row['status'] === 'open' && $routes !== null) {
-            $this->closing($tenantId, $row, 'won', $value, null, $actor);
-            $routeId = $routes($tenantId, $actor, $row, $value);
-            if ($routeId !== null) {
-                $this->db->run(
+            $routed = $this->db->transaction(function () use ($tenantId, $viewer, $id, $value, $actor, $routes): bool {
+                if ($this->db->isPostgres()) {
+                    $this->db->run(
+                        'SELECT id FROM crm_deals WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE',
+                        [':tenant_id' => $tenantId, ':id' => $id]
+                    );
+                }
+                $fresh = $this->visibleRow($tenantId, $viewer, $id);
+                if ($fresh['win_route_id'] !== null) {
+                    throw new CrmRejectedException('This win is waiting for approval.', 409, ['code' => 'waiting']);
+                }
+                if ($fresh['status'] !== 'open') {
+                    return false;
+                }
+                $this->closing($tenantId, $fresh, 'won', $value, null, $actor);
+                $routeId = $routes($tenantId, $actor, $fresh, $value);
+                if ($routeId === null) {
+                    return false;
+                }
+                $updated = $this->db->run(
                     "UPDATE crm_deals SET win_route_id = :route, win_value_minor = :value, updated_at = CURRENT_TIMESTAMP
-                      WHERE tenant_id = :tenant_id AND id = :id AND status = 'open'",
+                      WHERE tenant_id = :tenant_id AND id = :id AND status = 'open' AND win_route_id IS NULL",
                     [':route' => $routeId, ':value' => $value, ':tenant_id' => $tenantId, ':id' => $id]
                 );
+                if ($updated->rowCount() !== 1) {
+                    throw new CrmRejectedException('This win is waiting for approval.', 409, ['code' => 'waiting']);
+                }
 
+                return true;
+            });
+
+            if ($routed) {
                 return $this->get($tenantId, $viewer, $id);
             }
         }
