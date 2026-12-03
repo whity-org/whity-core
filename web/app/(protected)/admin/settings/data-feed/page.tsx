@@ -6,7 +6,7 @@ import { apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { FEED_USE } from '@/lib/capabilities';
+import { API_KEYS_USE, FEED_USE } from '@/lib/capabilities';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -96,6 +96,13 @@ export default function DataFeedPage() {
     <div className="mx-auto max-w-5xl space-y-6 px-4 pb-16 md:px-0">
       <AdminHeader
         title={t('dataFeed.title', 'Connect a tool')}
+        breadcrumb={
+          has(API_KEYS_USE) ? (
+            <Link href="/admin/settings/connections" className="text-sm text-primary hover:underline max-sm:hidden">
+              {t('connections.title', 'Connections')}
+            </Link>
+          ) : undefined
+        }
         description={t('dataFeed.description', 'Use your workspace’s figures in Power BI, Excel, Tableau and other reporting tools.')}
         action={list.length > 0 && newKey ? newKey : undefined}
       />

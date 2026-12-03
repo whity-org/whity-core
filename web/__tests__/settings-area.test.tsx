@@ -73,6 +73,20 @@ beforeEach(() => {
 });
 
 describe('SettingsArea', () => {
+  it('opens Connect a tool from Connections, with a row of its own only without it', async () => {
+    mockPathname = '/admin/settings/data-feed';
+    mockGet.mockResolvedValue(tabs(['general', 'connections', 'data-feed']));
+    const { unmount } = render(<SettingsArea>page</SettingsArea>);
+    const connections = await screen.findByTestId('settings-area-link-connections');
+    expect(connections).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByTestId('settings-area-link-data-feed')).not.toBeInTheDocument();
+    unmount();
+
+    mockGet.mockResolvedValue(tabs(['general', 'data-feed']));
+    render(<SettingsArea>page</SettingsArea>);
+    expect(await screen.findByTestId('settings-area-link-data-feed')).toHaveAttribute('aria-current', 'page');
+  });
+
   it('asks for the tabs again when the language changes, with no reload', async () => {
     mockGet.mockResolvedValueOnce({ data: { data: [{ id: 'branding', href: '/admin/settings/branding', label: 'Branding' }] } });
     const { rerender } = render(<SettingsArea>page</SettingsArea>);

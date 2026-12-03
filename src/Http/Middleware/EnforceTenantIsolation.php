@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Auth\ActiveTenantMembershipGuard;
 use Whity\Auth\JwtParser;
+use Whity\Core\ApiKeys\ApiKeyGate;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Sdk\Http\Request;
@@ -525,6 +526,11 @@ class EnforceTenantIsolation
          * @var (\Closure(array<string, mixed>): bool)|null
          */
         private readonly ?\Closure $accessTokenLive = null,
+        /**
+         * Checks an API key sent as the bearer token (WHIT-1497). Null admits
+         * none: the key is then just a token that does not parse.
+         */
+        private readonly ?ApiKeyGate $apiKeys = null,
     ) {
         $this->jwtParser = $jwtParser;
         $this->logger = $logger ?? new NullLogger();
@@ -569,9 +575,24 @@ class EnforceTenantIsolation
         // stash the claims (array|null) on the Request. Downstream consumers —
         // TenantContext::resolve() below, RbacMiddleware, handlers — read the
         // stashed claims instead of re-decoding the token.
-        $token = $this->extractToken($request);
-        $payload = $token === null ? null : $this->jwtParser->parse($token);
-        $payload = $this->signedInClaims($payload, $path, $request);
+        //
+        // An API key (WHIT-1497) takes the token's place: its claims are made
+        // here, never signed, and go through every step below like a session's.
+        // From the Authorization header only, never a cookie or the address.
+        $bearer = $this->bearerFromHeader($request);
+        if ($this->apiKeys !== null && ApiKeyGate::inAddress($request->getPath(), $_GET)) {
+            return ApiKeyGate::addressRefusal();
+        }
+        if ($this->apiKeys !== null && $bearer !== null && ApiKeyGate::isKey($bearer)) {
+            $payload = $this->apiKeys->admit($request, $bearer);
+            if ($payload instanceof Response) {
+                return $payload;
+            }
+        } else {
+            $token = $this->extractToken($request);
+            $payload = $token === null ? null : $this->jwtParser->parse($token);
+            $payload = $this->signedInClaims($payload, $path, $request);
+        }
         $request->setAttribute(Request::ATTR_JWT_CLAIMS, $payload);
 
         // Dual-claim membership gate (WC-d4340daf, ADR 0005 §5): when the token

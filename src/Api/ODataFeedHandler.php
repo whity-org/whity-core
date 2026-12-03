@@ -347,6 +347,12 @@ final class ODataFeedHandler
     /** `https://<host>/odata/v1`, from the host the client asked for. */
     public static function baseUrl(Request $request): string
     {
+        return self::origin($request) . '/odata/v1';
+    }
+
+    /** This server's address as the caller reached it, such as `https://app.example.com`. */
+    public static function origin(Request $request): string
+    {
         $host = \Whity\Core\Http\RequestHost::fromRequest($request);
         $proto = strtolower((string) $request->getHeader('X-Forwarded-Proto'));
         $https = $proto === 'https'
@@ -354,6 +360,6 @@ final class ODataFeedHandler
         $local = $host === '' || preg_match('/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/', $host) === 1;
         $scheme = $https || !$local ? 'https' : 'http';
 
-        return $scheme . '://' . ($host === '' ? 'localhost' : $host) . '/odata/v1';
+        return $scheme . '://' . ($host === '' ? 'localhost' : $host);
     }
 }

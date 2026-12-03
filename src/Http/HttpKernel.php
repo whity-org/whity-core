@@ -77,6 +77,8 @@ class HttpKernel
             // scalar identity data; previously cleared ONLY by the reflection
             // sweep inside the kernel, so it must be reset explicitly now.
             AuditContext::reset(...),
+            // The API key this request came with, and its scopes (WHIT-1497).
+            \Whity\Core\ApiKeys\ActiveApiKey::reset(...),
             // Effective permissions, cached per process (WC-15). A role, grant or
             // membership changed by a request on ANOTHER worker cannot clear this
             // worker's copy, so it is dropped after every request here, in the

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Report\Feed\Keys;
 
+use Whity\Core\Keys\KeyLockout;
 use Whity\Core\Store\SharedStoreInterface;
 use Whity\Sdk\Http\Request;
 
@@ -27,13 +28,16 @@ final class FeedAccess
     public const KEY_PER_MINUTE = 60;
     public const KEY_AT_ONCE = 2;
     public const WORKSPACE_PER_MINUTE = 600;
-    public const FAILURES_BEFORE_LOCK = 5;
-    public const LOCK_SECONDS = 900;
+    public const FAILURES_BEFORE_LOCK = KeyLockout::FAILURES_BEFORE_LOCK;
+    public const LOCK_SECONDS = KeyLockout::LOCK_SECONDS;
+
+    private readonly KeyLockout $lockout;
 
     public function __construct(
         private readonly SharedStoreInterface $store,
-        private readonly string $ipPepper,
+        string $ipPepper,
     ) {
+        $this->lockout = new KeyLockout($store, $ipPepper, 'feed');
     }
 
     /**
@@ -104,29 +108,19 @@ final class FeedAccess
     /** The address, hashed with the deployment's pepper; never stored in the clear. */
     public function ipHash(?string $ip): ?string
     {
-        return $ip === null || $ip === '' ? null : hash_hmac('sha256', $ip, $this->ipPepper);
+        return $this->lockout->ipHash($ip);
     }
 
     /** Seconds until a locked-out address may try again, or null. */
     public function lockedFor(?string $ipHash): ?int
     {
-        if ($ipHash === null || $this->store->count('feed:lock:' . $ipHash) === 0) {
-            return null;
-        }
-
-        return max(1, $this->store->ttl('feed:lock:' . $ipHash));
+        return $this->lockout->lockedFor($ipHash);
     }
 
     /** Counts a failed key from this address; the fifth in a minute locks it out. */
     public function failed(?string $ipHash): void
     {
-        if ($ipHash === null) {
-            return;
-        }
-        $failures = $this->store->increment('feed:fail:' . $ipHash . ':' . intdiv(time(), 60), 120);
-        if ($failures >= self::FAILURES_BEFORE_LOCK && $this->store->count('feed:lock:' . $ipHash) === 0) {
-            $this->store->increment('feed:lock:' . $ipHash, self::LOCK_SECONDS);
-        }
+        $this->lockout->failed($ipHash);
     }
 
     /**

@@ -105,6 +105,9 @@ class RbacMiddleware
         // an absent type can only come from a stubbed parser.
         if (array_key_exists('type', $payload)
             && $payload['type'] !== 'access'
+            // An API key's claims (WHIT-1497) exist only in process: EnforceTenantIsolation
+            // stashes them once the key is checked, and no token is ever signed as one.
+            && !($stashedClaims && $payload['type'] === \Whity\Core\ApiKeys\ApiKeyGate::CLAIM_TYPE)
             && !($stashedClaims && $payload['type'] === 'mcp')
             // An embedded screen's frame token (#1688) is admitted upstream only on
             // its own plugin's routes; the route's permission is still checked below.

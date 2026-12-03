@@ -754,6 +754,11 @@ final class TenantOwnedTables
         // explicit `@tenant-guard-ignore` annotation.
         'feed_keys' => '384_create_feed_keys.php',
         'feed_usage_daily' => '385_create_feed_usage_daily.php',
+        // API keys and their daily use (WHIT-1497, design section 46 §3). ONE
+        // unpredicated read, ApiKeys::findBySecret(), for the same reason as
+        // the feed's: the key's own row names the workspace.
+        'api_keys' => '393_create_api_keys.php',
+        'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
         // A workspace's earlier @handles, held 90 days (design section 36,
         // HD.4). ONE unpredicated read: Handles::heldBy() resolves an old
         // handle to the workspace still holding it, the same shape as the

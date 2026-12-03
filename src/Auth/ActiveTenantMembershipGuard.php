@@ -117,7 +117,9 @@ final class ActiveTenantMembershipGuard
      * Whether an `active` memberships row exists for (profile, tenant).
      *
      * `memberships` is tenant-owned: the lookup is scoped to BOTH the profile
-     * id and the tenant id (tenant-predicate invariant). 'invited' and
+     * id and the tenant id (tenant-predicate invariant). 'service' is a service
+     * account's membership (WHIT-1497), which only an API key can act as.
+     * 'invited' and
      * 'suspended' rows do not grant access (ADR 0005 §3). Fails closed on any
      * database error.
      *
@@ -133,7 +135,7 @@ final class ActiveTenantMembershipGuard
             $stmt = $this->db->prepare(
                 "SELECT 1 FROM memberships m
                  JOIN profiles p ON p.id = m.profile_id
-                 WHERE m.profile_id = ? AND m.tenant_id = ? AND m.status = 'active'
+                 WHERE m.profile_id = ? AND m.tenant_id = ? AND m.status IN ('active', 'service')
                    AND p.status <> 'inactive'
                  LIMIT 1"
             );

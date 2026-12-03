@@ -43,6 +43,7 @@ final class AuditSentences
      *   audit.csv.workspace = Workspace
      *   audit.fallback = {actor}: {what}
      *   audit.how.agent = Through a connected agent
+     *   audit.how.api_key = Through an API key
      *   audit.how.cli = From the command line
      *   audit.how.job = By a scheduled job
      *   audit.sentence.agent_action_ran = {actor} did: {target}
@@ -55,6 +56,10 @@ final class AuditSentences
      *   audit.sentence.agent_proposal_approved = {actor} approved a suggestion
      *   audit.sentence.agent_proposal_declined = {actor} declined a suggestion
      *   audit.sentence.agent_updated = {actor} changed agent {target}
+     *   audit.sentence.api_key_changed = {actor} changed API key {target}
+     *   audit.sentence.api_key_created = {actor} made API key {target}
+     *   audit.sentence.api_key_revoked = {actor} revoked API key {target}
+     *   audit.sentence.api_key_used = {actor} used API key {target}
      *   audit.sentence.audit_exported = {actor} exported the audit log
      *   audit.sentence.auth_2fa_disabled = {actor} turned off two-step sign-in
      *   audit.sentence.auth_2fa_enabled = {actor} turned on two-step sign-in
@@ -163,6 +168,7 @@ final class AuditSentences
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
      *   audit.sentence.user_membership_removed = {actor} removed {target} from the workspace
      *   audit.sentence.user_updated = {actor} changed {target}
+     *   audit.target.api_key = an API key
      *   audit.target.agent = an agent
      *   audit.target.person = a person
      *   audit.target.record = a record
@@ -183,6 +189,10 @@ final class AuditSentences
         'agent.proposal.approved' => '{actor} approved a suggestion',
         'agent.proposal.declined' => '{actor} declined a suggestion',
         'agent.updated' => '{actor} changed agent {target}',
+        'api_key.changed' => '{actor} changed API key {target}',
+        'api_key.created' => '{actor} made API key {target}',
+        'api_key.revoked' => '{actor} revoked API key {target}',
+        'api_key.used' => '{actor} used API key {target}',
         'audit.exported' => '{actor} exported the audit log',
         'auth.2fa.disabled' => '{actor} turned off two-step sign-in',
         'calendar.attendance.marked' => '{actor} marked whether a customer came',
@@ -310,7 +320,7 @@ final class AuditSentences
      * @var array<string, list<string>>
      */
     private const AREA_PREFIXES = [
-        'security' => ['auth.', 'security.', 'email.verification.', 'profile_email.'],
+        'security' => ['auth.', 'security.', 'email.verification.', 'profile_email.', 'api_key.'],
         'people' => ['tenant.invitation.', 'user.', 'user_group.', 'role.', 'ou.', 'delegation.', 'relation.'],
         'documents' => ['documents.', 'document.', 'data_type.', 'forms.', 'form.', 'route.'],
         'agents' => ['agent.', 'mcp.'],
