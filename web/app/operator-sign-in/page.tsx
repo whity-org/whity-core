@@ -46,7 +46,14 @@ export default function OperatorSignInPage() {
       const { data, response } = await api.POST('/api/v1/auth/operator-link', { body: { token } });
       // Spent either way: take it out of the address bar and history.
       window.history.replaceState(null, '', window.location.pathname);
-      if (response.ok && data && typeof data.next === 'string' && data.next.startsWith('/')) {
+      if (
+        response.ok
+        && data
+        && typeof data.next === 'string'
+        && data.next.startsWith('/')
+        && !data.next.startsWith('//')
+        && !data.next.startsWith('/\\')
+      ) {
         // A full navigation, so the app starts from the new session.
         window.location.assign(data.next);
         return;
