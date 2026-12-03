@@ -911,7 +911,7 @@ Owner's answers: team Chat and customer Messages become one, streamlined, with g
 | UC.4 | Bots and agents | Bots follow rules set in Settings › Chat (away reply, welcome menu, order status, stock alerts, hand-over), grey with a Bot tag and the trigger icon, and never decide anything. Agents keep CH.1–CH.2: robot face, Agent tag; a suggested reply waits above the box until a person uses it; changes arrive as approval blocks |
 | UC.5 | Blocks in messages | A Whity record (order, invoice, booking), a payment link, booking times, a form to fill, a poll, an approval; live status and only the actions the reader may take |
 | UC.6 | Threads | “n replies” under a message opens it in the right pane; “Also send to the chat” posts a reply to both |
-| UC.7 | Bubbles or rows | **Owner:** each person chooses in Account › Preferences › Chat, with a live preview. Bubbles by default: theirs on the start side on the card, mine on the end side in the main colour's tint. Compact rows: picture, name and time on the start side |
+| UC.7 | Bubbles or rows | **Owner:** each person chooses in Account › Preferences › Chat, with a live preview. Bubbles by default (rows in channels, WC.4): theirs on the start side on the card, mine on the end side in the main colour's tint. Compact rows: picture, name and time on the start side |
 | UC.8 | Details and search | Group details: people, agents (who they work for, what they may do), bots, add, pinned, photos, files and links, Mute, Leave. Search in a chat filters by person, photos, files and links, highlights words and opens the message in place |
 | UC.9 | Actions | Hover (or press and hold) shows three quick reactions, more, Reply, Reply in thread and ⋯ (Pin, Copy, Forward, Turn into a task in Taskaat, Edit and Delete for own messages); swiping a message on a phone replies |
 | UC.10 | Mentions, files and voice | @ lists the chat's people, agents and bots and @everyone; a mention notifies through mute. + attaches photos and videos, files, records, polls, and in customer chats payment links, forms and booking times. Voice is tap to record, tap Send, and is transcribed; photos send as an album |
@@ -1325,6 +1325,33 @@ Specified in section 45 (`45-marketplace-building-blocks.md`, WHIT-1473): the co
 | MK.30 | Reports | Vendor and platform report sources; datasets added to the section 43 feed through `FeedDatasets`; section 43 unchanged |
 | MK.31 | Mobile shell | One Whity app with role modes and server-driven plugin screens; white-label builds are configuration; store ownership decided before client builds; client native modules wait for the business model (Q3) |
 | MK.32 | SDK | Every new contract additive in SDK 1.x, with a contract test and a fake; plugins declare running costs; build order MK1–MK15, each asking the orchestrator for migration numbers and an SDK minor |
+
+## Connecting business systems (decided 3 December 2026)
+
+The owner asked for Whity "to work with all industry standards... CRMs, ERPs, etc". Specified in section 46 (`46-connecting-business-systems.md`, WHIT-1490). The owner answered section 46 §11 on 3 December 2026 with **"Accept all"**, so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| CN.1 | Open platform first | API keys, webhooks, then Zapier, Make and n8n, before a connector to any named product (Q1) |
+| CN.2 | Core and free | API keys, webhooks, standard files, import presets, SCIM and the automation-tool apps (Q2) |
+| CN.3 | Paid | Connectors that call an outside product are paid plugins, per workspace (BM.14, BM.16). API calls count on the meter, which only warns for now (Q2) |
+| CN.4 | Which products | HubSpot, Odoo, QuickBooks Online, then Salesforce; names heard from real prospects win over this order (Q3) |
+| CN.5 | JoFotara | Its outgoing invoice files move ahead of webhooks if the first Jordanian customers will issue invoices from Whity; Bader confirms who must report and from when (Q4) |
+| CN.6 | Who makes API keys | Owners and admins only at first (Q5) |
+| CN.7 | Company sign-in | SAML goes in Whity ID; core only for self-hosted installs that ask (Q6) |
+
+## Work chat (decided 3 December 2026)
+
+The owner: "our chat feature should feel like slack, google chat, etc from work chat environments". Specified in section 47 (`47-work-chat.md`, WHIT-1491). The owner answered section 47 §8 on 3 December 2026 with **"Accept all"**, so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| WC.1 | Real time | Chat gets live updates over Mercure now, ahead of the marketplace, which reuses the same hub (MK.23). Only a nudge is published, never the message; polling is the fallback (Q1) |
+| WC.2 | Channels | Public by default, private one click away (Q2) |
+| WC.3 | Who makes channels | Everyone, with an admin switch (Q3) |
+| WC.4 | Rows or bubbles | Rows by default in channels, bubbles in direct, group and customer chats; a person's own choice still wins. Changes UC.7's default only (Q4) |
+| WC.5 | Exporting private chats | Owners only, with a reason, in the audit log, and off until switched on. Bader checks it against Jordan's data protection law before it is built (Q5) |
+| WC.6 | History on Free | Kept for good; storage is the meter (BM.11) (Q6) |
 
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.

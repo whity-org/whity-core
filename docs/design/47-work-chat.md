@@ -1,6 +1,6 @@
 # 47 · Chat that works like Slack and Google Chat
 
-**Status: proposed, 3 December 2026 (WHIT-1491).** On 3 December 2026 the owner said: "our chat feature should feel like slack, google chat, etc from work chat environments". W1 (WHIT-1492) needs no decision and is built first. Section 8 has the questions for the rest.
+**Status: decided by the owner on 3 December 2026 (WHIT-1491): "Accept all", every question in section 8 as recommended.** The register rows are WC.1–WC.6. On 3 December 2026 the owner said: "our chat feature should feel like slack, google chat, etc from work chat environments". W1 (WHIT-1492) is built.
 
 It keeps what is decided: one chat for people, agents, bots and customers (UC.1), agents as marked teammates (CH.1, CH.2), and bubbles or rows as each person's choice (UC.7).
 
@@ -94,7 +94,7 @@ W2 and W3 can run side by side after W1. W5 needs X2 from section 46 for event p
 
 **Done when:** two browsers in one channel see each other's message in under a second; with Mercure stopped, chat still works by polling; a person removed from a private channel sees nothing new from it; and Arabic, phone width and keyboard-only use are walked for each milestone.
 
-### Questions for the owner
+### Questions for the owner (all accepted as recommended, 3 December 2026)
 
 1. **Real time over Mercure now, ahead of the marketplace?** **Recommended: yes.** It is the largest part of the "Slack feel", and the marketplace needs it anyway.
 2. **Are channels public by default?** **Recommended: yes**, with private one click away. Open channels are what makes a work chat useful to people who join later.
