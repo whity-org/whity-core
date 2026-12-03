@@ -100,6 +100,9 @@ final class InvitationService
     public const ACCEPT_JOINED = 'joined';
     public const ACCEPT_ALREADY_MEMBER = 'already_member';
     public const ACCEPT_SUSPENDED = 'suspended';
+    public const ACCEPT_SEAT_LIMIT = 'seat_limit';
+
+    private ?\Whity\Core\Seat\SeatService $seats = null;
 
     /**
      * @param HookManager|null $hooks Optional; announces the membership an
@@ -112,6 +115,11 @@ final class InvitationService
         private readonly ProfileProvisioner $profiles,
         private readonly ?HookManager $hooks = null,
     ) {}
+
+    public function useSeats(\Whity\Core\Seat\SeatService $seats): void
+    {
+        $this->seats = $seats;
+    }
 
     /**
      * Invite an address into a tenant, superseding any invitation already
@@ -732,6 +740,40 @@ final class InvitationService
                 $granted = $this->membershipGrantPayload($profileId, $tenantId);
                 $outcome = self::ACCEPT_JOINED;
             } else {
+                // #2663: lock the tenant row and enforce `members.max` when accepting
+                // a staff invitation. Burn the invitation row first (inside this
+                // transaction) so a legitimately reserved invitation does not count
+                // against itself; roll back if the workspace is still over its cap.
+                if (!$isCustomer && $this->seats !== null) {
+                    $this->seats->lockTenant($tenantId);
+                    $preBurn = $this->db->prepare(
+                        'UPDATE invitations
+                            SET status = :accepted, accepted_at = NOW(), updated_at = NOW()
+                          WHERE id = :id AND tenant_id = :tenant_id AND status = :pending'
+                    );
+                    $preBurn->execute([
+                        ':accepted' => self::STATUS_ACCEPTED,
+                        ':id' => (int) $invitation['id'],
+                        ':tenant_id' => $tenantId,
+                        ':pending' => self::STATUS_PENDING,
+                    ]);
+                    if ($preBurn->rowCount() === 0) {
+                        if ($ownTx && $this->db->inTransaction()) {
+                            $this->db->rollBack();
+                        }
+
+                        return ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null];
+                    }
+                    $alreadyBurned = true;
+                    if (!$this->seats->decide($tenantId, $profileId)->allowed) {
+                        if ($ownTx && $this->db->inTransaction()) {
+                            $this->db->rollBack();
+                        }
+
+                        return ['result' => self::ACCEPT_SEAT_LIMIT, 'tenant_id' => $tenantId, 'profile_id' => $profileId];
+                    }
+                }
+
                 // A customer's invitation makes a customer, never staff (#1872).
                 $this->db->prepare(
                     'INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, status, kind, created_at)
@@ -750,24 +792,26 @@ final class InvitationService
 
             // Single use. The status guard is what makes a concurrent second
             // accept a safe no-op rather than a second membership.
-            $burn = $this->db->prepare(
-                'UPDATE invitations
-                    SET status = :accepted, accepted_at = NOW(), updated_at = NOW()
-                  WHERE id = :id AND tenant_id = :tenant_id AND status = :pending'
-            );
-            $burn->execute([
-                ':accepted' => self::STATUS_ACCEPTED,
-                ':id' => (int) $invitation['id'],
-                ':tenant_id' => $tenantId,
-                ':pending' => self::STATUS_PENDING,
-            ]);
+            if (!($alreadyBurned ?? false)) {
+                $burn = $this->db->prepare(
+                    'UPDATE invitations
+                        SET status = :accepted, accepted_at = NOW(), updated_at = NOW()
+                      WHERE id = :id AND tenant_id = :tenant_id AND status = :pending'
+                );
+                $burn->execute([
+                    ':accepted' => self::STATUS_ACCEPTED,
+                    ':id' => (int) $invitation['id'],
+                    ':tenant_id' => $tenantId,
+                    ':pending' => self::STATUS_PENDING,
+                ]);
 
-            if ($burn->rowCount() === 0) {
-                if ($ownTx && $this->db->inTransaction()) {
-                    $this->db->rollBack();
+                if ($burn->rowCount() === 0) {
+                    if ($ownTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+
+                    return ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null];
                 }
-
-                return ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null];
             }
 
             // WHIT-1428: the contact the invitation named is now this person,
