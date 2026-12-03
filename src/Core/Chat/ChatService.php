@@ -7,6 +7,7 @@ namespace Whity\Core\Chat;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Mention\Mentions;
+use Whity\Core\Realtime\RealtimeHub;
 use Whity\Core\Store\SharedStoreInterface;
 
 /**
@@ -60,6 +61,8 @@ final class ChatService
         // no record kind is known, so "Discuss in chat" may start a record's
         // chat but never joins anyone to one that already exists.
         private readonly ?ChatRecordAccess $records = null,
+        // WC.1 (WHIT-1495): tells the members' open browsers. Null: they poll.
+        private readonly ?RealtimeHub $live = null,
     ) {
     }
 
@@ -175,8 +178,15 @@ final class ChatService
 
     public function markRead(int $tenantId, ChatViewer $viewer, int $chatId, int $messageId): void
     {
-        [, , $me] = $this->open($tenantId, $viewer, $chatId);
-        $this->repo->markRead($tenantId, (int) $me['id'], min($messageId, $this->repo->maxMessageId($tenantId, $chatId)));
+        [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId);
+        $upTo = min($messageId, $this->repo->maxMessageId($tenantId, $chatId));
+        $this->repo->markRead($tenantId, (int) $me['id'], $upTo);
+        if ($upTo > (int) $me['last_read_message_id']) {
+            // Your other tabs, and in a direct chat the other person's Seen. In a
+            // group that would tell everyone about everyone, so marks there
+            // arrive with the next message or poll.
+            $this->nudge($tenantId, $chatId, (string) $chat['type'] === 'direct' ? $members : [$me], 'read');
+        }
     }
 
     /**
@@ -479,6 +489,8 @@ final class ChatService
             throw new ChatException('Only the person who started this chat can remove people.', 403);
         }
         $this->repo->removeMember($tenantId, $memberId, $viewer->profileId);
+        // The last they hear of it: the chat leaves their list.
+        $this->nudge($tenantId, $chatId, [$target], 'message');
         $person = $this->who($pid);
         $this->system($tenantId, $chatId, $viewer->profileId, ['event' => 'person_removed', 'by' => $by, 'person' => $person], "{$by['name']} removed {$person['name']}.");
     }
@@ -492,6 +504,7 @@ final class ChatService
      *
      * @param list<mixed> $mentions
      * @param list<mixed> $attachmentIds files the person uploaded to this chat and has not sent yet
+     * @param string|null $clientId the sender's own id for this message: sending it again returns the message already there
      * @return array<string, mixed> the posted message
      */
     public function post(
@@ -506,8 +519,14 @@ final class ChatService
         bool $alsoToChat = false,
         array $attachmentIds = [],
         mixed $block = null,
+        ?string $clientId = null,
     ): array {
         [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId);
+        $clientId = $viewer->isAgent() ? null : self::clientId($clientId);
+        $before = $clientId !== null ? $this->repo->sentBefore($tenantId, $chatId, $viewer->profileId, $clientId) : null;
+        if ($before !== null) {
+            return $this->presented($tenantId, $before, $viewer);
+        }
         $attachmentIds = array_values(array_unique(array_filter(array_map('intval', $attachmentIds), static fn (int $id): bool => $id > 0)));
         if ($attachmentIds !== []) {
             if ($viewer->isAgent() || $this->attachments === null) {
@@ -571,7 +590,12 @@ final class ChatService
             $quoted !== null ? (int) $quoted['id'] : null,
             $root !== null ? (int) $root['id'] : null,
             $alsoToChat,
+            $clientId,
         );
+        if ($id === null) {
+            // The same message sent twice at once: the other request saved it.
+            return $this->presented($tenantId, (int) $this->repo->sentBefore($tenantId, $chatId, $viewer->profileId, (string) $clientId), $viewer);
+        }
         if ($root !== null) {
             // The root's "n replies" changed: open chats fetch it again.
             $this->repo->touch($tenantId, (int) $root['id']);
@@ -582,6 +606,7 @@ final class ChatService
         if (!$viewer->isAgent()) {
             $this->repo->markRead($tenantId, (int) $me['id'], $id);
         }
+        $this->nudge($tenantId, $chatId, $members, 'message');
         // A held line reaches people only once it is approved (decideHeld).
         if (!isset($meta['held'])) {
             $this->pushLine($tenantId, $chatId, $id, $viewer->isAgent() ? null : $viewer->profileId, $viewer->isAgent() ? $viewer->agentName : $this->who($viewer->profileId)['name'], $body !== '' ? $body : ($stored !== null ? self::blockLine($stored) : $this->filesLine($tenantId, $id)), $kept);
@@ -601,7 +626,7 @@ final class ChatService
         if (!$viewer->isAgent()) {
             throw new ChatException('Only an agent shares its proposals in a chat.', 403);
         }
-        [, , $me] = $this->open($tenantId, $viewer, $chatId);
+        [, $members, $me] = $this->open($tenantId, $viewer, $chatId);
         if (self::mode($me, 'post') === 'off') {
             throw new ChatException("{$viewer->agentName} may not post in this chat.", 403);
         }
@@ -612,10 +637,11 @@ final class ChatService
             throw new ChatException('Proposal not found', 404);
         }
         $body = trim($body) !== '' ? trim($body) : (string) $proposal['summary'];
-        $id = $this->repo->insertMessage($tenantId, $chatId, $viewer->profileId, true, 'chat.proposal', mb_substr($body, 0, self::MAX_BODY), [
+        $id = (int) $this->repo->insertMessage($tenantId, $chatId, $viewer->profileId, true, 'chat.proposal', mb_substr($body, 0, self::MAX_BODY), [
             'agent' => ['id' => (int) $viewer->agentId, 'name' => $viewer->agentName],
             'proposal_id' => $proposalId,
         ]);
+        $this->nudge($tenantId, $chatId, $members, 'message');
 
         return $this->presented($tenantId, $id, $viewer);
     }
@@ -656,6 +682,7 @@ final class ChatService
         if ($updatedMeta === null) {
             throw new ChatException('This message is not waiting for anyone.', 409);
         }
+        $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
         if ($approve) {
             $agentName = is_array($updatedMeta['agent'] ?? null) ? (string) ($updatedMeta['agent']['name'] ?? '') : '';
             $mentioned = is_array($updatedMeta['mentions'] ?? null) ? array_values(array_filter($updatedMeta['mentions'], 'is_array')) : [];
@@ -880,6 +907,8 @@ final class ChatService
                 'attachments' => $deleted ? [] : ($files[$id] ?? []),
                 'block' => $blocks[$id] ?? null,
                 'forwarded_from' => is_array($meta['forwarded'] ?? null) ? (string) ($meta['forwarded']['from'] ?? '') : null,
+                // The sender's browser swaps the line it drew itself for this one.
+                'client_id' => $mine && ($r['client_id'] ?? null) !== null ? (string) $r['client_id'] : null,
                 'pinned' => ($r['pinned_at'] ?? null) !== null,
                 'edited' => ($r['edited_at'] ?? null) !== null,
                 'deleted' => $deleted,
@@ -1005,6 +1034,41 @@ final class ChatService
     private function system(int $tenantId, int $chatId, int $actor, array $meta, string $text): void
     {
         $this->repo->insertMessage($tenantId, $chatId, $actor, false, 'chat.system', $text, $meta);
+        $this->nudge($tenantId, $chatId, null, 'message');
+    }
+
+    /**
+     * Tell the people in the chat that something in it changed, once it is
+     * saved: which chat and what kind of change, never the words (WC.1). Null
+     * reads who is in the chat now, so someone just removed is not told.
+     *
+     * @param list<array<string, mixed>>|null $members
+     */
+    private function nudge(int $tenantId, int $chatId, ?array $members, string $kind, ?int $except = null): void
+    {
+        if ($this->live === null) {
+            return;
+        }
+        $members ??= $this->repo->membersOf($tenantId, [$chatId])[$chatId] ?? [];
+        $people = [];
+        foreach ($members as $m) {
+            if ($m['profile_id'] !== null && (int) $m['profile_id'] !== $except) {
+                $people[] = (int) $m['profile_id'];
+            }
+        }
+        $this->live->toPeople($tenantId, $people, ['chat' => $chatId, 'kind' => $kind]);
+    }
+
+    private static function clientId(?string $id): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+        if (preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $id) !== 1) {
+            throw new ChatException('The message id is 8 to 64 letters, digits, dashes or underscores.');
+        }
+
+        return $id;
     }
 
     /** @return array{id: int, name: string} */
@@ -1170,6 +1234,7 @@ final class ChatService
             }
         }
         $this->repo->editMessage($tenantId, $messageId, $body, $meta);
+        $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
 
         return $this->presented($tenantId, $messageId, $viewer);
     }
@@ -1190,6 +1255,7 @@ final class ChatService
         }
         $this->repo->deleteMessage($tenantId, $messageId);
         $this->attachments?->deleteForMessage($tenantId, $messageId);
+        $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
 
         return $this->presented($tenantId, $messageId, $viewer);
     }
@@ -1212,6 +1278,7 @@ final class ChatService
             throw new ChatException('This message was deleted.');
         }
         $this->repo->toggleReaction($tenantId, $messageId, $viewer->profileId, $emoji);
+        $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
 
         return $this->presented($tenantId, $messageId, $viewer);
     }
@@ -1229,6 +1296,7 @@ final class ChatService
             throw new ChatException('This message was deleted.');
         }
         $this->repo->setPinned($tenantId, $messageId, $pinned ? $viewer->profileId : null);
+        $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
 
         return $this->presented($tenantId, $messageId, $viewer);
     }
@@ -1276,8 +1344,9 @@ final class ChatService
     public function typing(int $tenantId, ChatViewer $viewer, int $chatId): void
     {
         $this->personOnly($viewer);
-        $this->open($tenantId, $viewer, $chatId);
+        [, $members] = $this->open($tenantId, $viewer, $chatId);
         $this->store?->increment(self::typingKey($tenantId, $chatId, $viewer->profileId), self::TYPING_SECONDS);
+        $this->nudge($tenantId, $chatId, $members, 'typing', $viewer->profileId);
     }
 
     /**
@@ -1336,11 +1405,12 @@ final class ChatService
                 $copies[] = $this->attachments->copyForChat($tenantId, (int) $file['id'], $toChatId, $viewer->profileId);
             }
         }
-        $id = $this->repo->insertMessage($tenantId, $toChatId, $viewer->profileId, false, 'chat.person', (string) $message['body_text'], $meta);
+        $id = (int) $this->repo->insertMessage($tenantId, $toChatId, $viewer->profileId, false, 'chat.person', (string) $message['body_text'], $meta);
         if ($copies !== []) {
             $this->files()->attach($tenantId, $id, $copies);
         }
         $this->repo->markRead($tenantId, (int) $this->open($tenantId, $viewer, $toChatId)[2]['id'], $id);
+        $this->nudge($tenantId, $toChatId, null, 'message');
         $body = (string) $message['body_text'];
         $this->pushLine($tenantId, $toChatId, $id, $viewer->profileId, $this->who($viewer->profileId)['name'], $body !== '' ? $body : 'Forwarded a message', []);
 
@@ -1364,6 +1434,7 @@ final class ChatService
         }
         $this->blocks->vote($tenantId, $messageId, $viewer->profileId, is_array($message['chat_meta']['block'] ?? null) ? $message['chat_meta']['block'] : [], $choices);
         $this->repo->touch($tenantId, $messageId);
+        $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
 
         return $this->presented($tenantId, $messageId, $viewer);
     }
@@ -1509,6 +1580,37 @@ final class ChatService
         $this->repo->setChatLayout($profileId, $layout);
 
         return $layout;
+    }
+
+    // ── Who is active (section 47 §4, WHIT-1495) ─────────────────────────────
+
+    /** The open app beats every minute: two missed beats and the dot goes. */
+    public const ACTIVE_SECONDS = 150;
+
+    public function showsActive(int $profileId): bool
+    {
+        return $this->repo->showsActive($profileId);
+    }
+
+    public function setShowsActive(int $profileId, bool $shows): void
+    {
+        $this->repo->setShowsActive($profileId, $shows);
+    }
+
+    /**
+     * The person has Whity open in front of them. Answers who is active.
+     *
+     * @return list<int> profile ids
+     */
+    public function here(int $tenantId, ChatViewer $viewer): array
+    {
+        $this->personOnly($viewer);
+        $now = time();
+        if ($this->repo->showsActive($viewer->profileId)) {
+            $this->repo->markActive($tenantId, $viewer->profileId, gmdate('Y-m-d H:i:s', $now + self::ACTIVE_SECONDS));
+        }
+
+        return $this->repo->activePeople($tenantId, gmdate('Y-m-d H:i:s', $now));
     }
 
     /**

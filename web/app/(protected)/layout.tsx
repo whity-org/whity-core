@@ -10,6 +10,7 @@ import { WorkspaceTrialBanner } from '@/components/billing/workspace-trial-banne
 import { WorkspacePauseBanner, WorkspacePauseGate, WorkspacePauseProvider } from '@/components/billing/workspace-pause';
 import { PhoneNav } from '@/components/shell/phone-nav';
 import { DataTableLabels } from '@/components/shell/data-table-labels';
+import { LiveUpdates } from '@/components/shell/live-updates';
 import { PushOffer } from '@/components/pwa/push-offer';
 import { AppSwitchSheet } from '@/components/pwa/app-switch-sheet';
 import { CustomerAreaReturn } from '@/components/customer-area/customer-area-return';
@@ -31,6 +32,8 @@ export default function ProtectedLayout({
     <AuthGate>
       {/* WHIT-1416: back to the customer area page sign-in started from. */}
       <CustomerAreaReturn />
+      {/* WHIT-1495: hears when a chat changes, and says the person is here. */}
+      <LiveUpdates />
       {/* `fixed inset-0` (not `h-screen`, which is only a same-magnitude
           *coincidence* with the viewport, not a binding to it) takes the shell
           out of document flow entirely: it always exactly covers the viewport

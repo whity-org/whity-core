@@ -44,6 +44,7 @@ import { useAuth } from '@/lib/auth-context';
 import { api, type components } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
+import { useLivePoll } from '@/lib/live-updates';
 import { cn } from '@/lib/utils';
 import {
   contactLabel,
@@ -61,6 +62,8 @@ function rebuilt(response: Response, error: unknown): Response {
 }
 
 const POLL_MS = 5000;
+/** While live updates say what changed. Shorter than a team chat's: email comes in through a worker, which can't say so. */
+const POLL_LIVE_MS = 15000;
 
 /** The channel as a short name: Email, Web chat, or the plugin channel's own name (WhatsApp, SMS). */
 export function channelName(channel: string, t: TranslateFn): string {
@@ -180,12 +183,7 @@ export function CustomerChat({
   }, [id]);
 
   const refetch = detail.refetch;
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') refetch();
-    }, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [refetch]);
+  useLivePoll(refetch, { every: POLL_MS, everyLive: POLL_LIVE_MS, gap: 500, wants: (n) => n.chat === id });
 
   const conversation = detail.data;
   const messages = useMemo(() => conversation?.messages ?? [], [conversation]);

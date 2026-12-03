@@ -28516,6 +28516,78 @@
                 ]
             }
         },
+        "/api/v1/chat/active": {
+            "post": {
+                "operationId": "post_api_v1_chat_active",
+                "summary": "Say you have Whity open, and see who else does",
+                "tags": [
+                    "chat"
+                ],
+                "description": "Call it each minute while the app is on screen. You show as active for 2 and a half minutes after the last call, unless you turned that off.",
+                "responses": {
+                    "200": {
+                        "description": "Who is active",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChatActiveResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/chat/attachments/{id}": {
             "get": {
                 "operationId": "get_api_v1_chat_attachments_id",
@@ -31539,6 +31611,78 @@
                 }
             }
         },
+        "/api/v1/chat/live": {
+            "get": {
+                "operationId": "get_api_v1_chat_live",
+                "summary": "A short-lived token to hear when your chats change",
+                "tags": [
+                    "chat"
+                ],
+                "description": "What arrives is the chat's id and the kind of change (message, typing or read), never the words: read the chat for those. Where there is no hub, poll instead.",
+                "responses": {
+                    "200": {
+                        "description": "The token and its topics",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChatLiveResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/chat/messages/{id}": {
             "delete": {
                 "operationId": "delete_api_v1_chat_messages_id",
@@ -32410,7 +32554,7 @@
         "/api/v1/chat/preferences": {
             "get": {
                 "operationId": "get_api_v1_chat_preferences",
-                "summary": "Your chat layout: bubbles or compact rows",
+                "summary": "Your chat layout, and whether your team sees when you are active",
                 "tags": [
                     "chat"
                 ],
@@ -32479,7 +32623,7 @@
             },
             "put": {
                 "operationId": "put_api_v1_chat_preferences",
-                "summary": "Choose bubbles or compact rows for your chats",
+                "summary": "Choose bubbles or compact rows, and whether your team sees when you are active",
                 "tags": [
                     "chat"
                 ],
@@ -140472,6 +140616,29 @@
                     "agents_count"
                 ]
             },
+            "ChatActiveResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "active": {
+                                "type": "array",
+                                "items": {
+                                    "type": "integer"
+                                },
+                                "description": "User ids of the people who have Whity open now and show it."
+                            }
+                        },
+                        "required": [
+                            "active"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "ChatAddMemberRequest": {
                 "type": "object",
                 "properties": {
@@ -141449,6 +141616,39 @@
                     "data"
                 ]
             },
+            "ChatLiveResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "token": {
+                                "type": "string",
+                                "description": "Opens the Mercure hub at /.well-known/mercure, as a Bearer token."
+                            },
+                            "topics": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "Pass each as `match`."
+                            },
+                            "expires_in": {
+                                "type": "integer",
+                                "description": "Seconds."
+                            }
+                        },
+                        "required": [
+                            "token",
+                            "topics",
+                            "expires_in"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "ChatMember": {
                 "type": "object",
                 "properties": {
@@ -141732,6 +141932,11 @@
                         "type": "boolean",
                         "description": "Your own message, sent less than 2 days ago."
                     },
+                    "client_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "On your own messages: the id you sent it with."
+                    },
                     "status": {
                         "type": "string",
                         "enum": [
@@ -141959,6 +142164,10 @@
                         "type": "object",
                         "additionalProperties": true,
                         "description": "A poll ({type: poll, question, options[2-10], multiple, closes_at}) or a record ({type: record, record: booking|document, id}); the body may then be empty."
+                    },
+                    "client_id": {
+                        "type": "string",
+                        "description": "Your own id for this message (8 to 64 letters, digits, - or _). Sending the same one again returns the message already there, so a retry never posts twice."
                     }
                 },
                 "required": [
@@ -141974,11 +142183,12 @@
                             "bubbles",
                             "rows"
                         ]
+                    },
+                    "show_active": {
+                        "type": "boolean",
+                        "description": "Whether your team sees when you have Whity open."
                     }
-                },
-                "required": [
-                    "layout"
-                ]
+                }
             },
             "ChatPreferencesResponse": {
                 "type": "object",
@@ -141992,10 +142202,14 @@
                                     "bubbles",
                                     "rows"
                                 ]
+                            },
+                            "show_active": {
+                                "type": "boolean"
                             }
                         },
                         "required": [
-                            "layout"
+                            "layout",
+                            "show_active"
                         ]
                     }
                 },

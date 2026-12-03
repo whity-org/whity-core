@@ -220,6 +220,11 @@ WORKDIR /app
 # Development, CI and e2e build the `base` stage, where it is unset (= on).
 ENV WHITY_REFERENCE_PLUGINS=off
 
+# Live updates (WHIT-1495): the image runs the stock FrankenPHP Caddyfile, whose
+# site block takes extra directives from this variable. A deployment that sets
+# it for its own directives adds this import to them.
+ENV CADDY_SERVER_EXTRA_DIRECTIVES="import /app/docker/realtime.caddyfile"
+
 # READINESS CO-26: the app and every worker run as www-data. The entrypoint
 # starts as root only to hand the writable directories to www-data (once per
 # volume) and then drops to it before running anything; WHITY_RUN_AS_ROOT=1

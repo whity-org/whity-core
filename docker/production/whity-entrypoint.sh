@@ -28,6 +28,16 @@
 # hands over whatever root created meanwhile.
 set -eu
 
+# Live updates (WHIT-1495) sign with JWT_SECRET, and Caddy refuses to start
+# without it. An install that gives it in /app/.env only, where Caddy can't see
+# it, starts without live updates instead; chat then polls.
+if [ -z "${JWT_SECRET:-}" ] && [ "${CADDY_SERVER_EXTRA_DIRECTIVES:-}" = "import /app/docker/realtime.caddyfile" ]; then
+    unset CADDY_SERVER_EXTRA_DIRECTIVES
+    case "${1:-}" in
+        -*) echo "[entrypoint] JWT_SECRET is not in the container's environment: live updates are off, and chat asks for news every few seconds." >&2 ;;
+    esac
+fi
+
 if [ "$(id -u)" = "0" ] && [ "${WHITY_RUN_AS_ROOT:-}" != "1" ]; then
     owner_uid="$(id -u www-data)"
     for dir in /app/storage /app/plugins /data /config; do
