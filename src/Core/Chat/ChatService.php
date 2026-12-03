@@ -682,6 +682,31 @@ final class ChatService
     }
 
     /**
+     * What a program posted to a channel's webhook ({@see ChatWebhooks}). It has
+     * no person behind it: nobody reads for it and it names nobody.
+     *
+     * @param array{id: int, name: string} $webhook
+     */
+    public function postFromWebhook(int $tenantId, int $chatId, array $webhook, string $body): int
+    {
+        $chat = $this->repo->findChat($tenantId, $chatId);
+        if ($chat === null) {
+            throw ChatException::notFound();
+        }
+        if ($chat['archived_at'] !== null) {
+            throw new ChatException('This channel is archived.', 410);
+        }
+        if (mb_strlen($body) > self::MAX_BODY) {
+            $body = mb_substr($body, 0, self::MAX_BODY - 1) . '…';
+        }
+        $id = (int) $this->repo->insertMessage($tenantId, $chatId, null, false, 'chat.webhook', $body, ['webhook' => $webhook]);
+        $this->nudge($tenantId, $chatId, null, 'message');
+        $this->pushLine($tenantId, $chatId, $id, null, $webhook['name'], $body, []);
+
+        return $id;
+    }
+
+    /**
      * An agent puts one of its waiting proposals in the chat: a dashed card
      * that only the person it waits for can approve.
      *
@@ -930,7 +955,15 @@ final class ChatService
         }
         $blocks = $this->blocks?->present($tenantId, $stored, $viewer->isAgent() ? 0 : $viewer->profileId, $viewer->profileId) ?? [];
 
-        return array_map(function (array $r) use ($proposals, $viewer, $quoted, $threads, $reactions, $files, $blocks, $floorId): array {
+        // What programs posted is tidied by whoever looks after the channel.
+        $tidies = [];
+        foreach ($rows as $r) {
+            if ((string) $r['source'] === 'chat.webhook') {
+                $tidies[(int) $r['conversation_id']] ??= $this->tidies($tenantId, $viewer, (int) $r['conversation_id']);
+            }
+        }
+
+        return array_map(function (array $r) use ($proposals, $viewer, $quoted, $threads, $reactions, $files, $blocks, $floorId, $tidies): array {
             $meta = $r['chat_meta'];
             $source = (string) $r['source'];
             $kind = match (true) {
@@ -940,7 +973,9 @@ final class ChatService
                 default => 'message',
             };
             $author = null;
-            if ($kind !== 'system' && $r['author_profile_id'] !== null) {
+            if ($source === 'chat.webhook') {
+                $author = ['type' => 'bot', 'name' => (string) $r['author_name']];
+            } elseif ($kind !== 'system' && $r['author_profile_id'] !== null) {
                 $author = $r['by_agent']
                     ? [
                         'type' => 'agent',
@@ -1010,7 +1045,7 @@ final class ChatService
                 'deleted' => $deleted,
                 // A poll, a record or files without words have nothing to edit.
                 'can_edit' => $mine && !$deleted && (string) $r['body_text'] !== '' && !is_array($meta['block'] ?? null),
-                'can_delete' => $mine && !$deleted && $sent !== false && time() - $sent <= self::DELETE_WINDOW_SECONDS,
+                'can_delete' => ($mine || ($source === 'chat.webhook' && $tidies[(int) $r['conversation_id']])) && !$deleted && $sent !== false && time() - $sent <= self::DELETE_WINDOW_SECONDS,
             ];
 
             return $parts + [
@@ -1127,6 +1162,13 @@ final class ChatService
     private function managesAs(array $chat, ChatViewer $viewer, bool $admin): bool
     {
         return $admin || (int) ($chat['created_by_profile_id'] ?? 0) === $viewer->profileId;
+    }
+
+    private function tidies(int $tenantId, ChatViewer $viewer, int $chatId): bool
+    {
+        $chat = $this->repo->findChat($tenantId, $chatId);
+
+        return $chat !== null && $this->managesChannel($tenantId, $viewer, $chat);
     }
 
     /**
@@ -1442,7 +1484,14 @@ final class ChatService
     public function delete(int $tenantId, ChatViewer $viewer, int $messageId): array
     {
         $this->personOnly($viewer);
-        [$message] = $this->ownMessage($tenantId, $viewer, $messageId);
+        $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
+        if ((string) $message['source'] !== 'chat.webhook') {
+            [$message] = $this->ownMessage($tenantId, $viewer, $messageId);
+        } elseif (!$this->tidies($tenantId, $viewer, (int) $message['conversation_id'])) {
+            throw new ChatException('Only the people who look after this channel can do that.', 403);
+        } elseif ($message['deleted_at'] !== null) {
+            throw new ChatException('This message was deleted.');
+        }
         $sent = strtotime((string) $message['created_at'] . ' UTC');
         if ($sent !== false && time() - $sent > self::DELETE_WINDOW_SECONDS) {
             throw new ChatException('A message can be deleted for everyone up to 2 days after it was sent.', 422);
@@ -1669,8 +1718,8 @@ final class ChatService
     {
         $this->personOnly($viewer);
         $message = $this->messageInChat($tenantId, $viewer, $messageId);
-        if ($message['deleted_at'] !== null || !in_array((string) $message['source'], ['chat.person', 'chat.agent'], true)) {
-            throw new ChatException('Only messages people and agents wrote can be forwarded.');
+        if ($message['deleted_at'] !== null || !in_array((string) $message['source'], ['chat.person', 'chat.agent', 'chat.webhook'], true)) {
+            throw new ChatException('This message can\'t be forwarded.');
         }
         [$to] = $this->open($tenantId, $viewer, $toChatId, self::TO_WRITE);
         $this->assertMayPost($tenantId, $viewer, $to);

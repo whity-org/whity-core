@@ -4,7 +4,7 @@
  */
 
 import { deviceTimeZone } from '@whity/features/datetime';
-import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatFoundPage, ChatInbox, ChatLater, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReads, ChatState, ChatStatus, ChatSections, ChatSummary, ChatLink } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatFoundPage, ChatInbox, ChatLater, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReads, ChatState, ChatStatus, ChatSections, ChatSummary, ChatLink, ChatWebhook, ChatWebhookMade } from '@/lib/chat-wire';
 
 /** What can be changed about a channel; the server decides who may change what. */
 export interface ChannelChanges {
@@ -177,6 +177,9 @@ export function chatApi(api: ApiClient) {
       call<ChatDetail>(api, '/api/v1/chat/chats', json('POST', { type: 'channel', title, topic, visibility, people })),
     joinChannel: (id: number) => call<ChatDetail>(api, `/api/v1/chat/chats/${id}/join`, { method: 'POST' }),
     changeChannel: (id: number, changes: ChannelChanges) => call<ChatDetail>(api, `/api/v1/chat/chats/${id}`, json('PATCH', changes)),
+    webhooks: (id: number) => call<ChatWebhook[]>(api, `/api/v1/chat/chats/${id}/webhooks`),
+    addWebhook: (id: number, name: string) => call<ChatWebhookMade>(api, `/api/v1/chat/chats/${id}/webhooks`, json('POST', { name })),
+    deleteWebhook: (id: number, webhook: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/webhooks/${webhook}`, { method: 'DELETE' }),
     setChannelsAdminsOnly: (adminsOnly: boolean) => call<unknown>(api, '/api/v1/chat/channels/settings', json('PUT', { admins_only: adminsOnly })),
     read: (id: number, messageId: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/read`, json('POST', { message_id: messageId })),
     // WHIT-1077: no push for this chat while it is open in a focused window.

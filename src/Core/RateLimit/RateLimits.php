@@ -199,6 +199,12 @@ final class RateLimits
         return RateLimitRule::keyed('public_booking.feed', 120, self::HOUR);
     }
 
+    /** What one program posts to a channel's webhook (WHIT-1501). */
+    public static function chatWebhook(): RateLimitRule
+    {
+        return RateLimitRule::keyed('chat_webhook', 60, self::MINUTE);
+    }
+
     /** Public bookings made in one workspace a day; counted only when a booking is made. */
     public static function publicBookingPerWorkspaceDay(): RateLimitRule
     {

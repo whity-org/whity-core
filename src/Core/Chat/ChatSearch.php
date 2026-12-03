@@ -92,6 +92,7 @@ final class ChatSearch
             }
             $where[] = '((x.by_agent = FALSE AND ' . SearchText::sqlFold("COALESCE(p.display_name, '')") . ' LIKE ' . $like($name) . ')'
                 . " OR (x.by_agent = TRUE AND x.source = 'chat.agent' AND " . SearchText::sqlFold("COALESCE(x.chat_meta->'agent'->>'name', '')") . ' LIKE ' . $like($name) . ')'
+                . " OR (x.source = 'chat.webhook' AND " . SearchText::sqlFold("COALESCE(x.chat_meta->'webhook'->>'name', '')") . ' LIKE ' . $like($name) . ')'
                 . " OR (x.kind = 'inbound' AND " . SearchText::sqlFold("COALESCE(c.contact_name, '')") . ' LIKE ' . $like($name) . '))';
         }
         foreach ($typed['in'] as $name) {
@@ -164,7 +165,7 @@ final class ChatSearch
      */
     private function rows(bool $customers, array $where, array $params): array
     {
-        $team = "(c.kind = 'team' AND x.source IN ('chat.person', 'chat.agent') AND x.status = 'noted' AND " . self::readable('x') . ')';
+        $team = "(c.kind = 'team' AND x.source IN ('chat.person', 'chat.agent', 'chat.webhook') AND x.status = 'noted' AND " . self::readable('x') . ')';
         $stmt = $this->db->prepare(
             'SELECT x.id, x.conversation_id, x.thread_root_id, x.body_text, x.chat_meta, x.by_agent, x.kind, x.source, x.created_at,
                     x.author_profile_id, p.display_name AS author_name, c.kind AS chat_kind, c.subject, c.contact_name, c.contact_address
@@ -294,6 +295,7 @@ final class ChatSearch
             $name = match (true) {
                 $r['kind'] === 'inbound' => $contact,
                 $agent && isset($meta['agent']['name']) => (string) $meta['agent']['name'],
+                isset($meta['webhook']['name']) => (string) $meta['webhook']['name'],
                 default => (string) ($r['author_name'] ?? ''),
             };
 

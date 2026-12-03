@@ -711,6 +711,8 @@
         "audit.sentence.billing_plan_changed": "{actor}: تغيير الباقة",
         "audit.sentence.calendar_attendance_marked": "سجّل {actor} إن كان الزبون قد حضر",
         "audit.sentence.calendar_attendance_reset": "بدأ {actor} عدّ مواعيد زبون من جديد",
+        "audit.sentence.chat_webhook_created": "{actor}: السماح لبرنامج بالنشر في قناة",
+        "audit.sentence.chat_webhook_deleted": "{actor}: إيقاف نشر برنامج في قناة",
         "audit.sentence.documents_comment_reopened": "{actor}: إعادة فتح تعليق",
         "audit.sentence.documents_comment_resolved": "{actor}: إغلاق تعليق",
         "audit.sentence.documents_document_withdrawn": "{actor}: سحب مستند",

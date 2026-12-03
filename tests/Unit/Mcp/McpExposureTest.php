@@ -57,6 +57,7 @@ final class McpExposureTest extends TestCase
             'POST /api/payments/webhook/{provider}',
             'POST /api/billing/webhook',
             'GET /api/public/forms/{slug}',
+            'POST /api/public/chat-webhooks/{secret}',
             'GET /api/health',
             // WHIT-802: the authorization server's workspace lookup.
             'GET /api/oauth/workspaces',

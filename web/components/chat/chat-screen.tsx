@@ -47,6 +47,7 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } from './customer-chat';
 import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi, type SearchAsked } from './chat-api';
+import { ChannelProgramsDialog } from './channel-programs';
 import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
 import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './keeping-up';
 import { LaterView, RemindDialog, SendLaterDialog } from './later';
@@ -866,22 +867,27 @@ function ListRow({ item, active, draft, onOpen, t }: { item: ChatInboxItem; acti
   );
 }
 
+/** A person's first name; a program's whole name. */
+function shortName(a: ChatAuthor): string {
+  return a.type === 'bot' ? a.name : a.name.split(' ')[0];
+}
+
 function preview(c: ChatSummary, t: TranslateFn): string {
   const m = c.last_message;
   if (!m) return '';
   if (m.body === '' && m.block) {
     const line = m.block.type === 'poll' ? t('poll.line', 'Poll: {question}', { question: m.block.question }) : m.block.title;
-    return !m.author || c.type === 'direct' ? line : `${m.author.name.split(' ')[0]}: ${line}`;
+    return !m.author || c.type === 'direct' ? line : `${shortName(m.author)}: ${line}`;
   }
   if (m.body === '' && (m.attachments?.length ?? 0) > 0) {
     const line = attachmentsLine(t, m.attachments);
-    return !m.author || c.type === 'direct' ? line : `${m.author.name.split(' ')[0]}: ${line}`;
+    return !m.author || c.type === 'direct' ? line : `${shortName(m.author)}: ${line}`;
   }
   if (m.kind === 'line') return `${m.author?.name ?? ''} ${m.body}`.trim();
   if (m.kind === 'system') return systemText(m, t);
   const words = plainChatText(m.body);
   if (!m.author || c.type === 'direct') return words;
-  return `${m.author.name.split(' ')[0]}: ${words}`;
+  return `${shortName(m.author)}: ${words}`;
 }
 
 function linkIcon(type: string | undefined): IconName {
@@ -974,6 +980,7 @@ function OpenChat({
   const [notice, setNotice] = useState<string | null>(null);
   const [adding, setAdding] = useState<'person' | 'agent' | null>(null);
   const [managing, setManaging] = useState(false);
+  const [programs, setPrograms] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [focusAgent, setFocusAgent] = useState<number | null>(null);
   const [readMarks, setReadMarks] = useState<ChatReadMark[]>([]);
@@ -1388,10 +1395,12 @@ function OpenChat({
           onFocusAgent={setFocusAgent}
           onAdd={(kind) => setAdding(kind)}
           onManage={() => setManaging(true)}
+          onPrograms={() => setPrograms(true)}
           onRemove={removeMember}
           onLeave={() => (info?.visibility === 'private' ? setLeaving(true) : leave())}
         />
       )}
+      {programs && <ChannelProgramsDialog chat={chat} api={api} onClose={() => setPrograms(false)} />}
       {managing && info !== null && (
         <ChannelSettingsDialog
           chat={chat}
@@ -1608,7 +1617,7 @@ const GROUP_MS = 5 * 60 * 1000;
 /** Whether a line carries on from the one above it: same writer, a few minutes apart. */
 function carriesOn(above: ChatMessage | undefined, m: ChatMessage): boolean {
   if (!above || above.kind !== 'message' || m.kind !== 'message' || !above.author || !m.author) return false;
-  const who = (a: ChatAuthor) => `${a.type}:${a.profile_id ?? ''}:${a.agent_id ?? ''}:${a.works_for?.id ?? ''}`;
+  const who = (a: ChatAuthor) => `${a.type}:${a.profile_id ?? ''}:${a.agent_id ?? ''}:${a.works_for?.id ?? ''}:${a.type === 'bot' ? a.name : ''}`;
   const apart = Date.parse(m.created_at ?? '') - Date.parse(above.created_at ?? '');
   return who(above.author) === who(m.author) && apart >= 0 && apart <= GROUP_MS;
 }
@@ -1814,7 +1823,7 @@ function SystemLine({ t, message }: { t: TranslateFn; message: ChatMessage }) {
   const text = message.kind === 'line' ? `${message.author?.name ?? ''} ${message.body}`.trim() : systemText(message, t);
   return (
     <div className="flex max-w-[90%] items-center gap-1.5 self-center rounded-full bg-muted px-3 py-1 text-center text-xs text-muted-foreground">
-      <Icon name={message.kind === 'line' ? 'transfer' : message.event?.event?.startsWith('agent') ? 'robot' : 'users'} size={12} />
+      <Icon name={message.kind === 'line' ? 'transfer' : message.event?.event === 'webhook_added' ? 'trigger' : message.event?.event?.startsWith('agent') ? 'robot' : 'users'} size={12} />
       <span>{text}</span>
     </div>
   );
@@ -1869,6 +1878,8 @@ function systemText(m: ChatMessage, t: TranslateFn): string {
       });
     case 'left':
       return t('sys.left', '{by} left.', { by });
+    case 'webhook_added':
+      return t('sys.webhookAdded', '{by} let {title} post here.', { by, title: e.title ?? '' });
     case 'joined':
       return t('sys.joined', '{by} joined.', { by });
     case 'agent_removed':
@@ -2037,7 +2048,7 @@ function MessageRow({
       continued={continued}
       continues={continues}
       onItsWay={onItsWay}
-      agentTag={isAgent ? <AgentTag t={t} /> : undefined}
+      agentTag={isAgent ? <AgentTag t={t} /> : author?.type === 'bot' ? <BotTag t={t} /> : undefined}
       forLine={
         isAgent && author?.works_for
           ? author.works_for.id === myId
@@ -2071,6 +2082,16 @@ function AgentTag({ t }: { t: TranslateFn }) {
     <span className="inline-flex h-[1.125rem] items-center gap-0.5 rounded-control-sm bg-primary-tint px-1.5 text-xs font-semibold text-primary-tint-foreground">
       <Icon name="robot" size={10} />
       {t('agent.tag', 'Agent')}
+    </span>
+  );
+}
+
+/** Another program, posting through the channel's webhook (WHIT-1501). */
+function BotTag({ t }: { t: TranslateFn }) {
+  return (
+    <span className="inline-flex h-[1.125rem] items-center gap-0.5 rounded-control-sm bg-muted px-1.5 text-xs font-semibold text-muted-foreground">
+      <Icon name="trigger" size={10} />
+      {t('bot.tag', 'Bot')}
     </span>
   );
 }
@@ -2913,6 +2934,7 @@ function SidePanel({
   onFocusAgent,
   onAdd,
   onManage,
+  onPrograms,
   onRemove,
   onLeave,
 }: {
@@ -2929,6 +2951,7 @@ function SidePanel({
   onFocusAgent: (id: number | null) => void;
   onAdd: (kind: 'person' | 'agent') => void;
   onManage: () => void;
+  onPrograms: () => void;
   onRemove: (memberId: number) => Promise<void>;
   onLeave: () => void;
 }) {
@@ -2947,7 +2970,7 @@ function SidePanel({
       onClose={onClose}
       closeLabel={t('details.close', 'Close details')}
     >
-      {info !== null && <ChannelAbout info={info} onEdit={onManage} />}
+      {info !== null && <ChannelAbout info={info} onEdit={onManage} onPrograms={onPrograms} />}
       <h2 className="text-xs font-semibold text-muted-foreground">{t('side.people', 'People · {count}', { count: String(people.length) })}</h2>
       <ul className="grid gap-3">
         {(everyone ? people : people.slice(0, PEOPLE_SHOWN)).map((p) =>
