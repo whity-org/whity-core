@@ -248,12 +248,34 @@ final class BillingSeatsEntitlementsHardeningRealEngineTest extends TestCase
         self::assertNull($sub2['grace_until'] ?? null);
 
         // Unparseable deadline MUST fail closed (block), NOT fail open (#2683).
-        $service->setSubscription($this->tenantId, [
-            'status' => SubscriptionService::STATUS_TRIALING,
-            'current_period_end' => 'not-a-valid-date',
-            'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL,
+        // PostgreSQL rejects non-timestamp strings at the column type level, so exercise
+        // SubscriptionService::isCurrent()'s defensive parse check against an in-memory SQLite table.
+        $memPdo = new PDO('sqlite::memory:');
+        $memPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $memPdo->exec(
+            'CREATE TABLE tenant_plan (
+                tenant_id INTEGER PRIMARY KEY,
+                plan_id INTEGER NULL,
+                status TEXT NULL,
+                current_period_end TEXT NULL,
+                grace_until TEXT NULL,
+                enforcement_mode TEXT NULL,
+                external_ref TEXT NULL,
+                billed_externally INTEGER NOT NULL DEFAULT 0
+            )'
+        );
+        $memPdo->prepare(
+            'INSERT INTO tenant_plan (tenant_id, status, current_period_end, enforcement_mode, billed_externally)
+             VALUES (?, ?, ?, ?, 0)'
+        )->execute([
+            $this->tenantId,
+            SubscriptionService::STATUS_TRIALING,
+            'not-a-valid-date',
+            SubscriptionService::MODE_BLOCK_ALL,
         ]);
-        self::assertFalse($service->decide($this->tenantId, true)->allowed);
+        $memRepo = new SubscriptionRepository($memPdo);
+        $memService = new SubscriptionService($memRepo, $settings, static fn (): int => strtotime('2026-12-03 12:00:00 UTC'));
+        self::assertFalse($memService->decide($this->tenantId, true)->allowed);
     }
 
     private function insertRole(string $name): int
