@@ -9,6 +9,7 @@ use Whity\Core\Chat\ChatBlocking;
 use Whity\Core\Chat\ChatBots;
 use Whity\Core\Chat\ChatChannels;
 use Whity\Core\Chat\ChatInbox;
+use Whity\Core\Chat\ChatLater;
 use Whity\Core\Chat\CustomerBlocks;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
@@ -56,7 +57,115 @@ final class ChatApiHandler
         private readonly ?ChatSearch $everywhere = null,
         private readonly ?ChatThreads $threads = null,
         private readonly ?ChatPersonal $personal = null,
+        private readonly ?ChatLater $later = null,
     ) {
+    }
+
+    // ── For later (section 47 §6, WHIT-1500) ─────────────────────────────────
+
+    /**
+     * Saved messages, messages to send later and drafts.
+     *
+     * @param array<string, string> $params
+     */
+    public function later(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => $this->theLater()->all($t, $v)]));
+    }
+
+    /**
+     * PUT keeps a message for later, with a reminder when `remind_at` says when; DELETE is done with it.
+     *
+     * @param array<string, string> $params
+     */
+    public function saveMessage(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $id = (int) ($params['id'] ?? 0);
+            if ($request->getMethod() === 'DELETE') {
+                $this->theLater()->done($t, $v, $id);
+
+                return Response::json(['data' => ['saved' => false]]);
+            }
+            $at = JsonBody::parsed($request)['remind_at'] ?? null;
+            $this->theLater()->save($t, $v, $id, is_string($at) && $at !== '' ? $at : null);
+
+            return Response::json(['data' => ['saved' => true]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function schedule(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $body = JsonBody::parsed($request);
+            $id = $this->theLater()->schedule(
+                $t,
+                $v,
+                (int) ($params['id'] ?? 0),
+                is_string($body['body'] ?? null) ? $body['body'] : '',
+                is_array($body['mentions'] ?? null) ? array_values($body['mentions']) : [],
+                self::positiveInt($body['thread_root'] ?? null),
+                ($body['also_to_chat'] ?? false) === true,
+                is_array($body['attachments'] ?? null) ? array_values(array_unique(array_filter($body['attachments'], 'is_int'))) : [],
+                is_string($body['at'] ?? null) ? $body['at'] : '',
+            );
+
+            return Response::json(['data' => ['id' => $id]], 201);
+        });
+    }
+
+    /**
+     * PATCH changes the words or the time; DELETE takes it back.
+     *
+     * @param array<string, string> $params
+     */
+    public function scheduled(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $id = (int) ($params['id'] ?? 0);
+            if ($request->getMethod() === 'DELETE') {
+                $this->theLater()->cancel($t, $v, $id);
+            } else {
+                $body = JsonBody::parsed($request);
+                $this->theLater()->reschedule($t, $v, $id, is_string($body['body'] ?? null) ? $body['body'] : null, is_string($body['at'] ?? null) ? $body['at'] : null);
+            }
+
+            return Response::json(['data' => ['id' => $id]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function sendScheduled(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => $this->theLater()->sendNow($t, $v, (int) ($params['id'] ?? 0))], 201));
+    }
+
+    /** @param array<string, string> $params */
+    public function draft(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $body = JsonBody::parsed($request);
+            $this->theLater()->draft(
+                $t,
+                $v,
+                (int) ($params['id'] ?? 0),
+                self::positiveInt($body['thread_root'] ?? null),
+                is_string($body['body'] ?? null) ? $body['body'] : '',
+                is_array($body['mentions'] ?? null) ? array_values($body['mentions']) : [],
+            );
+
+            return Response::json(['data' => ['kept' => true]]);
+        });
+    }
+
+    private function theLater(): ChatLater
+    {
+        if ($this->later === null) {
+            throw new \LogicException('ChatApiHandler was built without its ChatLater.');
+        }
+
+        return $this->later;
     }
 
     // ── Keeping up (section 47 §6, WHIT-1498) ────────────────────────────────
@@ -426,6 +535,7 @@ final class ChatApiHandler
                 'data' => $this->theInbox()->list($t, $v, $customers),
                 'customers' => $customers,
                 'threads' => ['unread' => $this->threads?->unread($t, $v) ?? 0],
+                'later' => $this->later?->summary($t, $v) ?? ['due' => 0, 'not_sent' => 0, 'saved' => [], 'drafts' => []],
             ]);
         });
     }

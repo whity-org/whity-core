@@ -36,7 +36,7 @@ That is most of the parts. What makes it feel unlike a work chat is below.
 - **Web addresses are links** that open in a new tab. Only `http` and `https`.
 - **Day lines** (Today, Yesterday, then the date), and lines by one person within 5 minutes sit together under one name.
 - **Jump to latest**, with a count of what arrived while reading further up.
-- **Drafts** stay with their chat on that device, for that person, and go when they sign out. Drafts on every device come with W4.
+- **Drafts** stay with their chat on that device, for that person, and go when they sign out. They are on the person's other devices too since W4 (§6).
 - **Keyboard:** arrows, Enter and Tab in the mention list; Up in an empty box edits your last message.
 
 ## 4. Real time (W2)
@@ -81,7 +81,7 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - **Link previews:** title, site name and picture, fetched by the server with the same address checks as webhooks. A person can remove one, and admins can turn them off. A link to a Whity record becomes a live card that shows each reader what they may see.
 - **Slash commands:** `/task`, `/remind`, `/poll`, `/away`, `/meet`, and those that plugins add (additive SDK contract).
 
-**Built in WHIT-1498** (search, Threads and Mark unread; notifications, status, save, remind and send later follow):
+**Built in WHIT-1498** (search, Threads and Mark unread):
 
 - Search matches **inside words**, not whole words as PostgreSQL full text does: Arabic writes "the", "and" and "to" onto the next word, so whole-word search would miss "الطحين" for "طحين". An index of three-letter pieces (`pg_trgm`, migration 396) keeps it fast: 20 to 50 ms over 300,000 messages. Where a database user may not add `pg_trgm`, search works without it, more slowly.
 - It finds what opening the chats would show: chats you are in, from where you may read; public channels; customer conversations for those who may read them. Also file names and what voice messages say. Agents can't search.
@@ -89,13 +89,21 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - You follow a thread when you write in it, when someone answers your message, or when it or a reply mentions you. After **Stop following**, only writing in it or following it again brings it back.
 - **Mark unread** changes nothing for others: they still see the message as seen. It is for team chats; a customer conversation's state belongs to the team, not to one reader.
 
-**Built in WHIT-1499** (notification levels, keywords, quiet hours and status; save, remind and send later follow):
+**Built in WHIT-1499** (notification levels, keywords, quiet hours and status):
 
 - **Levels** are in a chat's details, **Notify me about**. Mute (UC.8) is now **Mentions**, so a mention still reaches a muted chat. With **Nothing** a mention goes to the Inbox without a push. Customer conversations keep Mute.
 - **Keywords** match whole words, unlike search, so "oven" isn't in "ovens"; Arabic's joined "and", "with" and "the" are allowed for. They are per workspace, and only in chats the person is in.
 - **Quiet hours** are the person's, in every workspace, and stop every push, not only Chat's: they are checked where pushes are sent. Security notifications always come. Nothing is saved up for the morning; Chat and the Inbox have it.
 - **Status** comes with who is active, each minute. It can pause notifications in its workspace while it lasts.
 - **Away** shows by itself while it is in force (OR.1), with when the person is back, and their message over the box of a direct chat.
+
+**Built in WHIT-1500** (save, remind, send later and drafts on every device). They are one place in Chat, **Later**, with the parts Saved, To send and Drafts. Only the person sees it.
+
+- **Save and remind** are one list: a reminder is a saved message with a time. A reminder that came stays marked there until **Done**. It comes to the Inbox, and a push follows as for any notice, so quiet hours hold the push and not the reminder.
+- **Send later** is the clock beside Send. The message goes out to the minute, in the author's name, with its files; polls and records can't wait. It is checked again then: one that can't go (an archived channel, someone who left the chat) stays in To send with the reason, and the author gets a notice. Someone who left the workspace sends nothing.
+- A message sent by the clock does not mark the chat as read for its author.
+- **Drafts** go to the server when typing pauses. Words the server hasn't got yet win; after that the server wins, so finishing a draft on the phone clears it on the computer. Text and mentions only, and team chats only; a customer conversation's draft stays on its device.
+- Each person keeps at most 300 saved messages, 100 to send and 100 drafts. Agents can use none of it.
 
 ## 7. Calls, history and moving in (W6)
 

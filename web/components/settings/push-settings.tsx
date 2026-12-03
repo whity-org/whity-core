@@ -103,6 +103,12 @@ export function PushSettings() {
       email: false,
     },
     {
+      id: 'chat-reminders',
+      types: ['chat.reminder', 'chat.not_sent'],
+      label: t('settings.push.kind.chatReminder', 'Your reminders and messages to send later'),
+      email: false,
+    },
+    {
       id: 'documents-waiting',
       types: ['document.routing.awaiting'],
       label: t('settings.push.kind.awaiting', 'Documents waiting for you'),

@@ -9,13 +9,13 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
-import { Input } from '@whity/ui/input';
 import { Skeleton } from '@whity/ui/skeleton';
 import { Switch } from '@whity/ui/switch';
 import { deviceTimeZone } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { FieldSelect } from '@/components/field-select';
+import { TimeSelect } from '@/components/time-select';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { zoneNames } from '@/lib/time-zones';
@@ -107,12 +107,8 @@ export function QuietHoursSettings() {
                 }}
               >
                 <div className="flex flex-wrap gap-3">
-                  <div className="w-36">
-                    <Input label={t('settings.quiet.from', 'From')} type="time" value={hours.from} onChange={(e) => set({ from: e.target.value })} />
-                  </div>
-                  <div className="w-36">
-                    <Input label={t('settings.quiet.to', 'To')} type="time" value={hours.to} onChange={(e) => set({ to: e.target.value })} />
-                  </div>
+                  <TimeSelect label={t('settings.quiet.from', 'From')} value={hours.from} onChange={(from) => set({ from })} />
+                  <TimeSelect label={t('settings.quiet.to', 'To')} value={hours.to} onChange={(to) => set({ to })} />
                 </div>
                 <fieldset className="grid gap-2">
                   <legend className="mb-2 text-sm">{t('settings.quiet.daysOff', 'Days off, quiet all day')}</legend>

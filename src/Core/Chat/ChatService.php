@@ -575,6 +575,8 @@ final class ChatService
         array $attachmentIds = [],
         mixed $block = null,
         ?string $clientId = null,
+        // False for a message that goes out by itself: its author has not read the chat.
+        bool $reads = true,
     ): array {
         [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
         $clientId = $viewer->isAgent() ? null : self::clientId($clientId);
@@ -662,7 +664,7 @@ final class ChatService
         if ($attachmentIds !== []) {
             $this->files()->attach($tenantId, $id, $attachmentIds);
         }
-        if (!$viewer->isAgent()) {
+        if (!$viewer->isAgent() && $reads) {
             $this->repo->markRead($tenantId, (int) $me['id'], $id);
             try {
                 $this->store?->delete(self::typingKey($tenantId, $chatId, $viewer->profileId));
@@ -1973,6 +1975,41 @@ final class ChatService
         }
 
         return $message;
+    }
+
+    /**
+     * A message the viewer can read (WHIT-1500), or "not found".
+     *
+     * @return array<string, mixed>
+     */
+    public function readable(int $tenantId, ChatViewer $viewer, int $messageId): array
+    {
+        return $this->messageInChat($tenantId, $viewer, $messageId);
+    }
+
+    /**
+     * Refuses what {@see post()} would refuse, without posting (WHIT-1500).
+     *
+     * @param list<int> $attachmentIds
+     */
+    public function assertCanSend(int $tenantId, ChatViewer $viewer, int $chatId, string $body, ?int $threadRoot, bool $alsoToChat, array $attachmentIds): void
+    {
+        [$chat] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
+        if ($threadRoot === null || $alsoToChat) {
+            $this->assertMayPost($tenantId, $viewer, $chat);
+        }
+        if ($threadRoot !== null && $this->target($tenantId, $viewer, $chatId, $threadRoot, 'reply in a thread to')['deleted_at'] !== null) {
+            throw new ChatException('This message was deleted.');
+        }
+        if ($attachmentIds !== []) {
+            $this->files()->assertSendable($tenantId, $chatId, $viewer->profileId, $attachmentIds);
+        }
+        if ($body === '' && $attachmentIds === []) {
+            throw new ChatException('The message is empty.');
+        }
+        if (mb_strlen($body) > self::MAX_BODY) {
+            throw new ChatException('The message is too long (' . self::MAX_BODY . ' characters at most).');
+        }
     }
 
     /**

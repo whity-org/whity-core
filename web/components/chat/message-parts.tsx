@@ -67,6 +67,11 @@ export interface MessageActions {
   onVote?: (m: ChatMessage, choices: number[]) => void;
   /** Mark the chat unread from here (WHIT-1498); absent where there is no read mark. */
   onUnread?: (m: ChatMessage) => void;
+  /** Keep a message for later, or be done with it (WHIT-1500). */
+  onSave?: (m: ChatMessage, keep: boolean) => void;
+  onRemind?: (m: ChatMessage) => void;
+  /** The messages this person keeps for later. */
+  saved?: ReadonlySet<number>;
   /** Reading without writing: a channel not joined, or an archived one. */
   readOnly?: boolean;
 }
@@ -364,6 +369,18 @@ function ActionBar({
             <DropdownMenuItem onSelect={() => actions.onUnread!(message)}>
               <Icon name="mail" size={16} />
               {t('msg.unread', 'Mark unread')}
+            </DropdownMenuItem>
+          )}
+          {actions.onSave && (
+            <DropdownMenuItem onSelect={() => actions.onSave!(message, !actions.saved?.has(message.id))}>
+              <Icon name={actions.saved?.has(message.id) ? 'check' : 'archive'} size={16} />
+              {actions.saved?.has(message.id) ? t('msg.unsave', 'Remove from Later') : t('msg.save', 'Save for later')}
+            </DropdownMenuItem>
+          )}
+          {actions.onRemind && (
+            <DropdownMenuItem onSelect={() => actions.onRemind!(message)}>
+              <Icon name="clock" size={16} />
+              {t('msg.remind', 'Remind me')}
             </DropdownMenuItem>
           )}
           {actions.onForward && (
@@ -741,6 +758,18 @@ function ActionSheet({
             <button type="button" className={row} onClick={() => run(() => actions.onUnread!(message))}>
               <Icon name="mail" size={20} />
               {t('msg.unread', 'Mark unread')}
+            </button>
+          )}
+          {actions.onSave && (
+            <button type="button" className={row} onClick={() => run(() => actions.onSave!(message, !actions.saved?.has(message.id)))}>
+              <Icon name={actions.saved?.has(message.id) ? 'check' : 'archive'} size={20} />
+              {actions.saved?.has(message.id) ? t('msg.unsave', 'Remove from Later') : t('msg.save', 'Save for later')}
+            </button>
+          )}
+          {actions.onRemind && (
+            <button type="button" className={row} onClick={() => run(() => actions.onRemind!(message))}>
+              <Icon name="clock" size={20} />
+              {t('msg.remind', 'Remind me')}
             </button>
           )}
           {actions.onTask && (

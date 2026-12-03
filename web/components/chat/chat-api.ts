@@ -4,7 +4,7 @@
  */
 
 import { deviceTimeZone } from '@whity/features/datetime';
-import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatFoundPage, ChatInbox, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReads, ChatState, ChatStatus, ChatSections, ChatSummary, ChatLink } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatFoundPage, ChatInbox, ChatLater, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReads, ChatState, ChatStatus, ChatSections, ChatSummary, ChatLink } from '@/lib/chat-wire';
 
 /** What can be changed about a channel; the server decides who may change what. */
 export interface ChannelChanges {
@@ -156,6 +156,17 @@ export function chatApi(api: ApiClient) {
     clearStatus: () => call<{ statuses: ChatStatus[] }>(api, '/api/v1/chat/status', { method: 'DELETE' }),
     keywords: () => call<{ keywords: string[] }>(api, '/api/v1/chat/keywords'),
     setKeywords: (keywords: string[]) => call<{ keywords: string[] }>(api, '/api/v1/chat/keywords', json('PUT', { keywords })),
+    // For later (WHIT-1500): saved messages, reminders, send later and drafts.
+    later: () => call<ChatLater>(api, '/api/v1/chat/later'),
+    save: (messageId: number, remindAt: string | null) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/saved`, json('PUT', { remind_at: remindAt })),
+    unsave: (messageId: number) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/saved`, { method: 'DELETE' }),
+    schedule: (id: number, message: { body: string; at: string; mentions: ChatMention[]; thread_root?: number; also_to_chat?: boolean; attachments?: number[] }) =>
+      call<{ id: number }>(api, `/api/v1/chat/chats/${id}/scheduled`, json('POST', message)),
+    reschedule: (scheduledId: number, change: { body?: string; at?: string }) => call<unknown>(api, `/api/v1/chat/scheduled/${scheduledId}`, json('PATCH', change)),
+    cancelScheduled: (scheduledId: number) => call<unknown>(api, `/api/v1/chat/scheduled/${scheduledId}`, { method: 'DELETE' }),
+    sendScheduled: (scheduledId: number) => call<ChatMessage>(api, `/api/v1/chat/scheduled/${scheduledId}/send`, { method: 'POST' }),
+    draft: (id: number, threadRoot: number | null, draft: { text: string; mentions: ChatMention[] }) =>
+      call<unknown>(api, `/api/v1/chat/chats/${id}/draft`, json('PUT', { body: draft.text, mentions: draft.mentions, ...(threadRoot !== null ? { thread_root: threadRoot } : {}) })),
     layout: () => call<{ layout: ChatLayoutChoice; show_active?: boolean; sections?: ChatSections }>(api, '/api/v1/chat/preferences'),
     showActive: (shows: boolean) => call<unknown>(api, '/api/v1/chat/preferences', json('PUT', { show_active: shows })),
     setLayout: (layout: ChatLayoutChoice) => call<{ layout: ChatLayoutChoice }>(api, '/api/v1/chat/preferences', json('PUT', { layout })),

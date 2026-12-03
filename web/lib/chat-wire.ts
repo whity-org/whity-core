@@ -382,6 +382,61 @@ export interface ChatInbox {
   customers: boolean;
   /** Followed threads with new replies. */
   threads?: { unread: number };
+  later?: ChatLaterSummary;
+}
+
+/** What the list needs to know of what was put off (WHIT-1500). */
+export interface ChatLaterSummary {
+  /** Reminders that came and are not done. */
+  due: number;
+  /** Messages to send later that could not be sent. */
+  not_sent: number;
+  saved: { message_id: number; remind_at: string | null }[];
+  drafts: ChatDraftKept[];
+}
+
+/** A draft as the server keeps it, for every device. */
+export interface ChatDraftKept {
+  chat_id: number;
+  thread_root: number | null;
+  body: string;
+  mentions: ChatMention[];
+  updated_at: string;
+  /** In the Later view. */
+  chat?: ChatPlaceName;
+}
+
+export interface ChatPlaceName {
+  id: number;
+  type: string;
+  title: string;
+}
+
+/** A message saved for later, with a reminder still to come or one that came. */
+export interface ChatSaved {
+  message: ChatMessage;
+  chat: ChatPlaceName;
+  remind_at: string | null;
+  reminded_at: string | null;
+  saved_at: string;
+}
+
+export interface ChatScheduled {
+  id: number;
+  chat_id: number;
+  thread_root: number | null;
+  body: string;
+  files: number;
+  send_at: string;
+  /** Why it could not be sent; null while it waits. */
+  not_sent: string | null;
+  chat: ChatPlaceName;
+}
+
+export interface ChatLater {
+  saved: ChatSaved[];
+  scheduled: ChatScheduled[];
+  drafts: ChatDraftKept[];
 }
 
 /** A message found by searching every chat (WHIT-1498). */

@@ -73,6 +73,7 @@ final class ScheduleRunCommand implements CliCommand
     /**
      * @param \Closure(int): void|null $sleeper Idle sleeper (seconds); default sleep(), a no-op in tests.
      * @param (\Closure(): void)|null $syncPluginSchedules Reconciles plugins' declared schedules (WHIT-1031).
+     * @param (\Closure(): bool)|null $chatLaterDue Whether a chat reminder or scheduled message is due (WHIT-1500).
      * @param SchedulerHeartbeat|null $heartbeat Where each completed tick is recorded (WHIT-1013).
      */
     public function __construct(
@@ -85,13 +86,15 @@ final class ScheduleRunCommand implements CliCommand
         private ?\Whity\Core\Plugin\PluginRecords $pluginRecords = null,
         ?\Closure $syncPluginSchedules = null,
         ?SchedulerHeartbeat $heartbeat = null,
-        ?GlobalSettingsRepository $globals = null
+        ?GlobalSettingsRepository $globals = null,
+        private ?\Closure $chatLaterDue = null
     ) {
         $this->logger = $logger ?? new NullLogger();
         if ($schedules === null || $queue === null || $store === null || $jobs === null) {
             $database = Database::connect();
             $pdo = $database->getPdo();
             $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
+            $this->chatLaterDue ??= static fn (): bool => \Whity\Core\Chat\ChatLater::anythingDue($pdo);
             $this->pluginRecords ??= new \Whity\Core\Plugin\PluginRecords($pdo);
             $schedules ??= new ScheduledJobRepository($pdo);
             $syncPluginSchedules ??= $this->pluginScheduleSync($schedules);
@@ -363,6 +366,19 @@ final class ScheduleRunCommand implements CliCommand
                 'tenant_id' => 0,
                 'idempotency_key' => 'proposals-monthly-' . $now->format('Ym'),
             ]);
+        }
+
+        // WHIT-1500: chat reminders and messages to send later, in the minute they
+        // are due; most minutes have none.
+        try {
+            if ($this->chatLaterDue !== null && ($this->chatLaterDue)()) {
+                $this->queue->dispatch(\Whity\Core\Chat\ChatLaterJob::NAME, [], [
+                    'tenant_id' => 0,
+                    'idempotency_key' => 'chat-later-' . $bucket,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('[schedule:run] could not look for chat messages put off', ['error' => $e->getMessage()]);
         }
 
         // WHIT-1013: proof of life, due or not. A failed write must not fail the tick.

@@ -53,7 +53,7 @@ function generic(t: TranslateFn): string {
   return t('error.generic', 'Something went wrong with Chat. Please try again.');
 }
 
-function ViewHeader({ title, onBack, children }: { title: string; onBack: () => void; children?: ReactNode }) {
+export function ViewHeader({ title, onBack, children }: { title: string; onBack: () => void; children?: ReactNode }) {
   const t = useTranslation('chat');
   return (
     <header className="grid gap-3 border-b border-border px-4 py-3">
@@ -66,9 +66,9 @@ function ViewHeader({ title, onBack, children }: { title: string; onBack: () => 
   );
 }
 
-const chip = 'inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border px-3 text-sm max-sm:h-10 max-sm:text-base focus-visible:outline-2 focus-visible:outline-ring';
-const chipOn = 'border-primary-tint bg-primary-tint font-medium text-primary-tint-foreground';
-const chipOff = 'border-border hover:bg-muted';
+export const chip = 'inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border px-3 text-sm max-sm:h-10 max-sm:text-base focus-visible:outline-2 focus-visible:outline-ring';
+export const chipOn = 'border-primary-tint bg-primary-tint font-medium text-primary-tint-foreground';
+export const chipOff = 'border-border hover:bg-muted';
 
 interface Choice {
   id: number;
@@ -187,7 +187,7 @@ function DatesFilter({ after, before, onChange }: { after: string; before: strin
 }
 
 /** Where something was written: the chat, and that it was in a thread. */
-function Where({ title, inThread, t }: { title: string; inThread: boolean; t: TranslateFn }) {
+export function Where({ title, inThread, t }: { title: string; inThread: boolean; t: TranslateFn }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
       <bdi className="truncate">{title}</bdi>

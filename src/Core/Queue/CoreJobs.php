@@ -248,6 +248,46 @@ final class CoreJobs
                     ]);
                 },
             ), false);
+            // WHIT-1500: chat reminders and messages to send later. Internal: the scheduler queues it in a minute that has some.
+            $registry->register(\Whity\Core\Chat\ChatLaterJob::NAME, new \Whity\Core\Chat\ChatLaterJob(
+                static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings): \Whity\Core\Chat\ChatLater {
+                    $notices = new NotificationDispatcher(
+                        new NotificationRepository($pdo),
+                        $transports,
+                        $calendarQueue,
+                        null,
+                        $calendarLogger,
+                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                    );
+                    $chats = new \Whity\Core\Chat\ChatRepository($pdo);
+                    $store = new \Whity\Core\Store\DatabaseSharedStore($pdo);
+                    $permissions = new \Whity\Core\RBAC\PermissionRegistry();
+                    $permissions->registerCorePermissions();
+                    $roles = new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $permissions, $calendarLogger);
+                    $chat = new \Whity\Core\Chat\ChatService(
+                        $chats,
+                        new \Whity\Core\Chat\ChatPushNotifier(
+                            $notices,
+                            $chats,
+                            new \Whity\Core\Notification\Push\PushSubscriptionRepository($pdo),
+                            $store,
+                            $calendarLogger,
+                            null,
+                            new \Whity\Core\Chat\ChatPersonal($pdo, new \Whity\Core\Delegation\AwayService($pdo)),
+                        ),
+                        $store,
+                        new \Whity\Core\Chat\ChatAttachments($pdo, \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal(
+                            $calendarSettings,
+                            $_ENV,
+                            getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage',
+                            $calendarLogger,
+                        )),
+                        isAdmin: static fn (int $tenantId, int $profileId): bool => $roles->hasPermissionForProfile($profileId, \Whity\Core\RBAC\CorePermissions::SETTINGS_WRITE, $tenantId),
+                    );
+
+                    return new \Whity\Core\Chat\ChatLater($pdo, $chat, $notices, $calendarLogger);
+                }
+            ), false);
             // WHIT-1339: settled audit rows into the hash chain. Internal: the scheduler queues it every five minutes.
             $registry->register(\Whity\Core\Audit\AuditSealJob::NAME, new \Whity\Core\Audit\AuditSealJob(new \Whity\Core\Audit\AuditSeals($pdo)), false);
             // WHIT-931: MCP idempotency keys older than a day. Internal: the scheduler queues it hourly.
