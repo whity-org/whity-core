@@ -224,12 +224,13 @@ final class ActivationService
             // never re-activate a device they already own.
             // #2683: serialize concurrent activations against the tenant row on
             // PostgreSQL so two redemptions cannot race past `devices.max`.
-            $ownTx = !$this->pdo->inTransaction();
+            $isPg = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+            $ownTx = $isPg && !$this->pdo->inTransaction();
             if ($ownTx) {
                 $this->pdo->beginTransaction();
             }
             try {
-                if ($this->allowance !== null && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                if ($this->allowance !== null && $isPg) {
                     $this->pdo->prepare('SELECT id FROM tenants WHERE id = ? FOR UPDATE')->execute([$tenantId]);
                 }
 
