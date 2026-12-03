@@ -112,6 +112,11 @@ final class TenantStorageConfigApiHandler
         if ($endpoint === '' || $region === '' || $bucket === '' || $accessKey === '') {
             return Response::error('endpoint, region, bucket and access_key are required', 422);
         }
+        foreach ([$endpoint, $region, $bucket, $accessKey] as $fieldVal) {
+            if (preg_match('/[\x00-\x1F\x7F]/', $fieldVal) === 1) {
+                return Response::error('Storage configuration fields must not contain control characters', 422);
+            }
+        }
         if (!$this->isHttpsUrl($endpoint)) {
             return Response::error('endpoint must be an https URL', 422);
         }

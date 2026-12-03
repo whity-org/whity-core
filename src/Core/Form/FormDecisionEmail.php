@@ -124,7 +124,8 @@ final class FormDecisionEmail
             return false;
         }
         $stmt = $this->db->prepare(
-            'SELECT s.submitted_by_profile_id, s.reference, f.name AS form_name, p.display_name
+            'SELECT s.submitted_by_profile_id, s.reference, f.name AS form_name,
+                    f.final_document_to_applicant, p.display_name
                FROM form_submissions s
                JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
                LEFT JOIN profiles p ON p.id = s.submitted_by_profile_id
@@ -135,6 +136,10 @@ final class FormDecisionEmail
         $profileId = is_array($row) && $row['submitted_by_profile_id'] !== null ? (int) $row['submitted_by_profile_id'] : null;
         if (!is_array($row) || $profileId === null || !$this->sender->gate()->allows($tenantId, $profileId, self::TYPE)) {
             return false;
+        }
+        // #2682: never email a confidential final PDF when the form keeps it from applicants.
+        if (!\Whity\Core\Db\DbBool::of($row['final_document_to_applicant'] ?? true)) {
+            $pdf = null;
         }
         $email = trim((string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? ''));
         if ($email === '') {

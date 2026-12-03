@@ -130,6 +130,9 @@ final class FeedRequestParser
         if ($filter === '') {
             return [];
         }
+        if (strlen($filter) > 2048) {
+            throw FeedQueryException::badRequest('$filter is too long (maximum 2048 characters).');
+        }
         $tokens = self::tokens($filter);
         $filters = [];
         $depth = 0;
@@ -141,8 +144,14 @@ final class FeedRequestParser
             if ($expectComparison) {
                 if ($token === '(') {
                     $depth++;
+                    if ($depth > 10) {
+                        throw FeedQueryException::badRequest('$filter nesting depth exceeds the maximum of 10.');
+                    }
                     $i++;
                     continue;
+                }
+                if (count($filters) >= 25) {
+                    throw FeedQueryException::badRequest('$filter exceeds the maximum of 25 conditions.');
                 }
                 if ($i + 2 >= $n) {
                     throw self::unsupported($dataset, $filter);

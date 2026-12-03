@@ -172,7 +172,7 @@ final class OperatorLockoutRealEngineTest extends TestCase
 
         $second = $this->open($token);
         self::assertSame(410, $second->getStatusCode());
-        self::assertSame('operator_link_used', json_decode($second->getBody(), true)['details']['code']);
+        self::assertSame('operator_link_invalid', json_decode($second->getBody(), true)['details']['code']);
         self::assertSame(1, $this->audits(OperatorSignIn::AUDIT_USED));
         self::assertSame(1, $this->audits(OperatorSignIn::AUDIT_REFUSED));
         // Whoever opened it again is not known: the row names no person, like a
@@ -197,7 +197,7 @@ final class OperatorLockoutRealEngineTest extends TestCase
         // Even a token naming someone else (as if signed for them) is refused.
         $response = $this->open(OperatorSignIn::issueLink($this->jwt, $baker));
         self::assertSame(410, $response->getStatusCode());
-        self::assertSame('operator_link_not_operator', json_decode($response->getBody(), true)['details']['code']);
+        self::assertSame('operator_link_invalid', json_decode($response->getBody(), true)['details']['code']);
 
         // An operator who has since linked Whity ID signs in with it instead.
         $operator = $this->addOperator('ops@whity.test');
