@@ -91,6 +91,8 @@ final class PaymentLedger
              ON CONFLICT (provider, external_reference) WHERE external_reference IS NOT NULL
              DO UPDATE SET
                  status = excluded.status,
+                 amount_minor = excluded.amount_minor,
+                 currency = excluded.currency,
                  failure_reason = excluded.failure_reason,
                  occurred_at = excluded.occurred_at,
                  raw_payload = excluded.raw_payload,
