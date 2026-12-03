@@ -3050,10 +3050,13 @@ $pluginLimitPacks = new \Whity\Core\Plugin\Workspace\PluginLimitPacks(
     static fn (): array => $pluginLoader->getPaidAccess(),
 );
 $entitlementService->usePluginPacks(static fn (int $tenantId): array => $pluginLimitPacks->packsFor($tenantId));
-// WHIT-1156: invitations ask the plan's staff limit first, as `seats.enforcement` says.
-$invitationsHandler->useSeats(new \Whity\Core\Seat\SeatService($db->getPdo(), $entitlementService, $settingsService));
-// READINESS TM-14: adding a person directly holds to the same staff limit.
-$usersHandler->useSeats(new \Whity\Core\Seat\SeatService($db->getPdo(), $entitlementService, $settingsService));
+// WHIT-1156 / #2663: invitations, invitation acceptance, direct user adds, and
+// verified-domain auto-join all enforce the plan's staff limit (`members.max`).
+$seatService = new \Whity\Core\Seat\SeatService($db->getPdo(), $entitlementService, $settingsService);
+$invitationsHandler->useSeats($seatService);
+$invitationService->useSeats($seatService);
+$usersHandler->useSeats($seatService);
+$emailDomainPolicy->useSeats($seatService);
 // WHIT-1129 (SDK 1.108): packs set a workspace up through core's own routes,
 // as the person acting there, limited to WorkspaceSetup::ROUTES.
 $hostWorkspaceSetup = new \Whity\Core\Plugin\Workspace\HostWorkspaceSetup($router, $roleChecker);
@@ -7605,6 +7608,7 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
         // to be silent about (#889).
         new MembershipRepository($db->getPdo(), $hookManager),
         new \Whity\Core\Identity\TenantEmailDomainsRepository($db->getPdo()),
+        $seatService,
     ),
     $settingsService,
     (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),

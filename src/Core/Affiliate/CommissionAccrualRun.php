@@ -103,14 +103,18 @@ final class CommissionAccrualRun
             usort($payments, static fn (ReferredPayment $a, ReferredPayment $b): int
                 => $a->paidAt <=> $b->paidAt);
 
-            $referral = $this->openWindowIfNeeded($referral, $payments[0]);
+            $isActive = \Whity\Core\Db\DbBool::of($referral['is_active'] ?? true);
+
+            if ($isActive) {
+                $referral = $this->openWindowIfNeeded($referral, $payments[0]);
+            }
 
             $windowEnd = $referral['window_ends_at'] === null
                 ? null
                 : new DateTimeImmutable((string) $referral['window_ends_at']);
 
             foreach ($payments as $payment) {
-                if ($payment->partiallyRefunded) {
+                if ($payment->partiallyRefunded && $isActive) {
                     // SURFACED, NEVER ACTED ON. Both available answers are
                     // wrong — see ReferredPayment::$partiallyRefunded — so the
                     // commission stands as accrued and a person is told which
@@ -125,17 +129,16 @@ final class CommissionAccrualRun
                     ]);
                 }
 
-                // THE REFUND CHECK COMES FIRST, BEFORE THE WINDOW. A clawback
-                // must not depend on a date: it finds its original by reference
-                // and reverses exactly what was accrued, so running it on a
-                // payment outside the window is already a no-op. Checking the
-                // window first looked equivalent and was not — the billing
-                // service CLEARS the payment date on a full refund, so a
-                // refunded payment arrives carrying a fallback date that can
-                // fall the wrong side of a boundary, and the commission would
-                // have stood forever on money that went back.
+                // THE REFUND CHECK COMES FIRST, BEFORE THE WINDOW AND BEFORE
+                // ACTIVE CHECK (#2683). A clawback must not depend on a date or
+                // whether the affiliate was later deactivated: it finds its
+                // original by reference and reverses exactly what was accrued.
                 if ($payment->refunded) {
                     $this->reverse($referral, $payment, $result);
+                    continue;
+                }
+
+                if (!$isActive) {
                     continue;
                 }
 
@@ -383,14 +386,12 @@ final class CommissionAccrualRun
         // @tenant-guard-ignore: this sweep has no tenant context by design — it is the job that FINDS which referred workspaces to read payments for, exactly as the billing run's dueSubscriptions() does; every read that follows binds the tenant id this returns.
         $statement = $this->pdo->prepare(
             'SELECT r.id, r.tenant_id, r.affiliate_id, r.first_paid_at, r.window_ends_at,
-                    a.commission_bp, a.window_months
+                    a.commission_bp, a.window_months, a.is_active
                FROM affiliate_referrals r
                JOIN affiliates a ON a.id = r.affiliate_id
-              WHERE a.is_active = :on
               ORDER BY r.id ASC
               LIMIT :limit'
         );
-        $statement->bindValue(':on', true, PDO::PARAM_BOOL);
         $statement->bindValue(':limit', max(1, $limit), PDO::PARAM_INT);
         $statement->execute();
 

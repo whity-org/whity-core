@@ -1,6 +1,6 @@
 # 46 · Connecting Whity to CRMs, ERPs and other business systems
 
-**Status: proposed, 3 December 2026 (WHIT-1490). Nothing here is built. Section 11 has the questions for the owner.** On 3 December 2026 the owner asked for Whity "to work with all industry standards... CRMs, ERPs, etc".
+**Status: decided by the owner on 3 December 2026 (WHIT-1490): "Accept all", every question in section 11 as recommended.** The register rows are CN.1–CN.7. Nothing here is built yet. On 3 December 2026 the owner asked for Whity "to work with all industry standards... CRMs, ERPs, etc".
 
 The answer has three layers, built in this order:
 
@@ -159,7 +159,7 @@ X1 comes first, because the others need a credential. X2, X4 and X7 can then run
 
 **Proven end to end:** CI runs a small outside system that makes a contact with a key, receives the signed webhook, checks the signature, reads the record back, and is refused another workspace's record. Each connector is also tried against the real product's developer account before release.
 
-## 11. Questions for the owner
+## 11. Questions for the owner (all accepted as recommended, 3 December 2026)
 
 1. **Open platform first?** **Recommended: yes.** API keys, webhooks, and Zapier, Make and n8n before any named connector.
 2. **What is paid?** **Recommended:** API keys, webhooks, files, import presets, SCIM and the automation-tool apps are core and free. Connectors that call an outside product are paid plugins, per workspace (BM.14, BM.16). API calls count on the meter, which only warns for now.

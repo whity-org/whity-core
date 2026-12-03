@@ -545,8 +545,12 @@ final class SubscriptionBillingRun
 
     private function setting(int $tenantId, string $key, string $fallback): string
     {
-        $effective = $this->settings->effective($tenantId);
-        $value = $effective[$key] ?? null;
+        // #2664: platform billing terms (tax rate, payment terms, invoice format,
+        // seller identity) are global-only — never allow tenant overrides to alter
+        // tax calculation or defer dunning.
+        unset($tenantId);
+        $global = $this->settings->getGlobal();
+        $value = $global[$key] ?? null;
 
         if (is_string($value) && $value !== '') {
             return $value;
