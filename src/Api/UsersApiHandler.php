@@ -285,6 +285,9 @@ class UsersApiHandler
         int $ownerTenantId,
         string $message = 'This person has access you do not hold, so you may not modify their account'
     ): ?Response {
+        if ($this->grantGuard === null) {
+            return null;
+        }
         $actor = $request->user;
         $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
             ? $actor->profile_id
@@ -303,9 +306,6 @@ class UsersApiHandler
             }
         }
 
-        if ($this->grantGuard === null) {
-            return null;
-        }
         if ($actorId === null) {
             return RoleGrantGuard::refusal([], $message);
         }
@@ -1075,7 +1075,7 @@ class UsersApiHandler
                     if ($tooLong = InputLimits::firstViolation(['email' => [$candidateEmail, InputLimits::NAME_MAX]])) {
                         return $tooLong;
                     }
-                    if (filter_var($candidateEmail, FILTER_VALIDATE_EMAIL) === false) {
+                    if (!\Whity\Http\Validation\Field::isEmail($candidateEmail)) {
                         return Response::error('Invalid email format', 400);
                     }
                     // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); UNIQUE(email)
