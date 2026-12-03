@@ -67,6 +67,32 @@ export const fetchBranding = cache(async (): Promise<Record<string, unknown> | n
   }
 });
 
+/**
+ * Host-only branding fetch without user cookies (#2676).
+ * Used by publicly cacheable endpoints (`/manifest.webmanifest`, `/app-icon/*`)
+ * so an authenticated user's session cookie can never poison a shared CDN cache
+ * with private tenant branding.
+ */
+export const fetchPublicBranding = cache(async (): Promise<Record<string, unknown> | null> => {
+  try {
+    const h = await headers();
+    const host = trustedForwardedHostFrom(h);
+
+    const res = await fetch(`${backendUrl()}/api/v1/branding`, {
+      headers: {
+        ...(host !== null ? { 'X-Forwarded-Host': host } : {}),
+      },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: unknown };
+    const d = body?.data;
+    return typeof d === 'object' && d !== null && !Array.isArray(d) ? (d as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+});
+
 /** Resolve effective branding server-side. */
 export const getBranding = cache(async (): Promise<Branding> => {
   const d = await fetchBranding();

@@ -1,4 +1,4 @@
-import { getAppInstall } from '@/lib/pwa/app-install';
+import { getPublicAppInstall } from '@/lib/pwa/app-install';
 import { buildManifest, manifestLang } from '@/lib/pwa/shared';
 import { pwaScope } from '@/lib/pwa/scope';
 
@@ -13,7 +13,7 @@ import { pwaScope } from '@/lib/pwa/scope';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request): Promise<Response> {
-  const install = await getAppInstall();
+  const install = await getPublicAppInstall();
   if (install.state !== 'on') {
     return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
