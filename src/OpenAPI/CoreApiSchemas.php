@@ -7602,6 +7602,12 @@ final class CoreApiSchemas
                 'last_used_at' => self::str(true),
                 'created_at' => self::str(),
             ], ['id', 'name', 'prefix', 'made_by', 'last_used_at', 'created_at']),
+            'ChatChannelEventsResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
+                'name' => self::str() + ['description' => 'Such as deal.won.'],
+                'group' => ['type' => 'string', 'enum' => ['sales', 'money', 'stock']],
+                'on' => self::bool(),
+            ], ['name', 'group', 'on'])]),
+            'ChatChannelEventsRequest' => self::object(['events' => ['type' => 'array', 'items' => self::str(), 'description' => 'All the events to post; the others are turned off.']], ['events']),
             'ChatWebhooksResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('ChatWebhook')]),
             'ChatWebhookRequest' => self::object(['name' => self::str() + ['description' => 'At most 60 characters.']], ['name']),
             'ChatWebhookMadeResponse' => self::dataEnvelope(self::object([
@@ -7635,6 +7641,7 @@ final class CoreApiSchemas
                     'id' => self::int(),
                     'author_name' => self::str(),
                     'body' => self::str() + ['description' => 'The first 160 characters; empty when it was deleted.'],
+                    'posted' => self::str(true),
                     'deleted' => self::bool(),
                 ], ['id', 'author_name', 'body', 'deleted']), ['type' => 'null']]],
                 'thread_root_id' => ['oneOf' => [self::int(), ['type' => 'null']], 'description' => 'Set on a reply in a thread: the message it is under.'],
@@ -7653,6 +7660,7 @@ final class CoreApiSchemas
                 'attachments' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatAttachment'), 'description' => 'Photos (an album when several), videos, files and voice (UC.10).'],
                 'block' => ['oneOf' => [SchemaBuilder::ref('ChatBlock'), ['type' => 'null']], 'description' => 'A poll, or a Whity record with its live status (UC.5).'],
                 'preview' => ['oneOf' => [SchemaBuilder::ref('ChatPreview'), ['type' => 'null']], 'description' => 'What the first link in the message is about.'],
+                'posted' => self::str(true) + ['description' => 'A Whity event the channel asked for, such as deal.won (WHIT-1504); the body is its name in English.'],
                 'forwarded_from' => self::str(true) + ['description' => 'Forwarded from another chat: who wrote it there (UC.9).'],
                 'pinned' => self::bool(),
                 'edited' => self::bool(),
@@ -15237,6 +15245,22 @@ final class CoreApiSchemas
                     403 => self::errorResponse('You can\'t write there'),
                     422 => self::errorResponse('Empty, too long, or not a later time'),
                 ] + $notFound + self::authErrors(),
+            ]),
+            // Whity events in a channel (WHIT-1504).
+            self::ungatedRoute('GET', '/api/chat/chats/{id:\d+}/events', [
+                'mcp' => $personOnly,
+                'summary' => 'The Whity events a channel you look after can post',
+                'description' => 'Those about records you may see yourself, and any others that are on.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('The events, and which are on', 'ChatChannelEventsResponse'), 403 => self::errorResponse('You don\'t look after it')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/chats/{id:\d+}/events', [
+                'mcp' => $personOnly,
+                'summary' => 'Choose which Whity events a channel posts',
+                'description' => 'Each post says only what happened; the card under it shows each reader what they may see of the record.',
+                'tags' => ['chat'],
+                'request' => 'ChatChannelEventsRequest',
+                'responses' => [200 => self::jsonResponse('The events, and which are on', 'ChatChannelEventsResponse'), 403 => self::errorResponse('You don\'t look after it, or may not see what an event is about'), 409 => self::errorResponse('The channel is archived'), 422 => self::errorResponse('Not one of the events')] + $notFound + self::authErrors(),
             ]),
             // Incoming webhooks (WHIT-1501).
             self::ungatedRoute('GET', '/api/chat/chats/{id:\d+}/webhooks', [

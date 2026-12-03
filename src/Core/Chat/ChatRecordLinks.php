@@ -74,6 +74,14 @@ final class ChatRecordLinks
         return null;
     }
 
+    /** @return array{kind: string, id: int, href: string}|null the record's own page */
+    public static function link(string $kind, int $id): ?array
+    {
+        $page = array_search($kind, self::PAGES, true);
+
+        return $page === false || $id <= 0 ? null : ['kind' => $kind, 'id' => $id, 'href' => $page . $id];
+    }
+
     /**
      * The card for this person.
      *

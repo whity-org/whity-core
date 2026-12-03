@@ -4330,6 +4330,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/chats/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Whity events a channel you look after can post
+         * @description Those about records you may see yourself, and any others that are on.
+         */
+        get: operations["get_api_v1_chat_chats_id_events"];
+        /**
+         * Choose which Whity events a channel posts
+         * @description Each post says only what happened; the card under it shows each reader what they may see of the record.
+         */
+        put: operations["put_api_v1_chat_chats_id_events"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/chats/{id}/focus": {
         parameters: {
             query?: never;
@@ -22388,6 +22412,19 @@ export interface components {
             joined: boolean;
             people_count: number;
         };
+        ChatChannelEventsRequest: {
+            /** @description All the events to post; the others are turned off. */
+            events: string[];
+        };
+        ChatChannelEventsResponse: {
+            data: {
+                /** @description Such as deal.won. */
+                name: string;
+                /** @enum {string} */
+                group: "sales" | "money" | "stock";
+                on: boolean;
+            }[];
+        };
         ChatChannelInfo: {
             topic: string;
             /**
@@ -22767,6 +22804,7 @@ export interface components {
                 author_name: string;
                 /** @description The first 160 characters; empty when it was deleted. */
                 body: string;
+                posted?: string | null;
                 deleted: boolean;
             } | null;
             /** @description Set on a reply in a thread: the message it is under. */
@@ -22790,6 +22828,8 @@ export interface components {
             block?: components["schemas"]["ChatBlock"] | null;
             /** @description What the first link in the message is about. */
             preview?: components["schemas"]["ChatPreview"] | null;
+            /** @description A Whity event the channel asked for, such as deal.won (WHIT-1504); the body is its name in English. */
+            posted?: string | null;
             /** @description Forwarded from another chat: who wrote it there (UC.9). */
             forwarded_from?: string | null;
             pinned?: boolean;
@@ -58484,6 +58524,171 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_chat_chats_id_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events, and which are on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannelEventsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You don't look after it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chat not found, or you are not in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_chat_chats_id_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatChannelEventsRequest"];
+            };
+        };
+        responses: {
+            /** @description The events, and which are on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannelEventsResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description You don't look after it, or may not see what an event is about */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chat not found, or you are not in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The channel is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the events */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

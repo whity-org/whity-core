@@ -131,6 +131,14 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - Plugins add commands with `Contribute\PluginChatCommandsInterface` (SDK 1.191): each runs one of the plugin's own routes under the plugin's own permission, as the person. The plugin gets what was typed and which chat, never its messages or people. Its answer is shown to that person only, and they may send it as their own message.
 - If the plugins' commands can't be read just then, words that look like a command are not sent to the chat.
 
+**Built in WHIT-1504** (Whity events in a channel; on screen **What Whity posts here**, in a channel's details):
+
+- The people who look after a channel choose from 17 events about sales, money, stock and buying. They can choose only events about records they may see themselves. What is chosen belongs to the channel and goes on when they leave.
+- A post says only what happened, such as "Deal won", in each reader's language. The record's card is under it for people who may open the record, and is left out for everyone else.
+- The events are `Whity\Core\Events\PublicEvents`, the first part of section 46's public catalogue (X2). Each has a name of its own and follows something that already happened. To add one, add it there and give it words in `channel-news.tsx`.
+- Posts come from the outbox, so they show within half a minute, and an event delivered twice is posted once. A channel takes 60 a minute; more than that, as in an import, is left out.
+- A proposal's phases are quotes underneath, so accepting one posts the proposal's event and not the quote's as well.
+
 ## 7. Calls, history and moving in (W6)
 
 - **Calls:** a Call button makes a meeting link through the workspace's meeting tool and posts it. Whity does not build its own calling.

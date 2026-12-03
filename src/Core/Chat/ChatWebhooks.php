@@ -38,7 +38,7 @@ final class ChatWebhooks
     /** @return list<array<string, mixed>> */
     public function list(int $tenantId, ChatViewer $viewer, int $chatId): array
     {
-        $this->managed($tenantId, $viewer, $chatId);
+        $this->chat->lookedAfter($tenantId, $viewer, $chatId);
         $stmt = $this->db->prepare(
             'SELECT w.id, w.name, w.prefix, w.last_used_at, w.created_at, w.created_by_profile_id, p.display_name AS made_by
                FROM chat_webhooks w LEFT JOIN profiles p ON p.id = w.created_by_profile_id
@@ -59,7 +59,7 @@ final class ChatWebhooks
     /** @return array{id: int, name: string, secret: string} the only time the secret exists */
     public function create(int $tenantId, ChatViewer $viewer, int $chatId, string $name): array
     {
-        $chat = $this->managed($tenantId, $viewer, $chatId);
+        $chat = $this->chat->lookedAfter($tenantId, $viewer, $chatId);
         if ($chat['archived_at'] !== null) {
             throw new ChatException('This channel is archived. Bring it back to change it.', 409);
         }
@@ -91,7 +91,7 @@ final class ChatWebhooks
     /** Its address stops working at once; what it posted stays. */
     public function delete(int $tenantId, ChatViewer $viewer, int $chatId, int $id): void
     {
-        $chat = $this->managed($tenantId, $viewer, $chatId);
+        $chat = $this->chat->lookedAfter($tenantId, $viewer, $chatId);
         $stmt = $this->db->prepare('DELETE FROM chat_webhooks WHERE tenant_id = :tid AND conversation_id = :cid AND id = :id RETURNING name');
         $stmt->execute([':tid' => $tenantId, ':cid' => $chatId, ':id' => $id]);
         $name = $stmt->fetchColumn();
@@ -138,17 +138,6 @@ final class ChatWebhooks
             ->execute([':tid' => $webhook['tenant_id'], ':id' => $webhook['id']]);
 
         return $id;
-    }
-
-    /** @return array<string, mixed> the channel, when the viewer looks after it */
-    private function managed(int $tenantId, ChatViewer $viewer, int $chatId): array
-    {
-        [$chat] = $this->chat->channel($tenantId, $viewer, $chatId);
-        if (!$this->chat->managesChannel($tenantId, $viewer, $chat)) {
-            throw new ChatException('Only the person who made this channel and the admins can do that.', 403);
-        }
-
-        return $chat;
     }
 
     /** @param array<string, mixed> $chat */

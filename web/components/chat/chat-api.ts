@@ -4,7 +4,7 @@
  */
 
 import { deviceTimeZone } from '@whity/features/datetime';
-import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatCommandAnswer, ChatFoundPage, ChatInbox, ChatLater, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatPluginCommand, ChatReads, ChatState, ChatStatus, ChatSections, ChatSummary, ChatLink, ChatWebhook, ChatWebhookMade } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatChannelEvent, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatCommandAnswer, ChatFoundPage, ChatInbox, ChatLater, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatPluginCommand, ChatReads, ChatState, ChatStatus, ChatSections, ChatSummary, ChatLink, ChatWebhook, ChatWebhookMade } from '@/lib/chat-wire';
 
 /** What can be changed about a channel; the server decides who may change what. */
 export interface ChannelChanges {
@@ -189,6 +189,8 @@ export function chatApi(api: ApiClient) {
       call<ChatDetail>(api, '/api/v1/chat/chats', json('POST', { type: 'channel', title, topic, visibility, people })),
     joinChannel: (id: number) => call<ChatDetail>(api, `/api/v1/chat/chats/${id}/join`, { method: 'POST' }),
     changeChannel: (id: number, changes: ChannelChanges) => call<ChatDetail>(api, `/api/v1/chat/chats/${id}`, json('PATCH', changes)),
+    channelEvents: (id: number) => call<ChatChannelEvent[]>(api, `/api/v1/chat/chats/${id}/events`),
+    setChannelEvents: (id: number, events: string[]) => call<ChatChannelEvent[]>(api, `/api/v1/chat/chats/${id}/events`, json('PUT', { events })),
     webhooks: (id: number) => call<ChatWebhook[]>(api, `/api/v1/chat/chats/${id}/webhooks`),
     addWebhook: (id: number, name: string) => call<ChatWebhookMade>(api, `/api/v1/chat/chats/${id}/webhooks`, json('POST', { name })),
     deleteWebhook: (id: number, webhook: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/webhooks/${webhook}`, { method: 'DELETE' }),

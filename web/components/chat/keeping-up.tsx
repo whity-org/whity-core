@@ -24,6 +24,7 @@ import { useLivePoll } from '@/lib/live-updates';
 import { cn } from '@/lib/utils';
 import type { ChatFollowedThread, ChatFound, ChatInboxItem, ChatMessage } from '@/lib/chat-wire';
 import { attachmentsLine } from './attachments';
+import { messageWords } from './channel-news';
 import { chatErrorText, type ChatApi, type SearchAsked } from './chat-api';
 import { chatTitle } from './channels';
 import { Marked } from './message-parts';
@@ -352,7 +353,7 @@ export function SearchEverywhere({
                     <span className="text-sm font-medium">{m.author.name}</span>
                     {m.body !== '' && (
                       <span dir="auto" className="line-clamp-3 text-start text-base break-words">
-                        <Marked text={snippetAround(plainChatText(m.body), found.words)} words={found.words} />
+                        <Marked text={snippetAround(plainChatText(messageWords(m, t)), found.words)} words={found.words} />
                       </span>
                     )}
                     {m.files.map((f, i) => (
@@ -380,7 +381,7 @@ export function SearchEverywhere({
 }
 
 function ThreadLine({ m, t }: { m: ChatMessage; t: TranslateFn }) {
-  const words = m.deleted ? t('msg.deleted', 'This message was deleted') : plainChatText(m.body) || (m.block?.type === 'poll' ? m.block.question : (m.block?.title ?? attachmentsLine(t, m.attachments)));
+  const words = m.deleted ? t('msg.deleted', 'This message was deleted') : plainChatText(messageWords(m, t)) || (m.block?.type === 'poll' ? m.block.question : (m.block?.title ?? attachmentsLine(t, m.attachments)));
   return (
     <span className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2">
       <Avatar name={m.author?.name ?? ''} size={24} />
