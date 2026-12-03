@@ -756,6 +756,7 @@
         "inbox.notices.unread": "Unread",
         "inbox.notices.what": "What",
         "inbox.notices.when": "When",
+        "inbox.source.customerProposals": "Proposals",
         "inbox.source.documentRouting": "Documents awaiting you",
         "inbox.source.heldLines": "Agents waiting in chats",
         "inbox.source.messages": "Conversations assigned to you",

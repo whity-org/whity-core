@@ -8,6 +8,7 @@ use Whity\Core\Branding\BrandingService;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Proposals\ProposalAnswers;
 use Whity\Core\Proposals\ProposalsRejectedException;
+use Whity\Core\Proposals\SetupLinks;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimitRule;
 use Whity\Core\RateLimit\RateLimits;
@@ -21,7 +22,8 @@ use Whity\Http\JsonBody;
  * The customer's proposal, by the link the business sent (WHIT-1480, design
  * section 44 §10, PQ.18-PQ.21): reading it, its PDF, and accepting or
  * declining each phase. No account is needed; the link is the key. The scope
- * link, from the PDF's QR, opens only what each option includes.
+ * link, from the PDF's QR, opens only what each option includes. The link to a
+ * template's questions (WHIT-1488) opens them, and takes the answers once.
  *
  * Every read and answer counts against the caller's address.
  */
@@ -35,6 +37,7 @@ final class PublicProposalsApiHandler
         private readonly SharedStoreInterface $store,
         private readonly ?BrandingService $branding,
         private readonly \Closure $workspaceName,
+        private readonly ?SetupLinks $setups = null,
     ) {
     }
 
@@ -86,6 +89,22 @@ final class PublicProposalsApiHandler
         });
     }
 
+    /** @param array<string, string> $params */
+    public function questions(Request $request, array $params): Response
+    {
+        return $this->open($request, $params, 'questions', RateLimits::publicQuoteViewPerAddress(), fn (int $tenantId, int $id): Response => $this->page(
+            $tenantId, $this->setups?->page($tenantId, $id) ?? []
+        ), true);
+    }
+
+    /** @param array<string, string> $params */
+    public function answerQuestions(Request $request, array $params): Response
+    {
+        return $this->open($request, $params, 'answer', RateLimits::publicQuoteAnswerPerAddress(), fn (int $tenantId, int $id): Response => $this->page(
+            $tenantId, $this->setups?->answer($tenantId, $id, JsonBody::parsed($request)) ?? []
+        ), true);
+    }
+
     /** @param array<string, mixed> $view */
     private function page(int $tenantId, array $view): Response
     {
@@ -102,9 +121,9 @@ final class PublicProposalsApiHandler
 
     /**
      * @param array<string, string> $params
-     * @param callable(int, int): Response $work workspace, proposal
+     * @param callable(int, int): Response $work workspace, and the proposal or the questions the link opens
      */
-    private function open(Request $request, array $params, string $what, RateLimitRule $rule, callable $work): Response
+    private function open(Request $request, array $params, string $what, RateLimitRule $rule, callable $work, bool $questions = false): Response
     {
         try {
             $ip = ClientIp::fromRequest($request);
@@ -112,7 +131,8 @@ final class PublicProposalsApiHandler
             if ($limited !== null) {
                 return $limited;
             }
-            $found = $this->answers->byToken((string) ($params['token'] ?? ''), $what === 'scope');
+            $token = (string) ($params['token'] ?? '');
+            $found = $questions ? $this->setups?->byToken($token) : $this->answers->byToken($token, $what === 'scope');
             if ($found === null) {
                 return Response::error(self::LINK_INVALID, 404);
             }
@@ -120,7 +140,7 @@ final class PublicProposalsApiHandler
                 TenantContext::setTenantId($found['tenant_id']);
             }
 
-            return $work($found['tenant_id'], $found['proposal_id']);
+            return $work($found['tenant_id'], $found['setup_id'] ?? $found['proposal_id']);
         } catch (ProposalsRejectedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {

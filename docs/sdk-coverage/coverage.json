@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.189.0",
+    "sdk_version": "1.190.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -185,6 +185,10 @@
                 {
                     "what": "The proposals.phase.delivered event, when a person marks an accepted phase as delivered; a proposal's Taskaat tasks in Proposals\\Calibration::project()",
                     "since": "1.189"
+                },
+                {
+                    "what": "A template's questions in Proposals\\Catalog, answers to them in Proposals\\Proposals::createDraft(), and the proposals.setup.answered event when a customer answered from a link",
+                    "since": "1.190"
                 }
             ],
             "missing": [

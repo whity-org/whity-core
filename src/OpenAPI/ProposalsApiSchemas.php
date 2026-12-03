@@ -30,7 +30,7 @@ final class ProposalsApiSchemas
         $read = 'proposals:read';
         $write = 'proposals:catalog';
 
-        return array_merge(self::proposalRoutes(), self::rateRoutes(), self::publicRoutes(), [
+        return array_merge(self::proposalRoutes(), self::rateRoutes(), self::setupRoutes(), self::publicRoutes(), [
             self::route('GET', '/api/proposals/catalogs', $read, [
                 'summary' => 'List proposal catalogs',
                 'description' => 'What the business offers in proposals, one catalog per line of business, with its currency, pricing rules and how many options it has.',
@@ -386,6 +386,47 @@ final class ProposalsApiSchemas
     }
 
     /**
+     * A template's questions, sent to customers (WHIT-1488).
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function setupRoutes(): array
+    {
+        $tags = ['proposals'];
+        $base = '/api/proposals/setups';
+        $one = self::data(SchemaBuilder::ref('ProposalSetup'));
+        $sent = self::object(['data' => SchemaBuilder::ref('ProposalSetup'), 'link' => self::str() + ['description' => 'The customer\'s link, shown once.'], 'emailed' => self::bool()], ['data', 'link', 'emailed']);
+        $over = [404 => self::error('Not found'), 409 => self::error('The customer has already answered, or it was withdrawn')];
+
+        return [
+            self::route('GET', $base, 'proposals:read', [
+                'summary' => 'List the questions customers haven\'t answered',
+                'description' => 'Newest first. One whose link has expired is here too, for a new link.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The questions', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalSetup')]], ['data']))] + self::auth(),
+            ]),
+            self::route('POST', $base, 'proposals:write', [
+                'summary' => 'Send a template\'s questions to a customer',
+                'description' => 'Makes a link that works for 14 days without an account, and emails it when the customer has an address. The answers make a draft for you to check; nothing is sent by itself.',
+                'tags' => $tags, 'request' => 'ProposalSetupRequest',
+                'responses' => [201 => self::json('The questions and their link', $sent), 422 => self::error('The template has no questions, or the customer is missing')] + self::auth(),
+            ]),
+            self::route('POST', $base . '/{id:\d+}/link', 'proposals:write', [
+                'summary' => 'Make a new link to a customer\'s questions',
+                'description' => 'Works for 14 days from now; the old link stops working.',
+                'tags' => $tags, 'request' => 'ProposalSetupLinkRequest',
+                'responses' => [200 => self::json('The questions and their link', $sent)] + $over + self::auth(),
+            ]),
+            self::route('POST', $base . '/{id:\d+}/withdraw', 'proposals:write', [
+                'summary' => 'Withdraw questions sent to a customer',
+                'description' => 'Their link stops working.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The questions', $one)] + $over + self::auth(),
+            ]),
+        ];
+    }
+
+    /**
      * Working out the rate, and estimated against logged hours (WHIT-1484).
      *
      * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
@@ -598,8 +639,20 @@ final class ProposalsApiSchemas
                 'id' => self::int(), 'catalog_id' => self::int(), 'name' => self::str(), 'names' => $names, 'description' => $names,
                 'picks' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'minutes' => self::int(true)], ['key'])],
                 'terms' => $names, 'payment_terms' => $names, 'valid_days' => self::int(), 'deposit_bp' => self::deposit(), 'cost_inputs' => self::costInputs(),
-                'position' => self::int(), 'archived_at' => self::str(true),
-            ], ['id', 'catalog_id', 'name', 'names', 'picks', 'valid_days', 'deposit_bp', 'cost_inputs', 'archived_at']),
+                'questions' => self::questions($names), 'position' => self::int(), 'archived_at' => self::str(true),
+            ], ['id', 'catalog_id', 'name', 'names', 'picks', 'valid_days', 'deposit_bp', 'cost_inputs', 'questions', 'archived_at']),
+            'ProposalSetup' => self::object([
+                'id' => self::int(), 'title' => self::str(), 'template_id' => self::int(), 'template_names' => $names, 'contact_id' => self::int(), 'contact_name' => self::str(),
+                'contact_email' => self::str(), 'deal_id' => self::int(true), 'deal_title' => self::str(true), 'language' => self::str() + ['enum' => ['en', 'ar', 'both']],
+                'status' => self::str() + ['enum' => ['waiting', 'expired', 'withdrawn', 'answered']], 'expires_at' => self::str(), 'proposal_id' => self::int(true) + ['description' => 'The draft the answers made.'],
+                'created_by_name' => self::str(true), 'created_at' => self::str(),
+            ], ['id', 'title', 'template_id', 'template_names', 'contact_id', 'contact_name', 'contact_email', 'deal_id', 'deal_title', 'language', 'status', 'expires_at', 'proposal_id', 'created_by_name', 'created_at']),
+            'ProposalSetupRequest' => self::object([
+                'template_id' => self::int() + ['description' => 'A template with questions.'], 'contact_id' => self::int() + ['description' => 'The customer: a contact, a person or a company.'],
+                'deal_id' => self::int(true) + ['description' => 'The deal it belongs to; its customer is used when none is given.'], 'title' => self::str() + ['maxLength' => 200, 'description' => 'What the proposal is for.'],
+                'language' => self::str() + ['enum' => ['en', 'ar', 'both'], 'description' => 'The language of the questions and the proposal: en, ar, or both side by side on the PDF.'], 'email' => self::bool() + ['description' => 'Email the link to the customer; true by default.'],
+            ], ['template_id']),
+            'ProposalSetupLinkRequest' => self::object(['email' => self::bool() + ['description' => 'Email the new link to the customer; false by default.']], []),
             'ProposalTemplateRequest' => self::object(self::templateFields($text), ['name']),
             'ProposalTemplateUpdateRequest' => self::object(self::templateFields($text) + ['archived' => $archived], []),
             'ProposalPriceEntry' => self::object([
@@ -675,6 +728,17 @@ final class ProposalsApiSchemas
                 'summary' => 'Decline a phase of a proposal (public)', 'parameters' => [$token], 'request' => 'PublicProposalDecline',
                 'responses' => $page + $gone + [409 => self::error('Already answered, expired or withdrawn')],
             ]),
+            $public('GET', '/api/public/proposal-questions/{token:[a-f0-9]{64}}', [
+                'summary' => 'The questions a business asks before a proposal, by its link (public)', 'parameters' => [$token],
+                'responses' => [200 => self::json('The questions', self::data(SchemaBuilder::ref('PublicProposalQuestions')))] + $gone,
+            ]),
+            $public('POST', '/api/public/proposal-questions/{token:[a-f0-9]{64}}', [
+                'summary' => 'Answer the questions a business asks before a proposal (public)',
+                'description' => 'Once. The answers make a draft for the business; nothing is ordered.',
+                'parameters' => [$token], 'request' => 'PublicProposalQuestionsAnswer',
+                'responses' => [200 => self::json('Answered', self::data(SchemaBuilder::ref('PublicProposalQuestions')))] + $gone
+                    + [409 => self::error('`answered` already, or `questions_changed` since they were opened'), 422 => self::error('The name or a needed answer is missing')],
+            ]),
             $public('GET', '/api/public/proposal-scopes/{token:[a-f0-9]{64}}', [
                 'summary' => 'What a proposal includes, by the QR on its PDF (public)', 'description' => 'Only the scope: no prices and nothing about the customer.', 'parameters' => [$token],
                 'responses' => [200 => self::json('The scope', self::data(SchemaBuilder::ref('PublicProposalScope')))] + $gone,
@@ -698,7 +762,21 @@ final class ProposalsApiSchemas
         $totals = ['type' => 'array', 'items' => $total, 'description' => 'In the order they show, without those that are nothing.'];
         $head = ['number' => self::str(), 'title' => self::str(), 'status' => self::str(), 'language' => self::str() + ['enum' => ['en', 'ar', 'both']], 'sent_at' => self::str(true)];
 
+        $asked = self::object([
+            'key' => self::str(), 'text' => $names, 'hint' => $names, 'kind' => self::str() + ['enum' => ['one', 'several']], 'required' => self::bool(), 'animation' => self::str(true),
+            'answers' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'text' => $names, 'hint' => $names], ['key', 'text', 'hint'])],
+        ], ['key', 'text', 'hint', 'kind', 'required', 'animation', 'answers']);
+
         return [
+            'PublicProposalQuestions' => self::object([
+                'status' => self::str() + ['enum' => ['open', 'answered']], 'title' => self::str(), 'language' => self::str() + ['enum' => ['en', 'ar', 'both']], 'contact_name' => self::str(),
+                'expires_at' => self::str(), 'version' => self::str() + ['description' => 'Send it back with the answers.'],
+                'questions' => ['type' => 'array', 'items' => $asked, 'description' => 'Empty once answered.'], 'workspace' => $workspace,
+            ], ['status', 'title', 'language', 'contact_name', 'expires_at', 'version', 'questions', 'workspace']),
+            'PublicProposalQuestionsAnswer' => self::object([
+                'version' => self::str(), 'answers' => self::answers(), 'name' => self::str() + ['maxLength' => 200, 'description' => 'Who answered.'],
+                'note' => self::str() + ['maxLength' => 1000, 'description' => 'Anything else they want to say.'],
+            ], ['version', 'answers', 'name']),
             'PublicProposal' => self::object($head + [
                 'customer' => self::str(), 'contact_name' => self::str(), 'currency' => self::str(), 'valid_until' => self::str() + ['format' => 'date'], 'ask_signature' => self::bool(),
                 'phases' => ['type' => 'array', 'items' => self::object([
@@ -791,11 +869,16 @@ final class ProposalsApiSchemas
                 'running_costs' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalRunningCost'), 'description' => 'What the customer pays the providers; not in the total.'],
                 'cost_inputs' => self::costInputs(), 'cost_plan' => self::costPlan(), 'deposit_bp' => self::deposit(),
                 'change_of' => ['type' => 'object', 'nullable' => true, 'properties' => ['id' => self::int(), 'number' => self::str(), 'title' => self::str()], 'description' => 'The accepted proposal this is a change request to.'],
+                'setup' => ['nullable' => true, 'allOf' => [self::object([
+                    'answered_by' => self::str(true) + ['description' => 'The customer\'s name when they answered from a link; null when the team did.'], 'note' => self::str(),
+                    'questions' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'text' => $names, 'answers' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'text' => $names], ['key', 'text'])]], ['key', 'text', 'answers'])],
+                    'skipped' => ['type' => 'array', 'items' => self::str(), 'description' => 'Options an answer asked for that couldn\'t be added.'],
+                ], ['answered_by', 'note', 'questions', 'skipped'])], 'description' => 'The questions it was started from, as they were worded, with the answers.'],
                 'outdated' => self::object(['rate' => self::bool(), 'versions' => self::int()], ['rate', 'versions']) + ['description' => 'For a draft: whether a newer rate is approved, and how many options have a newer version.'],
                 'problems' => ['type' => 'array', 'items' => self::object(['code' => self::str(), 'message' => self::str()], ['code', 'message']), 'description' => 'For a draft: what stops it from going out.'],
                 'ready_to_send' => self::bool() + ['description' => 'True when it waited for approval and has it.'],
                 'sent_back' => self::bool() + ['description' => 'True when an approver sent a phase back.'],
-            ], array_merge($needed, ['catalog_name', 'catalog_names', 'deal_title', 'contact_email', 'rate_minor', 'tax_category', 'tax_bp', 'terms', 'payment_terms', 'notes', 'items', 'contracts', 'totals', 'running_costs', 'cost_inputs', 'cost_plan', 'deposit_bp', 'change_of', 'outdated', 'problems', 'ready_to_send', 'sent_back'])),
+            ], array_merge($needed, ['catalog_name', 'catalog_names', 'deal_title', 'contact_email', 'rate_minor', 'tax_category', 'tax_bp', 'terms', 'payment_terms', 'notes', 'items', 'contracts', 'totals', 'running_costs', 'cost_inputs', 'cost_plan', 'deposit_bp', 'change_of', 'setup', 'outdated', 'problems', 'ready_to_send', 'sent_back'])),
             'ProposalItem' => self::object([
                 'id' => self::int(), 'option_id' => self::int(), 'key' => self::str(), 'option_version_id' => self::int(), 'version' => SchemaBuilder::ref('ProposalOptionVersion'),
                 'group_id' => self::int(true), 'group_names' => $names, 'contract' => self::int() + ['description' => 'The `key` of the contract it belongs to.'],
@@ -835,6 +918,7 @@ final class ProposalsApiSchemas
             ], ['id', 'catalog_id', 'rate_minor', 'currency', 'status', 'note', 'approved_by_name', 'approved_at', 'worked_out', 'estimated', 'period_from', 'period_to']),
             'ProposalCreateRequest' => self::object([
                 'template_id' => self::int() + ['description' => 'Start from this template.'],
+                'answers' => self::answers(),
                 'from_proposal_id' => self::int() + ['description' => 'Start from this earlier proposal.'],
                 'change_request' => self::bool() + ['description' => 'A change to the accepted `from_proposal_id`: its customer and deal, and no options yet.'],
                 'catalog_id' => self::int() + ['description' => 'Start blank from this catalog.'],
@@ -977,8 +1061,32 @@ final class ProposalsApiSchemas
             'terms' => $text('The terms printed on the proposal.'),
             'payment_terms' => $text('How it is paid, such as 50% on accepting a phase and 50% on its delivery.'),
             'valid_days' => self::int() + ['minimum' => 1, 'maximum' => 365, 'description' => 'How many days a proposal from it is valid; 10 by default.'],
-            'deposit_bp' => self::deposit(), 'cost_inputs' => self::costInputs(),
+            'deposit_bp' => self::deposit(), 'cost_inputs' => self::costInputs(), 'questions' => self::questions($text('In English, Arabic or both.')),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $text
+     * @return array<string, mixed>
+     */
+    private static function questions(array $text): array
+    {
+        $keys = ['type' => 'array', 'items' => self::str()];
+
+        return ['type' => 'array', 'maxItems' => 20, 'description' => 'Asked before a proposal from it; each answer adds options or takes them out, by key. A later answer wins.', 'items' => self::object([
+            'key' => self::str() + ['description' => 'Given to it when left out.'], 'text' => $text, 'hint' => $text,
+            'kind' => self::str() + ['enum' => ['one', 'several'], 'description' => 'One answer, or several.'], 'required' => self::bool(),
+            'animation' => self::str(true) + ['description' => 'A short animation shown with it, by name.'],
+            'answers' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 12, 'items' => self::object([
+                'key' => self::str(), 'text' => $text, 'hint' => $text, 'add' => $keys + ['description' => 'Options it adds.'], 'remove' => $keys + ['description' => 'Options it takes out.'],
+            ], ['text'])],
+        ], ['text', 'answers'])];
+    }
+
+    /** @return array<string, mixed> */
+    private static function answers(): array
+    {
+        return ['type' => 'object', 'additionalProperties' => ['type' => 'array', 'items' => self::str()], 'description' => 'Answers to the template\'s questions: question key => the keys of the chosen answers.'];
     }
 
     /**

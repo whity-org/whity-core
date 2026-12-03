@@ -1653,6 +1653,14 @@
       "since": "0.2.29"
     },
     {
+      "path": "/proposal-questions/:token",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/proposal-scope/:token",
       "kind": "page",
       "area": "public",
@@ -1862,6 +1870,16 @@
     },
     {
       "path": "/sales/settings/catalog/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sales/settings/catalog/:id/templates/:templateId",
       "kind": "page",
       "area": "protected",
       "nav_ids": [

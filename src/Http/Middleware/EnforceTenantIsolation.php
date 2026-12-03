@@ -395,6 +395,7 @@ class EnforceTenantIsolation
         '#^/api/v1/public/proposals/[^/]+(/pdf)?$#',
         '#^/api/v1/public/proposals/[^/]+/phases/[0-9]{1,18}/(accept|decline)$#',
         '#^/api/v1/public/proposal-scopes/[^/]+$#',
+        '#^/api/v1/public/proposal-questions/[^/]+$#',
         '#^/api/v1/public/forms/[^/]+/uploads$#',
         '#^/api/v1/public/forms/[^/]+/submissions$#',
 

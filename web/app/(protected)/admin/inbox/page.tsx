@@ -223,7 +223,9 @@ function WaitingForMe() {
           ? t('inbox.source.proposals', 'Agents asking you')
           : source.key === 'chat_held_lines'
             ? t('inbox.source.heldLines', 'Agents waiting in chats')
-            : source.label;
+            : source.key === 'proposals'
+              ? t('inbox.source.customerProposals', 'Proposals')
+              : source.label;
   const activeSourceLabel = sourceList.find((s) => s.key === activeSource);
 
   /**

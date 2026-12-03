@@ -117,6 +117,36 @@ final class TradingEmails
     }
 
     /**
+     * A template's questions to a customer, before their proposal (WHIT-1488).
+     *
+     * @param array{title: string, customer: string, language: string, open_until: string} $setup
+     */
+    public function proposalQuestions(int $tenantId, string $to, array $setup, string $link): bool
+    {
+        if (!$this->enabled($tenantId, self::QUOTE)) {
+            return false;
+        }
+        $ar = $setup['language'] === 'both' ? $this->arabic($tenantId) : $setup['language'] === 'ar';
+        $workspace = $this->workspace($tenantId);
+        $until = self::date($setup['open_until'], $ar);
+
+        return $this->deliver($tenantId, $to, $ar, $ar
+            ? 'بضعة أسئلة من ' . $workspace . ' لإعداد عرضك'
+            : 'A few questions from ' . $workspace . ' for your proposal', new EmailContent(
+                heading: $setup['title'] !== '' ? $setup['title'] : ($ar ? 'ما الذي تحتاجه؟' : 'What do you need?'),
+                paragraphs: [$ar
+                    ? 'مرحبًا ' . $setup['customer'] . '، أجب عن بضعة أسئلة قصيرة لنُعدّ لك عرضًا يناسب ما تحتاجه. إجاباتك لا تُلزمك بشيء.'
+                    : 'Hello ' . $setup['customer'] . ', answer a few short questions and we will prepare a proposal that fits what you need. Your answers don\'t commit you to anything.'],
+                ctaLabel: $ar ? 'أجب عن الأسئلة' : 'Answer the questions',
+                ctaUrl: $link,
+                footnote: $ar ? 'تفضّل أن نتحدث؟ فقط ردّ على هذه الرسالة.' : 'Would you rather talk? Just reply to this email.',
+                preheader: $ar ? 'الرابط يعمل حتى ' . $until . '.' : 'The link works until ' . $until . '.',
+                notice: $this->notice($tenantId, $ar),
+                language: $ar ? 'ar' : 'en',
+            ));
+    }
+
+    /**
      * A quote to its customer.
      *
      * @param array{number: string, customer: string, what: string, total_minor: int, currency: string, valid_until: string} $quote

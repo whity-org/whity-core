@@ -6563,6 +6563,13 @@ $proposalAnswers = new \Whity\Core\Proposals\ProposalAnswers($proposals, $invent
     $proposalDealViewer,
     $proposalDelivery,
 ));
+// WHIT-1488: a template's questions, sent to a customer by link (design section 44 §12 P6).
+$proposalSetups = new \Whity\Core\Proposals\SetupLinks($inventoryDb, $proposalCatalog, $proposals, $hookManager);
+$proposalSetupsHandler = new \Whity\Api\ProposalSetupsApiHandler($proposalSetups, $proposalDelivery, $proposalDealViewer);
+$router->register('GET',    '/api/proposals/setups',                                      [$proposalSetupsHandler, 'list'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('POST',   '/api/proposals/setups',                                      [$proposalSetupsHandler, 'create'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/setups/{id:\d+}/link',                        [$proposalSetupsHandler, 'link'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/setups/{id:\d+}/withdraw',                    [$proposalSetupsHandler, 'withdraw'], null, null, CorePermissions::PROPOSALS_WRITE);
 $proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $proposalDealViewer, $proposalDelivery, $proposalAnswers, $proposalDocuments, $proposalActingAs);
 // WHIT-1484: the rate worked out from the books and the time log, and estimates that learn from finished work (design section 44 §7, §8).
 $proposalMay = static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId);
@@ -6587,7 +6594,10 @@ $publicProposalsHandler = new \Whity\Api\PublicProposalsApiHandler(
     new DatabaseSharedStore($db->getPdo()),
     $brandingService,
     static fn (int $tenantId): string => (new \Whity\Core\Branding\TenantHostRepository($db->getPdo()))->findNameById($tenantId) ?? '',
+    $proposalSetups,
 );
+$router->register('GET',    '/api/public/proposal-questions/{token:[a-f0-9]{64}}',                    [$publicProposalsHandler, 'questions'], null);
+$router->register('POST',   '/api/public/proposal-questions/{token:[a-f0-9]{64}}',                    [$publicProposalsHandler, 'answerQuestions'], null);
 $router->register('GET',    '/api/public/proposals/{token:[a-f0-9]{64}}',                             [$publicProposalsHandler, 'show'],    null);
 $router->register('GET',    '/api/public/proposals/{token:[a-f0-9]{64}}/pdf',                         [$publicProposalsHandler, 'pdf'],     null);
 $router->register('POST',   '/api/public/proposals/{token:[a-f0-9]{64}}/phases/{phaseId:\d+}/accept',  [$publicProposalsHandler, 'accept'],  null);
