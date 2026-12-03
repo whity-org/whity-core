@@ -6564,6 +6564,26 @@ $proposalAnswers = new \Whity\Core\Proposals\ProposalAnswers($proposals, $invent
     $proposalDelivery,
 ));
 $proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $proposalDealViewer, $proposalDelivery, $proposalAnswers, $proposalDocuments, $proposalActingAs);
+// WHIT-1484: the rate worked out from the books and the time log, and estimates that learn from finished work (design section 44 §7, §8).
+$proposalMay = static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId);
+$proposalCalibration = new \Whity\Core\Proposals\Calibration($inventoryDb, $proposalCatalog, $timeLog);
+\Whity\register_service(\Whity\Sdk\Proposals\Calibration::class, new \Whity\Core\Proposals\Host\HostCalibration($proposalCalibration)); // @phpstan-ignore-line
+$proposalRatesHandler = new \Whity\Api\ProposalRatesApiHandler($proposalRates, new \Whity\Core\Proposals\RateWorking($inventoryDb, $accountingFinancial->profitAndLoss(...)), $proposalCalibration, $proposalMay);
+$inboxSourceRegistry->registerCoreSource(\Whity\Core\Proposals\ProposalsInboxSource::KEY, new \Whity\Core\Proposals\ProposalsInboxSource($inventoryDb, $proposalCalibration, $proposalMay));
+foreach ([new \Whity\Core\TimeLog\TimeEntriesReportSource($inventoryDb, $serverLabels), new \Whity\Core\Proposals\ProposalsReportSource($inventoryDb, $serverLabels), new \Whity\Core\Proposals\ProposalHoursReportSource($inventoryDb, $serverLabels)] as $proposalReport) {
+    $reportSourceRegistry->registerCoreSource($proposalReport->key(), $proposalReport);
+}
+$router->register('GET',    '/api/proposals/catalogs/{id:\d+}/rate/working',              [$proposalRatesHandler, 'working'], null, null, CorePermissions::PROPOSALS_RATES);
+$router->register('POST',   '/api/proposals/catalogs/{id:\d+}/rate/working',              [$proposalRatesHandler, 'approveWorking'], null, null, CorePermissions::PROPOSALS_RATES);
+$router->register('PATCH',  '/api/proposals/catalogs/{id:\d+}/rate/setup',                [$proposalRatesHandler, 'saveSetup'], null, null, CorePermissions::PROPOSALS_RATES);
+$router->register('GET',    '/api/proposals/rates/{id:\d+}/working',                      [$proposalRatesHandler, 'rateWorking'], null, null, CorePermissions::PROPOSALS_RATES);
+$router->register('POST',   '/api/proposals/rates/{id:\d+}/approve',                      [$proposalRatesHandler, 'approveProposed'], null, null, CorePermissions::PROPOSALS_RATES);
+$router->register('POST',   '/api/proposals/rates/{id:\d+}/dismiss',                      [$proposalRatesHandler, 'dismissProposed'], null, null, CorePermissions::PROPOSALS_RATES);
+$router->register('GET',    '/api/proposals/calibration',                                 [$proposalRatesHandler, 'calibration'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('POST',   '/api/proposals/calibration/{id:\d+}/accept',                 [$proposalRatesHandler, 'acceptHours'], null, null, CorePermissions::PROPOSALS_RATES);
+$router->register('POST',   '/api/proposals/calibration/{id:\d+}/dismiss',                [$proposalRatesHandler, 'dismissHours'], null, null, CorePermissions::PROPOSALS_RATES);
+$router->register('GET',    '/api/proposals/{id:\d+}/hours',                              [$proposalRatesHandler, 'project'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('PATCH',  '/api/proposals/{id:\d+}/hours/{itemId:\d+}',                 [$proposalRatesHandler, 'finishItem'], null, null, CorePermissions::PROPOSALS_WRITE);
 $publicProposalsHandler = new \Whity\Api\PublicProposalsApiHandler(
     $proposalAnswers,
     new DatabaseSharedStore($db->getPdo()),

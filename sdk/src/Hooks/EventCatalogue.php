@@ -268,6 +268,8 @@ final class EventCatalogue
         'proposals.phase.declined.async' => ['group' => 'Proposals', 'kind' => 'queued', 'since' => '1.187'],
         'proposals.rate.approved' => ['group' => 'Proposals', 'kind' => 'observe', 'payload' => ['tenant_id', 'catalog_id', 'rate_id', 'rate_minor', 'currency', 'acting_profile_id'], 'async' => 'proposals.rate.approved.async', 'since' => '1.187', 'notes' => 'A person approved a new hourly rate for a proposal catalog (SDK 1.187).'],
         'proposals.rate.approved.async' => ['group' => 'Proposals', 'kind' => 'queued', 'since' => '1.187'],
+        'proposals.rate.proposed' => ['group' => 'Proposals', 'kind' => 'observe', 'payload' => ['tenant_id', 'catalog_id', 'rate_id', 'rate_minor', 'currency', 'current_rate_minor', 'period_from', 'period_to'], 'async' => 'proposals.rate.proposed.async', 'since' => '1.188', 'notes' => 'The monthly look found the hourly rate moved more than 5%, and a new one waits for a person (SDK 1.188).'],
+        'proposals.rate.proposed.async' => ['group' => 'Proposals', 'kind' => 'queued', 'since' => '1.188'],
         'calendar.commission.closed' => ['group' => 'Inventory', 'kind' => 'observe', 'payload' => ['tenant_id', 'close_id', 'from', 'to', 'acting_profile_id', 'lines'], 'async' => 'calendar.commission.closed.async', 'since' => '1.148', 'notes' => 'An owner closed a commission period (WHIT-1334). Carries `tenant_id`, `close_id`, `from`, `to`, `acting_profile_id` and `lines` (`profile_id`, `currency`, `bookings`, `sales_minor`, `commission_minor`).'],
         'calendar.commission.closed.async' => ['group' => 'Inventory', 'kind' => 'queued', 'since' => '1.148'],
         'accounting.entry.posting' => ['group' => 'Accounting', 'kind' => 'veto', 'payload' => ['tenant_id', 'journal', 'date', 'memo', 'source_type', 'source_id', 'acting_profile_id', 'reverses_entry_id', 'lines'], 'since' => '1.154', 'notes' => 'Before a journal entry posts, inside its transaction (SDK 1.154). Payload: `tenant_id`, `journal`, `date`, `memo`, `source_type`, `source_id`, `acting_profile_id`, `reverses_entry_id`, `lines` (`account_id`, `debit_minor`, `credit_minor`, `contact_id`, `ou_id`). Throw `HookVetoException` to refuse the entry.'],
@@ -334,13 +336,16 @@ final class EventCatalogue
         return array_keys(self::EVENTS);
     }
 
+    /** @return array{group: string, kind: string, vetoable?: bool, payload?: list<string>, async?: string, since: string, notes?: string} */
+    private static function entry(string $name): array
+    {
+        return self::EVENTS[$name];
+    }
+
     private static function build(string $name): EventInfo
     {
-        $entry = self::EVENTS[$name];
+        $entry = self::entry($name);
         $base = str_ends_with($name, '.async') ? substr($name, 0, -6) : null;
-        $payload = $entry['payload'] ?? [];
-        $async = $entry['async'] ?? null;
-        $notes = $entry['notes'] ?? '';
         $renamedFrom = self::renamedFrom()[$name] ?? null;
 
         return new EventInfo(
@@ -348,11 +353,11 @@ final class EventCatalogue
             $entry['group'],
             $entry['kind'],
             $entry['kind'] === self::VETO || ($entry['vetoable'] ?? false) === true,
-            is_array($payload) ? array_values(array_filter($payload, 'is_string')) : [],
-            is_string($async) ? $async : null,
+            $entry['payload'] ?? [],
+            $entry['async'] ?? null,
             $base !== null && isset(self::EVENTS[$base]) ? $base : null,
             $entry['since'],
-            is_string($notes) ? $notes : '',
+            $entry['notes'] ?? '',
             $renamedFrom,
         );
     }

@@ -207,6 +207,14 @@ final class CoreJobs
                     isset($GLOBALS['whity_services'][\Whity\Core\Hooks\HookManager::class]) ? \Whity\app(\Whity\Core\Hooks\HookManager::class) : null,
                 )
             ), false);
+            // WHIT-1484: once a month, the hourly rate and the usual hours looked at again. Internal.
+            $registry->register(\Whity\Core\Proposals\ProposalsMonthlyJob::NAME, new \Whity\Core\Proposals\ProposalsMonthlyJob(
+                static fn (): array => \Whity\Core\Proposals\ProposalsFactory::monthly(
+                    $pdo,
+                    $calendarSettings,
+                    isset($GLOBALS['whity_services'][\Whity\Core\Hooks\HookManager::class]) ? \Whity\app(\Whity\Core\Hooks\HookManager::class) : null,
+                )
+            ), false);
             // WHIT-1459: owners told, once, when a deal goes quiet. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Crm\DealsQuietJob::NAME, new \Whity\Core\Crm\DealsQuietJob(
                 static function () use ($pdo, $calendarSettings): array {

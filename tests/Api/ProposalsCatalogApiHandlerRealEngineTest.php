@@ -50,21 +50,25 @@ final class ProposalsCatalogApiHandlerRealEngineTest extends TestCase
         $constants = ['proposals:read' => 'PROPOSALS_READ', 'proposals:write' => 'PROPOSALS_WRITE', 'proposals:catalog' => 'PROPOSALS_CATALOG', 'proposals:rates' => 'PROPOSALS_RATES'];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $routes = array_values(array_filter(ProposalsApiSchemas::routes(), static fn (array $r): bool => !str_starts_with($r['path'], '/api/public/')));
-        self::assertCount(47, $routes);
+        self::assertCount(58, $routes);
         foreach ($routes as $route) {
             $key = $route['method'] . ' ' . $route['path'];
             // Section 44 §12: reading with proposals:read; the catalog, templates and price book change with proposals:catalog.
             $import = str_starts_with($route['path'], '/api/proposals/imports/');
             // Proposals change with proposals:write, and the rate with proposals:rates.
             $rate = str_ends_with($route['path'], '/rate');
+            // WHIT-1484: how the rate is made, and Calibration; both are decided with proposals:rates.
+            $making = str_contains($route['path'], '/hours') || preg_match('#/rate/(working|setup)$|^/api/proposals/(rates/|calibration)#', $route['path']) === 1;
             $own = $rate || preg_match('#^/api/proposals(/\{id:|$)#', $route['path']) === 1;
             $expected = match (true) {
+                $making && str_contains($route['path'], '/hours') => $route['method'] === 'GET' ? 'proposals:read' : 'proposals:write',
+                $making => $route['path'] === '/api/proposals/calibration' ? 'proposals:read' : 'proposals:rates',
                 ($route['method'] === 'GET' && !$import) || str_ends_with($route['path'], '/print') => 'proposals:read',
                 $rate => 'proposals:rates',
                 $own => 'proposals:write',
                 default => 'proposals:catalog',
             };
-            $handler = $import ? 'proposalImportHandler' : ($own ? 'proposalsHandler' : 'proposalsCatalogHandler');
+            $handler = $import ? 'proposalImportHandler' : ($making ? 'proposalRatesHandler' : ($own ? 'proposalsHandler' : 'proposalsCatalogHandler'));
             self::assertSame($expected, $route['requiredPermission'], $key);
             self::assertMatchesRegularExpression(
                 '#\$router->register\(\'' . $route['method'] . '\',\s+\'' . preg_quote($route['path'], '#') . '\',\s+\[\$' . $handler . ', \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',

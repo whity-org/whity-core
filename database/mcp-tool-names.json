@@ -3328,6 +3328,50 @@
     "en": "Approve the hourly rate",
     "ar": "اعتماد سعر الساعة"
   },
+  "get_api_proposals_catalogs_id_rate_working": {
+    "en": "Work out the hourly rate",
+    "ar": "احتساب سعر الساعة"
+  },
+  "post_api_proposals_catalogs_id_rate_working": {
+    "en": "Approve the worked-out hourly rate",
+    "ar": "اعتماد سعر الساعة المحتسب"
+  },
+  "patch_api_proposals_catalogs_id_rate_setup": {
+    "en": "Change how the hourly rate is worked out",
+    "ar": "تعديل طريقة احتساب سعر الساعة"
+  },
+  "get_api_proposals_rates_id_working": {
+    "en": "See how an hourly rate was made",
+    "ar": "الاطلاع على كيفية احتساب سعر الساعة"
+  },
+  "post_api_proposals_rates_id_approve": {
+    "en": "Approve the hourly rate that waits",
+    "ar": "اعتماد سعر الساعة المنتظر"
+  },
+  "post_api_proposals_rates_id_dismiss": {
+    "en": "Turn down the hourly rate that waits",
+    "ar": "رفض سعر الساعة المنتظر"
+  },
+  "get_api_proposals_calibration": {
+    "en": "Compare estimated with logged hours",
+    "ar": "مقارنة الساعات المقدّرة بالمسجّلة"
+  },
+  "post_api_proposals_calibration_id_accept": {
+    "en": "Make suggested hours the default",
+    "ar": "اعتماد الساعات المقترحة كساعات معتادة"
+  },
+  "post_api_proposals_calibration_id_dismiss": {
+    "en": "Leave the usual hours as they are",
+    "ar": "إبقاء الساعات المعتادة كما هي"
+  },
+  "get_api_proposals_id_hours": {
+    "en": "See a proposal's estimated and logged hours",
+    "ar": "الاطلاع على ساعات عرض المشروع المقدّرة والمسجّلة"
+  },
+  "patch_api_proposals_id_hours_itemid": {
+    "en": "Mark an option's work as finished",
+    "ar": "تحديد عمل خيار كمنتهٍ"
+  },
   "get_api_proposals_catalogs": {
     "en": "List proposal catalogs",
     "ar": "عرض كتالوجات عروض المشاريع"

@@ -30,7 +30,7 @@ final class ProposalsApiSchemas
         $read = 'proposals:read';
         $write = 'proposals:catalog';
 
-        return array_merge(self::proposalRoutes(), self::publicRoutes(), [
+        return array_merge(self::proposalRoutes(), self::rateRoutes(), self::publicRoutes(), [
             self::route('GET', '/api/proposals/catalogs', $read, [
                 'summary' => 'List proposal catalogs',
                 'description' => 'What the business offers in proposals, one catalog per line of business, with its currency, pricing rules and how many options it has.',
@@ -371,8 +371,9 @@ final class ProposalsApiSchemas
                 'tags' => $tags,
                 'responses' => [200 => self::json('The rates', self::data(self::object([
                     'current' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('ProposalRate')], 'description' => 'What new drafts are priced at; null when none is set.'],
+                    'proposed' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('ProposalRate')], 'description' => 'Worked out by the monthly look, waiting for a person.'],
                     'history' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalRate')],
-                ], ['current', 'history'])))] + $notFound + self::auth(),
+                ], ['current', 'proposed', 'history'])))] + $notFound + self::auth(),
             ]),
             self::route('POST', '/api/proposals/catalogs/{id:\d+}/rate', 'proposals:rates', [
                 'summary' => 'Approve a catalog\'s hourly rate',
@@ -381,6 +382,106 @@ final class ProposalsApiSchemas
                 'request' => 'ProposalRateRequest',
                 'responses' => [201 => self::json('The rate', self::data(SchemaBuilder::ref('ProposalRate')))] + $refused + $notFound + self::auth(),
             ]),
+        ];
+    }
+
+    /**
+     * Working out the rate, and estimated against logged hours (WHIT-1484).
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function rateRoutes(): array
+    {
+        $tags = ['proposals'];
+        $rates = 'proposals:rates';
+        $refused = [409 => self::error('Not possible in its state'), 422 => self::error('An input is not right')];
+        $notFound = [404 => self::error('Not found')];
+        $made = [200 => self::json('The rate', self::data(SchemaBuilder::ref('ProposalRate')))];
+        $dismissed = [200 => self::json('Left as it was', self::data(self::object(['dismissed' => self::bool()], ['dismissed'])))];
+        $hours = [200 => self::json('The hours', self::data(SchemaBuilder::ref('ProposalHours')))];
+        $books = ' It shows salary totals, so it also needs accounting:read.';
+
+        return [
+            self::route('GET', '/api/proposals/catalogs/{id:\d+}/rate/working', $rates, [
+                'summary' => 'Work out a catalog\'s hourly rate',
+                'description' => 'Running costs from the books divided by the billable hours logged, then the margin, rounded up to the step.' . $books,
+                'tags' => $tags,
+                'parameters' => [
+                    self::param('from', 'string', 'The first month, such as 2026-06; six months by default.'), self::param('to', 'string', 'The last month; the last one that has ended by default.'),
+                    self::param('people', 'integer', 'For an estimate instead of the logged hours: how many people work for customers.'), self::param('hours_a_week', 'integer', 'Estimate: the hours each works in a week.'),
+                    self::param('weeks', 'integer', 'Estimate: the weeks worked in the period.'), self::param('billable_share_bp', 'integer', 'Estimate: the share of the time customers pay for, 6000 = 60%.'),
+                ],
+                'responses' => [200 => self::json('How it is made', self::data(SchemaBuilder::ref('ProposalRateWorking')))] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/proposals/catalogs/{id:\d+}/rate/working', $rates, [
+                'summary' => 'Approve the worked-out hourly rate',
+                'description' => 'New drafts use it, and how it was made is kept. The time logged in its months can\'t change any more.' . $books,
+                'tags' => $tags, 'request' => 'ProposalRateWorkingRequest',
+                'responses' => [201 => $made[200]] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('PATCH', '/api/proposals/catalogs/{id:\d+}/rate/setup', $rates, [
+                'summary' => 'Change how the hourly rate is worked out',
+                'description' => 'The margin, the step and the accounts that count. The rate in use does not change.' . $books,
+                'tags' => $tags, 'request' => 'ProposalRateSetupRequest',
+                'responses' => [200 => self::json('The setup', self::data(self::object([
+                    'margin_bp' => self::int(true), 'step_minor' => self::int(), 'accounts' => ['type' => 'object', 'additionalProperties' => self::bool()],
+                ], ['margin_bp', 'step_minor', 'accounts'])))] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('GET', '/api/proposals/rates/{id:\d+}/working', $rates, [
+                'summary' => 'See how a rate was made',
+                'description' => 'As it was that day, or null for a typed rate.' . $books,
+                'tags' => $tags,
+                'responses' => [200 => self::json('How it was made', self::data(['nullable' => true, 'allOf' => [SchemaBuilder::ref('ProposalRateMade')]]))] + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/proposals/rates/{id:\d+}/approve', $rates, [
+                'summary' => 'Approve the hourly rate that waits', 'description' => 'The one the monthly look worked out.' . $books, 'tags' => $tags,
+                'responses' => $made + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/proposals/rates/{id:\d+}/dismiss', $rates, [
+                'summary' => 'Turn down the hourly rate that waits', 'description' => 'The rate in use stays.' . $books, 'tags' => $tags,
+                'responses' => $dismissed + $refused + $notFound + self::auth(),
+            ]),
+            self::route('GET', '/api/proposals/calibration', 'proposals:read', [
+                'summary' => 'Compare estimated with logged hours, by option',
+                'description' => 'Options with at least three finished items in the last twelve months, and a better default when the median is more than 15% away.',
+                'tags' => $tags, 'parameters' => [self::param('catalog_id', 'integer', 'Only this catalog.')],
+                'responses' => [200 => self::json('The options', self::data(['type' => 'array', 'items' => SchemaBuilder::ref('ProposalCalibratedOption')]))] + self::auth(),
+            ]),
+            self::route('POST', '/api/proposals/calibration/{id:\d+}/accept', $rates, [
+                'summary' => 'Make the suggested hours an option\'s default',
+                'description' => 'Publishes a new version of the option. Proposals already made keep their hours.',
+                'tags' => $tags, 'request' => 'ProposalHoursAcceptRequest',
+                'responses' => [200 => self::json('The option', self::data(SchemaBuilder::ref('ProposalOption')))] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/proposals/calibration/{id:\d+}/dismiss', $rates, [
+                'summary' => 'Leave an option\'s default hours as they are', 'description' => 'The suggestion comes back once another project finishes.', 'tags' => $tags,
+                'responses' => $dismissed + $refused + $notFound + self::auth(),
+            ]),
+            self::route('GET', '/api/proposals/{id:\d+}/hours', 'proposals:read', [
+                'summary' => 'Compare estimated with logged hours, for one proposal', 'description' => 'Its accepted options, each with its time code.', 'tags' => $tags,
+                'responses' => $hours + $notFound + self::auth(),
+            ]),
+            self::route('PATCH', '/api/proposals/{id:\d+}/hours/{itemId:\d+}', 'proposals:write', [
+                'summary' => 'Mark an accepted option\'s work as finished', 'description' => 'Or open it again. A finished one takes no more time and counts in Calibration.', 'tags' => $tags, 'request' => 'ProposalHoursFinishRequest',
+                'responses' => $hours + $refused + $notFound + self::auth(),
+            ]),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function person(): array
+    {
+        return self::object(['profile_id' => self::int(), 'name' => self::str(true), 'billable_minutes' => self::int()], ['profile_id', 'name', 'billable_minutes']);
+    }
+
+    /** @return array<string, mixed> */
+    private static function estimateFields(): array
+    {
+        return [
+            'people' => self::int() + ['minimum' => 1, 'description' => 'How many people work for customers.'],
+            'hours_a_week' => self::int() + ['minimum' => 1, 'maximum' => 100, 'description' => 'The hours each works in a week.'],
+            'weeks' => self::int() + ['minimum' => 1, 'maximum' => 110, 'description' => 'The weeks worked in the period.'],
+            'billable_share_bp' => self::int() + ['minimum' => 1, 'maximum' => 10000, 'description' => 'The share of the time customers pay for: 6000 = 60%.'],
         ];
     }
 
@@ -706,8 +807,10 @@ final class ProposalsApiSchemas
             ], ['price_entry_id', 'provider', 'items', 'unit', 'quantity', 'quantity_notes', 'price_minor', 'currency', 'free_quantity', 'free_unit', 'intro_months', 'renewal_price_minor', 'source_url', 'checked_on', 'stale', 'missing_price', 'provider_quoted', 'options']),
             'ProposalRate' => self::object([
                 'id' => self::int(), 'catalog_id' => self::int(), 'rate_minor' => self::int() + ['description' => 'An hour\'s price in the currency\'s smallest unit.'], 'currency' => self::str(),
-                'status' => self::str() + ['enum' => ['approved', 'replaced']], 'note' => self::str(), 'approved_by_profile_id' => self::int(true), 'approved_by_name' => self::str(true), 'approved_at' => self::str(true),
-            ], ['id', 'catalog_id', 'rate_minor', 'currency', 'status', 'note', 'approved_by_name', 'approved_at']),
+                'status' => self::str() + ['enum' => ['proposed', 'approved', 'replaced', 'dismissed']], 'note' => self::str(), 'approved_by_profile_id' => self::int(true), 'approved_by_name' => self::str(true), 'approved_at' => self::str(true),
+                'worked_out' => self::bool() + ['description' => 'Made from costs and hours, not typed.'], 'estimated' => self::bool() + ['description' => 'Its hours are a typed estimate, not logged time.'],
+                'period_from' => self::str(true) + ['format' => 'date'], 'period_to' => self::str(true) + ['format' => 'date'],
+            ], ['id', 'catalog_id', 'rate_minor', 'currency', 'status', 'note', 'approved_by_name', 'approved_at', 'worked_out', 'estimated', 'period_from', 'period_to']),
             'ProposalCreateRequest' => self::object([
                 'template_id' => self::int() + ['description' => 'Start from this template.'],
                 'from_proposal_id' => self::int() + ['description' => 'Start from this earlier proposal.'],
@@ -733,6 +836,60 @@ final class ProposalsApiSchemas
                 'name' => self::str() + ['maxLength' => 200, 'description' => 'Who accepted, by name; needed when accepted.'],
                 'reason' => self::str() + ['maxLength' => 1000, 'description' => 'Why they declined, if they said.'],
             ], ['accepted']),
+            'ProposalRateWorking' => self::object([
+                'catalog_id' => self::int(), 'currency' => self::str(), 'books_currency' => self::str(),
+                'period_from' => self::str() + ['format' => 'date'], 'period_to' => self::str() + ['format' => 'date'],
+                'accounts' => ['type' => 'array', 'items' => self::object([
+                    'account_id' => self::int(), 'code' => self::str(), 'name' => self::str(), 'names' => $names,
+                    'kind' => self::str() + ['enum' => ['running_costs', 'cost_of_sales']], 'amount_minor' => self::int(), 'included' => self::bool(),
+                ], ['account_id', 'code', 'name', 'names', 'kind', 'amount_minor', 'included'])],
+                'costs_minor' => self::int() + ['description' => 'The ticked accounts together.'],
+                'people' => ['type' => 'array', 'items' => self::person()],
+                'logged_minutes' => self::int(), 'few_hours' => self::bool() + ['description' => 'Under 100 billable hours were logged: an estimate may be fairer.'],
+                'estimate' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('ProposalCapacityEstimate')]],
+                'billable_minutes' => self::int() + ['description' => 'What the costs are divided by: the estimate when there is one, else the logged time.'],
+                'margin_bp' => self::int(true), 'markup_bp' => self::int(true) + ['description' => 'The same margin as a share of the cost.'], 'step_minor' => self::int(),
+                'cost_per_hour_minor' => self::int(true), 'before_rounding_minor' => self::int(true), 'rate_minor' => self::int(true),
+                'problems' => ['type' => 'array', 'items' => self::str() + ['enum' => ['other_currency', 'no_costs', 'no_hours', 'no_margin']], 'description' => 'Why there is no rate yet.'],
+            ], ['catalog_id', 'currency', 'books_currency', 'period_from', 'period_to', 'accounts', 'costs_minor', 'people', 'logged_minutes', 'few_hours', 'estimate', 'billable_minutes', 'margin_bp', 'markup_bp', 'step_minor', 'cost_per_hour_minor', 'before_rounding_minor', 'rate_minor', 'problems']),
+            'ProposalRateMade' => self::object([
+                'period_from' => self::str() + ['format' => 'date'], 'period_to' => self::str() + ['format' => 'date'],
+                'accounts' => ['type' => 'array', 'items' => self::object(['account_id' => self::int(), 'code' => self::str(), 'name' => self::str(), 'names' => $names, 'amount_minor' => self::int()], ['account_id', 'code', 'name', 'names', 'amount_minor'])],
+                'costs_minor' => self::int(), 'people' => ['type' => 'array', 'items' => self::person()],
+                'estimate' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('ProposalCapacityEstimate')]], 'billable_minutes' => self::int(),
+                'margin_bp' => self::int(), 'markup_bp' => self::int(), 'step_minor' => self::int(), 'cost_per_hour_minor' => self::int(), 'before_rounding_minor' => self::int(), 'rate_minor' => self::int(),
+            ], ['period_from', 'period_to', 'accounts', 'costs_minor', 'people', 'estimate', 'billable_minutes', 'margin_bp', 'markup_bp', 'step_minor', 'cost_per_hour_minor', 'before_rounding_minor', 'rate_minor']),
+            'ProposalCapacityEstimate' => self::object(self::estimateFields() + ['minutes' => self::int()], ['people', 'hours_a_week', 'weeks', 'billable_share_bp', 'minutes']),
+            'ProposalRateSetupRequest' => self::object([
+                'margin_bp' => self::int() + ['minimum' => 0, 'maximum' => 9500, 'description' => 'The share of the price that is profit: 4000 = 40%.'],
+                'step_minor' => self::int() + ['minimum' => 1, 'description' => 'The rate rounds up to this step, in the currency\'s smallest unit: 500 = JOD 0.500.'],
+                'accounts' => ['type' => 'object', 'additionalProperties' => self::bool(), 'description' => 'Account ids to count (true) or leave out (false); the others stay as they are.'],
+            ], []),
+            'ProposalRateWorkingRequest' => self::object([
+                'rate_minor' => self::int() + ['description' => 'The rate you looked at. Refused when the figures have changed since.'],
+                'from' => self::str() + ['description' => 'The first month, such as 2026-06.'], 'to' => self::str() + ['description' => 'The last month, such as 2026-11. Only months that have ended.'],
+                'estimate' => ['nullable' => true, 'allOf' => [self::object(self::estimateFields(), ['people', 'hours_a_week', 'weeks', 'billable_share_bp'])], 'description' => 'Typed instead of the logged hours.'],
+                'note' => self::str() + ['maxLength' => 500, 'description' => 'A line on why.'],
+            ], ['rate_minor']),
+            'ProposalCalibratedOption' => self::object([
+                'option_id' => self::int(), 'catalog_id' => self::int(), 'key' => self::str(), 'version_id' => self::int(), 'names' => $names, 'default_minutes' => self::int(),
+                'finished_count' => self::int(), 'median_minutes' => self::int(), 'lowest_minutes' => self::int(), 'highest_minutes' => self::int(),
+                'overrun_bp' => self::int(true) + ['description' => 'The median difference from what was estimated: 2500 is a quarter over, below 0 is under.'],
+                'suggested_minutes' => self::int(true) + ['description' => 'A better default; null while the default holds or after Not now.'],
+                'items' => ['type' => 'array', 'items' => self::object([
+                    'item_id' => self::int(), 'proposal_id' => self::int(), 'number' => self::str(), 'title' => self::str(), 'contact_name' => self::str(),
+                    'estimated_minutes' => self::int(), 'logged_minutes' => self::int(), 'finished_at' => self::str(),
+                ], ['item_id', 'proposal_id', 'number', 'title', 'contact_name', 'estimated_minutes', 'logged_minutes', 'finished_at'])],
+            ], ['option_id', 'catalog_id', 'key', 'version_id', 'names', 'default_minutes', 'finished_count', 'median_minutes', 'lowest_minutes', 'highest_minutes', 'overrun_bp', 'suggested_minutes', 'items']),
+            'ProposalHours' => self::object([
+                'items' => ['type' => 'array', 'items' => self::object([
+                    'item_id' => self::int(), 'option_id' => self::int(), 'names' => $names, 'phase_id' => self::int(), 'time_code_id' => self::int(), 'code' => self::str(),
+                    'estimated_minutes' => self::int(), 'logged_minutes' => self::int(), 'difference_minutes' => self::int(), 'finished_at' => self::str(true),
+                ], ['item_id', 'option_id', 'names', 'phase_id', 'time_code_id', 'code', 'estimated_minutes', 'logged_minutes', 'difference_minutes', 'finished_at'])],
+                'estimated_minutes' => self::int(), 'logged_minutes' => self::int(), 'finished' => self::bool() + ['description' => 'Every accepted option is finished.'],
+            ], ['items', 'estimated_minutes', 'logged_minutes', 'finished']),
+            'ProposalHoursAcceptRequest' => self::object(['minutes' => self::int() + ['description' => 'The suggested time you looked at, such as 2700 for 45 hours.']], ['minutes']),
+            'ProposalHoursFinishRequest' => self::object(['finished' => self::bool() + ['description' => 'True when its work is done: it takes no more time and counts in Calibration.']], ['finished']),
             'ProposalRateRequest' => self::object([
                 'rate_minor' => self::int() + ['minimum' => 1, 'description' => 'An hour\'s price in the catalog currency\'s smallest unit, such as 33500 for JOD 33.500.'],
                 'note' => self::str() + ['maxLength' => 500, 'description' => 'A line on where it comes from.'],
