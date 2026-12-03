@@ -107,6 +107,8 @@ export interface ChatMessage {
   deleted: boolean;
   can_edit: boolean;
   can_delete: boolean;
+  /** On your own messages: the id this browser sent it with. */
+  client_id?: string | null;
 }
 
 /** The message a reply answers, quoted above it. */

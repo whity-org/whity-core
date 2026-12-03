@@ -7628,6 +7628,7 @@ final class CoreApiSchemas
                 'deleted' => self::bool() + ['description' => 'Shown as "This message was deleted"; the body is empty.'],
                 'can_edit' => self::bool(),
                 'can_delete' => self::bool() + ['description' => 'Your own message, sent less than 2 days ago.'],
+                'client_id' => self::str(true) + ['description' => 'On your own messages: the id you sent it with.'],
                 'status' => ['type' => 'string', 'enum' => ['posted', 'held', 'declined'], 'description' => 'held: an agent\'s line waiting for the person it works for.'],
                 'waiting_for' => ['oneOf' => [SchemaBuilder::ref('ChatPerson'), ['type' => 'null']]],
                 'can_decide' => self::bool(),
@@ -7731,6 +7732,7 @@ final class CoreApiSchemas
                 'also_to_chat' => self::bool() + ['description' => 'With thread_root: also show the reply in the chat.'],
                 'attachments' => ['type' => 'array', 'items' => self::int(), 'description' => 'Files you uploaded to this chat and have not sent yet; the body may then be empty.'],
                 'block' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A poll ({type: poll, question, options[2-10], multiple, closes_at}) or a record ({type: record, record: booking|document, id}); the body may then be empty.'],
+                'client_id' => self::str() + ['description' => 'Your own id for this message (8 to 64 letters, digits, - or _). Sending the same one again returns the message already there, so a retry never posts twice.'],
             ], ['body']),
             'ChatBlock' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'type poll: question, options [{text, votes, mine, people}], multiple, voters, closes_at, closed. type record: record (booking or document), id, title, status, href, and its times or number; missing when it no longer exists.'],
             'ChatVoteRequest' => self::object([
@@ -7767,7 +7769,16 @@ final class CoreApiSchemas
             ], []),
             'ChatPreferencesRequest' => self::object([
                 'layout' => ['type' => 'string', 'enum' => ['bubbles', 'rows']],
-            ], ['layout']),
+                'show_active' => self::bool() + ['description' => 'Whether your team sees when you have Whity open.'],
+            ], []),
+            'ChatActiveResponse' => self::dataEnvelope(self::object([
+                'active' => ['type' => 'array', 'items' => self::int(), 'description' => 'User ids of the people who have Whity open now and show it.'],
+            ], ['active'])),
+            'ChatLiveResponse' => self::dataEnvelope(self::object([
+                'token' => self::str() + ['description' => 'Opens the Mercure hub at /.well-known/mercure, as a Bearer token.'],
+                'topics' => ['type' => 'array', 'items' => self::str(), 'description' => 'Pass each as `match`.'],
+                'expires_in' => self::int() + ['description' => 'Seconds.'],
+            ], ['token', 'topics', 'expires_in'])),
             'ChatMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')]),
             'ChatThreadResponse' => self::dataEnvelope(self::object([
                 'root' => SchemaBuilder::ref('ChatMessage'),
@@ -7788,7 +7799,8 @@ final class CoreApiSchemas
             ], ['messages', 'changed', 'read_marks', 'typing', 'pinned'])),
             'ChatPreferencesResponse' => self::dataEnvelope(self::object([
                 'layout' => ['type' => 'string', 'enum' => ['bubbles', 'rows']],
-            ], ['layout'])),
+                'show_active' => self::bool(),
+            ], ['layout', 'show_active'])),
             'ChatShareProposalRequest' => self::object([
                 'proposal_id' => self::int() + ['description' => 'One of your waiting proposals (from an Ask-first call).'],
                 'body' => self::str() + ['description' => 'What to say with it; the proposal\'s summary when empty.'],
@@ -15127,16 +15139,31 @@ final class CoreApiSchemas
             ]),
             self::ungatedRoute('GET', '/api/chat/preferences', [
                 'mcp' => $personOnly,
-                'summary' => 'Your chat layout: bubbles or compact rows',
+                'summary' => 'Your chat layout, and whether your team sees when you are active',
                 'tags' => ['chat'],
                 'responses' => [200 => self::jsonResponse('Your preference', 'ChatPreferencesResponse')] + self::authErrors(),
             ]),
             self::ungatedRoute('PUT', '/api/chat/preferences', [
                 'mcp' => $personOnly,
-                'summary' => 'Choose bubbles or compact rows for your chats',
+                'summary' => 'Choose bubbles or compact rows, and whether your team sees when you are active',
                 'tags' => ['chat'],
                 'request' => 'ChatPreferencesRequest',
                 'responses' => [200 => self::jsonResponse('Your preference', 'ChatPreferencesResponse')] + self::authErrors(),
+            ]),
+            // Live chat (design section 47 §4, WHIT-1495).
+            self::ungatedRoute('POST', '/api/chat/active', [
+                'mcp' => $personOnly,
+                'summary' => 'Say you have Whity open, and see who else does',
+                'description' => 'Call it each minute while the app is on screen. You show as active for 2 and a half minutes after the last call, unless you turned that off.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Who is active', 'ChatActiveResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/live', [
+                'mcp' => $personOnly,
+                'summary' => 'A short-lived token to hear when your chats change',
+                'description' => 'What arrives is the chat\'s id and the kind of change (message, typing or read), never the words: read the chat for those. Where there is no hub, poll instead.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('The token and its topics', 'ChatLiveResponse')] + self::authErrors(),
             ]),
             // Forward and customer blocks (UC.5, UC.9, UC.10; WHIT-1106).
             self::ungatedRoute('POST', '/api/chat/messages/{id:\d+}/forward', [

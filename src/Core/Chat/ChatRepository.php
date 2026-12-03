@@ -29,7 +29,7 @@ final class ChatRepository
 
     private const MESSAGE_COLUMNS = 'x.id, x.conversation_id, x.author_profile_id, x.by_agent, x.source, x.body_text,
         x.status, x.chat_meta, x.created_at, p.display_name AS author_name,
-        x.reply_to_message_id, x.thread_root_id, x.in_chat, x.edited_at, x.deleted_at, x.pinned_at, x.pinned_by_profile_id, x.changed_at';
+        x.reply_to_message_id, x.thread_root_id, x.in_chat, x.edited_at, x.deleted_at, x.pinned_at, x.pinned_by_profile_id, x.changed_at, x.client_id';
 
     /** Lines in the chat itself: everything but thread replies that were not also sent to the chat (UC.6). */
     private const IN_CHAT = '(x.thread_root_id IS NULL OR x.in_chat = TRUE)';
@@ -337,13 +337,16 @@ final class ChatRepository
         ?int $replyTo = null,
         ?int $threadRoot = null,
         bool $inChat = true,
-    ): int {
+        ?string $clientId = null,
+    ): ?int {
         $stmt = $this->db->prepare(
             "INSERT INTO messages (tenant_id, conversation_id, kind, author_profile_id, by_agent, source, body_text, status, chat_meta,
-                                   reply_to_message_id, thread_root_id, in_chat, created_at)
-             VALUES (:tid, :cid, 'note', :author, :by_agent, :source, :body, :status, :meta, :reply_to, :root, :in_chat, NOW())
+                                   reply_to_message_id, thread_root_id, in_chat, client_id, created_at)
+             VALUES (:tid, :cid, 'note', :author, :by_agent, :source, :body, :status, :meta, :reply_to, :root, :in_chat, :client, NOW())
+             ON CONFLICT DO NOTHING
              RETURNING id"
         );
+        $stmt->bindValue(':client', $clientId, $clientId === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
         $stmt->bindValue(':reply_to', $replyTo, $replyTo === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
         $stmt->bindValue(':root', $threadRoot, $threadRoot === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
         $stmt->bindValue(':in_chat', $threadRoot === null || $inChat, PDO::PARAM_BOOL);
@@ -356,12 +359,28 @@ final class ChatRepository
         $stmt->bindValue(':status', $status);
         $stmt->bindValue(':meta', self::encode($meta === [] ? new \stdClass() : $meta));
         $stmt->execute();
-        $id = (int) $stmt->fetchColumn();
+        $id = $stmt->fetchColumn();
+        if ($id === false) {
+            return null;
+        }
 
         $this->db->prepare('UPDATE conversations SET last_message_at = NOW(), updated_at = NOW() WHERE tenant_id = :tid AND id = :id')
             ->execute([':tid' => $tenantId, ':id' => $chatId]);
 
-        return $id;
+        return (int) $id;
+    }
+
+    /** The message this person already sent here under their own id for it (WHIT-1495). */
+    public function sentBefore(int $tenantId, int $chatId, int $profileId, string $clientId): ?int
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id FROM messages
+              WHERE tenant_id = :tid AND conversation_id = :cid AND author_profile_id = :pid AND client_id = :client'
+        );
+        $stmt->execute([':tid' => $tenantId, ':cid' => $chatId, ':pid' => $profileId, ':client' => $clientId]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
     }
 
     /**
@@ -809,6 +828,54 @@ final class ChatRepository
     {
         $this->db->prepare('UPDATE profiles SET chat_layout = :layout WHERE id = :id')
             ->execute([':layout' => $layout === 'rows' ? 'rows' : 'bubbles', ':id' => $profileId]);
+    }
+
+    // ── Who is active (section 47 §4, WHIT-1495) ─────────────────────────────
+
+    public function showsActive(int $profileId): bool
+    {
+        $stmt = $this->db->prepare('SELECT chat_show_active FROM profiles WHERE id = :id');
+        $stmt->execute([':id' => $profileId]);
+
+        return DbBool::of($stmt->fetchColumn());
+    }
+
+    /** Off takes the person's dot away at once, in every workspace. */
+    public function setShowsActive(int $profileId, bool $shows): void
+    {
+        $stmt = $this->db->prepare('UPDATE profiles SET chat_show_active = :shows WHERE id = :id');
+        $stmt->bindValue(':shows', $shows, PDO::PARAM_BOOL);
+        $stmt->bindValue(':id', $profileId, PDO::PARAM_INT);
+        $stmt->execute();
+        if (!$shows) {
+            // @tenant-guard-ignore: the person's own rows, in every workspace they work in.
+            $this->db->prepare('DELETE FROM chat_presence WHERE profile_id = :id')->execute([':id' => $profileId]);
+        }
+    }
+
+    /** This person is here until `$until`, unless they chose not to show it. */
+    public function markActive(int $tenantId, int $profileId, string $until): void
+    {
+        $this->db->prepare(
+            'INSERT INTO chat_presence (tenant_id, profile_id, active_until)
+             VALUES (:tid, :pid, :until)
+             ON CONFLICT (tenant_id, profile_id) DO UPDATE SET active_until = excluded.active_until'
+        )->execute([':tid' => $tenantId, ':pid' => $profileId, ':until' => $until]);
+    }
+
+    /** @return list<int> the people active in this workspace */
+    public function activePeople(int $tenantId, string $now): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT c.profile_id FROM chat_presence c
+              WHERE c.tenant_id = :tid AND c.active_until > :now
+                AND EXISTS (SELECT 1 FROM memberships m
+                             WHERE m.tenant_id = c.tenant_id AND m.profile_id = c.profile_id AND m.kind = 'member' AND m.status = 'active')
+              ORDER BY c.profile_id LIMIT 2000"
+        );
+        $stmt->execute([':tid' => $tenantId, ':now' => $now]);
+
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     // ── People, agents, proposals ────────────────────────────────────────────

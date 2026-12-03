@@ -1,0 +1,22 @@
+# Live updates: the Mercure hub built into FrankenPHP (design section 47 §4,
+# WHIT-1495). The dev Caddyfile imports this file; the release image's stock
+# Caddyfile gets it through CADDY_SERVER_EXTRA_DIRECTIVES (see the Dockerfile).
+#
+# - PHP publishes with mercure_publish(), in the same process: no second service.
+# - Only a token from GET /api/chat/live opens it, for that person's own topics.
+#   There are no anonymous listeners, and nothing is kept: a browser that missed
+#   something asks the API when it connects again.
+# - The web app is the only caller, so a public proxy needs no route to it.
+mercure {
+	transport local
+	heartbeat 25s
+	resource_identifier https://realtime.whity.invalid
+	issuer whity-realtime {
+		publisher {
+			jwt {env.JWT_SECRET} HS256
+		}
+		subscriber {
+			jwt {env.JWT_SECRET} HS256
+		}
+	}
+}

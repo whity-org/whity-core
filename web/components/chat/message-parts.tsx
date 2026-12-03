@@ -402,6 +402,7 @@ export function MessageItem({
   forLine,
   continued = false,
   continues = false,
+  onItsWay,
   children,
 }: {
   t: TranslateFn;
@@ -420,6 +421,8 @@ export function MessageItem({
   continued?: boolean;
   /** The next line is by the same writer: in bubbles the picture waits for the last one. */
   continues?: boolean;
+  /** Your own message, not on the server yet: nothing to react or reply to. */
+  onItsWay?: { failed: boolean; error?: string; onRetry: () => void; onRemove: () => void };
   children?: ReactNode;
 }) {
   const { time } = useDateDisplay();
@@ -431,8 +434,9 @@ export function MessageItem({
   const deleted = message.deleted;
   // UC.13: on a phone, press and hold opens the actions; swiping a message replies.
   const [sheet, setSheet] = useState(false);
-  const touch = useTouchActions(() => !deleted && setSheet(true), () => !deleted && actions.onReply(message));
-  const sheetEl = !deleted && <ActionSheet t={t} open={sheet} onOpenChange={setSheet} message={message} actions={actions} inThread={inThread} />;
+  const inert = deleted || onItsWay !== undefined;
+  const touch = useTouchActions(() => !inert && setSheet(true), () => !inert && actions.onReply(message));
+  const sheetEl = !inert && <ActionSheet t={t} open={sheet} onOpenChange={setSheet} message={message} actions={actions} inThread={inThread} />;
 
   const body = deleted ? (
     <p className="flex items-center gap-1.5 text-muted-foreground italic">
@@ -464,8 +468,28 @@ export function MessageItem({
       {message.edited && !deleted && <span>{t('msg.edited', 'edited')}</span>}
       {message.edited && !deleted && sentAt !== null && <span aria-hidden="true">·</span>}
       {sentAt !== null && <time>{sentAt}</time>}
-      {mine && !deleted && <SeenTicks t={t} message={message} readMarks={readMarks} myId={myId} />}
+      {onItsWay && !onItsWay.failed && (
+        <span role="img" aria-label={t('outbox.sending', 'Sending')} title={t('outbox.sending', 'Sending')} className="inline-flex">
+          <Icon name="clock" size={12} />
+        </span>
+      )}
+      {mine && !inert && <SeenTicks t={t} message={message} readMarks={readMarks} myId={myId} />}
     </span>
+  );
+
+  const notSent = onItsWay?.failed && (
+    <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-sm text-error-text">
+      <span className="inline-flex items-center gap-1.5">
+        <Icon name="error" size={14} />
+        {onItsWay.error || t('outbox.failed', 'Not sent')}
+      </span>
+      <Button type="button" variant="outline" size="sm" onClick={onItsWay.onRetry}>
+        {t('action.retry', 'Try again')}
+      </Button>
+      <Button type="button" variant="ghost" size="sm" onClick={onItsWay.onRemove}>
+        {t('outbox.remove', 'Delete')}
+      </Button>
+    </div>
   );
 
   const thread =
@@ -480,7 +504,7 @@ export function MessageItem({
       </button>
     ) : null;
 
-  const bar = !deleted && (
+  const bar = !inert && (
     <ActionBar
       t={t}
       message={message}
@@ -534,6 +558,7 @@ export function MessageItem({
           </div>
           <Reactions t={t} message={message} onReact={(e) => actions.onReact(message, e)} />
           {thread}
+          {notSent}
         </div>
         {sheetEl}
       </div>
@@ -567,6 +592,7 @@ export function MessageItem({
         </div>
         <Reactions t={t} message={message} onReact={(e) => actions.onReact(message, e)} />
         {thread}
+        {notSent}
       </div>
       {bar}
       {sheetEl}

@@ -81,6 +81,22 @@ final class MessagingService implements HostWiredService
         $this->afterInbound = $afterInbound;
     }
 
+    /** WHIT-1495: tells open browsers that a conversation has something new. */
+    private ?Closure $changed = null;
+
+    /** @param Closure(int, int): void $changed tenant, conversation */
+    public function useChangeNotice(Closure $changed): void
+    {
+        $this->changed = $changed;
+    }
+
+    private function noticeChange(int $tenantId, int $conversationId): void
+    {
+        if ($this->changed !== null) {
+            ($this->changed)($tenantId, $conversationId);
+        }
+    }
+
     public function conversations(): ConversationRepository
     {
         return $this->conversations;
@@ -211,6 +227,7 @@ final class MessagingService implements HostWiredService
             'by_agent' => $byAgent,
             'source' => 'staff.note',
         ]);
+        $this->noticeChange($tenantId, $conversationId);
 
         return (array) $this->messages->find($tenantId, $id);
     }
@@ -293,6 +310,7 @@ final class MessagingService implements HostWiredService
             return null;
         }
         $filed = $recorded['message'];
+        $this->noticeChange($tenantId, $recorded['conversation_id']);
         if ($this->afterInbound !== null) {
             try {
                 ($this->afterInbound)($this, $tenantId, $recorded['conversation_id'], $recorded['is_new']);
@@ -433,6 +451,7 @@ final class MessagingService implements HostWiredService
         } else {
             $this->queueDelivery($tenantId, $id, $hold, 1);
         }
+        $this->noticeChange($tenantId, $conversationId);
 
         return (array) $this->messages->find($tenantId, $id);
     }

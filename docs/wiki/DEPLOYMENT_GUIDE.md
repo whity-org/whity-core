@@ -136,6 +136,27 @@ collapsing all IP-less failures into one counter would let modest failed-login
 volume trip a single global limit and lock out *every* user (an availability
 DoS). Set `TRUSTED_PROXY_HOPS` correctly to activate the per-IP backstop.
 
+## Live chat updates (WHIT-1495)
+
+Chat hears about changes over one open line per visible browser tab,
+`GET /api/live-updates` on the web app. Behind it is the Mercure hub that ships
+inside FrankenPHP, so there is no extra service, port or secret.
+
+- **The release image has it on.** It sets
+  `CADDY_SERVER_EXTRA_DIRECTIVES="import /app/docker/realtime.caddyfile"`. If you
+  set that variable yourself, keep this line in it. If you mount your own
+  Caddyfile, add the import inside the site block and don't compress
+  `/.well-known/mercure`, as the repository's `Caddyfile` does.
+- **It needs `JWT_SECRET` in the app container's environment.** With the secret only
+  in `/app/.env` the app starts without live updates and says so in its log.
+- **A proxy in front** must not buffer `/api/live-updates` (the response asks for
+  this with `X-Accel-Buffering: no`) and must allow a response that stays open for
+  5 minutes. A quiet line sends a heartbeat every 25 seconds.
+- **If the line can't open**, chat asks every 5 seconds instead. Nothing else changes.
+- **More than one app container:** each has its own hub, so a person hears only
+  about changes made through the container they are connected to. The rest arrive by
+  the slower poll, within 30 seconds.
+
 ## The app runs as www-data (READINESS CO-26)
 
 From this release the app image runs the web server and every worker as

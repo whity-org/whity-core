@@ -192,7 +192,9 @@ export function caddyMatcher(manifest, extra = ['_next', 'favicon.ico', 'favicon
   for (const route of manifest.routes) {
     if (route.kind === 'forwarder') continue;
     const first = route.path.split('/')[1];
-    if (first && !first.startsWith(':')) segments.add(first);
+    // /api is the backend's; the one path under it that is not has its own rule
+    // in the example Caddyfile (live chat updates, WHIT-1495).
+    if (first && first !== 'api' && !first.startsWith(':')) segments.add(first);
   }
   // HD.5 and the customer area (WHIT-1416): `/@handle/...` is a web page,
   // rewritten by web/proxy.ts, so the whole `@` space goes to the web app.

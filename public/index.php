@@ -7298,13 +7298,19 @@ $chatRecordAccess = new \Whity\Core\Chat\ChatRecordAccess(
     $documentVisibilityPolicy,
     $routeRecipientRepository,
 );
+// WC.1 (WHIT-1495): tells open browsers a chat changed, through the hub in the
+// web server. Where there is none, they poll.
+$realtimeHub = new \Whity\Core\Realtime\RealtimeHub((string) $jwtSecret);
+$messagingService->useChangeNotice(static function (int $tenantId, int $conversationId) use ($realtimeHub): void {
+    $realtimeHub->toCustomerReaders($tenantId, ['chat' => $conversationId, 'kind' => 'message']);
+});
 $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core\Chat\ChatPushNotifier(
     $notificationDispatcher,
     $chatRepository,
     new \Whity\Core\Notification\Push\PushSubscriptionRepository($db->getPdo()),
     $chatStore,
     $logger,
-), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess);
+), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess, $realtimeHub);
 // One chat (UC.1, WHIT-1093): team chats and, for people with messages.read,
 // the customer conversations, in one list with each person's pins.
 $chatHandler = new \Whity\Api\ChatApiHandler(
@@ -7321,6 +7327,7 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
         static fn (int $tenantId): array => $settingsService->effective($tenantId),
     ),
     $messagingService,
+    $realtimeHub,
 );
 $router->register('GET',    '/api/chat/inbox',                                  [$chatHandler, 'inbox'],         null);
 $router->register('POST',   '/api/chat/inbox/{id:\d+}/pin',                     [$chatHandler, 'pin'],           null);
@@ -7373,6 +7380,9 @@ $router->register('GET',    '/api/chat/attachments/{id:\d+}',                   
 $router->register('PATCH',  '/api/chat/attachments/{id:\d+}',                   [$chatHandler, 'transcribe'],    null);
 $router->register('GET',    '/api/chat/preferences',                            [$chatHandler, 'preferences'],   null);
 $router->register('PUT',    '/api/chat/preferences',                            [$chatHandler, 'preferences'],   null);
+// Live chat (section 47 §4, WHIT-1495): who is active, and the listener's token.
+$router->register('POST',   '/api/chat/active',                                 [$chatHandler, 'here'],          null);
+$router->register('GET',    '/api/chat/live',                                   [$chatHandler, 'liveToken'],     null);
 $router->register('GET',    '/api/chat/directory',                              [$chatHandler, 'directory'],     null);
 
 $meMessagesHandler = new \Whity\Api\MeMessagesApiHandler($messagingService);

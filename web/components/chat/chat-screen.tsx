@@ -9,8 +9,9 @@
  * here, and a blue edge on their messages. An agent's held line or proposal is
  * a dashed card ("not happened yet") that only the deciding person can approve.
  *
- * The chat polls rather than holding a connection: the open chat every 5
- * seconds and the list every 15, and nothing while the tab is hidden.
+ * Live updates say when a chat changed (`lib/live-updates.ts`), and it is then
+ * asked for; a slow poll is the safety net. Without them the open chat polls
+ * every 5 seconds and the list every 15, and nothing while the tab is hidden.
  */
 
 import { apiFetch } from '@/lib/api/client';
@@ -37,6 +38,8 @@ import { LinkedRecord } from './discuss-in-chat';
 import { PendingFiles, VoiceRecorder, attachmentsLine, fileSize, type PendingFile } from './attachments';
 import { chatDraftKey, readChatDraft, saveChatDraft } from '@/lib/chat-drafts';
 import { plainChatText } from '@/lib/chat-format';
+import { useIsActive, useLivePoll } from '@/lib/live-updates';
+import { onDelivered, outboxMessage, removeFromOutbox, resumeOutbox, retryFromOutbox, sendFromOutbox, useOutbox, type OutboxItem, type OutboxSend } from '@/lib/chat-outbox';
 import { ComposerBanner, DayLine, MessageBody, MessageItem, NewLine, PinnedBar, TypingLine, type MessageActions } from './message-parts';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
@@ -52,21 +55,48 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 const THREAD_MS = 5000;
 const LIST_MS = 15000;
+/** The safety net while live updates are on: agents in a worker can't send one. */
+const LIVE_MS = 30000;
 
-/** Polls `fn` every `ms` while the tab is visible. */
-function usePoll(fn: () => void, ms: number, active: boolean) {
-  const saved = useRef(fn);
-  useEffect(() => {
-    saved.current = fn;
-  }, [fn]);
-  useEffect(() => {
-    if (!active) return undefined;
-    const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') saved.current();
-    }, ms);
-    return () => window.clearInterval(id);
-  }, [ms, active]);
+/** How the outbox delivers a message: the same post as ever, with its own id. */
+function outboxSend(api: ChatApi): OutboxSend {
+  return (item) =>
+    api.post(
+      item.chatId,
+      item.text,
+      item.mentions.map(({ type, id }) => ({ type, id })),
+      {
+        client_id: item.id,
+        ...(item.replyTo ? { reply_to: item.replyTo.id } : {}),
+        ...(item.threadRoot ? { thread_root: item.threadRoot, also_to_chat: item.alsoToChat } : {}),
+        ...(item.attachments.length > 0 ? { attachments: item.attachments.map((a) => a.id) } : {}),
+      }
+    );
 }
+
+/**
+ * The lines on their way to this chat or thread, and how to draw each one. One
+ * the server already has (its answer was lost, or came after the chat's own
+ * update) is dropped, so it never shows twice.
+ */
+function usePendingLines(api: ChatApi, myId: number, myName: string, chatId: number, threadRoot: number | null, here: ChatMessage[]) {
+  const items = useOutbox(myId, chatId, threadRoot);
+  const pending = items.filter((i) => !here.some((m) => m.client_id === i.id));
+  useEffect(() => {
+    items.filter((i) => here.some((m) => m.client_id === i.id)).forEach((i) => removeFromOutbox(i.id));
+  }, [items, here]);
+  return pending.map((item) => ({
+    message: outboxMessage(item, myName),
+    onItsWay: {
+      failed: item.status === 'failed',
+      error: item.error,
+      onRetry: () => retryFromOutbox(item.id, outboxSend(api)),
+      onRemove: () => removeFromOutbox(item.id),
+    },
+  }));
+}
+
+type PendingLine = ReturnType<typeof usePendingLines>[number];
 
 /** Seconds between "I'm looking at this chat" beats; the server's ChatPushNotifier::HEARTBEAT. */
 export const FOCUS_BEAT_MS = 20_000;
@@ -190,7 +220,11 @@ export function ChatScreen() {
       live = false;
     };
   }, [api]);
-  usePoll(loadList, LIST_MS, true);
+  useLivePoll(() => void loadList(), { every: LIST_MS, everyLive: LIVE_MS, gap: 2000, wants: (n) => n.kind !== 'typing' });
+  // What was on its way when the page was closed or reloaded carries on.
+  useEffect(() => {
+    if (myId > 0) resumeOutbox(myId, outboxSend(api));
+  }, [api, myId]);
 
   const current = items?.find((i) => i.id === selected) ?? null;
   const currentKind: 'team' | 'customer' | null =
@@ -570,6 +604,7 @@ function ListRow({ item, active, onOpen, t }: { item: ChatInboxItem; active: boo
   const title = itemTitle(item, t);
   const line = itemPreview(item, t);
   const agent = isAgentChat(item);
+  const activeNow = useIsActive()(otherPerson(item));
 
   return (
     <button
@@ -589,6 +624,7 @@ function ListRow({ item, active, onOpen, t }: { item: ChatInboxItem; active: boo
       <span className="min-w-0">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className={cn('truncate', item.unread > 0 ? 'font-semibold' : 'font-medium')}>{title}</span>
+          {activeNow && <span className="sr-only">{t('active.now', 'Active now')}</span>}
           {agent && <AgentTag t={t} />}
           {item.kind === 'customer' && item.waiting_since && (
             <Badge variant="warning" className="shrink-0">
@@ -655,9 +691,15 @@ function linkIcon(type: string | undefined): IconName {
   return type === 'board' ? 'kanban' : type === 'meeting' ? 'meeting' : type === 'record' ? 'document' : 'users';
 }
 
+/** The other person in a direct chat between two people. */
+function otherPerson(chat: { type?: string; with?: ChatMember | null }): number | null {
+  return chat.type === 'direct' && chat.with?.type === 'person' ? chat.with.profile_id : null;
+}
+
 function ChatIcon({ chat, size }: { chat: Pick<ChatSummary, 'type' | 'with' | 'link' | 'title'>; size: number }) {
+  const isActive = useIsActive();
   if (chat.type === 'direct' && chat.with) {
-    return <Avatar name={chat.with.name} kind={chat.with.type === 'agent' ? 'agent' : 'person'} size={size} />;
+    return <Avatar name={chat.with.name} kind={chat.with.type === 'agent' ? 'agent' : 'person'} size={size} status={isActive(otherPerson(chat)) ? 'online' : undefined} />;
   }
   return (
     <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full bg-muted text-foreground" style={{ width: size, height: size }}>
@@ -729,6 +771,7 @@ function OpenChat({
   // Older messages load as the reader scrolls up.
   const [earlier, setEarlier] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const isActive = useIsActive();
   const lastId = useRef(0);
   const readMark = useRef(0);
   const since = useRef<string | null>(null);
@@ -797,7 +840,21 @@ function OpenChat({
   useEffect(() => {
     if (chat !== null) void poll();
   }, [chat, poll]);
-  usePoll(poll, THREAD_MS, chat !== null);
+  // Someone typing shows for a few seconds, so while anyone is, it is asked about as often as without live updates.
+  useLivePoll(() => void poll(), { every: THREAD_MS, everyLive: typing.length > 0 ? THREAD_MS : LIVE_MS, gap: 300, wants: (n) => n.chat === chatId, on: chat !== null });
+
+  // Delivered from the outbox: the real line takes the place of the one drawn here.
+  useEffect(
+    () =>
+      onDelivered((m, item) => {
+        if (item.chatId !== chatId) return;
+        if (m.in_chat) merge([m]);
+        onChanged();
+      }),
+    [chatId, merge, onChanged]
+  );
+  const myName = chat?.members.find((m) => m.type === 'person' && m.profile_id === myId)?.name ?? '';
+  const pending = usePendingLines(api, myId, myName, chatId, null, messages);
 
   // Mark what is on screen as read.
   useEffect(() => {
@@ -929,7 +986,9 @@ function OpenChat({
           <ChatIcon chat={chat} size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold">{chat.title}</h1>
-            <p className="truncate text-sm text-muted-foreground">{subtitle(chat, t)}</p>
+            <p className="truncate text-sm text-muted-foreground">
+              {isActive(otherPerson(chat)) && !chat.link ? t('active.now', 'Active now') : subtitle(chat, t)}
+            </p>
           </div>
           {/* On a phone the header keeps Back, the chat and its details (UC.13); search and pin stay on the computer. */}
           <IconButton tooltip="bottom" icon="search" label={t('search.open', 'Search in this chat')} className="max-sm:hidden" pressed={side?.kind === 'search'} onClick={() => toggleSide('search')} />
@@ -954,6 +1013,7 @@ function OpenChat({
           t={t}
           chat={chat}
           messages={messages}
+          pending={pending}
           myId={myId}
           layout={layout}
           readMarks={readMarks}
@@ -977,6 +1037,7 @@ function OpenChat({
           t={t}
           api={api}
           chat={chat}
+          myId={myId}
           draftKey={chatDraftKey(myId, chat.id)}
           initialDraft={initialDraft}
           onEditLast={() => {
@@ -1209,6 +1270,7 @@ function Thread({
   api,
   chat,
   messages,
+  pending,
   myId,
   layout,
   readMarks,
@@ -1226,6 +1288,8 @@ function Thread({
   api: ChatApi;
   chat: ChatDetail;
   messages: ChatMessage[];
+  /** Your own, on their way: below everything that has arrived. */
+  pending: PendingLine[];
   myId: number;
   layout: ChatLayout;
   readMarks: ChatReadMark[];
@@ -1273,12 +1337,17 @@ function Thread({
     if (el) el.scrollTop = el.scrollHeight;
   }, []);
 
-  // What you send, you see, wherever you were reading.
+  // What you send, you see, wherever you were reading: once, when it is drawn.
   const shownNewest = useRef(newestId);
+  const shownPending = useRef<string | undefined>(undefined);
+  const newestPending = pending[pending.length - 1]?.message.client_id ?? undefined;
+  const newestClient = newest?.client_id ?? undefined;
   useEffect(() => {
-    if (newestId > shownNewest.current && newestMine) toLatest();
+    if (newestPending !== undefined && newestPending !== shownPending.current) toLatest();
+    else if (newestId > shownNewest.current && newestMine && newestClient === undefined) toLatest();
+    if (newestPending !== undefined) shownPending.current = newestPending;
     shownNewest.current = newestId;
-  }, [newestId, newestMine, toLatest]);
+  }, [newestId, newestMine, newestClient, newestPending, toLatest]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -1293,7 +1362,7 @@ function Thread({
     observer.observe(el.firstElementChild);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [messages, typing.length]);
+  }, [messages, typing.length, pending.length]);
 
   const loadOlder = () => {
     if (earlier && !loadingEarlier) onEarlier();
@@ -1305,11 +1374,13 @@ function Thread({
   const dayName = (day: string) => (day === today ? t('thread.today', 'Today') : day === yesterday ? t('thread.yesterday', 'Yesterday') : day);
 
   // Where each line sits among its neighbours: a new day, the "n new" line, or carrying on from the one above.
-  const lines = messages.map((m, i) => {
+  const all = [...messages, ...pending.map((p) => p.message)];
+  const lines = all.map((m, i) => {
     const day = date(m.created_at);
-    const newDay = day !== null && day !== date(messages[i - 1]?.created_at ?? null);
+    const newDay = day !== null && day !== date(all[i - 1]?.created_at ?? null);
     const isNew = newFrom !== null && newFrom > 0 && m.id === newFrom && newCount > 0;
-    return { m, day: newDay ? day : null, isNew, continued: !newDay && !isNew && carriesOn(messages[i - 1], m) };
+    const onItsWay = pending[i - messages.length]?.onItsWay;
+    return { m, day: newDay ? day : null, isNew, onItsWay, continued: !newDay && !isNew && carriesOn(all[i - 1], m) };
   });
 
   return (
@@ -1333,9 +1404,10 @@ function Thread({
             </Button>
           )}
           {chat.link && <LinkedRecord link={chat.link} className="mb-1" />}
-          {messages.length === 0 && <p className="self-center text-sm text-muted-foreground">{t('thread.empty', 'No messages yet. Say hello.')}</p>}
-          {lines.map(({ m, day, isNew, continued }, i) => (
-            <Fragment key={m.id}>
+          {all.length === 0 && <p className="self-center text-sm text-muted-foreground">{t('thread.empty', 'No messages yet. Say hello.')}</p>}
+          {lines.map(({ m, day, isNew, onItsWay, continued }, i) => (
+            // A line sent from here keeps its place on screen when the server's copy arrives.
+            <Fragment key={m.client_id ?? m.id}>
               {day !== null && <DayLine label={dayName(day)} />}
               {isNew && <NewLine t={t} count={newCount} />}
               {m.kind === 'system' || m.kind === 'line' ? (
@@ -1353,6 +1425,7 @@ function Thread({
                   highlight={highlight?.id === m.id ? highlight.words : undefined}
                   continued={continued}
                   continues={lines[i + 1]?.continued ?? false}
+                  onItsWay={onItsWay}
                   onMessage={onMessage}
                   onNotice={onNotice}
                 />
@@ -1470,6 +1543,7 @@ function MessageRow({
   highlight,
   continued = false,
   continues = false,
+  onItsWay,
   onMessage,
   onNotice,
 }: {
@@ -1485,6 +1559,7 @@ function MessageRow({
   highlight?: string;
   continued?: boolean;
   continues?: boolean;
+  onItsWay?: PendingLine['onItsWay'];
   onMessage: (m: ChatMessage) => void;
   onNotice: (s: string | null) => void;
 }) {
@@ -1588,6 +1663,7 @@ function MessageRow({
       highlight={highlight}
       continued={continued}
       continues={continues}
+      onItsWay={onItsWay}
       agentTag={isAgent ? <AgentTag t={t} /> : undefined}
       forLine={
         isAgent && author?.works_for
@@ -1635,6 +1711,7 @@ function Composer({
   t,
   api,
   chat,
+  myId,
   draftKey,
   initialDraft,
   onEditLast,
@@ -1652,6 +1729,7 @@ function Composer({
   t: TranslateFn;
   api: ChatApi;
   chat: ChatDetail;
+  myId: number;
   /** Where what is being written is kept until it is sent. */
   draftKey: string;
   initialDraft?: string;
@@ -1840,30 +1918,36 @@ function Composer({
 
   const ready = pending.filter((f) => f.status === 'ready' && f.attachment);
   const uploading = pending.some((f) => f.status === 'uploading');
+  // Only an edit waits for the server; a new message goes to the outbox.
   const canSend = !sending && !uploading && (draft.trim() !== '' || (ready.length > 0 && !editing));
 
   const send = async () => {
     const text = draft.trim();
     if (!canSend) return;
-    setSending(true);
     onError(null);
+    if (!editing) {
+      // It shows in the chat at once, and stays there with Try again if it can't be sent.
+      const item: Omit<OutboxItem, 'id' | 'at' | 'status' | 'error'> = {
+        from: myId,
+        chatId: chat.id,
+        threadRoot: threadRoot ?? null,
+        alsoToChat,
+        text,
+        mentions: picked.filter((m) => text.includes(`@${m.name}`)),
+        replyTo: replyTo ? { id: replyTo.id, author_name: replyTo.author?.name ?? '', body: replyTo.body.slice(0, 160), deleted: replyTo.deleted } : null,
+        attachments: ready.map((f) => f.attachment!),
+      };
+      ready.forEach((f) => removePending(f.key));
+      setDraft('');
+      setPicked([]);
+      if (replyTo) onCancelReply?.();
+      sendFromOutbox(item, outboxSend(api));
+      return;
+    }
+    setSending(true);
     try {
-      if (editing) {
-        onEdited?.(await api.edit(editing.id, text));
-      } else {
-        const mentions = picked.filter((m) => text.includes(`@${m.name}`)).map(({ type, id }) => ({ type, id }));
-        onSent(
-          await api.post(chat.id, text, mentions, {
-            ...(replyTo ? { reply_to: replyTo.id } : {}),
-            ...(threadRoot ? { thread_root: threadRoot, also_to_chat: alsoToChat } : {}),
-            ...(ready.length > 0 ? { attachments: ready.map((f) => f.attachment!.id) } : {}),
-          })
-        );
-        ready.forEach((f) => removePending(f.key));
-        // Also when the reader has moved to another chat meanwhile.
-        saveChatDraft(draftKey, { text: '', mentions: [] });
-      }
-      // Sent: the box empties. Not sent: the words stay, so nothing is lost.
+      onEdited?.(await api.edit(editing.id, text));
+      // Saved: the box empties. Not saved: the words stay, so nothing is lost.
       setDraft('');
       setPicked([]);
     } catch (e) {
@@ -2139,7 +2223,16 @@ function ThreadPane({
       live = false;
     };
   }, [api, rootId]);
-  usePoll(load, THREAD_MS, root !== null);
+  useLivePoll(() => void load(), { every: THREAD_MS, everyLive: LIVE_MS, gap: 500, wants: (n) => n.chat === chat.id && n.kind === 'message', on: root !== null });
+  useEffect(
+    () =>
+      onDelivered((m, item) => {
+        if (item.threadRoot === rootId) setReplies((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+      }),
+    [rootId]
+  );
+  const myName = chat.members.find((m) => m.type === 'person' && m.profile_id === myId)?.name ?? '';
+  const pending = usePendingLines(api, myId, myName, chat.id, rootId, replies);
 
   // In the thread, reactions and the rest change this pane's copy too.
   const local: MessageActions = {
@@ -2185,6 +2278,23 @@ function ThreadPane({
                 onNotice={setNotice}
               />
             ))}
+            {pending.map((p) => (
+              <MessageRow
+                key={p.message.client_id}
+                t={t}
+                api={api}
+                message={p.message}
+                chat={chat}
+                myId={myId}
+                layout={layout}
+                readMarks={readMarks}
+                actions={local}
+                inThread
+                onItsWay={p.onItsWay}
+                onMessage={() => undefined}
+                onNotice={setNotice}
+              />
+            ))}
           </div>
           {notice !== null && (
             <p role="alert" className="mx-4 mt-2 rounded-control bg-error-tint px-3 py-2 text-sm text-error-text">
@@ -2196,12 +2306,13 @@ function ThreadPane({
               t={t}
               api={api}
               chat={chat}
+              myId={myId}
               draftKey={chatDraftKey(myId, chat.id, root.id)}
               threadRoot={root.id}
               placeholder={t('thread.placeholder', 'Reply in thread')}
               alsoLabel={t('thread.also', 'Also send to {chat}', { chat: chat.title })}
               onSent={(m) => {
-                setReplies((prev) => [...prev, m]);
+                setReplies((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
                 onPosted(m);
               }}
               onError={setNotice}
@@ -2339,6 +2450,7 @@ function SidePanel({
   onRemove: (memberId: number) => Promise<void>;
 }) {
   const dir = useLanguageDirection();
+  const isActive = useIsActive();
   const shown = agents.find((a) => a.member_id === focusAgent) ?? agents[0] ?? null;
   const agentName = (a: ChatAgentMember) => (dir === 'rtl' && a.name_ar ? a.name_ar : a.name);
 
@@ -2356,6 +2468,7 @@ function SidePanel({
             <Member
               key={p.member_id}
               name={p.name}
+              active={isActive(p.profile_id) ? t('active.now', 'Active now') : undefined}
               sub={
                 p.profile_id === myId
                   ? t('side.you', 'You')
@@ -2474,13 +2587,14 @@ function PhotosAndFiles({ t, api, chatId }: { t: TranslateFn; api: ChatApi; chat
   );
 }
 
-function Member({ name, sub, agent, tag }: { name: string; sub: string; agent?: boolean; tag?: ReactNode }) {
+function Member({ name, sub, agent, tag, active }: { name: string; sub: string; agent?: boolean; tag?: ReactNode; active?: string }) {
   return (
     <span className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-2.5 text-sm">
-      <Avatar name={name} kind={agent ? 'agent' : 'person'} size={32} />
+      <Avatar name={name} kind={agent ? 'agent' : 'person'} size={32} status={active ? 'online' : undefined} />
       <span className="min-w-0">
         <span className="flex items-center gap-1.5">
           <b className="truncate font-medium">{name}</b>
+          {active && <span className="sr-only">{active}</span>}
           {tag}
         </span>
         <small className="block truncate text-xs text-muted-foreground">{sub}</small>

@@ -48,7 +48,9 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - **Short-lived tokens** name that one topic and are renewed by the session. Signing out or losing the workspace ends renewal.
 - **When the stream is down**, chat goes back to polling by itself. A self-hosted install without Mercure works as today.
 - **Sending is immediate:** the message shows at once as Sending, then Sent. A repeat after a lost answer uses the same client id, so nothing is posted twice.
-- **Presence:** a dot for active or away, from the same stream. Each person can turn it off.
+- **Presence:** a dot for a person who has Whity open in a visible tab. Each browser says so once a minute and gets the list back, so a dot can stay for up to two and a half minutes after someone leaves. Each person can turn it off.
+- **A slow poll stays as the safety net** while the stream is up: 30 seconds for the list and team chats, 15 for a customer's chat. Queue and scheduler workers run outside the web server and can't publish, so a customer's email or an agent's answer may arrive by the poll.
+- **The way in is `/api/live-updates` on the web app**, which holds the token and opens the hub. The hub itself needs no public address.
 
 ## 5. Channels (W3)
 

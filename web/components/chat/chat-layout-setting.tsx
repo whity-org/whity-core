@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
+import { Switch } from '@whity/ui/switch';
 import { useTranslation } from '@whity/features/i18n';
 import { apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
@@ -61,11 +62,17 @@ export function ChatLayoutSetting() {
   const { addToast } = useToast();
   const api = useMemo(() => chatApi(apiFetch), []);
   const [layout, setLayout] = useState<ChatLayout | null>(null);
+  // Null until it is known: the switch never shows a guess.
+  const [shows, setShows] = useState<boolean | null>(null);
 
   useEffect(() => {
     let live = true;
     api.layout().then(
-      (pref) => live && setLayout(pref.layout),
+      (pref) => {
+        if (!live) return;
+        setLayout(pref.layout);
+        setShows(pref.show_active ?? true);
+      },
       () => live && setLayout('bubbles')
     );
     return () => {
@@ -84,6 +91,16 @@ export function ChatLayoutSetting() {
     }
   };
 
+  const chooseShows = async (next: boolean) => {
+    setShows(next);
+    try {
+      await api.showActive(next);
+    } catch (e) {
+      setShows(!next);
+      addToast(chatErrorText(e, t('layout.error', 'Your choice was not saved. Please try again.')), 'error');
+    }
+  };
+
   const shown = layout ?? 'bubbles';
   const messages = [
     sample(1, { profile_id: -1, name: t('layout.sampleName', 'Awss Haddad') }, t('layout.sampleTheirs', 'Oven 2 is fixed.')),
@@ -94,7 +111,7 @@ export function ChatLayoutSetting() {
     <Card>
       <CardHeader>
         <CardTitle>{t('layout.title', 'Chat')}</CardTitle>
-        <CardDescription>{t('layout.description', 'How messages look in your chats. Only you see this choice.')}</CardDescription>
+        <CardDescription>{t('layout.description', 'How messages look in your chats, and what your team sees about you.')}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <div role="radiogroup" aria-label={t('layout.label', 'Messages as')} className="grid max-w-md grid-cols-2 gap-2">
@@ -123,6 +140,15 @@ export function ChatLayoutSetting() {
             <MessageItem key={m.id} t={t} message={m} layout={shown} myId={-2} readMarks={[]} actions={actions} />
           ))}
         </div>
+        <label className="flex max-w-md items-center justify-between gap-4">
+          <span className="grid gap-0.5">
+            <span className="font-medium">{t('active.setting', 'Show when I am active')}</span>
+            <span className="text-sm text-muted-foreground">
+              {t('active.settingHint', 'Your team sees a green dot on your picture while you have Whity open.')}
+            </span>
+          </span>
+          <Switch checked={shows ?? false} disabled={shows === null} onCheckedChange={(next) => void chooseShows(next)} />
+        </label>
       </CardContent>
     </Card>
   );

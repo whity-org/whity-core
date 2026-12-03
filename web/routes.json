@@ -985,6 +985,14 @@
       "since": "0.1.0"
     },
     {
+      "path": "/api/live-updates",
+      "kind": "file",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/app-icon/:icon",
       "kind": "file",
       "area": "public",

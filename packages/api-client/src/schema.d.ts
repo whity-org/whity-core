@@ -4091,6 +4091,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say you have Whity open, and see who else does
+         * @description Call it each minute while the app is on screen. You show as active for 2 and a half minutes after the last call, unless you turned that off.
+         */
+        post: operations["post_api_v1_chat_active"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/attachments/{id}": {
         parameters: {
             query?: never;
@@ -4585,6 +4605,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A short-lived token to hear when your chats change
+         * @description What arrives is the chat's id and the kind of change (message, typing or read), never the words: read the chat for those. Where there is no hub, poll instead.
+         */
+        get: operations["get_api_v1_chat_live"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/messages/{id}": {
         parameters: {
             query?: never;
@@ -4732,9 +4772,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Your chat layout: bubbles or compact rows */
+        /** Your chat layout, and whether your team sees when you are active */
         get: operations["get_api_v1_chat_preferences"];
-        /** Choose bubbles or compact rows for your chats */
+        /** Choose bubbles or compact rows, and whether your team sees when you are active */
         put: operations["put_api_v1_chat_preferences"];
         post?: never;
         delete?: never;
@@ -21764,6 +21804,12 @@ export interface components {
             last_message_at?: string | null;
             created_at?: string | null;
         };
+        ChatActiveResponse: {
+            data: {
+                /** @description User ids of the people who have Whity open now and show it. */
+                active: number[];
+            };
+        };
         ChatAddMemberRequest: {
             /** @description A person to add (user id). */
             profile_id?: number;
@@ -22033,6 +22079,16 @@ export interface components {
         ChatListResponse: {
             data: components["schemas"]["Chat"][];
         };
+        ChatLiveResponse: {
+            data: {
+                /** @description Opens the Mercure hub at /.well-known/mercure, as a Bearer token. */
+                token: string;
+                /** @description Pass each as `match`. */
+                topics: string[];
+                /** @description Seconds. */
+                expires_in: number;
+            };
+        };
         ChatMember: {
             member_id: number;
             /** @enum {string} */
@@ -22110,6 +22166,8 @@ export interface components {
             can_edit?: boolean;
             /** @description Your own message, sent less than 2 days ago. */
             can_delete?: boolean;
+            /** @description On your own messages: the id you sent it with. */
+            client_id?: string | null;
             /**
              * @description held: an agent's line waiting for the person it works for.
              * @enum {string}
@@ -22182,15 +22240,20 @@ export interface components {
             block?: {
                 [key: string]: unknown;
             };
+            /** @description Your own id for this message (8 to 64 letters, digits, - or _). Sending the same one again returns the message already there, so a retry never posts twice. */
+            client_id?: string;
         };
         ChatPreferencesRequest: {
             /** @enum {string} */
-            layout: "bubbles" | "rows";
+            layout?: "bubbles" | "rows";
+            /** @description Whether your team sees when you have Whity open. */
+            show_active?: boolean;
         };
         ChatPreferencesResponse: {
             data: {
                 /** @enum {string} */
                 layout: "bubbles" | "rows";
+                show_active: boolean;
             };
         };
         ChatReactRequest: {
@@ -56344,6 +56407,71 @@ export interface operations {
             };
         };
     };
+    post_api_v1_chat_active: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who is active */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatActiveResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_chat_attachments_id: {
         parameters: {
             query?: never;
@@ -58761,6 +58889,71 @@ export interface operations {
             };
             /** @description Not something that can be sent */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_chat_live: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token and its topics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatLiveResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

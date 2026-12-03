@@ -10,6 +10,16 @@
 # certificate for it) or :8080 for a plain-http local test.
 
 {$SITE_ADDRESS::8080} {
+	# 0. Live chat updates: an open line the web app holds for the browser.
+	#    It comes before rule 1, which takes the rest of /api. Without it chat
+	#    still works, by asking every few seconds.
+	handle /api/live-updates {
+		reverse_proxy {$WHITY_WEB:web:3000} {
+			header_up -*_*
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
 	# 1. Straight to the backend: the API, MCP and its OAuth discovery.
 	#    Caddy sets the client IP itself and drops anything the browser sent
 	#    under that name, including the underscore spelling PHP folds onto

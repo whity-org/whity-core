@@ -326,6 +326,8 @@ final class CoreTables
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).
         'chat_message_reactions' => '282_add_chat_message_parts.php',
+        // Who has Whity open now (WHIT-1495).
+        'chat_presence' => '392_add_live_chat.php',
         // Files, photos and voice sent in Chat (UC.10).
         'chat_attachments' => '279_create_chat_attachments.php',
         'stored_files' => '298_create_stored_files.php',

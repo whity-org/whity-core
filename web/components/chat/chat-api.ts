@@ -53,7 +53,7 @@ export function chatApi(api: ApiClient) {
       id: number,
       body: string,
       mentions: { type: 'person' | 'agent' | 'everyone'; id: number }[],
-      extra: { reply_to?: number; thread_root?: number; also_to_chat?: boolean; attachments?: number[]; block?: Record<string, unknown> } = {}
+      extra: { reply_to?: number; thread_root?: number; also_to_chat?: boolean; attachments?: number[]; block?: Record<string, unknown>; client_id?: string } = {}
     ) => call<ChatMessage>(api, `/api/v1/chat/chats/${id}/messages`, json('POST', { body, mentions, ...extra })),
     // The parts of a message (UC.6–UC.12).
     state: (id: number, after: number, since: string | null) =>
@@ -106,7 +106,10 @@ export function chatApi(api: ApiClient) {
     media: (id: number, kind: 'photos' | 'files' | null) =>
       call<ChatAttachment[]>(api, `/api/v1/chat/chats/${id}/media${kind ? `?kind=${kind}` : ''}`),
     typing: (id: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/typing`, { method: 'POST' }),
-    layout: () => call<{ layout: ChatLayout }>(api, '/api/v1/chat/preferences'),
+    // Live chat (WHIT-1495): say you have Whity open, and see who else does.
+    here: () => call<{ active: number[] }>(api, '/api/v1/chat/active', { method: 'POST' }),
+    layout: () => call<{ layout: ChatLayout; show_active?: boolean }>(api, '/api/v1/chat/preferences'),
+    showActive: (shows: boolean) => call<unknown>(api, '/api/v1/chat/preferences', json('PUT', { show_active: shows })),
     setLayout: (layout: ChatLayout) => call<{ layout: ChatLayout }>(api, '/api/v1/chat/preferences', json('PUT', { layout })),
     read: (id: number, messageId: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/read`, json('POST', { message_id: messageId })),
     // WHIT-1077: no push for this chat while it is open in a focused window.

@@ -16,6 +16,7 @@ use Whity\Core\Chat\ChatService;
 use Whity\Core\Chat\ChatViewer;
 use Whity\Core\Request;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Realtime\RealtimeHub;
 use Whity\Core\Response;
 use Whity\Http\UploadedFilePart;
 use Whity\Http\UploadedFilePartException;
@@ -46,6 +47,7 @@ final class ChatApiHandler
         private readonly ?ChatBlocking $blocking = null,
         private readonly ?CustomerBlocks $customerBlocks = null,
         private readonly ?MessagingService $messaging = null,
+        private readonly ?RealtimeHub $live = null,
     ) {
     }
 
@@ -399,6 +401,7 @@ final class ChatApiHandler
                 ($body['also_to_chat'] ?? false) === true,
                 is_array($body['attachments'] ?? null) ? array_values(array_filter($body['attachments'], 'is_int')) : [],
                 $body['block'] ?? null,
+                is_string($body['client_id'] ?? null) ? $body['client_id'] : null,
             )], 201);
         });
     }
@@ -582,10 +585,46 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
             if ($request->getMethod() === 'PUT') {
-                $this->chat->setLayout($v->profileId, (string) (JsonBody::parsed($request)['layout'] ?? ''));
+                $body = JsonBody::parsed($request);
+                $shows = $body['show_active'] ?? null;
+                if (array_key_exists('layout', $body) || !is_bool($shows)) {
+                    $this->chat->setLayout($v->profileId, (string) ($body['layout'] ?? ''));
+                }
+                if (is_bool($shows)) {
+                    $this->chat->setShowsActive($v->profileId, $shows);
+                }
             }
 
-            return Response::json(['data' => ['layout' => $this->chat->layout($v->profileId)]]);
+            return Response::json(['data' => [
+                'layout' => $this->chat->layout($v->profileId),
+                'show_active' => $this->chat->showsActive($v->profileId),
+            ]]);
+        });
+    }
+
+    // ── Live (section 47 §4, WHIT-1495) ──────────────────────────────────────
+
+    /** @param array<string, string> $params */
+    public function here(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => ['active' => $this->chat->here($t, $v)]]));
+    }
+
+    /**
+     * What the caller's browser may listen to, and a short-lived token for it.
+     * The web server opens the hub with it, so no page ever holds it.
+     *
+     * @param array<string, string> $params
+     */
+    public function liveToken(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v): Response {
+            if ($this->live === null || $v->isAgent()) {
+                return Response::error('Live updates are for people in a browser.', 403);
+            }
+
+            return Response::json(['data' => $this->live->subscription($t, $v->profileId, $this->readsCustomers($t, $v))])
+                ->withHeaders(['Cache-Control' => 'no-store']);
         });
     }
 

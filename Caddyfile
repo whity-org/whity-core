@@ -16,8 +16,12 @@
 	# Set the webroot to the public/ directory
 	root * /app/{$SERVER_ROOT:public/}
 
-	# Enable compression
-	encode zstd gzip
+	# Enable compression, except for live updates: a compressor holds them back
+	@compressible not path /.well-known/mercure
+	encode @compressible zstd gzip
+
+	# Live updates (the Mercure hub)
+	import /app/docker/realtime.caddyfile
 
 	# Execute PHP files and serve assets
 	php_server
