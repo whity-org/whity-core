@@ -76,6 +76,7 @@ DB_PASSWORD=${hex(24)}
 JWT_SECRET=${hex(32)}
 ENCRYPTION_KEY=${hex(32)}
 RENDER_SHARED_SECRET=${newRenderSecret()}
+WHITY_CLIENT_IP_SECRET=${hex(32)}
 
 # Used once, when the administrator account is created.
 INITIAL_SYSTEM_ADMIN_EMAIL=${adminEmail}

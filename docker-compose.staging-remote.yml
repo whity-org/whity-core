@@ -67,7 +67,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set for staging}
       POSTGRES_DB: ${DB_NAME:-whity_core}
     ports:
-      - "${DB_PORT_HOST:-5433}:5432"
+      - "${BIND_ADDRESS:-127.0.0.1}:${DB_PORT_HOST:-5433}:5432"
     volumes:
       - postgres_data_staging:/var/lib/postgresql/data
     healthcheck:
@@ -93,7 +93,7 @@ services:
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
     security_opt: ["no-new-privileges:true"]
     ports:
-      - "${APP_PORT_HOST:-8100}:80"
+      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT_HOST:-8100}:80"
     environment:
       # Prod-like: NOT `development`, so the JWT/ENCRYPTION guards engage.
       APP_ENV: ${APP_ENV:-staging}
@@ -165,7 +165,7 @@ services:
     # instead of leaving it to the 10-second SIGKILL timeout.
     init: true
     ports:
-      - "${WEB_PORT_HOST:-3100}:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${WEB_PORT_HOST:-3100}:3000"
     environment:
       # Where the Next server-side proxy sends /api/* — the app service on the
       # compose network, NOT the public origin: this hop never leaves the host.
