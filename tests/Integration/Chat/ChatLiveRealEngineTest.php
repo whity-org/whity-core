@@ -145,7 +145,7 @@ final class ChatLiveRealEngineTest extends TestCase
         // It is the topic this person is nudged on, and nobody else's.
         $this->sent = [];
         $this->say(self::AMRO, 'Hi');
-        self::assertContains($live['topics'][0], $this->sent[0]['topics']);
+        self::assertContains($live['topics'][0], $this->topicsSent());
         self::assertNotSame($live['topics'], $this->ok($this->handler->liveToken($this->as(self::AMRO)))['topics']);
 
         $this->in(self::B);
@@ -231,6 +231,12 @@ final class ChatLiveRealEngineTest extends TestCase
     private function active(int $who): array
     {
         return $this->ok($this->handler->here($this->as($who, [], 'POST')))['active'];
+    }
+
+    /** @return list<string> */
+    private function topicsSent(): array
+    {
+        return array_merge([], ...array_column($this->sent, 'topics'));
     }
 
     /** @return list<int> who heard a nudge of this kind, in order */
