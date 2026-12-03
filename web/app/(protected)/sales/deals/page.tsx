@@ -145,8 +145,8 @@ export default function DealsPage() {
           />
         </div>
         {pipelineList.length > 1 && (
-          <div className="w-full space-y-1.5 sm:w-56">
-            <label htmlFor="deal-pipeline-filter" className="text-sm font-medium">
+          <div className="w-full flex flex-col gap-1 sm:w-56">
+            <label htmlFor="deal-pipeline-filter" className="text-xs font-semibold text-foreground">
               {t('deals.filter.pipeline', 'Pipeline')}
             </label>
             <Select
@@ -156,7 +156,7 @@ export default function DealsPage() {
                 setPage(0);
               }}
             >
-              <SelectTrigger id="deal-pipeline-filter">
+              <SelectTrigger id="deal-pipeline-filter" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -170,8 +170,8 @@ export default function DealsPage() {
             </Select>
           </div>
         )}
-        <div className="w-full space-y-1.5 sm:w-44">
-          <label htmlFor="deal-status-filter" className="text-sm font-medium">
+        <div className="w-full flex flex-col gap-1 sm:w-44">
+          <label htmlFor="deal-status-filter" className="text-xs font-semibold text-foreground">
             {t('deals.filter.status', 'Show')}
           </label>
           <Select
@@ -181,7 +181,7 @@ export default function DealsPage() {
               setPage(0);
             }}
           >
-            <SelectTrigger id="deal-status-filter" data-testid="deal-status-filter">
+            <SelectTrigger id="deal-status-filter" data-testid="deal-status-filter" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

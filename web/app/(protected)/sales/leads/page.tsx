@@ -121,8 +121,8 @@ export default function LeadsPage() {
             }}
           />
         </div>
-        <div className="w-full space-y-1.5 sm:w-48">
-          <label htmlFor="lead-status-filter" className="text-sm font-medium">
+        <div className="w-full flex flex-col gap-1 sm:w-48">
+          <label htmlFor="lead-status-filter" className="text-xs font-semibold text-foreground">
             {t('deals.filter.status', 'Show')}
           </label>
           <Select
@@ -132,7 +132,7 @@ export default function LeadsPage() {
               setPage(0);
             }}
           >
-            <SelectTrigger id="lead-status-filter" data-testid="lead-status-filter">
+            <SelectTrigger id="lead-status-filter" data-testid="lead-status-filter" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -201,7 +201,14 @@ describe('mostSpecificActiveItemId', () => {
     expect(mostSpecificActiveItemId(items, '/admin/plugins/store/detail')).toBe('plugin-store');
   });
 
-  it('never lets a single-segment href claim its children', () => {
+  it('highlights a one-segment section on the pages below it', () => {
+    const sections = [item({ id: 'sales', href: '/sales' }), item({ id: 'money', href: '/money' })];
+    expect(mostSpecificActiveItemId(sections, '/sales/deals/5')).toBe('sales');
+    expect(mostSpecificActiveItemId(sections, '/money/invoices')).toBe('money');
+    expect(mostSpecificActiveItemId(sections, '/salesroom')).toBeNull();
+  });
+
+  it('never lets /admin claim every admin page', () => {
     // Were /admin allowed to prefix-match, the dashboard would look current on
     // every admin page and no leaf item could ever highlight.
     expect(mostSpecificActiveItemId(items, '/admin/stats')).toBeNull();

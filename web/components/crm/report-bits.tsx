@@ -33,7 +33,7 @@ export function MoneyLines({ lines, field = 'value_minor' }: { lines: MoneyLine[
 export function Tile({ id, label, children, hint }: { id: string; label: string; children: ReactNode; hint?: string }) {
   return (
     <Card data-testid={`report-tile-${id}`}>
-      <CardContent className="space-y-1 pt-6">
+      <CardContent className="space-y-1">
         <p className="text-sm text-muted-foreground">{label}</p>
         <div className="text-2xl font-semibold tabular-nums text-foreground">{children}</div>
         {hint && <p className="text-sm text-muted-foreground">{hint}</p>}

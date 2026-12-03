@@ -1559,7 +1559,7 @@
         "deals.board.cancelled": "أُلغي النقل.",
         "deals.board.cardRole": "بطاقة صفقة",
         "deals.board.closes": "تُغلق في {date}",
-        "deals.board.description": "صفقاتك حسب المرحلة. اسحب البطاقة كلما تقدّمت، أو سجّل أنها تمت أو لم تتم.",
+        "deals.board.description": "صفقاتك حسب المرحلة. انقل كل صفقة كلما تقدّمت، أو سجّل أنها تمت أو لم تتم.",
         "deals.board.dropLost": "أفلتها هنا: لم تتم",
         "deals.board.dropWon": "أفلتها هنا: تمت",
         "deals.board.empty": "لا شيء هنا بعد",

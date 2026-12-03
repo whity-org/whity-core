@@ -92,12 +92,12 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
         </DialogHeader>
         <Input id="details-title" dir="auto" maxLength={200} label={t('proposals.title', 'What it is for')} value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor="details-language" className="text-sm font-medium">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="details-language" className="text-xs font-semibold text-foreground">
               {t('proposals.language', 'The customer’s language')}
             </label>
             <Select value={language} onValueChange={(v) => setLanguage(v as ProposalLanguage)}>
-              <SelectTrigger id="details-language">
+              <SelectTrigger id="details-language" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -135,8 +135,8 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
             <span className="block text-muted-foreground">{t('proposals.details.signatureHint', 'The customer draws it on their page, as well as typing their name.')}</span>
           </span>
         </label>
-        <div className="space-y-1.5">
-          <label htmlFor="details-notes" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="details-notes" className="text-xs font-semibold text-foreground">
             {t('sales.form.notes', 'Notes for the team')}
           </label>
           <Textarea id="details-notes" dir="auto" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -351,8 +351,8 @@ export function PhaseAnswerDialog({
           ))}
         </div>
         {answer === 'declined' ? (
-          <div className="space-y-1.5">
-            <label htmlFor="phase-reason" className="text-sm font-medium">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="phase-reason" className="text-xs font-semibold text-foreground">
               {t('sales.answer.reason', 'Why, if they said')}
             </label>
             <Textarea id="phase-reason" dir="auto" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />

@@ -19,6 +19,9 @@ use Whity\Sdk\Inbox\InboxSource;
  * And a customer's answers to a template's questions (WHIT-1488, §12 P6), for
  * the person who sent them, until the draft they made goes out or is
  * withdrawn. It only reads.
+ *
+ * `meta.text` names each item's sentence and `meta` carries its parts, so a
+ * screen can say it in the reader's language.
  */
 final class ProposalsInboxSource implements InboxSource
 {
@@ -68,7 +71,7 @@ final class ProposalsInboxSource implements InboxSource
             status: 'waiting',
             resourceType: 'proposal',
             resourceId: (string) $r['proposal_id'],
-            meta: ['url' => '/sales/proposals/' . $r['proposal_id']],
+            meta: ['text' => 'questions_answered', 'contact_name' => $r['contact_name'], 'draft_title' => $r['title'], 'url' => '/sales/proposals/' . $r['proposal_id']],
         ), $this->db->all(
             "SELECT s.id, s.answered_at, s.proposal_id, p.title, c.name AS contact_name
                FROM prop_setup_links s
@@ -103,7 +106,7 @@ final class ProposalsInboxSource implements InboxSource
                 status: 'waiting',
                 resourceType: 'proposal_rate',
                 resourceId: (string) $r['id'],
-                meta: ['catalog_id' => (int) $r['catalog_id'], 'url' => '/sales/settings/rates/' . $r['catalog_id']],
+                meta: ['text' => 'new_rate', 'catalog_name' => $r['name'], 'rate' => $money($r['rate_minor']), 'current_rate' => $r['current_minor'] === null ? null : $money($r['current_minor']), 'catalog_id' => (int) $r['catalog_id'], 'url' => '/sales/settings/rates/' . $r['catalog_id']],
             );
         }
         foreach ($this->calibration->waiting($tenantId) as $o) {
@@ -117,7 +120,7 @@ final class ProposalsInboxSource implements InboxSource
                 status: 'waiting',
                 resourceType: 'proposal_option',
                 resourceId: (string) $o['option_id'],
-                meta: ['catalog_id' => $o['catalog_id'], 'url' => '/sales/proposals/calibration'],
+                meta: ['text' => 'new_hours', 'names' => $o['names'], 'name' => $name, 'finished_count' => $o['finished_count'], 'hours' => $hours($o['median_minutes']), 'usual_hours' => $hours($o['default_minutes']), 'catalog_id' => $o['catalog_id'], 'url' => '/sales/proposals/calibration'],
             );
         }
 

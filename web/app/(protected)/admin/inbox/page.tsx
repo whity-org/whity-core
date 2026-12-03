@@ -86,6 +86,7 @@ import {
   type InboxSourcesResponse,
 } from '@/components/documents/routing-wire';
 import { proposalsInboxHref } from '@/lib/proposals/api';
+import { useInboxItemText } from '@/lib/inbox-item-text';
 
 /** The registry key routing registers under (`InboxSourceRegistry::CORE_DOCUMENT_ROUTING`). */
 const DOCUMENT_ROUTING_SOURCE = 'document_routing';
@@ -148,6 +149,7 @@ export default function InboxPage() {
 /** Waiting for me: every source of work, one source in view at a time. */
 function WaitingForMe() {
   const t = useTranslation('documents');
+  const itemText = useInboxItemText();
   const dates = useDateDisplay();
   const router = useRouter();
 
@@ -225,7 +227,11 @@ function WaitingForMe() {
             ? t('inbox.source.heldLines', 'Agents waiting in chats')
             : source.key === 'proposals'
               ? t('inbox.source.customerProposals', 'Proposals')
-              : source.label;
+              : source.key === 'crm'
+                ? t('inbox.source.crm', 'Sales pipeline')
+                : source.key === 'accounting_stock_cost'
+                  ? t('inbox.source.stockCost', 'Stock with no cost')
+                  : source.label;
   const activeSourceLabel = sourceList.find((s) => s.key === activeSource);
 
   /**
@@ -259,26 +265,29 @@ function WaitingForMe() {
     {
       id: 'title',
       header: t('inbox.column.item', 'Item'),
-      cell: (row) => (
-        <div className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-card bg-muted text-muted-foreground"
-          >
-            <Icon name="document" size={16} />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate font-medium text-foreground">{row.title}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {row.subtitle !== null && row.subtitle !== ''
-                ? row.subtitle
-                : activeSourceLabel !== undefined
-                  ? sourceLabel(activeSourceLabel)
-                  : ''}
-            </p>
+      cell: (row) => {
+        const text = itemText(row);
+        return (
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-card bg-muted text-muted-foreground"
+            >
+              <Icon name="document" size={16} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-medium text-foreground">{text.title}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {text.subtitle !== null && text.subtitle !== ''
+                  ? text.subtitle
+                  : activeSourceLabel !== undefined
+                    ? sourceLabel(activeSourceLabel)
+                    : ''}
+              </p>
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       id: 'from',
@@ -420,6 +429,11 @@ function WaitingForMe() {
             const proposalsPage = proposalsInboxHref(row);
             if (proposalsPage !== null) {
               router.push(proposalsPage);
+              return;
+            }
+            // Stock with no cost gets one under Stock in the books.
+            if (row.meta?.text === 'stock_no_cost') {
+              router.push('/money/settings');
               return;
             }
             // C3: an agent's line held for you opens its chat, where you decide it.

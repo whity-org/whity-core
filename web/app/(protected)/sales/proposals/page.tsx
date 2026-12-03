@@ -108,8 +108,8 @@ export default function ProposalsPage() {
 
       <SentQuestions canWrite={has(PROPOSALS_WRITE)} />
 
-      <div className="w-60 space-y-1.5">
-        <label htmlFor="proposal-status-filter" className="text-sm font-medium">
+      <div className="w-60 flex flex-col gap-1">
+        <label htmlFor="proposal-status-filter" className="text-xs font-semibold text-foreground">
           {t('sales.filter.status', 'Show')}
         </label>
         <Select
@@ -119,7 +119,7 @@ export default function ProposalsPage() {
             setLimit(PAGE);
           }}
         >
-          <SelectTrigger id="proposal-status-filter">
+          <SelectTrigger id="proposal-status-filter" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

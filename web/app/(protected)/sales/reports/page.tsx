@@ -139,16 +139,16 @@ export default function SalesReportsPage() {
       <SalesTabs current="reports" />
 
       <Card>
-        <CardContent className="grid gap-4 pt-6 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1">
-            <label htmlFor="reports-key" className="text-sm font-medium text-foreground">
+        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="reports-key" className="text-xs font-semibold text-foreground">
               {t('reports.which', 'Report')}
             </label>
             <FieldSelect id="reports-key" value={key} onChange={(v) => setKey(v as ReportKey)} options={available.map((k) => ({ value: k, label: titles[k] }))} />
           </div>
           {!snapshot && (
-            <div className="space-y-1">
-              <label htmlFor="reports-period" className="text-sm font-medium text-foreground">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="reports-period" className="text-xs font-semibold text-foreground">
                 {t('reports.period.label', 'Period')}
               </label>
               <FieldSelect id="reports-period" value={period} onChange={setPeriod} options={[...REPORT_PERIODS, CHOSEN].map((p) => ({ value: p, label: periodLabels[p] }))} />
@@ -161,8 +161,8 @@ export default function SalesReportsPage() {
             </>
           )}
           {pipelineList.length > 1 && key !== 'activity' && key !== 'leads' && (
-            <div className="space-y-1">
-              <label htmlFor="reports-pipeline" className="text-sm font-medium text-foreground">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="reports-pipeline" className="text-xs font-semibold text-foreground">
                 {t('deals.filter.pipeline', 'Pipeline')}
               </label>
               <FieldSelect
@@ -177,8 +177,8 @@ export default function SalesReportsPage() {
             </div>
           )}
           {everyone && (
-            <div className="space-y-1">
-              <label htmlFor="reports-person" className="text-sm font-medium text-foreground">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="reports-person" className="text-xs font-semibold text-foreground">
                 {t('reports.person', 'Person')}
               </label>
               <FieldSelect

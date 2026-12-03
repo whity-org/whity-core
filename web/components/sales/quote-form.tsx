@@ -199,12 +199,12 @@ export function QuoteForm({ quote, currency: workspaceCurrency, customerId, save
       }}
     >
       <section className="grid gap-4 rounded-lg border border-border p-5 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium" htmlFor="quote-customer">
+        <div className="flex flex-col gap-1">
+          <label className="text-xs font-semibold text-foreground" htmlFor="quote-customer">
             {t('sales.form.customer', 'Customer')}
           </label>
           <Select value={customer} onValueChange={setCustomer}>
-            <SelectTrigger id="quote-customer">
+            <SelectTrigger id="quote-customer" className="w-full">
               <SelectValue placeholder={t('sales.form.chooseCustomer', 'Choose a customer')} />
             </SelectTrigger>
             <SelectContent>
@@ -280,8 +280,8 @@ export function QuoteForm({ quote, currency: workspaceCurrency, customerId, save
                   value={line.quantity}
                   onChange={(e) => change(line.key, { quantity: e.target.value })}
                 />
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium" htmlFor={`quote-line-${line.key}-price`}>
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-foreground" htmlFor={`quote-line-${line.key}-price`}>
                     {t('sales.form.price', 'Price of one')}
                   </label>
                   <MoneyInput
@@ -332,15 +332,15 @@ export function QuoteForm({ quote, currency: workspaceCurrency, customerId, save
       </section>
 
       <section className="grid gap-4 rounded-lg border border-border p-5 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label htmlFor="quote-terms" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="quote-terms" className="text-xs font-semibold text-foreground">
             {t('sales.form.terms', 'Terms')}
           </label>
           <Textarea id="quote-terms" dir="auto" rows={3} value={terms} onChange={(e) => setTerms(e.target.value)} />
           <p className="text-sm text-muted-foreground">{t('sales.form.termsHint', 'Printed on the quote, for the customer.')}</p>
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor="quote-notes" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="quote-notes" className="text-xs font-semibold text-foreground">
             {t('sales.form.notes', 'Notes for the team')}
           </label>
           <Textarea id="quote-notes" dir="auto" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />

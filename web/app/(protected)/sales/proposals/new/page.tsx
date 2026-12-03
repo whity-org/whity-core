@@ -211,7 +211,7 @@ function StartForm({
     >
       <Field id="proposal-customer" label={t('sales.form.customer', 'Customer')}>
         <Select value={customer} onValueChange={setCustomer}>
-          <SelectTrigger id="proposal-customer">
+          <SelectTrigger id="proposal-customer" className="w-full">
             <SelectValue placeholder={t('sales.form.chooseCustomer', 'Choose a customer')} />
           </SelectTrigger>
           <SelectContent>
@@ -253,7 +253,7 @@ function StartForm({
         {start === 'template' && (
           <Field id="proposal-template" label={t('proposals.start.whichTemplate', 'Which template')}>
             <Select value={template} onValueChange={setTemplate}>
-              <SelectTrigger id="proposal-template">
+              <SelectTrigger id="proposal-template" className="w-full">
                 <SelectValue placeholder={t('proposals.start.chooseTemplate', 'Choose a template')} />
               </SelectTrigger>
               <SelectContent>
@@ -291,7 +291,7 @@ function StartForm({
         {start === 'earlier' && (
           <Field id="proposal-earlier" label={t('proposals.start.whichEarlier', 'Which proposal')}>
             <Select value={past} onValueChange={setPast}>
-              <SelectTrigger id="proposal-earlier">
+              <SelectTrigger id="proposal-earlier" className="w-full">
                 <SelectValue placeholder={t('proposals.start.chooseEarlier', 'Choose a proposal')} />
               </SelectTrigger>
               <SelectContent>
@@ -307,7 +307,7 @@ function StartForm({
         {start === 'blank' && catalogs.length > 1 && (
           <Field id="proposal-catalog" label={t('proposals.start.whichCatalog', 'Which catalog')}>
             <Select value={catalog} onValueChange={setCatalog}>
-              <SelectTrigger id="proposal-catalog">
+              <SelectTrigger id="proposal-catalog" className="w-full">
                 <SelectValue placeholder={t('proposals.start.chooseCatalog', 'Choose a catalog')} />
               </SelectTrigger>
               <SelectContent>
@@ -348,8 +348,8 @@ function StartForm({
 
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-xs font-semibold text-foreground">
         {label}
       </label>
       {children}
@@ -362,7 +362,7 @@ function LanguageField({ value, onChange }: { value: ProposalLanguage; onChange:
   return (
     <Field id="proposal-language" label={t('proposals.language', 'The customer’s language')}>
       <Select value={value} onValueChange={(v) => onChange(v as ProposalLanguage)}>
-        <SelectTrigger id="proposal-language">
+        <SelectTrigger id="proposal-language" className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

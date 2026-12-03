@@ -110,7 +110,7 @@ export function QuestionDialog({
           {t('proposals.question.kind', 'It takes')}
         </label>
         <Select value={kind} onValueChange={(v) => setKind(v as 'one' | 'several')}>
-          <SelectTrigger id="question-kind" className="sm:w-72">
+          <SelectTrigger id="question-kind" className="w-full sm:w-72">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -129,7 +129,7 @@ export function QuestionDialog({
             {t('proposals.question.animation', 'Animation')}
           </label>
           <Select value={scene ?? NO_SCENE} onValueChange={(v) => setScene(v === NO_SCENE ? null : v)}>
-            <SelectTrigger id="question-scene" className="sm:w-72">
+            <SelectTrigger id="question-scene" className="w-full sm:w-72">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -235,7 +235,7 @@ function OptionKeys({
       )}
       {left.length > 0 && (
         <Select value="" onValueChange={(key) => onChange([...value, key])}>
-          <SelectTrigger id={id} className="sm:w-72">
+          <SelectTrigger id={id} className="w-full sm:w-72">
             <SelectValue placeholder={placeholder} />
           </SelectTrigger>
           <SelectContent>
