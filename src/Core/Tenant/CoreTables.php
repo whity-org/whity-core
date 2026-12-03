@@ -328,6 +328,10 @@ final class CoreTables
         'chat_message_reactions' => '282_add_chat_message_parts.php',
         // Each person's keywords and status in a workspace (WHIT-1499).
         'chat_profile_settings' => '397_add_chat_status_and_quiet_hours.php',
+        // What a person put off in Chat: saved messages, messages to send later, drafts (WHIT-1500).
+        'chat_saved' => '398_create_chat_later.php',
+        'chat_scheduled' => '398_create_chat_later.php',
+        'chat_drafts' => '398_create_chat_later.php',
         // The threads each person follows, and how far they read them (WHIT-1498).
         'chat_thread_follows' => '396_add_chat_threads_and_unread.php',
         // Who has Whity open now (WHIT-1495).
