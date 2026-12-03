@@ -68,6 +68,8 @@ const LIST_MS = 15000;
 /** The safety net while live updates are on: agents in a worker can't send one. */
 const LIVE_MS = 30000;
 
+const awaitsPreview = (m: ChatMessage): boolean => m.preview?.type === 'waiting';
+
 /** How the outbox delivers a message: the same post as ever, with its own id. */
 function outboxSend(api: ChatApi): OutboxSend {
   return (item) =>
@@ -1095,8 +1097,8 @@ function OpenChat({
   useEffect(() => {
     if (chat !== null) void poll();
   }, [chat, poll]);
-  // Someone typing shows for a few seconds, so while anyone is, it is asked about as often as without live updates.
-  useLivePoll(() => void poll(), { every: THREAD_MS, everyLive: typing.length > 0 ? THREAD_MS : LIVE_MS, gap: 300, wants: (n) => n.chat === chatId, on: chat !== null && error === null });
+  // Someone typing shows for a few seconds, and a link is looked at in as many, so then it is asked about as often as without live updates.
+  useLivePoll(() => void poll(), { every: THREAD_MS, everyLive: typing.length > 0 || messages.some(awaitsPreview) ? THREAD_MS : LIVE_MS, gap: 300, wants: (n) => n.chat === chatId, on: chat !== null && error === null });
 
   // Delivered from the outbox: the real line takes the place of the one drawn here.
   useEffect(
@@ -1207,6 +1209,9 @@ function OpenChat({
       },
       onDelete: (m) => {
         api.deleteMessage(m.id).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
+      },
+      onRemovePreview: (m) => {
+        api.removePreview(m.id).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
       },
       onVote: canReply
         ? (m, choices) => {
@@ -2689,7 +2694,7 @@ function ThreadPane({
       live = false;
     };
   }, [api, rootId]);
-  useLivePoll(() => void load(), { every: THREAD_MS, everyLive: LIVE_MS, gap: 500, wants: (n) => n.chat === chat.id && n.kind === 'message', on: root !== null });
+  useLivePoll(() => void load(), { every: THREAD_MS, everyLive: replies.some(awaitsPreview) ? THREAD_MS : LIVE_MS, gap: 500, wants: (n) => n.chat === chat.id && n.kind === 'message', on: root !== null });
   useEffect(
     () =>
       onDelivered((m, item) => {

@@ -7319,7 +7319,16 @@ $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core
     $chatPersonal,
 ), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess, $realtimeHub,
     // Whoever may change the workspace's settings looks after its channels (WC.3).
-    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE));
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
+    // What a link is about: the page's title and picture, or a Whity record's card (WHIT-1502).
+    new \Whity\Core\Chat\ChatLinks(
+        $db->getPdo(),
+        new \Whity\Core\Settings\TenantSettingsRepository($db->getPdo()),
+        new \Whity\Core\Chat\ChatRecordLinks($db->getPdo(), $chatRecordAccess, $frontendUrls->base()),
+        $queueService,
+        $chatStore,
+        $storageDriver,
+    ));
 // Search in every chat, and the threads a person follows (WHIT-1498).
 $chatSearch = new \Whity\Core\Chat\ChatSearch($db->getPdo(), $chatService);
 $chatThreads = new \Whity\Core\Chat\ChatThreads($db->getPdo(), $chatService, $chatRepository);
@@ -7374,6 +7383,8 @@ $router->register('POST',   '/api/chat/scheduled/{id:\d+}/send',                
 $router->register('PUT',    '/api/chat/chats/{id:\d+}/draft',                   [$chatHandler, 'draft'],         null);
 $router->register('PUT',    '/api/chat/messages/{id:\d+}/follow',               [$chatHandler, 'followThread'],  null);
 $router->register('POST',   '/api/chat/messages/{id:\d+}/thread-read',          [$chatHandler, 'readThread'],    null);
+$router->register('DELETE', '/api/chat/messages/{id:\d+}/preview',              [$chatHandler, 'removePreview'], null);
+$router->register('GET',    '/api/chat/link-pictures/{hash:[0-9a-f]{64}}',      [$chatHandler, 'linkPicture'],   null);
 $router->register('POST',   '/api/chat/messages/{id:\d+}/unread',               [$chatHandler, 'markUnread'],    null);
 $router->register('GET',    '/api/chat/inbox',                                  [$chatHandler, 'inbox'],         null);
 $router->register('POST',   '/api/chat/inbox/{id:\d+}/pin',                     [$chatHandler, 'pin'],           null);

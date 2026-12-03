@@ -32,6 +32,7 @@ import { findWords, parseChatBlocks, parseChatInline, plainChatText, type ChatIn
 import type { ChatLayout, ChatMention, ChatMessage, ChatReadMark } from '@/lib/chat-wire';
 import { MessageAttachments, attachmentsLine } from './attachments';
 import { MessageBlock } from './blocks';
+import { LinkPreview } from './link-preview';
 
 /** The words here are Chat's: the `t` passed in is `useTranslation('chat')`, as this hook gives. */
 export function useChatText(): TranslateFn {
@@ -70,10 +71,17 @@ export interface MessageActions {
   /** Keep a message for later, or be done with it (WHIT-1500). */
   onSave?: (m: ChatMessage, keep: boolean) => void;
   onRemind?: (m: ChatMessage) => void;
+  /** Take away what shows for the message's link, and keep the link (WHIT-1502). */
+  onRemovePreview?: (m: ChatMessage) => void;
   /** The messages this person keeps for later. */
   saved?: ReadonlySet<number>;
   /** Reading without writing: a channel not joined, or an archived one. */
   readOnly?: boolean;
+}
+
+/** Whether this person can take the message's preview away: once there is one. */
+function removable(m: ChatMessage): boolean {
+  return m.preview != null && m.preview.type !== 'waiting' && m.preview.can_remove;
 }
 
 /** Searched words, marked where search found them. */
@@ -396,6 +404,12 @@ function ActionBar({
             </DropdownMenuItem>
           )}
           {(message.can_edit || message.can_delete) && <DropdownMenuSeparator />}
+          {actions.onRemovePreview && removable(message) && (
+            <DropdownMenuItem onSelect={() => actions.onRemovePreview!(message)}>
+              <Icon name="close" size={16} />
+              {t('msg.removePreview', 'Remove the link preview')}
+            </DropdownMenuItem>
+          )}
           {message.can_edit && (
             <DropdownMenuItem onSelect={() => actions.onEdit(message)}>
               <Icon name="edit" size={16} />
@@ -499,6 +513,7 @@ export function MessageItem({
       <MessageAttachments t={t} attachments={message.attachments ?? []} />
       {message.block && <MessageBlock t={t} block={message.block} onVote={actions.onVote ? (choices) => actions.onVote!(message, choices) : undefined} />}
       {children ?? (message.body !== '' ? <MessageBody text={message.body} mentions={message.mentions} highlight={highlight} /> : null)}
+      {message.preview && !onItsWay && <LinkPreview preview={message.preview} />}
     </>
   );
 
@@ -782,6 +797,12 @@ function ActionSheet({
             <button type="button" className={row} onClick={() => run(() => actions.onForward!(message))}>
               <Icon name="send" size={20} />
               {t('msg.forwardShort', 'Forward')}
+            </button>
+          )}
+          {actions.onRemovePreview && removable(message) && (
+            <button type="button" className={row} onClick={() => run(() => actions.onRemovePreview!(message))}>
+              <Icon name="close" size={20} />
+              {t('msg.removePreview', 'Remove the link preview')}
             </button>
           )}
           {message.can_edit && (

@@ -113,6 +113,16 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - 60 messages a minute for each address. Text over 4,000 characters is cut.
 - Those who look after the channel can delete what a program posted, within the 2 days anyone has.
 
+**Built in WHIT-1502** (link previews and record cards):
+
+- The first link in a message gets one; a link inside code doesn't. Customer conversations have none, so Whity never opens what a customer sends.
+- A worker opens the page, so sending never waits. It reaches public addresses on the usual web ports only, checked again at every redirect and for the picture. Pages up to 3 MB and pictures up to 1.5 MB (JPEG, PNG, WebP, GIF) are read.
+- The title, the site's name and the picture are kept for the workspace, so readers' devices never contact the site. They are looked at again when somebody sends the link after 7 days, or after an hour when there was nothing to show. 300 pages an hour for each workspace; past that a link stays plain.
+- Cards: documents, meetings, contacts, deals, leads, quotes, proposals, invoices, bills, items and purchase orders. Each is read for the reader when the chat is read. A record that is gone and one they may not see look the same: only its kind shows.
+- **Remove the link preview** is in the message's ⋯ menu for its author, and for those who look after the channel when a program posted it. Changing the message to another link brings a new one.
+- **Show what web links are about** in Settings › Chat turns web previews off for the workspace. Cards of Whity's own records stay, as nothing leaves Whity for them.
+- Agents get the message's words alone.
+
 ## 7. Calls, history and moving in (W6)
 
 - **Calls:** a Call button makes a meeting link through the workspace's meeting tool and posts it. Whity does not build its own calling.

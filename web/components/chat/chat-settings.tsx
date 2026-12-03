@@ -27,17 +27,17 @@ import { chatApi, chatErrorText } from './chat-api';
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7];
 
-/** Who makes channels (WC.3); only admins see it, as only they can change it. */
+/** For the whole workspace: who makes channels (WC.3), and link previews (WHIT-1502). Only admins see it, as only they can change it. */
 export function ChatChannelsCard() {
   const t = useTranslation('chat');
   const { addToast } = useToast();
   const api = useMemo(() => chatApi(apiFetch), []);
-  const [adminsOnly, setAdminsOnly] = useState<boolean | null>(null);
+  const [chosen, setChosen] = useState<{ admins_only: boolean; link_previews: boolean } | null>(null);
 
   useEffect(() => {
     let live = true;
     api.channels('').then(
-      (found) => live && found.can_administer && setAdminsOnly(found.admins_only),
+      (found) => live && found.can_administer && setChosen({ admins_only: found.admins_only, link_previews: found.link_previews }),
       () => undefined
     );
     return () => {
@@ -45,14 +45,14 @@ export function ChatChannelsCard() {
     };
   }, [api]);
 
-  if (adminsOnly === null) return null;
-  const choose = async (next: boolean) => {
-    setAdminsOnly(next);
+  if (chosen === null) return null;
+  const choose = async (key: 'admins_only' | 'link_previews', next: boolean) => {
+    setChosen((now) => now && { ...now, [key]: next });
     try {
-      await api.setChannelsAdminsOnly(next);
+      await api.setForWorkspace({ [key]: next });
       addToast(t('bots.saved', 'Saved'), 'success');
     } catch (e) {
-      setAdminsOnly(!next);
+      setChosen((now) => now && { ...now, [key]: !next });
       addToast(chatErrorText(e, t('bots.error', 'That change was not saved.')), 'error');
     }
   };
@@ -60,16 +60,25 @@ export function ChatChannelsCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('channels.title', 'Channels')}</CardTitle>
-        <CardDescription>{t('channels.settingDescription', 'Where your team talks about one thing, open to everyone or only to the people added.')}</CardDescription>
+        <CardTitle>{t('settings.workspace', 'For everyone in the workspace')}</CardTitle>
+        <CardDescription>{t('settings.workspaceDescription', 'Admins choose these for the whole team.')}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="grid gap-4">
         <label className="flex items-center justify-between gap-4">
           <span className="grid gap-0.5">
             <span className="font-medium">{t('channels.adminsOnly', 'Only admins make channels')}</span>
             <span className="text-sm text-muted-foreground">{t('channels.adminsOnlyHint', 'When this is off, anyone on your team can make one.')}</span>
           </span>
-          <Switch checked={adminsOnly} onCheckedChange={(next) => void choose(next)} />
+          <Switch checked={chosen.admins_only} onCheckedChange={(next) => void choose('admins_only', next)} />
+        </label>
+        <label className="flex items-center justify-between gap-4">
+          <span className="grid gap-0.5">
+            <span className="font-medium">{t('settings.linkPreviews', 'Show what web links are about')}</span>
+            <span className="text-sm text-muted-foreground">
+              {t('settings.linkPreviewsHint', 'A link shows its page’s title and picture. Whity opens the page once; nobody’s own device does.')}
+            </span>
+          </span>
+          <Switch checked={chosen.link_previews} onCheckedChange={(next) => void choose('link_previews', next)} />
         </label>
       </CardContent>
     </Card>

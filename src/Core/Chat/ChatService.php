@@ -80,6 +80,8 @@ final class ChatService
         // WC.1 (WHIT-1495): tells the members' open browsers. Null: they poll.
         private readonly ?RealtimeHub $live = null,
         private readonly ?\Closure $isAdmin = null,
+        // WHIT-1502: what the links in messages are about. Null: links stay plain.
+        private readonly ?ChatLinks $links = null,
     ) {
     }
 
@@ -672,6 +674,9 @@ final class ChatService
                 // It ends by itself a few seconds later.
             }
         }
+        if (!isset($meta['held'])) {
+            $this->links?->noticed($tenantId, $id, $body);
+        }
         $this->nudge($tenantId, $chatId, $members, 'message');
         // A held line reaches people only once it is approved (decideHeld).
         if (!isset($meta['held'])) {
@@ -700,6 +705,7 @@ final class ChatService
             $body = mb_substr($body, 0, self::MAX_BODY - 1) . '…';
         }
         $id = (int) $this->repo->insertMessage($tenantId, $chatId, null, false, 'chat.webhook', $body, ['webhook' => $webhook]);
+        $this->links?->noticed($tenantId, $id, $body);
         $this->nudge($tenantId, $chatId, null, 'message');
         $this->pushLine($tenantId, $chatId, $id, null, $webhook['name'], $body, []);
 
@@ -773,6 +779,9 @@ final class ChatService
         );
         if ($updatedMeta === null) {
             throw new ChatException('This message is not waiting for anyone.', 409);
+        }
+        if ($approve) {
+            $this->links?->noticed($tenantId, $messageId, (string) $message['body_text']);
         }
         $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
         if ($approve) {
@@ -955,6 +964,14 @@ final class ChatService
         }
         $blocks = $this->blocks?->present($tenantId, $stored, $viewer->isAgent() ? 0 : $viewer->profileId, $viewer->profileId) ?? [];
 
+        $linked = [];
+        foreach ($viewer->isAgent() ? [] : $rows as $r) {
+            if (($r['deleted_at'] ?? null) === null && !isset($r['chat_meta']['no_preview']) && !isset($r['chat_meta']['held']) && (string) $r['source'] !== 'chat.system') {
+                $linked[(int) $r['id']] = (string) $r['body_text'];
+            }
+        }
+        $previews = $this->links?->present($tenantId, $linked, $viewer->profileId) ?? [];
+
         // What programs posted is tidied by whoever looks after the channel.
         $tidies = [];
         foreach ($rows as $r) {
@@ -963,7 +980,7 @@ final class ChatService
             }
         }
 
-        return array_map(function (array $r) use ($proposals, $viewer, $quoted, $threads, $reactions, $files, $blocks, $floorId, $tidies): array {
+        return array_map(function (array $r) use ($proposals, $viewer, $quoted, $threads, $reactions, $files, $blocks, $floorId, $tidies, $previews): array {
             $meta = $r['chat_meta'];
             $source = (string) $r['source'];
             $kind = match (true) {
@@ -1009,6 +1026,7 @@ final class ChatService
             }
             $mine = !$viewer->isAgent() && !$r['by_agent'] && $r['author_profile_id'] !== null
                 && (int) $r['author_profile_id'] === $viewer->profileId && $source === 'chat.person';
+            $tidy = $mine || ($source === 'chat.webhook' && $tidies[(int) $r['conversation_id']]);
             $sent = strtotime((string) $r['created_at'] . ' UTC');
             $grouped = [];
             foreach ($reactions[$id] ?? [] as $x) {
@@ -1037,6 +1055,8 @@ final class ChatService
                 'reactions' => array_values($grouped),
                 'attachments' => $deleted ? [] : ($files[$id] ?? []),
                 'block' => $blocks[$id] ?? null,
+                // What its first link is about (WHIT-1502), and whether the viewer may take that away.
+                'preview' => isset($previews[$id]) ? $previews[$id] + ['can_remove' => $tidy] : null,
                 'forwarded_from' => is_array($meta['forwarded'] ?? null) ? (string) ($meta['forwarded']['from'] ?? '') : null,
                 // The sender's browser swaps the line it drew itself for this one.
                 'client_id' => $mine && ($r['client_id'] ?? null) !== null ? (string) $r['client_id'] : null,
@@ -1045,7 +1065,7 @@ final class ChatService
                 'deleted' => $deleted,
                 // A poll, a record or files without words have nothing to edit.
                 'can_edit' => $mine && !$deleted && (string) $r['body_text'] !== '' && !is_array($meta['block'] ?? null),
-                'can_delete' => ($mine || ($source === 'chat.webhook' && $tidies[(int) $r['conversation_id']])) && !$deleted && $sent !== false && time() - $sent <= self::DELETE_WINDOW_SECONDS,
+                'can_delete' => $tidy && !$deleted && $sent !== false && time() - $sent <= self::DELETE_WINDOW_SECONDS,
             ];
 
             return $parts + [
@@ -1469,7 +1489,14 @@ final class ChatService
                 unset($meta['mentions']);
             }
         }
+        // A preview somebody took away stays away for that link alone.
+        if (ChatLinks::first($body) !== ChatLinks::first((string) $message['body_text'])) {
+            unset($meta['no_preview']);
+        }
         $this->repo->editMessage($tenantId, $messageId, $body, $meta);
+        if (!isset($meta['no_preview'])) {
+            $this->links?->noticed($tenantId, $messageId, $body);
+        }
         $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
 
         return $this->presented($tenantId, $messageId, $viewer);
@@ -1483,15 +1510,7 @@ final class ChatService
      */
     public function delete(int $tenantId, ChatViewer $viewer, int $messageId): array
     {
-        $this->personOnly($viewer);
-        $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
-        if ((string) $message['source'] !== 'chat.webhook') {
-            [$message] = $this->ownMessage($tenantId, $viewer, $messageId);
-        } elseif (!$this->tidies($tenantId, $viewer, (int) $message['conversation_id'])) {
-            throw new ChatException('Only the people who look after this channel can do that.', 403);
-        } elseif ($message['deleted_at'] !== null) {
-            throw new ChatException('This message was deleted.');
-        }
+        $message = $this->tidied($tenantId, $viewer, $messageId);
         $sent = strtotime((string) $message['created_at'] . ' UTC');
         if ($sent !== false && time() - $sent > self::DELETE_WINDOW_SECONDS) {
             throw new ChatException('A message can be deleted for everyone up to 2 days after it was sent.', 422);
@@ -1501,6 +1520,52 @@ final class ChatService
         $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
 
         return $this->presented($tenantId, $messageId, $viewer);
+    }
+
+    /**
+     * Take away what shows under a message for its link; the link stays.
+     *
+     * @return array<string, mixed>
+     */
+    public function removePreview(int $tenantId, ChatViewer $viewer, int $messageId): array
+    {
+        $message = $this->tidied($tenantId, $viewer, $messageId);
+        $this->repo->updateMessage($tenantId, $messageId, ['no_preview' => true] + $message['chat_meta'], (string) $message['status']);
+        $this->repo->touch($tenantId, $messageId);
+        $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
+
+        return $this->presented($tenantId, $messageId, $viewer);
+    }
+
+    /** @return array{bytes: string, type: string} the picture of a page somebody linked to */
+    public function linkPicture(int $tenantId, ChatViewer $viewer, string $hash): array
+    {
+        $this->personOnly($viewer);
+
+        return $this->links?->picture($tenantId, $hash) ?? throw new ChatException('Picture not found', 404);
+    }
+
+    /**
+     * A message the viewer may change: their own, or one a program posted to a
+     * channel they look after.
+     *
+     * @return array<string, mixed>
+     */
+    private function tidied(int $tenantId, ChatViewer $viewer, int $messageId): array
+    {
+        $this->personOnly($viewer);
+        $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
+        if ((string) $message['source'] !== 'chat.webhook') {
+            return $this->ownMessage($tenantId, $viewer, $messageId)[0];
+        }
+        if (!$this->tidies($tenantId, $viewer, (int) $message['conversation_id'])) {
+            throw new ChatException('Only the people who look after this channel can do that.', 403);
+        }
+        if ($message['deleted_at'] !== null) {
+            throw new ChatException('This message was deleted.');
+        }
+
+        return $message;
     }
 
     /**
@@ -1735,6 +1800,7 @@ final class ChatService
             }
         }
         $id = (int) $this->repo->insertMessage($tenantId, $toChatId, $viewer->profileId, false, 'chat.person', (string) $message['body_text'], $meta);
+        $this->links?->noticed($tenantId, $id, (string) $message['body_text']);
         if ($copies !== []) {
             $this->files()->attach($tenantId, $id, $copies);
         }

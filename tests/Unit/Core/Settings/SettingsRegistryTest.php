@@ -164,6 +164,7 @@ final class SettingsRegistryTest extends TestCase
              'signup.invites_per_customer', 'signup.route_template_id', 'messaging.webchat_enabled', 'messaging.webchat_greeting', 'messaging.inbound_email_address',
              // WHIT-1496.
              'chat.channels_admins_only',
+             'chat.link_previews',
              // WHIT-1233: inventory approvals and transfers.
              'inventory.approve_adjustments_above', 'inventory.approve_counts_above', 'inventory.adjustment_route_template_id',
              'inventory.count_route_template_id', 'inventory.transfers_one_step',
@@ -556,7 +557,8 @@ final class SettingsRegistryTest extends TestCase
         // 187 since WHIT-1459: crm.won_route_template_id.
         // 188 since WHIT-1470: feed.enabled.
         // 189 since WHIT-1496: chat.channels_admins_only.
-        self::assertCount(189, $describe);
+        // 190 since WHIT-1502: chat.link_previews.
+        self::assertCount(190, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

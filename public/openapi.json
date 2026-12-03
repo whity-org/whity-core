@@ -29189,7 +29189,7 @@
         "/api/v1/chat/channels/settings": {
             "put": {
                 "operationId": "put_api_v1_chat_channels_settings",
-                "summary": "Choose who makes channels (admins)",
+                "summary": "Choose who makes channels, and whether links show previews (admins)",
                 "tags": [
                     "chat"
                 ],
@@ -29235,7 +29235,7 @@
                         }
                     },
                     "403": {
-                        "description": "Only admins choose who makes channels",
+                        "description": "Only admins change this",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29265,7 +29265,7 @@
                         }
                     },
                     "422": {
-                        "description": "admins_only is true or false",
+                        "description": "Each is true or false",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -32747,6 +32747,80 @@
                 }
             }
         },
+        "/api/v1/chat/link-pictures/{hash}": {
+            "get": {
+                "operationId": "get_api_v1_chat_link_pictures_hash",
+                "summary": "The picture of a page somebody linked to",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "hash",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The picture's bytes, with its type"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Chat not found, or you are not in it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/chat/live": {
             "get": {
                 "operationId": "get_api_v1_chat_live",
@@ -33454,6 +33528,88 @@
                     },
                     "403": {
                         "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Chat not found, or you are not in it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/chat/messages/{id}/preview": {
+            "delete": {
+                "operationId": "delete_api_v1_chat_messages_id_preview",
+                "summary": "Take away what shows under a message for its link",
+                "tags": [
+                    "chat"
+                ],
+                "description": "Your own message, or one a program posted to a channel you look after. The link stays.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The message",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChatMessageResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not your message",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -143683,13 +143839,18 @@
                     "admins_only": {
                         "type": "boolean",
                         "description": "Only admins make channels in this workspace."
+                    },
+                    "link_previews": {
+                        "type": "boolean",
+                        "description": "Links in this workspace's chats show what they are about."
                     }
                 },
                 "required": [
                     "data",
                     "can_create",
                     "can_administer",
-                    "admins_only"
+                    "admins_only",
+                    "link_previews"
                 ]
             },
             "ChatChannelSettingsRequest": {
@@ -143698,11 +143859,12 @@
                     "admins_only": {
                         "type": "boolean",
                         "description": "True: only admins make channels. False: everyone does."
+                    },
+                    "link_previews": {
+                        "type": "boolean",
+                        "description": "Whether web links show their page's title and picture."
                     }
-                },
-                "required": [
-                    "admins_only"
-                ]
+                }
             },
             "ChatCreateRequest": {
                 "type": "object",
@@ -144965,6 +145127,17 @@
                         ],
                         "description": "A poll, or a Whity record with its live status (UC.5)."
                     },
+                    "preview": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ChatPreview"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "What the first link in the message is about."
+                    },
                     "forwarded_from": {
                         "type": "string",
                         "nullable": true,
@@ -145341,6 +145514,104 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "ChatPreview": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "waiting",
+                            "link",
+                            "record"
+                        ],
+                        "description": "waiting: Whity is looking at the page. record: one of this Whity's own records, as it is now."
+                    },
+                    "can_remove": {
+                        "type": "boolean",
+                        "description": "You may take the preview away and keep the link."
+                    },
+                    "url": {
+                        "type": "string",
+                        "description": "link: the address."
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "The page's title, or the record's."
+                    },
+                    "site": {
+                        "type": "string",
+                        "description": "link: the name of the site."
+                    },
+                    "picture": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "link: where to read its picture, kept by Whity."
+                    },
+                    "record": {
+                        "type": "string",
+                        "enum": [
+                            "document",
+                            "meeting",
+                            "contact",
+                            "deal",
+                            "lead",
+                            "quote",
+                            "proposal",
+                            "invoice",
+                            "bill",
+                            "item",
+                            "purchase_order"
+                        ],
+                        "description": "record: what it is."
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "href": {
+                        "type": "string",
+                        "description": "record: its page in the app."
+                    },
+                    "seen": {
+                        "type": "boolean",
+                        "description": "record: false when it is gone or you may not see it; nothing more is said then."
+                    },
+                    "number": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "who": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "record: the customer, supplier or company."
+                    },
+                    "status": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "overdue": {
+                        "type": "boolean"
+                    },
+                    "amount_minor": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "record: when it is, was issued or is due."
+                    }
+                },
+                "required": [
+                    "type",
+                    "can_remove"
                 ]
             },
             "ChatReactRequest": {

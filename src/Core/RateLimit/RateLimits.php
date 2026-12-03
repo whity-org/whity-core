@@ -360,4 +360,10 @@ final class RateLimits
     {
         return RateLimitRule::keyed('plugin_read.read', 6000, self::HOUR);
     }
+
+    /** Pages Whity looks at for the links in one workspace's chats (WHIT-1502); past it, a link shows without a preview. */
+    public static function chatLinkPreview(): RateLimitRule
+    {
+        return RateLimitRule::keyed('chat.link_preview', 300, self::HOUR);
+    }
 }

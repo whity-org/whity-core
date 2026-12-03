@@ -4222,7 +4222,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Choose who makes channels (admins) */
+        /** Choose who makes channels, and whether links show previews (admins) */
         put: operations["put_api_v1_chat_channels_settings"];
         post?: never;
         delete?: never;
@@ -4777,6 +4777,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/link-pictures/{hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The picture of a page somebody linked to */
+        get: operations["get_api_v1_chat_link_pictures_hash"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/live": {
         parameters: {
             query?: never;
@@ -4898,6 +4915,26 @@ export interface paths {
         /** Pin a message to the top of its chat for everyone in it, or unpin it */
         post: operations["post_api_v1_chat_messages_id_pin"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat/messages/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take away what shows under a message for its link
+         * @description Your own message, or one a program posted to a channel you look after. The link stays.
+         */
+        delete: operations["delete_api_v1_chat_messages_id_preview"];
         options?: never;
         head?: never;
         patch?: never;
@@ -22331,10 +22368,14 @@ export interface components {
             can_administer: boolean;
             /** @description Only admins make channels in this workspace. */
             admins_only: boolean;
+            /** @description Links in this workspace's chats show what they are about. */
+            link_previews: boolean;
         };
         ChatChannelSettingsRequest: {
             /** @description True: only admins make channels. False: everyone does. */
-            admins_only: boolean;
+            admins_only?: boolean;
+            /** @description Whether web links show their page's title and picture. */
+            link_previews?: boolean;
         };
         ChatCreateRequest: {
             /**
@@ -22669,6 +22710,8 @@ export interface components {
             attachments?: components["schemas"]["ChatAttachment"][];
             /** @description A poll, or a Whity record with its live status (UC.5). */
             block?: components["schemas"]["ChatBlock"] | null;
+            /** @description What the first link in the message is about. */
+            preview?: components["schemas"]["ChatPreview"] | null;
             /** @description Forwarded from another chat: who wrote it there (UC.9). */
             forwarded_from?: string | null;
             pinned?: boolean;
@@ -22787,6 +22830,42 @@ export interface components {
                 show_active: boolean;
                 sections: components["schemas"]["ChatSections"];
             };
+        };
+        ChatPreview: {
+            /**
+             * @description waiting: Whity is looking at the page. record: one of this Whity's own records, as it is now.
+             * @enum {string}
+             */
+            type: "waiting" | "link" | "record";
+            /** @description You may take the preview away and keep the link. */
+            can_remove: boolean;
+            /** @description link: the address. */
+            url?: string;
+            /** @description The page's title, or the record's. */
+            title?: string;
+            /** @description link: the name of the site. */
+            site?: string;
+            /** @description link: where to read its picture, kept by Whity. */
+            picture?: string | null;
+            /**
+             * @description record: what it is.
+             * @enum {string}
+             */
+            record?: "document" | "meeting" | "contact" | "deal" | "lead" | "quote" | "proposal" | "invoice" | "bill" | "item" | "purchase_order";
+            id?: number;
+            /** @description record: its page in the app. */
+            href?: string;
+            /** @description record: false when it is gone or you may not see it; nothing more is said then. */
+            seen?: boolean;
+            number?: string | null;
+            /** @description record: the customer, supplier or company. */
+            who?: string | null;
+            status?: string | null;
+            overdue?: boolean;
+            amount_minor?: number | null;
+            currency?: string | null;
+            /** @description record: when it is, was issued or is due. */
+            at?: string | null;
         };
         ChatReactRequest: {
             /** @description One emoji. Sending one you already gave takes it back. */
@@ -57701,7 +57780,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Only admins choose who makes channels */
+            /** @description Only admins change this */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -57728,7 +57807,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description admins_only is true or false */
+            /** @description Each is true or false */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -60536,6 +60615,71 @@ export interface operations {
             };
         };
     };
+    get_api_v1_chat_link_pictures_hash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture's bytes, with its type */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chat not found, or you are not in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_chat_live: {
         parameters: {
             query?: never;
@@ -61112,6 +61256,73 @@ export interface operations {
                 };
             };
             /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chat not found, or you are not in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_chat_messages_id_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessageResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not your message */
             403: {
                 headers: {
                     [name: string]: unknown;

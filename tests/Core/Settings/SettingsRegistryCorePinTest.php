@@ -252,6 +252,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'messaging.inbound_email_address',
             // WHIT-1496: who makes channels.
             'chat.channels_admins_only',
+            'chat.link_previews',
             // WHIT-1233: inventory approvals and transfers.
             'inventory.approve_adjustments_above',
             'inventory.approve_counts_above',
@@ -550,6 +551,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'messaging.webchat_greeting' => '',
             'messaging.inbound_email_address' => '',
             'chat.channels_admins_only' => 'false',
+            'chat.link_previews' => 'true',
             'inventory.approve_adjustments_above' => '25',
             'inventory.approve_counts_above' => '25',
             'inventory.adjustment_route_template_id' => '0',
