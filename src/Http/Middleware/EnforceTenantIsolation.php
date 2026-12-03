@@ -424,6 +424,11 @@ class EnforceTenantIsolation
         '#^/api/v1/public/chat/[a-z0-9-]+$#',
         '#^/api/v1/public/chat/[a-z0-9-]+/conversations$#',
         '#^/api/v1/public/chat/[a-z0-9-]+/messages$#',
+        // A program posting to a channel's incoming webhook (WHIT-1501). The
+        // 200-bit secret names the webhook, and its row the workspace; the only
+        // thing it opens is adding a line to that one channel. Any single
+        // segment, so an address that was deleted says so instead of a 401.
+        '#^/api/v1/public/chat-webhooks/[^/]+$#',
         // Providers delivering to a message channel (ADR 0016 §3). A provider
         // cannot hold a session: the channel checks the provider's signature with
         // the workspace's own secret before anything is read, and every answer is

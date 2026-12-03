@@ -7352,6 +7352,16 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
     // Saved messages, reminders, send later and drafts (WHIT-1500).
     new \Whity\Core\Chat\ChatLater($db->getPdo(), $chatService, $notificationDispatcher, $logger),
 );
+// Incoming webhooks: other programs post to a channel (WHIT-1501).
+$chatWebhooksHandler = new \Whity\Api\ChatWebhooksApiHandler(
+    new \Whity\Core\Chat\ChatWebhooks($db->getPdo(), $chatService, $auditLogger),
+    $chatRepository,
+    $chatStore,
+);
+$router->register('GET',    '/api/chat/chats/{id:\d+}/webhooks',                [$chatWebhooksHandler, 'list'],    null);
+$router->register('POST',   '/api/chat/chats/{id:\d+}/webhooks',                [$chatWebhooksHandler, 'create'],  null);
+$router->register('DELETE', '/api/chat/chats/{id:\d+}/webhooks/{webhook:\d+}',  [$chatWebhooksHandler, 'delete'],  null);
+$router->register('POST',   '/api/public/chat-webhooks/{secret}',               [$chatWebhooksHandler, 'receive'], null);
 $router->register('GET',    '/api/chat/search',                                 [$chatHandler, 'searchEverywhere'], null);
 $router->register('GET',    '/api/chat/threads',                                [$chatHandler, 'threads'],       null);
 $router->register('GET',    '/api/chat/later',                                  [$chatHandler, 'later'],         null);

@@ -332,6 +332,8 @@ final class CoreTables
         'chat_saved' => '398_create_chat_later.php',
         'chat_scheduled' => '398_create_chat_later.php',
         'chat_drafts' => '398_create_chat_later.php',
+        // The addresses other programs post to a channel with (WHIT-1501).
+        'chat_webhooks' => '399_create_chat_webhooks.php',
         // The threads each person follows, and how far they read them (WHIT-1498).
         'chat_thread_follows' => '396_add_chat_threads_and_unread.php',
         // Who has Whity open now (WHIT-1495).

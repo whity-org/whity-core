@@ -619,7 +619,7 @@ final class ChatRepository
     }
 
     /**
-     * How many lines people and agents wrote above `$readMark` that the person
+     * How many lines people, agents and programs wrote above `$readMark` that the person
      * has not written themselves, leaving out system lines ("Amro added Ahmad")
      * and declined agent lines: what a push counts as new
      * messages (WHIT-1077).
@@ -628,7 +628,7 @@ final class ChatRepository
     {
         $stmt = $this->db->prepare("SELECT COUNT(*) FROM messages x
             WHERE x.tenant_id = :tid AND x.conversation_id = :cid AND x.id > :mark
-              AND x.source IN ('chat.person', 'chat.agent') AND x.status = 'noted'
+              AND x.source IN ('chat.person', 'chat.agent', 'chat.webhook') AND x.status = 'noted'
               AND (x.author_profile_id IS NULL OR x.author_profile_id <> :pid OR x.by_agent = :agent)");
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':cid', $chatId, PDO::PARAM_INT);
@@ -723,7 +723,7 @@ final class ChatRepository
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $root = (int) $r['thread_root_id'];
             $meta = self::decode($r['chat_meta']);
-            $name = DbBool::of($r['by_agent']) ? (string) ($meta['agent']['name'] ?? '') : (string) ($r['author_name'] ?? '');
+            $name = DbBool::of($r['by_agent']) ? (string) ($meta['agent']['name'] ?? '') : (string) ($r['author_name'] ?? $meta['webhook']['name'] ?? '');
             $entry = $out[$root] ?? ['count' => 0, 'last_at' => '', 'people' => []];
             $entry['count']++;
             $entry['last_at'] = (string) $r['created_at'];
@@ -845,7 +845,7 @@ final class ChatRepository
     }
 
     /**
-     * People's and agents' messages containing `$q` (any case), newest first,
+     * Messages of people, agents and programs containing `$q` (any case), newest first,
      * optionally only those one person wrote.
      *
      * @return list<array<string, mixed>>
@@ -854,7 +854,7 @@ final class ChatRepository
     {
         $sql = 'SELECT ' . self::MESSAGE_COLUMNS . " FROM messages x LEFT JOIN profiles p ON p.id = x.author_profile_id
             WHERE x.tenant_id = :tid AND x.conversation_id = :cid AND x.id > :floor AND x.deleted_at IS NULL
-              AND x.source IN ('chat.person', 'chat.agent')";
+              AND x.source IN ('chat.person', 'chat.agent', 'chat.webhook')";
         $params = [':tid' => $tenantId, ':cid' => $chatId, ':floor' => $floorId];
         foreach (array_slice(array_filter(explode(' ', SearchText::fold($q)), static fn (string $w): bool => $w !== ''), 0, 8) as $i => $word) {
             $sql .= ' AND ' . SearchText::sqlFold('x.body_text') . " LIKE :q{$i} ESCAPE '\\'";
@@ -1142,6 +1142,10 @@ final class ChatRepository
     {
         $row['by_agent'] = DbBool::of($row['by_agent']);
         $row['chat_meta'] = self::decode($row['chat_meta']);
+        if (($row['source'] ?? null) === 'chat.webhook') {
+            // No person wrote it; it goes by the name its webhook had then.
+            $row['author_name'] = (string) ($row['chat_meta']['webhook']['name'] ?? '');
+        }
         if (array_key_exists('in_chat', $row)) {
             $row['in_chat'] = DbBool::of($row['in_chat']);
         }

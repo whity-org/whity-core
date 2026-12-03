@@ -7594,8 +7594,26 @@ final class CoreApiSchemas
                 'added_by' => ['oneOf' => [SchemaBuilder::ref('ChatPerson'), ['type' => 'null']]],
                 'joined_at' => self::str(true),
             ], ['member_id', 'type', 'name']),
+            'ChatWebhook' => self::object([
+                'id' => self::int(),
+                'name' => self::str() + ['description' => 'The name its messages appear under.'],
+                'prefix' => self::str() + ['description' => 'The start of the secret in its address, to recognise it by.'],
+                'made_by' => ['oneOf' => [SchemaBuilder::ref('ChatPerson'), ['type' => 'null']]],
+                'last_used_at' => self::str(true),
+                'created_at' => self::str(),
+            ], ['id', 'name', 'prefix', 'made_by', 'last_used_at', 'created_at']),
+            'ChatWebhooksResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('ChatWebhook')]),
+            'ChatWebhookRequest' => self::object(['name' => self::str() + ['description' => 'At most 60 characters.']], ['name']),
+            'ChatWebhookMadeResponse' => self::dataEnvelope(self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'address' => self::str() + ['description' => 'Where the program posts. Returned this once; only its hash is kept.'],
+            ], ['id', 'name', 'address'])),
+            'ChatWebhookPost' => self::object([
+                'text' => self::str() + ['description' => 'The message, with the marks Chat knows: *bold*, _italic_, `code`. Slack\'s `attachments` and `blocks` are read for their words.'],
+            ], []),
             'ChatAuthor' => self::object([
-                'type' => ['type' => 'string', 'enum' => ['person', 'agent']],
+                'type' => ['type' => 'string', 'enum' => ['person', 'agent', 'bot'], 'description' => 'bot: another program, through a webhook.'],
                 'profile_id' => self::int(),
                 'agent_id' => self::int(),
                 'name' => self::str(),
@@ -15150,6 +15168,40 @@ final class CoreApiSchemas
                     403 => self::errorResponse('You can\'t write there'),
                     422 => self::errorResponse('Empty, too long, or not a later time'),
                 ] + $notFound + self::authErrors(),
+            ]),
+            // Incoming webhooks (WHIT-1501).
+            self::ungatedRoute('GET', '/api/chat/chats/{id:\d+}/webhooks', [
+                'mcp' => $personOnly,
+                'summary' => 'The programs that can post to a channel you look after',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Oldest first', 'ChatWebhooksResponse'), 403 => self::errorResponse('You don\'t look after it')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/chats/{id:\d+}/webhooks', [
+                'mcp' => $personOnly,
+                'summary' => 'Let a program post to a channel',
+                'tags' => ['chat'],
+                'request' => 'ChatWebhookRequest',
+                'responses' => [201 => self::jsonResponse('Its address, shown once', 'ChatWebhookMadeResponse'), 403 => self::errorResponse('You don\'t look after it'), 422 => self::errorResponse('No name, or too many')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/chats/{id:\d+}/webhooks/{webhook:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Stop a program posting to a channel',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Its address no longer works', 'ChatDoneResponse'), 403 => self::errorResponse('You don\'t look after it')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/public/chat-webhooks/{secret}', [
+                'mcp' => $personOnly,
+                'summary' => 'Post to a channel from another program',
+                'description' => 'No sign-in: the address is the secret. It takes the body programs send to a Slack incoming webhook and answers in plain text, "ok" when it was posted.',
+                'tags' => ['chat'],
+                'request' => 'ChatWebhookPost',
+                'responses' => [
+                    200 => ['description' => 'Posted', 'content' => ['text/plain' => ['schema' => self::str()]]],
+                    400 => ['description' => 'There were no words in it', 'content' => ['text/plain' => ['schema' => self::str()]]],
+                    404 => ['description' => 'This address does not work, or was deleted', 'content' => ['text/plain' => ['schema' => self::str()]]],
+                    410 => ['description' => 'The channel is archived', 'content' => ['text/plain' => ['schema' => self::str()]]],
+                    429 => self::errorResponse('More than 60 messages in a minute'),
+                ],
             ]),
             self::ungatedRoute('PATCH', '/api/chat/scheduled/{id:\d+}', [
                 'mcp' => $personOnly,

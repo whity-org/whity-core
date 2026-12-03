@@ -44,11 +44,29 @@ export interface ChatAgentMember {
 export type ChatMember = ChatPersonMember | ChatAgentMember;
 
 export interface ChatAuthor {
-  type: 'person' | 'agent';
+  /** `bot`: another program, through the channel's webhook (WHIT-1501). */
+  type: 'person' | 'agent' | 'bot';
   profile_id?: number;
   agent_id?: number;
   name: string;
   works_for?: ChatPerson;
+}
+
+/** Another program that posts to a channel. */
+export interface ChatWebhook {
+  id: number;
+  name: string;
+  prefix: string;
+  made_by: ChatPerson | null;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface ChatWebhookMade {
+  id: number;
+  name: string;
+  /** Only ever in this answer. */
+  address: string;
 }
 
 export interface ChatMention {
@@ -84,7 +102,8 @@ export interface ChatEvent {
     | 'made_private'
     | 'posting'
     | 'archived'
-    | 'unarchived';
+    | 'unarchived'
+    | 'webhook_added';
   /** It happened in a channel (WHIT-1496). */
   channel?: boolean;
   topic?: string;

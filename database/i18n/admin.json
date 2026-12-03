@@ -710,6 +710,8 @@
         "audit.sentence.billing_plan_changed": "{actor} changed the plan",
         "audit.sentence.calendar_attendance_marked": "{actor} marked whether a customer came",
         "audit.sentence.calendar_attendance_reset": "{actor} started a customer's count again",
+        "audit.sentence.chat_webhook_created": "{actor} let a program post to a channel",
+        "audit.sentence.chat_webhook_deleted": "{actor} stopped a program posting to a channel",
         "audit.sentence.documents_comment_reopened": "{actor} reopened a comment",
         "audit.sentence.documents_comment_resolved": "{actor} resolved a comment",
         "audit.sentence.documents_document_withdrawn": "{actor} withdrew a document",

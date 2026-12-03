@@ -105,6 +105,14 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - **Drafts** go to the server when typing pauses. Words the server hasn't got yet win; after that the server wins, so finishing a draft on the phone clears it on the computer. Text and mentions only, and team chats only; a customer conversation's draft stays on its device.
 - Each person keeps at most 300 saved messages, 100 to send and 100 drafts. Agents can use none of it.
 
+**Built in WHIT-1501** (incoming webhooks; on screen **Programs that post here**, in a channel's details):
+
+- The people who look after a channel make and delete them, 20 in a channel at most. One belongs to its channel, so it goes on when the person who made it leaves. An agent can't make one.
+- The address is shown once and only its hash is kept. Whoever has it can post to that channel and nothing else: it reads nothing, mentions nobody and can't choose its name or channel. People's notification levels and keywords still apply.
+- It reads Slack's `text`, `attachments` and `blocks` for their words, and answers `ok` in plain text, as Slack does. Pictures and buttons are left out.
+- 60 messages a minute for each address. Text over 4,000 characters is cut.
+- Those who look after the channel can delete what a program posted, within the 2 days anyone has.
+
 ## 7. Calls, history and moving in (W6)
 
 - **Calls:** a Call button makes a meeting link through the workspace's meeting tool and posts it. Whity does not build its own calling.
