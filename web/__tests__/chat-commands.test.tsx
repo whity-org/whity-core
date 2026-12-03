@@ -166,8 +166,8 @@ test('a slash alone looks for commands; a path or a slash later on does not', ()
 });
 
 test('a meeting starts at the next half hour of the workspace, and late in the evening tomorrow at nine', () => {
-  expect(nextHalfHour(new Date('2026-12-03T08:10:00Z'), 'Asia/Amman')).toEqual({ date: { year: 2026, month: 12, day: 3 }, minute: 11 * 60 + 30 });
-  expect(nextHalfHour(new Date('2026-12-31T19:40:00Z'), 'Asia/Amman')).toEqual({ date: { year: 2027, month: 1, day: 1 }, minute: 540 });
+  expect(nextHalfHour(new Date('2026-12-03T08:10:00Z'), 'Asia/Amman')).toEqual({ day: { year: 2026, month: 12, day: 3 }, minute: 11 * 60 + 30 });
+  expect(nextHalfHour(new Date('2026-12-31T19:40:00Z'), 'Asia/Amman')).toEqual({ day: { year: 2027, month: 1, day: 1 }, minute: 540 });
 });
 
 test('the list has Whity’s commands and the plugins’, only those the person can use', async () => {

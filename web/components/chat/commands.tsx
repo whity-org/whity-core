@@ -185,11 +185,11 @@ function ReminderDialog({ words, onPick, onClose }: { words: string; onPick: (bo
 }
 
 /** The next half hour in the workspace; late in the evening, tomorrow at nine. */
-export function nextHalfHour(now: Date, timeZone: string): { date: CalendarDate; minute: number } {
+export function nextHalfHour(now: Date, timeZone: string): { day: CalendarDate; minute: number } {
   const clock = wallClockAt(now, timeZone);
   const minute = Math.ceil((clock.hour * 60 + clock.minute + 1) / 30) * 30;
   const today = zonedDate(timeZone, now);
-  return minute >= 22 * 60 ? { date: addDays(today, 1), minute: 9 * 60 } : { date: today, minute };
+  return minute >= 22 * 60 ? { day: addDays(today, 1), minute: 9 * 60 } : { day: today, minute };
 }
 
 /** The calendar's own dialog, with this chat's people. */
@@ -233,7 +233,7 @@ function MeetDialog({ chat, myId, words, onDone, onClose }: { chat: ChatDetail; 
       me={access.me}
       canManage={access.canManage}
       canChange
-      initialDate={start.date}
+      initialDate={start.day}
       initialMinute={start.minute}
       initialTitle={words.split('\n')[0] || (chat.type === 'direct' ? '' : chatTitle(chat))}
       initialPeople={invited}
