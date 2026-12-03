@@ -75,7 +75,7 @@ function PipelineBoard() {
     <div className="space-y-6">
       <AdminHeader
         title={t('sales.title', 'Sales')}
-        description={t('deals.board.description', 'Your deals by stage. Drag a card when it moves forward, or mark it won or lost.')}
+        description={t('deals.board.description', 'Your deals by stage. Move each one on as it gets closer, or mark it won or lost.')}
         action={
           has(DEALS_WRITE) ? (
             <Button onClick={() => setAdding(true)} data-testid="deal-new" disabled={list.length === 0}>
@@ -89,12 +89,12 @@ function PipelineBoard() {
 
       <div className="flex flex-wrap items-end gap-3">
         {list.length > 1 && (
-          <div className="w-full space-y-1.5 sm:w-56">
-            <label htmlFor="board-pipeline" className="text-sm font-medium">
+          <div className="w-full flex flex-col gap-1 sm:w-56">
+            <label htmlFor="board-pipeline" className="text-xs font-semibold text-foreground">
               {t('deals.filter.pipeline', 'Pipeline')}
             </label>
             <Select value={pipelineId !== null ? String(pipelineId) : undefined} onValueChange={(v) => setParam('pipeline', v)}>
-              <SelectTrigger id="board-pipeline" data-testid="board-pipeline">
+              <SelectTrigger id="board-pipeline" data-testid="board-pipeline" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

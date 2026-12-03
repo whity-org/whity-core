@@ -192,8 +192,8 @@ export function QuoteAnswerDialog({
         {accepted ? (
           <Input id="quote-answer-name" dir="auto" label={t('sales.answer.name', 'Who accepted')} value={name} onChange={(e) => setName(e.target.value)} />
         ) : (
-          <div className="space-y-1.5">
-            <label htmlFor="quote-answer-reason" className="text-sm font-medium">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="quote-answer-reason" className="text-xs font-semibold text-foreground">
               {t('sales.answer.reason', 'Why, if they said')}
             </label>
             <Textarea id="quote-answer-reason" dir="auto" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />

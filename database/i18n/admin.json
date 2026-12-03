@@ -1558,7 +1558,7 @@
         "deals.board.cancelled": "Move cancelled.",
         "deals.board.cardRole": "deal card",
         "deals.board.closes": "Closes {date}",
-        "deals.board.description": "Your deals by stage. Drag a card when it moves forward, or mark it won or lost.",
+        "deals.board.description": "Your deals by stage. Move each one on as it gets closer, or mark it won or lost.",
         "deals.board.dropLost": "Drop here: lost",
         "deals.board.dropWon": "Drop here: won",
         "deals.board.empty": "Nothing here yet",

@@ -18,6 +18,10 @@ use Whity\Sdk\Inbox\InboxSource;
  *   phase, once: "Quote accepted: mark as won?", "Proposal accepted: …". It goes when the deal is won or lost, or the quote leaves
  *   the deal. Never moved on its own (owner, 1 Dec 2026, Q4).
  *
+ * `meta.text` names each item's sentence and `meta` carries its parts, so a
+ * screen can say it in the reader's language; `title` and `subtitle` are the
+ * English for everything else.
+ *
  * Items name `crm_deal` (or `contact` for an activity on a contact alone) so
  * the screens open the record.
  */
@@ -67,7 +71,7 @@ final class CrmInboxSource implements InboxSource
                 status: 'waiting',
                 resourceType: $a['deal_id'] !== null ? 'crm_deal' : 'contact',
                 resourceId: (string) ($a['deal_id'] ?? $a['contact_id']),
-                meta: ['activity_id' => $a['id'], 'kind' => $a['kind'], 'url' => $a['deal_id'] !== null ? '/sales/deals/' . $a['deal_id'] : '/contacts/' . $a['contact_id']],
+                meta: ['text' => 'next_step', 'subject' => $a['subject'], 'about' => $about, 'activity_id' => $a['id'], 'kind' => $a['kind'], 'url' => $a['deal_id'] !== null ? '/sales/deals/' . $a['deal_id'] : '/contacts/' . $a['contact_id']],
             );
         }
         foreach ($this->links->acceptedForOwner($tenantId, $profileId) as $d) {
@@ -79,7 +83,7 @@ final class CrmInboxSource implements InboxSource
                 status: 'waiting',
                 resourceType: 'crm_deal',
                 resourceId: (string) $d['deal_id'],
-                meta: ['quote_id' => $d['quote_id'], 'url' => '/sales/deals/' . $d['deal_id']],
+                meta: ['text' => $d['proposal_number'] !== null ? 'proposal_accepted' : 'quote_accepted', 'deal_title' => $d['title'], 'number' => $d['proposal_number'] ?? $d['number'], 'quote_id' => $d['quote_id'], 'url' => '/sales/deals/' . $d['deal_id']],
             );
         }
         usort($items, static fn (InboxItem $a, InboxItem $b): int => strcmp($a->timestamp, $b->timestamp));

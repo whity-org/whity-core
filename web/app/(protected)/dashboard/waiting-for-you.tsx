@@ -24,6 +24,7 @@ import { useToast } from '@/lib/toast-context';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
 import { proposalsInboxHref } from '@/lib/proposals/api';
+import { useInboxItemText } from '@/lib/inbox-item-text';
 import { routingHref, routingMeta, type InboxItem } from '@/components/documents/routing-wire';
 
 /** At most this many rows show; the rest are "and N more". */
@@ -54,6 +55,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
   const dates = useDateDisplay();
   const { addToast } = useToast();
   const router = useRouter();
+  const itemText = useInboxItemText();
 
   const failed = t('dashboard.waiting.error', 'What is waiting for you could not be loaded.');
 
@@ -88,12 +90,13 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
       }
       if (row.item === undefined) return [];
       const meta = routingMeta(row.item);
+      const text = itemText(row.item);
       return [{
         key: row.key,
         at: parseWireDate(row.at)?.getTime() ?? 0,
         kind: 'document',
-        title: row.item.title,
-        from: row.item.subtitle ?? '',
+        title: text.title,
+        from: text.subtitle ?? '',
         waited: dates.relative(row.at, ageLabels),
         href:
           row.item.resource_type === 'conversation' && row.item.resource_id
@@ -102,11 +105,13 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
               ? `/sales/deals/${encodeURIComponent(row.item.resource_id)}`
               : row.item.resource_type === 'contact' && row.item.resource_id
                 ? `/contacts/${encodeURIComponent(row.item.resource_id)}`
-            : (proposalsInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
+                : row.item.meta?.text === 'stock_no_cost'
+                  ? '/money/settings'
+                  : (proposalsInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
       }];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waiting.data, locale, unknownAgent, dates.hidden]);
+  }, [waiting.data, locale, unknownAgent, dates.hidden, itemText]);
 
   const undo = async (action: AgentAction) => {
     const { response } = await api.POST('/api/v1/me/agent-actions/{id}/undo', {

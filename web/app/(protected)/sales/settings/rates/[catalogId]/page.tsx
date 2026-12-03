@@ -462,8 +462,8 @@ function Working({
                 : t('proposals.rate.marginHint', 'The share of the price that is profit.')}
           </p>
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor="rate-step" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="rate-step" className="text-xs font-semibold text-foreground">
             {t('proposals.rate.step', 'Round up to the next')}
           </label>
           <MoneyInput id="rate-step" currency={currency} value={step} onValueChange={setStep} onBlur={saveStep} onKeyDown={(e) => e.key === 'Enter' && saveStep()} />
@@ -515,12 +515,12 @@ function Working({
 
 function MonthSelect({ id, label, value, months, text, onChange }: { id: string; label: string; value: string; months: string[]; text: (month: string) => string; onChange: (month: string) => void }) {
   return (
-    <div className="w-52 space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+    <div className="w-52 flex flex-col gap-1">
+      <label htmlFor={id} className="text-xs font-semibold text-foreground">
         {label}
       </label>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id}>
+        <SelectTrigger id={id} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

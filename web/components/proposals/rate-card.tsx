@@ -165,8 +165,8 @@ function RateDialog({ catalog, current, onClose, onSaved }: { catalog: ProposalC
           <DialogTitle>{t('proposals.rate.title', 'Hourly rate')}</DialogTitle>
           <DialogDescription>{t('proposals.rate.dialogHint', 'Drafts keep their rate until someone moves them to this one.')}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-1.5">
-          <label htmlFor="rate-amount" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="rate-amount" className="text-xs font-semibold text-foreground">
             {t('proposals.rate.amount', 'An hour costs')}
           </label>
           <MoneyInput id="rate-amount" currency={catalog.currency} value={rate} onValueChange={setRate} />

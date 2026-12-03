@@ -116,24 +116,24 @@ export function LeadFormDialog({
             <Input id="lead-email" type="email" dir="ltr" label={t('leads.form.email', 'Email')} value={email} onChange={(e) => setEmail(e.target.value)} maxLength={320} data-testid="lead-email" />
             <Input id="lead-mobile" type="tel" dir="ltr" label={t('leads.form.mobile', 'Mobile')} value={mobile} onChange={(e) => setMobile(e.target.value)} maxLength={40} data-testid="lead-mobile" />
           </div>
-          <div className="space-y-1.5">
-            <label htmlFor="lead-interest" className="text-sm font-medium">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="lead-interest" className="text-xs font-semibold text-foreground">
               {t('leads.form.interest', 'What are they interested in?')}
             </label>
             <Textarea id="lead-interest" value={interest} onChange={(e) => setInterest(e.target.value)} maxLength={1000} rows={2} data-testid="lead-interest" />
           </div>
-          <div className="space-y-1.5">
-            <label htmlFor="lead-value" className="text-sm font-medium">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="lead-value" className="text-xs font-semibold text-foreground">
               {t('leads.form.value', 'What it might be worth (optional)')}
             </label>
             <MoneyInput id="lead-value" currency={currency} value={value} onValueChange={setValue} />
           </div>
-          <div className="space-y-1.5">
-            <label htmlFor="lead-owner" className="text-sm font-medium">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="lead-owner" className="text-xs font-semibold text-foreground">
               {t('leads.form.owner', 'Who follows it up')}
             </label>
             <Select value={ownerId !== null ? String(ownerId) : NONE} onValueChange={(v) => setOwnerId(v === NONE ? null : Number(v))}>
-              <SelectTrigger id="lead-owner">
+              <SelectTrigger id="lead-owner" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -270,12 +270,12 @@ export function ConvertLeadDialog({
               <>
                 <Input id="lead-convert-title" label={t('deals.form.title', 'What are you selling?')} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
                 {pipelines.length > 1 && (
-                  <div className="space-y-1.5">
-                    <label htmlFor="lead-convert-pipeline" className="text-sm font-medium">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="lead-convert-pipeline" className="text-xs font-semibold text-foreground">
                       {t('deals.form.pipeline', 'Pipeline')}
                     </label>
                     <Select value={pipelineId !== null ? String(pipelineId) : undefined} onValueChange={(v) => setPipelineId(Number(v))}>
-                      <SelectTrigger id="lead-convert-pipeline">
+                      <SelectTrigger id="lead-convert-pipeline" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -288,8 +288,8 @@ export function ConvertLeadDialog({
                     </Select>
                   </div>
                 )}
-                <div className="space-y-1.5">
-                  <label htmlFor="lead-convert-value" className="text-sm font-medium">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="lead-convert-value" className="text-xs font-semibold text-foreground">
                     {t('deals.form.value', 'Value')}
                   </label>
                   <MoneyInput id="lead-convert-value" currency={lead.currency} value={value} onValueChange={setValue} />
@@ -347,8 +347,8 @@ export function DisqualifyLeadDialog({ lead, onOpenChange, onDone }: { lead: Crm
           <DialogTitle>{t('leads.notFit.title', 'Mark {name} not a fit', { name: lead.name })}</DialogTitle>
           <DialogDescription>{t('leads.notFit.hint', 'The lead leaves the open list. It is kept, with your reason.')}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-1.5">
-          <label htmlFor="lead-notfit-reason" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="lead-notfit-reason" className="text-xs font-semibold text-foreground">
             {t('leads.notFit.reason', 'Why not?')}
           </label>
           <Textarea id="lead-notfit-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} data-testid="lead-notfit-reason" />

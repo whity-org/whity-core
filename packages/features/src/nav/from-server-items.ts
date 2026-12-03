@@ -93,9 +93,9 @@ export const UNGROUPED_NAV_GROUP_ID = ""
  * longest possible prefix length is sufficient, since an exact match is by
  * definition at least as specific as any prefix match.
  *
- * Single-segment hrefs (`/admin`) are deliberately excluded from PREFIX
- * matching — otherwise the dashboard would claim every `/admin/*` page and
- * no leaf item could ever look current.
+ * `/admin` is excluded from PREFIX matching: it is a page and also the root of
+ * every admin page, so it would claim them all. Other one-segment hrefs
+ * (`/sales`, `/money`) are sections and do own the pages below them.
  */
 export function mostSpecificActiveItemId(
   items: readonly ServerNavItem[],
@@ -105,9 +105,8 @@ export function mostSpecificActiveItemId(
   let bestScore = -1
 
   for (const item of items) {
-    const hrefSegments = item.href.split("/").filter(Boolean).length
     const isExact = currentPath === item.href
-    const isPrefix = hrefSegments > 1 && currentPath.startsWith(item.href + "/")
+    const isPrefix = item.href !== "/" && item.href !== "/admin" && currentPath.startsWith(item.href + "/")
     if (!isExact && !isPrefix) continue
 
     const score = item.href.length + (isExact ? 1_000_000 : 0)

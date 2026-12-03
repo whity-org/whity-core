@@ -1,0 +1,49 @@
+/** WHIT-1489: core's inbox items are said in the reader's language, from `meta.text` and its parts. */
+
+import { renderHook } from '@testing-library/react';
+import ar from '../../database/i18n/ar/documents.json';
+
+let language = 'ar';
+jest.mock('@whity/features/i18n', () => ({
+  useLanguageCode: () => language,
+  useTranslation: () => (key: string, fallback: string, params: Record<string, string> = {}) =>
+    Object.entries(params).reduce(
+      (text, [name, value]) => text.replace(`{${name}}`, value),
+      language === 'ar' ? ((ar.keys as Record<string, string>)[key] ?? fallback) : fallback
+    ),
+}));
+
+import { useInboxItemText } from '@/lib/inbox-item-text';
+import { proposalsInboxHref } from '@/lib/proposals/api';
+
+const say = (item: Parameters<ReturnType<typeof useInboxItemText>>[0]) => renderHook(() => useInboxItemText()).result.current(item);
+
+describe('useInboxItemText', () => {
+  beforeEach(() => {
+    language = 'ar';
+  });
+
+  it.each([
+    ['next_step', { kind: 'call', subject: '', about: 'دانا' }, 'مكالمة', 'الخطوة التالية في دانا'],
+    ['quote_accepted', { deal_title: 'حفل', number: null }, 'قُبل عرض السعر: هل تسجّل أن حفل تمت؟', 'قبل العميل عرض السعر'],
+    ['proposal_accepted', { deal_title: 'حفل', number: 'P-7' }, 'قُبل العرض: هل تسجّل أن حفل تمت؟', 'قبل العميل ⁦P-7⁩'],
+    ['questions_answered', { contact_name: 'دانا', draft_title: 'تطبيق' }, 'وصلت إجابات دانا عن أسئلتك', 'راجع المسودة «تطبيق» وأرسلها'],
+    ['new_hours', { names: { en: 'App', ar: 'تطبيق' }, name: 'App', finished_count: 3, hours: '45', usual_hours: '30' }, 'ساعات معتادة جديدة لـ تطبيق؟', 'المشاريع المنتهية: 3. الساعات الفعلية نحو 45، والمعتادة 30'],
+  ])('says %s in Arabic', (text, meta, title, subtitle) => {
+    expect(say({ title: 'English', subtitle: 'English', meta: { text, ...meta } })).toEqual({ title, subtitle });
+  });
+
+  it('says the first rate without a rate before it', () => {
+    language = 'en';
+    const meta = { text: 'new_rate', catalog_name: 'Apps', rate: 'JOD 33.500', current_rate: null };
+    expect(say({ title: '', subtitle: null, meta }).subtitle).toBe('Costs and hours moved: ⁦JOD 33.500⁩ an hour');
+  });
+
+  it('keeps the server’s words for anything else', () => {
+    expect(say({ title: 'Leave request', subtitle: 'HR', meta: { text: 'acme' } })).toEqual({ title: 'Leave request', subtitle: 'HR' });
+  });
+
+  it('opens the draft a customer’s answers made', () => {
+    expect(proposalsInboxHref({ resource_type: 'proposal', resource_id: '12', meta: {} })).toBe('/sales/proposals/12');
+  });
+});

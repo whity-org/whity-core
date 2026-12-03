@@ -131,8 +131,8 @@ export function DealFormDialog({
             data-testid="deal-title"
           />
           {!deal && pipelines.length > 1 && (
-            <div className="space-y-1.5">
-              <label htmlFor="deal-pipeline" className="text-sm font-medium">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="deal-pipeline" className="text-xs font-semibold text-foreground">
                 {t('deals.form.pipeline', 'Pipeline')}
               </label>
               <Select
@@ -142,7 +142,7 @@ export function DealFormDialog({
                   setStageId(null);
                 }}
               >
-                <SelectTrigger id="deal-pipeline">
+                <SelectTrigger id="deal-pipeline" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -156,12 +156,12 @@ export function DealFormDialog({
             </div>
           )}
           {!deal && pipeline && (
-            <div className="space-y-1.5">
-              <label htmlFor="deal-stage" className="text-sm font-medium">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="deal-stage" className="text-xs font-semibold text-foreground">
                 {t('deals.form.stage', 'Stage')}
               </label>
               <Select value={String(stageId ?? pipeline.stages[0]?.id ?? '')} onValueChange={(v) => setStageId(Number(v))}>
-                <SelectTrigger id="deal-stage">
+                <SelectTrigger id="deal-stage" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -174,18 +174,18 @@ export function DealFormDialog({
               </Select>
             </div>
           )}
-          <div className="space-y-1.5">
-            <label htmlFor="deal-value" className="text-sm font-medium">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="deal-value" className="text-xs font-semibold text-foreground">
               {t('deals.form.value', 'Value')}
             </label>
             <MoneyInput id="deal-value" currency={currency} value={value} onValueChange={setValue} data-testid="deal-value" />
           </div>
-          <div className="space-y-1.5">
-            <label htmlFor="deal-contact" className="text-sm font-medium">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="deal-contact" className="text-xs font-semibold text-foreground">
               {t('deals.form.contact', 'Customer: a person or a company')}
             </label>
             <Select value={contactId !== null ? String(contactId) : NONE} onValueChange={(v) => setContactId(v === NONE ? null : Number(v))}>
-              <SelectTrigger id="deal-contact" data-testid="deal-contact">
+              <SelectTrigger id="deal-contact" data-testid="deal-contact" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -203,12 +203,12 @@ export function DealFormDialog({
             value={close ?? undefined}
             onChange={(d) => setClose(d ? isoDay(d) : null)}
           />
-          <div className="space-y-1.5">
-            <label htmlFor="deal-owner" className="text-sm font-medium">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="deal-owner" className="text-xs font-semibold text-foreground">
               {t('deals.form.owner', 'Owner')}
             </label>
             <Select value={ownerId !== null ? String(ownerId) : NONE} onValueChange={(v) => setOwnerId(v === NONE ? null : Number(v))}>
-              <SelectTrigger id="deal-owner">
+              <SelectTrigger id="deal-owner" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -282,8 +282,8 @@ export function WinDialog({ deal, onOpenChange, onDone }: { deal: CrmDeal; onOpe
           <DialogTitle>{t('deals.win.title', 'Mark “{title}” won', { title: deal.title })}</DialogTitle>
           <DialogDescription>{t('deals.win.hint', 'Check the final value. You can reopen the deal later if this was a mistake.')}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-1.5">
-          <label htmlFor="deal-win-value" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="deal-win-value" className="text-xs font-semibold text-foreground">
             {t('deals.win.value', 'Final value')}
           </label>
           <MoneyInput id="deal-win-value" currency={deal.currency} value={value} onValueChange={setValue} />
@@ -356,8 +356,8 @@ export function LoseDialog({ deal, onOpenChange, onDone }: { deal: CrmDeal; onOp
             </label>
           ))}
         </fieldset>
-        <div className="space-y-1.5">
-          <label htmlFor="deal-lose-note" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="deal-lose-note" className="text-xs font-semibold text-foreground">
             {t('deals.lose.note', 'What happened? (optional)')}
           </label>
           <Textarea id="deal-lose-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} />

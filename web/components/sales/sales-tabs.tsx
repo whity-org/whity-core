@@ -9,6 +9,7 @@
  * P2) comes first, then deals and leads (P4); reports (P5) add their tab here.
  */
 
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
@@ -57,6 +58,17 @@ export function SalesTabs({ current }: { current: SalesTab }) {
     settings: t('sales.tab.settings', 'Settings'),
   };
   const visible = TABS.filter((tab) => tab.permissions.some(has) || tab.id === current);
+  // On a phone the strip scrolls; keep the open tab whole and in view.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = list.current;
+    const open = strip?.querySelector<HTMLElement>('[data-state=active]');
+    if (!strip || !open) return;
+    const a = strip.getBoundingClientRect();
+    const b = open.getBoundingClientRect();
+    if (b.left < a.left || b.right > a.right) strip.scrollLeft += b.left + b.width / 2 - (a.left + a.width / 2);
+  }, [current, visible.length]);
+
   if (visible.length < 2) {
     return null;
   }
@@ -70,7 +82,7 @@ export function SalesTabs({ current }: { current: SalesTab }) {
         if (tab) router.push(tab.id === 'settings' && !has(DEALS_MANAGE) ? '/sales/settings/catalog' : tab.href);
       }}
     >
-      <TabsList data-testid="sales-tabs" className="max-w-full overflow-x-auto">
+      <TabsList ref={list} data-testid="sales-tabs" className="max-w-full overflow-x-auto">
         {visible.map((tab) => (
           <TabsTrigger key={tab.id} value={tab.id}>
             {label[tab.id]}

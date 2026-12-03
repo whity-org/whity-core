@@ -85,12 +85,12 @@ export default function QuotesPage() {
       <SalesTabs current="quotes" />
 
       <div className="flex flex-wrap items-end gap-3">
-        <div className="w-60 space-y-1.5">
-          <label htmlFor="quote-status-filter" className="text-sm font-medium">
+        <div className="w-60 flex flex-col gap-1">
+          <label htmlFor="quote-status-filter" className="text-xs font-semibold text-foreground">
             {t('sales.filter.status', 'Show')}
           </label>
           <Select value={status ?? ALL} onValueChange={(v) => setStatus(v === ALL ? null : (v as Status))}>
-            <SelectTrigger id="quote-status-filter">
+            <SelectTrigger id="quote-status-filter" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

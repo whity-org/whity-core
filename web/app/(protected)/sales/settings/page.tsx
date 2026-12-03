@@ -435,12 +435,12 @@ function ArchiveStageDialog({ stage, pipeline, onClose, onDone }: { stage: CrmSt
           <DialogTitle>{t('deals.settings.archiveStage', 'Archive “{stage}”', { stage: name(stage.names, stage.name) })}</DialogTitle>
           <DialogDescription>{t('deals.settings.archiveStageHint', 'It still has open deals. Choose the stage they move to; each move is kept in the deal’s history.')}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-1.5">
-          <label htmlFor="stage-move-to" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="stage-move-to" className="text-xs font-semibold text-foreground">
             {t('deals.settings.moveTo', 'Move them to')}
           </label>
           <Select value={String(to)} onValueChange={(v) => setTo(Number(v))}>
-            <SelectTrigger id="stage-move-to">
+            <SelectTrigger id="stage-move-to" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
