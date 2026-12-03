@@ -336,6 +336,7 @@ final class CoreTables
         'chat_webhooks' => '399_create_chat_webhooks.php',
         // What was found at the links people wrote in Chat (WHIT-1502).
         'chat_link_previews' => '400_create_chat_link_previews.php',
+        'chat_reminders' => '401_create_chat_reminders.php',
         // The threads each person follows, and how far they read them (WHIT-1498).
         'chat_thread_follows' => '396_add_chat_threads_and_unread.php',
         // Who has Whity open now (WHIT-1495).

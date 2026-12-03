@@ -1231,6 +1231,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private array $dashboards = [];
 
     /**
+     * Each plugin's validated chat commands (SDK 1.191), by plugin key.
+     *
+     * @var array<string, list<array{plugin: string, name: string, description: array{en: string, ar: string}, hint: array{en: string, ar: string}|null, permission: string, route: string}>>
+     */
+    private array $chatCommands = [];
+
+    /**
      * Each plugin's screens for the workspace's customers (SDK 1.174,
      * WHIT-1424), validated: id, label, placement, screen, permission, icon,
      * order, and blocks, embed or count.
@@ -1406,6 +1413,84 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 continue;
             }
             $out[] = ['plugin' => $info['plugin']->getName(), 'setup' => $dashboard['setup'], 'widgets' => $dashboard['widgets']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The chat commands of every plugin that is on here (SDK 1.191, WHIT-1503),
+     * in load order. {@see \Whity\Core\Chat\ChatCommands} checks the permissions.
+     *
+     * @return list<array{plugin: string, name: string, description: array{en: string, ar: string}, hint: array{en: string, ar: string}|null, permission: string, route: string}>
+     */
+    public function getChatCommands(): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey)) {
+                continue;
+            }
+            array_push($out, ...($this->chatCommands[$pluginKey] ?? []));
+        }
+
+        return $out;
+    }
+
+    /**
+     * A plugin's chat commands (SDK 1.191): each needs one of the plugin's own
+     * permissions and a POST route of its own under it. A bad one is dropped
+     * alone, with a logged reason.
+     *
+     * @param array<string, string|null> $registeredWriteRoutes
+     * @return list<array{plugin: string, name: string, description: array{en: string, ar: string}, hint: array{en: string, ar: string}|null, permission: string, route: string}>
+     */
+    private function collectChatCommands(PluginInterface $plugin, string $pluginKey, array $registeredWriteRoutes): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginChatCommandsInterface) {
+            return [];
+        }
+        try {
+            // Read untyped: a plugin's array is runtime data whatever its
+            // declared shape, so every field is checked here.
+            /** @var array<mixed> $declared */
+            $declared = $plugin->getChatCommands();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getChatCommands');
+
+            return [];
+        }
+        $own = $plugin->getPermissions();
+        $out = [];
+        foreach ($declared as $i => $command) {
+            $errors = \Whity\Core\Chat\ChatCommands::errors($command);
+            if ($errors === [] && is_array($command)) {
+                $permission = $command['permission'] ?? null;
+                $route = $command['route'] ?? null;
+                if (!is_string($permission) || !in_array($permission, $own, true)) {
+                    $errors[] = "permission: one of the plugin's own";
+                } elseif (!is_string($route) || str_contains($route, '{') || ($registeredWriteRoutes[self::normalizeRouteKey('POST', $route)] ?? null) !== $permission) {
+                    $errors[] = 'route: a POST route of this plugin under the same permission, with no parameters';
+                } elseif (in_array($command['name'], array_column($out, 'name'), true)) {
+                    $errors[] = 'name: used twice';
+                } elseif (count($out) >= \Whity\Sdk\Contribute\PluginChatCommandsInterface::MAX_COMMANDS) {
+                    $errors[] = 'at most ' . \Whity\Sdk\Contribute\PluginChatCommandsInterface::MAX_COMMANDS . ' commands';
+                }
+            }
+            if ($errors !== [] || !is_array($command)) {
+                $this->logWarning("[Plugin:{$pluginKey}] getChatCommands(): command {$i} dropped: " . implode('; ', $errors));
+                continue;
+            }
+            $words = static fn (array $label): array => ['en' => trim((string) $label['en']), 'ar' => trim((string) $label['ar'])];
+            $out[] = [
+                'plugin' => $plugin->getName(),
+                'name' => (string) $command['name'],
+                'description' => $words($command['description']),
+                'hint' => isset($command['hint']) ? $words($command['hint']) : null,
+                'permission' => (string) $command['permission'],
+                'route' => $this->router->versionedPath((string) $command['route']),
+            ];
         }
 
         return $out;
@@ -5496,6 +5581,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
         }
         $this->dashboards[$pluginKey] = $this->collectDashboard($plugin, $pluginKey, $registeredGetRoutes, $registeredWriteRoutes, $screenIds);
+
+        // 4c'. Commands it adds to team chat (SDK 1.191, WHIT-1503).
+        $this->chatCommands[$pluginKey] = $this->collectChatCommands($plugin, $pluginKey, $registeredWriteRoutes);
 
         // 4d. Workspace templates (SDK 1.116, WHIT-1194): data only, each
         //     checked alone.

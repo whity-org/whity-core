@@ -4,7 +4,7 @@
  */
 
 import { deviceTimeZone } from '@whity/features/datetime';
-import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatFoundPage, ChatInbox, ChatLater, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReads, ChatState, ChatStatus, ChatSections, ChatSummary, ChatLink, ChatWebhook, ChatWebhookMade } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatCommandAnswer, ChatFoundPage, ChatInbox, ChatLater, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatPluginCommand, ChatReads, ChatState, ChatStatus, ChatSections, ChatSummary, ChatLink, ChatWebhook, ChatWebhookMade } from '@/lib/chat-wire';
 
 /** What can be changed about a channel; the server decides who may change what. */
 export interface ChannelChanges {
@@ -160,6 +160,18 @@ export function chatApi(api: ApiClient) {
     later: () => call<ChatLater>(api, '/api/v1/chat/later'),
     save: (messageId: number, remindAt: string | null) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/saved`, json('PUT', { remind_at: remindAt })),
     unsave: (messageId: number) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/saved`, { method: 'DELETE' }),
+    addReminder: (chatId: number, body: string, at: string) => call<{ id: number }>(api, '/api/v1/chat/reminders', json('POST', { chat_id: chatId, body, at })),
+    moveReminder: (id: number, at: string) => call<unknown>(api, `/api/v1/chat/reminders/${id}`, json('PATCH', { at })),
+    reminderDone: (id: number) => call<unknown>(api, `/api/v1/chat/reminders/${id}`, { method: 'DELETE' }),
+    // Commands that plugins add (WHIT-1503); each is the plugin's own route.
+    commands: () => call<ChatPluginCommand[]>(api, '/api/v1/chat/commands'),
+    runCommand: async (route: string, asked: { text: string; chat_id: number; thread_root: number | null }): Promise<ChatCommandAnswer> => {
+      const answer = await call<{ text?: unknown; share?: unknown } | undefined>(api, route, json('POST', asked));
+      const text = typeof answer?.text === 'string' ? answer.text.trim().slice(0, 4000) : '';
+      // An answer with no words is not one.
+      if (text === '') throw new ChatError('', 502);
+      return { text, share: answer?.share === true };
+    },
     schedule: (id: number, message: { body: string; at: string; mentions: ChatMention[]; thread_root?: number; also_to_chat?: boolean; attachments?: number[] }) =>
       call<{ id: number }>(api, `/api/v1/chat/chats/${id}/scheduled`, json('POST', message)),
     reschedule: (scheduledId: number, change: { body?: string; at?: string }) => call<unknown>(api, `/api/v1/chat/scheduled/${scheduledId}`, json('PATCH', change)),

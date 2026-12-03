@@ -480,7 +480,33 @@ export interface ChatScheduled {
   chat: ChatPlaceName;
 }
 
+/** A reminder in the person's own words (`/remind`, WHIT-1503). */
+export interface ChatReminder {
+  id: number;
+  body: string;
+  /** Where it was written; null when they are no longer in that chat. */
+  chat: ChatPlaceName | null;
+  remind_at: string | null;
+  reminded_at: string | null;
+}
+
+/** A command a plugin adds to the message box (WHIT-1503). */
+export interface ChatPluginCommand {
+  name: string;
+  plugin: { en: string; ar: string };
+  description: { en: string; ar: string };
+  hint: { en: string; ar: string } | null;
+  route: string;
+}
+
+export interface ChatCommandAnswer {
+  text: string;
+  /** The person may send it to the chat. */
+  share: boolean;
+}
+
 export interface ChatLater {
+  reminders: ChatReminder[];
   saved: ChatSaved[];
   scheduled: ChatScheduled[];
   drafts: ChatDraftKept[];

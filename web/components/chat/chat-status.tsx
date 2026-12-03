@@ -143,12 +143,25 @@ function presets(t: TranslateFn): { emoji: string; text: string; ends: Ends }[] 
   ];
 }
 
-function StatusDialog({ api, status, onClose }: { api: ChatApi; status: ChatStatus | null; onClose: () => void }) {
+export function StatusDialog({
+  api,
+  status,
+  initial,
+  onSaved,
+  onClose,
+}: {
+  api: ChatApi;
+  status: ChatStatus | null;
+  /** What a new status starts with (`/away`). */
+  initial?: { emoji: string; text: string };
+  onSaved?: () => void;
+  onClose: () => void;
+}) {
   const t = useTranslation('chat');
   const line = useStatusLine();
   const own = status !== null && (status.emoji !== null || status.text !== null) ? status : null;
-  const [emoji, setEmoji] = useState(own?.emoji ?? '');
-  const [text, setText] = useState(own?.text ?? '');
+  const [emoji, setEmoji] = useState(initial?.emoji ?? own?.emoji ?? '');
+  const [text, setText] = useState((initial?.text ?? own?.text ?? '').slice(0, STATUS_MAX));
   const [ends, setEnds] = useState<Ends>(own === null ? '1h' : own.until !== null ? 'keep' : 'never');
   const [paused, setPaused] = useState(own?.paused ?? false);
   const [picking, setPicking] = useState(false);
@@ -160,6 +173,7 @@ function StatusDialog({ api, status, onClose }: { api: ChatApi; status: ChatStat
     setError(null);
     try {
       setStatuses((await change()).statuses);
+      onSaved?.();
       onClose();
     } catch (e) {
       setBusy(false);

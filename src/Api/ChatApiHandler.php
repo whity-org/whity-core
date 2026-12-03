@@ -8,6 +8,7 @@ use Whity\Core\Chat\ChatException;
 use Whity\Core\Chat\ChatBlocking;
 use Whity\Core\Chat\ChatBots;
 use Whity\Core\Chat\ChatChannels;
+use Whity\Core\Chat\ChatCommands;
 use Whity\Core\Chat\ChatInbox;
 use Whity\Core\Chat\ChatLater;
 use Whity\Core\Chat\CustomerBlocks;
@@ -58,6 +59,7 @@ final class ChatApiHandler
         private readonly ?ChatThreads $threads = null,
         private readonly ?ChatPersonal $personal = null,
         private readonly ?ChatLater $later = null,
+        private readonly ?ChatCommands $commands = null,
     ) {
     }
 
@@ -92,6 +94,43 @@ final class ChatApiHandler
 
             return Response::json(['data' => ['saved' => true]]);
         });
+    }
+
+    /**
+     * POST adds a reminder in the person's own words; PATCH moves one; DELETE is done with it.
+     *
+     * @param array<string, string> $params
+     */
+    public function reminders(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $id = (int) ($params['id'] ?? 0);
+            if ($request->getMethod() === 'DELETE') {
+                $this->theLater()->reminderDone($t, $v, $id);
+
+                return Response::json(['data' => ['done' => true]]);
+            }
+            $body = JsonBody::parsed($request);
+            $at = is_string($body['at'] ?? null) ? $body['at'] : '';
+            if ($request->getMethod() === 'PATCH') {
+                $this->theLater()->moveReminder($t, $v, $id, $at);
+
+                return Response::json(['data' => ['done' => true]]);
+            }
+            $id = $this->theLater()->addReminder($t, $v, self::positiveInt($body['chat_id'] ?? null) ?? 0, is_string($body['body'] ?? null) ? $body['body'] : '', $at);
+
+            return Response::json(['data' => ['id' => $id]], 201);
+        });
+    }
+
+    /**
+     * The commands plugins add that this person can use (WHIT-1503).
+     *
+     * @param array<string, string> $params
+     */
+    public function commands(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => $this->commands?->forPerson($t, $v) ?? []]));
     }
 
     /** @param array<string, string> $params */
