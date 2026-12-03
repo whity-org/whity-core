@@ -458,11 +458,19 @@ final class ProposalsApiSchemas
                 'responses' => $dismissed + $refused + $notFound + self::auth(),
             ]),
             self::route('GET', '/api/proposals/{id:\d+}/hours', 'proposals:read', [
-                'summary' => 'Compare estimated with logged hours, for one proposal', 'description' => 'Its accepted options, each with its time code.', 'tags' => $tags,
+                'summary' => 'See the work of an accepted proposal', 'description' => 'Its accepted options with estimated and logged hours, their tasks in Taskaat, and the phases delivered and invoiced.', 'tags' => $tags,
                 'responses' => $hours + $notFound + self::auth(),
             ]),
             self::route('PATCH', '/api/proposals/{id:\d+}/hours/{itemId:\d+}', 'proposals:write', [
                 'summary' => 'Mark an accepted option\'s work as finished', 'description' => 'Or open it again. A finished one takes no more time and counts in Calibration.', 'tags' => $tags, 'request' => 'ProposalHoursFinishRequest',
+                'responses' => $hours + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/proposals/{id:\d+}/tasks', 'proposals:write', [
+                'summary' => 'Make the tasks of an accepted proposal', 'description' => 'In Taskaat: a project, a section for each accepted phase and a task for each option. Makes only what is missing. Also needs tasks:write.', 'tags' => $tags,
+                'responses' => $hours + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/proposals/{id:\d+}/phases/{phaseId:\d+}/delivered', 'proposals:write', [
+                'summary' => 'Mark an accepted phase as delivered', 'description' => 'Dates the draft invoice of what is paid on delivery today. Can be taken back while that invoice is a draft.', 'tags' => $tags, 'request' => 'ProposalDeliveredRequest',
                 'responses' => $hours + $refused + $notFound + self::auth(),
             ]),
         ];
@@ -589,8 +597,9 @@ final class ProposalsApiSchemas
             'ProposalTemplate' => self::object([
                 'id' => self::int(), 'catalog_id' => self::int(), 'name' => self::str(), 'names' => $names, 'description' => $names,
                 'picks' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'minutes' => self::int(true)], ['key'])],
-                'terms' => $names, 'payment_terms' => $names, 'valid_days' => self::int(), 'position' => self::int(), 'archived_at' => self::str(true),
-            ], ['id', 'catalog_id', 'name', 'names', 'picks', 'valid_days', 'archived_at']),
+                'terms' => $names, 'payment_terms' => $names, 'valid_days' => self::int(), 'deposit_bp' => self::deposit(), 'cost_inputs' => self::costInputs(),
+                'position' => self::int(), 'archived_at' => self::str(true),
+            ], ['id', 'catalog_id', 'name', 'names', 'picks', 'valid_days', 'deposit_bp', 'cost_inputs', 'archived_at']),
             'ProposalTemplateRequest' => self::object(self::templateFields($text), ['name']),
             'ProposalTemplateUpdateRequest' => self::object(self::templateFields($text) + ['archived' => $archived], []),
             'ProposalPriceEntry' => self::object([
@@ -699,9 +708,11 @@ final class ProposalsApiSchemas
                 'totals' => $totals,
                 'running_costs' => ['type' => 'array', 'items' => self::object([
                     'provider' => self::str(), 'items' => $names, 'price' => $both, 'source_url' => self::str(), 'checked_on' => self::str(true),
-                ], ['provider', 'items', 'price', 'source_url', 'checked_on'])],
+                    'moves' => ['type' => 'array', 'items' => self::object(['month' => self::int(), 'items' => $names], ['month', 'items']), 'description' => 'The months it moves to a larger size.'],
+                ], ['provider', 'items', 'price', 'source_url', 'checked_on', 'moves'])],
+                'cost_plan' => self::costPlan(),
                 'terms' => ['type' => 'array', 'items' => $both], 'has_pdf' => self::bool(), 'workspace' => $workspace,
-            ], array_merge(array_keys($head), ['customer', 'contact_name', 'currency', 'valid_until', 'ask_signature', 'phases', 'totals', 'running_costs', 'terms', 'has_pdf'])),
+            ], array_merge(array_keys($head), ['customer', 'contact_name', 'currency', 'valid_until', 'ask_signature', 'phases', 'totals', 'running_costs', 'cost_plan', 'terms', 'has_pdf'])),
             'PublicProposalScope' => self::object($head + [
                 'phases' => ['type' => 'array', 'items' => self::object([
                     'id' => self::int(), 'names' => $names, 'options' => ['type' => 'array', 'items' => self::object($scope, array_keys($scope))],
@@ -778,11 +789,13 @@ final class ProposalsApiSchemas
                 'contracts' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalContract'), 'description' => 'One per phase; a single one when no phase is picked.'],
                 'totals' => $totals,
                 'running_costs' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalRunningCost'), 'description' => 'What the customer pays the providers; not in the total.'],
+                'cost_inputs' => self::costInputs(), 'cost_plan' => self::costPlan(), 'deposit_bp' => self::deposit(),
+                'change_of' => ['type' => 'object', 'nullable' => true, 'properties' => ['id' => self::int(), 'number' => self::str(), 'title' => self::str()], 'description' => 'The accepted proposal this is a change request to.'],
                 'outdated' => self::object(['rate' => self::bool(), 'versions' => self::int()], ['rate', 'versions']) + ['description' => 'For a draft: whether a newer rate is approved, and how many options have a newer version.'],
                 'problems' => ['type' => 'array', 'items' => self::object(['code' => self::str(), 'message' => self::str()], ['code', 'message']), 'description' => 'For a draft: what stops it from going out.'],
                 'ready_to_send' => self::bool() + ['description' => 'True when it waited for approval and has it.'],
                 'sent_back' => self::bool() + ['description' => 'True when an approver sent a phase back.'],
-            ], array_merge($needed, ['catalog_name', 'catalog_names', 'deal_title', 'contact_email', 'rate_minor', 'tax_category', 'tax_bp', 'terms', 'payment_terms', 'notes', 'items', 'contracts', 'totals', 'running_costs', 'outdated', 'problems', 'ready_to_send', 'sent_back'])),
+            ], array_merge($needed, ['catalog_name', 'catalog_names', 'deal_title', 'contact_email', 'rate_minor', 'tax_category', 'tax_bp', 'terms', 'payment_terms', 'notes', 'items', 'contracts', 'totals', 'running_costs', 'cost_inputs', 'cost_plan', 'deposit_bp', 'change_of', 'outdated', 'problems', 'ready_to_send', 'sent_back'])),
             'ProposalItem' => self::object([
                 'id' => self::int(), 'option_id' => self::int(), 'key' => self::str(), 'option_version_id' => self::int(), 'version' => SchemaBuilder::ref('ProposalOptionVersion'),
                 'group_id' => self::int(true), 'group_names' => $names, 'contract' => self::int() + ['description' => 'The `key` of the contract it belongs to.'],
@@ -797,14 +810,23 @@ final class ProposalsApiSchemas
                 'totals' => $totals, 'quote_id' => self::int(true), 'quote_number' => self::str(true),
                 'status' => self::str() + ['description' => '`draft`, `waiting_approval`, `ready`, `sent`, `accepted`, `declined`, `expired` or `cancelled`.'],
                 'decided_by_name' => self::str(), 'decided_at' => self::str(true), 'decided_online' => self::bool(), 'decline_reason' => self::str(),
-            ], ['key', 'phase_id', 'group_id', 'names', 'totals', 'quote_id', 'quote_number', 'status', 'decided_by_name', 'decided_at', 'decided_online', 'decline_reason']),
+                'annex_document_id' => self::int(true) + ['description' => 'The PDF with its scope, as it was accepted.'], 'delivered_at' => self::str(true),
+            ], ['key', 'phase_id', 'group_id', 'names', 'totals', 'quote_id', 'quote_number', 'status', 'decided_by_name', 'decided_at', 'decided_online', 'decline_reason', 'annex_document_id', 'delivered_at']),
             'ProposalRunningCost' => self::object([
                 'price_entry_id' => self::int(), 'provider' => self::str(), 'items' => $names, 'unit' => self::str(), 'quantity' => self::int(),
                 'quantity_notes' => ['type' => 'array', 'items' => $names], 'price_minor' => self::int(true), 'currency' => self::str(), 'free_quantity' => self::int(true), 'free_unit' => self::str(),
                 'intro_months' => self::int(true), 'renewal_price_minor' => self::int(true), 'source_url' => self::str(), 'checked_on' => self::str(true),
                 'stale' => self::bool(), 'missing_price' => self::bool(), 'provider_quoted' => self::bool() + ['description' => 'Printed as "Quoted by the provider".'],
                 'options' => ['type' => 'array', 'items' => $names, 'description' => 'The options that need it.'],
-            ], ['price_entry_id', 'provider', 'items', 'unit', 'quantity', 'quantity_notes', 'price_minor', 'currency', 'free_quantity', 'free_unit', 'intro_months', 'renewal_price_minor', 'source_url', 'checked_on', 'stale', 'missing_price', 'provider_quoted', 'options']),
+                'tier_group' => self::str(true) + ['description' => 'The product whose sizes it is picked from.'], 'capacity' => self::int(true) + ['description' => 'What its size holds.'],
+                'capacity_unit' => self::str() + ['description' => 'What is counted, such as users.'],
+                'months' => ['type' => 'array', 'nullable' => true, 'items' => self::int(), 'description' => 'What it costs in each of the first 24 months; null without a price.'],
+                'first_24_minor' => self::int(true), 'yearly_after_minor' => self::int(true) + ['description' => 'A year\'s cost after that.'],
+                'moves' => ['type' => 'array', 'description' => 'The months it moves to a larger size as it grows.', 'items' => self::object([
+                    'month' => self::int(), 'price_entry_id' => self::int(), 'items' => $names, 'capacity' => self::int(true),
+                ], ['month', 'price_entry_id', 'items', 'capacity'])],
+                'too_small' => self::bool() + ['description' => 'No size in the price book is large enough.'],
+            ], ['price_entry_id', 'provider', 'items', 'unit', 'quantity', 'quantity_notes', 'price_minor', 'currency', 'free_quantity', 'free_unit', 'intro_months', 'renewal_price_minor', 'source_url', 'checked_on', 'stale', 'missing_price', 'provider_quoted', 'options', 'tier_group', 'capacity', 'capacity_unit', 'months', 'first_24_minor', 'yearly_after_minor', 'moves', 'too_small']),
             'ProposalRate' => self::object([
                 'id' => self::int(), 'catalog_id' => self::int(), 'rate_minor' => self::int() + ['description' => 'An hour\'s price in the currency\'s smallest unit.'], 'currency' => self::str(),
                 'status' => self::str() + ['enum' => ['proposed', 'approved', 'replaced', 'dismissed']], 'note' => self::str(), 'approved_by_profile_id' => self::int(true), 'approved_by_name' => self::str(true), 'approved_at' => self::str(true),
@@ -814,6 +836,7 @@ final class ProposalsApiSchemas
             'ProposalCreateRequest' => self::object([
                 'template_id' => self::int() + ['description' => 'Start from this template.'],
                 'from_proposal_id' => self::int() + ['description' => 'Start from this earlier proposal.'],
+                'change_request' => self::bool() + ['description' => 'A change to the accepted `from_proposal_id`: its customer and deal, and no options yet.'],
                 'catalog_id' => self::int() + ['description' => 'Start blank from this catalog.'],
             ] + $details + ['idempotency_key' => self::str() + ['maxLength' => 128, 'description' => 'The same key answers the same draft.']], []),
             'ProposalUpdateRequest' => self::object($details + [
@@ -821,6 +844,7 @@ final class ProposalsApiSchemas
                 'notes' => self::str() + ['maxLength' => 2000, 'description' => 'For the team; the customer never sees them.'],
                 'tax_category' => self::str() + ['description' => 'The sales tax category, `standard` by default.'],
                 'provider_quoted' => ['type' => 'array', 'items' => self::int(), 'description' => 'Price book entries printed as "Quoted by the provider" instead of a price.'],
+                'deposit_bp' => self::deposit(), 'cost_inputs' => self::costInputs(),
             ], []),
             'ProposalItemRequest' => self::object(['option_id' => self::int() + ['description' => 'A published option of its catalog.'], 'minutes' => $minutes, 'adjust_reason' => $why], ['option_id']),
             'ProposalItemUpdateRequest' => self::object([
@@ -885,16 +909,57 @@ final class ProposalsApiSchemas
                 'items' => ['type' => 'array', 'items' => self::object([
                     'item_id' => self::int(), 'option_id' => self::int(), 'names' => $names, 'phase_id' => self::int(), 'time_code_id' => self::int(), 'code' => self::str(),
                     'estimated_minutes' => self::int(), 'logged_minutes' => self::int(), 'difference_minutes' => self::int(), 'finished_at' => self::str(true),
-                ], ['item_id', 'option_id', 'names', 'phase_id', 'time_code_id', 'code', 'estimated_minutes', 'logged_minutes', 'difference_minutes', 'finished_at'])],
+                    'taskaat_task_ref' => self::str(true) + ['description' => 'Its task in Taskaat.'],
+                ], ['item_id', 'option_id', 'names', 'phase_id', 'time_code_id', 'code', 'estimated_minutes', 'logged_minutes', 'difference_minutes', 'finished_at', 'taskaat_task_ref'])],
+                'phases' => ['type' => 'array', 'description' => 'The accepted phases.', 'items' => self::object([
+                    'phase_id' => self::int(), 'delivered_at' => self::str(true), 'delivered_by_name' => self::str(true),
+                    'invoices' => ['type' => 'array', 'nullable' => true, 'description' => 'Made from the phase; null without invoices:read.', 'items' => self::object([
+                        'id' => self::int(), 'number' => self::str(true), 'status' => self::str(), 'total_minor' => self::int(), 'paid_minor' => self::int(), 'currency' => self::str(),
+                        'issue_date' => self::str(), 'on_delivery' => self::bool() + ['description' => 'The part paid when the phase is delivered.'],
+                    ], ['id', 'number', 'status', 'total_minor', 'paid_minor', 'currency', 'issue_date', 'on_delivery'])],
+                ], ['phase_id', 'delivered_at', 'delivered_by_name', 'invoices'])],
+                'taskaat' => self::object([
+                    'connected' => self::bool() + ['description' => 'The workspace is connected to Taskaat.'], 'project_id' => self::str(true) + ['description' => 'Its project in Taskaat.'],
+                    'working' => self::bool() + ['description' => 'The tasks are being made now.'], 'problem' => self::str(true) + ['description' => 'What stopped the last try.'],
+                    'missing' => self::int() + ['description' => 'Accepted options without a task.'], 'may_make' => self::bool() + ['description' => 'Whether you may make tasks.'],
+                ], ['connected', 'project_id', 'working', 'problem', 'missing', 'may_make']),
                 'estimated_minutes' => self::int(), 'logged_minutes' => self::int(), 'finished' => self::bool() + ['description' => 'Every accepted option is finished.'],
-            ], ['items', 'estimated_minutes', 'logged_minutes', 'finished']),
+            ], ['items', 'phases', 'taskaat', 'estimated_minutes', 'logged_minutes', 'finished']),
             'ProposalHoursAcceptRequest' => self::object(['minutes' => self::int() + ['description' => 'The suggested time you looked at, such as 2700 for 45 hours.']], ['minutes']),
             'ProposalHoursFinishRequest' => self::object(['finished' => self::bool() + ['description' => 'True when its work is done: it takes no more time and counts in Calibration.']], ['finished']),
+            'ProposalDeliveredRequest' => self::object(['delivered' => self::bool() + ['description' => 'True when the phase is delivered, false to take it back.']], ['delivered']),
             'ProposalRateRequest' => self::object([
                 'rate_minor' => self::int() + ['minimum' => 1, 'description' => 'An hour\'s price in the catalog currency\'s smallest unit, such as 33500 for JOD 33.500.'],
                 'note' => self::str() + ['maxLength' => 500, 'description' => 'A line on where it comes from.'],
             ], ['rate_minor']),
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function deposit(): array
+    {
+        return self::int() + ['minimum' => 0, 'maximum' => 10000, 'description' => 'The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered.'];
+    }
+
+    /** @return array<string, mixed> */
+    private static function costInputs(): array
+    {
+        return self::object([
+            'growth_bp' => self::int() + ['minimum' => 0, 'maximum' => 3000, 'description' => 'How much use grows each month, in basis points: 500 = 5%.'],
+            'sizes' => ['type' => 'array', 'description' => 'How much is expected at the start, by what the price book counts.', 'items' => self::object([
+                'unit' => self::str() + ['description' => 'Such as users.'], 'amount' => self::int() + ['minimum' => 1],
+            ], ['unit', 'amount'])],
+        ], ['growth_bp', 'sizes']) + ['description' => 'What the running costs are worked out from.'];
+    }
+
+    /** @return array<string, mixed> */
+    private static function costPlan(): array
+    {
+        return ['type' => 'array', 'description' => 'The running costs together, for each currency.', 'items' => self::object([
+            'currency' => self::str(), 'months' => ['type' => 'array', 'items' => self::int(), 'description' => 'The first 24 months.'],
+            'first_24_minor' => self::int(), 'yearly_after_minor' => self::int() + ['description' => 'A year\'s cost after that.'],
+            'complete' => self::bool() + ['description' => 'False when a provider\'s price is not in it.'],
+        ], ['currency', 'months', 'first_24_minor', 'yearly_after_minor', 'complete'])];
     }
 
     /**
@@ -912,6 +977,7 @@ final class ProposalsApiSchemas
             'terms' => $text('The terms printed on the proposal.'),
             'payment_terms' => $text('How it is paid, such as 50% on accepting a phase and 50% on its delivery.'),
             'valid_days' => self::int() + ['minimum' => 1, 'maximum' => 365, 'description' => 'How many days a proposal from it is valid; 10 by default.'],
+            'deposit_bp' => self::deposit(), 'cost_inputs' => self::costInputs(),
         ];
     }
 

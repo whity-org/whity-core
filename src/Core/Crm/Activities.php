@@ -7,6 +7,7 @@ namespace Whity\Core\Crm;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Proposals\ProposalText;
 use Whity\Sdk\Hooks\Events;
 
 /**
@@ -327,12 +328,15 @@ final class Activities
             [$where, $params] = self::inClause('q', $dealIds, $contactIds);
             if ($where !== '') {
                 foreach ($this->db->all(
-                    "SELECT q.id, q.number, q.revision, q.status, q.total_minor, q.currency, q.sent_at, q.decided_at, q.deal_id
+                    "SELECT q.id, q.number, q.revision, q.status, q.total_minor, q.currency, q.sent_at, q.decided_at, q.deal_id, p.id AS proposal_id, p.number AS proposal_number, f.names AS phase_names
                        FROM sales_quotes q
+                       LEFT JOIN prop_proposals p ON p.tenant_id = q.tenant_id AND p.id = q.proposal_id
+                       LEFT JOIN prop_phase_quotes f ON f.tenant_id = q.tenant_id AND f.quote_id = q.id
                       WHERE q.tenant_id = :tenant_id AND ({$where}) AND q.sent_at IS NOT NULL ORDER BY q.sent_at DESC LIMIT 200",
                     $params + [':tenant_id' => $tenantId]
                 ) as $q) {
-                    $base = ['quote_id' => (int) $q['id'], 'number' => (string) $q['number'], 'revision' => (int) $q['revision'], 'total_minor' => (int) $q['total_minor'], 'currency' => (string) $q['currency'], 'deal_id' => InventoryDb::int($q['deal_id'])];
+                    $base = ['quote_id' => (int) $q['id'], 'number' => (string) $q['number'], 'revision' => (int) $q['revision'], 'total_minor' => (int) $q['total_minor'], 'currency' => (string) $q['currency'], 'deal_id' => InventoryDb::int($q['deal_id'])]
+                        + ($q['proposal_id'] === null ? [] : ['proposal_id' => (int) $q['proposal_id'], 'proposal_number' => (string) $q['proposal_number'], 'phase' => (object) ProposalText::decode($q['phase_names'])]);
                     $items[] = ['type' => 'quote', 'event' => 'sent', 'at' => (string) $q['sent_at'], 'id' => 'quote-sent:' . $q['id']] + $base;
                     if (is_string($q['decided_at']) && in_array($q['status'], ['accepted', 'declined', 'converted'], true)) {
                         $items[] = ['type' => 'quote', 'event' => $q['status'] === 'declined' ? 'declined' : 'accepted', 'at' => $q['decided_at'], 'id' => 'quote-decided:' . $q['id']] + $base;

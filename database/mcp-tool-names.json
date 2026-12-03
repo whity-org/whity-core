@@ -3365,12 +3365,20 @@
     "ar": "إبقاء الساعات المعتادة كما هي"
   },
   "get_api_proposals_id_hours": {
-    "en": "See a proposal's estimated and logged hours",
-    "ar": "الاطلاع على ساعات عرض المشروع المقدّرة والمسجّلة"
+    "en": "See the work of an accepted proposal",
+    "ar": "الاطلاع على عمل عرض مشروع مقبول"
   },
   "patch_api_proposals_id_hours_itemid": {
     "en": "Mark an option's work as finished",
     "ar": "تحديد عمل خيار كمنتهٍ"
+  },
+  "post_api_proposals_id_tasks": {
+    "en": "Make the tasks of an accepted proposal",
+    "ar": "إنشاء مهام عرض مشروع مقبول"
+  },
+  "post_api_proposals_id_phases_phaseid_delivered": {
+    "en": "Mark an accepted phase as delivered",
+    "ar": "تحديد مرحلة مقبولة كمُسلَّمة"
   },
   "get_api_proposals_catalogs": {
     "en": "List proposal catalogs",

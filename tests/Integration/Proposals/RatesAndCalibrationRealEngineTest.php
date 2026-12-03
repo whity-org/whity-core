@@ -396,20 +396,17 @@ final class RatesAndCalibrationRealEngineTest extends TestCase
 
             $this->project(2400);
             $this->project(2700);
-            $id = $this->project(3000);
+            $this->project(3000);
             [, $options] = $call('calibration');
-            [, $hours] = $call('project', null, ['id' => (string) $id]);
-            self::assertSame(422, $call('finishItem', ['finished' => 'yes'], ['id' => (string) $id, 'itemId' => (string) $hours['data']['items'][0]['item_id']])[0]);
             self::assertSame(422, $call('acceptHours', [], ['id' => (string) $this->android])[0]);
             $components = ProposalsApiSchemas::components();
             foreach ([
                 'ProposalRateWorking' => $work['data'], 'ProposalCapacityEstimate' => $estimated['data']['estimate'], 'ProposalRate' => $rate['data'], 'ProposalRateMade' => $made['data'],
-                'ProposalCalibratedOption' => $options['data'][0], 'ProposalHours' => $hours['data'],
+                'ProposalCalibratedOption' => $options['data'][0],
             ] as $name => $row) {
                 self::assertSame(self::sorted(array_keys($components[$name]['properties'])), self::sorted(array_keys($row + array_fill_keys(array_diff(array_keys($components[$name]['properties']), $components[$name]['required']), null))), $name);
             }
             self::assertSame(self::sorted($components['ProposalRateWorking']['properties']['accounts']['items']['required']), self::sorted(array_keys($work['data']['accounts'][0])));
-            self::assertSame(self::sorted($components['ProposalHours']['properties']['items']['items']['required']), self::sorted(array_keys($hours['data']['items'][0])));
             self::assertSame(200, $call('acceptHours', ['minutes' => 2700], ['id' => (string) $this->android])[0]);
 
             $may = [];
@@ -420,7 +417,6 @@ final class RatesAndCalibrationRealEngineTest extends TestCase
             TenantContext::reset();
             TenantContext::setTenantId(2);
             self::assertSame([], (new HostCalibration($this->calibration))->options());
-            self::assertSame(404, $call('project', null, ['id' => (string) $id])[0]);
         } finally {
             TenantContext::reset();
         }

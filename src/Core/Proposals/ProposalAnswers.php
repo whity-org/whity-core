@@ -84,7 +84,9 @@ final class ProposalAnswers
             'totals' => ProposalFacts::totals($p['totals'], (int) $p['tax_bp']), 'running_costs' => array_map(static fn (array $c): array => [
                 'provider' => $c['provider'], 'items' => $c['items'], 'price' => ProposalFacts::runningCost($c), 'source_url' => $c['provider_quoted'] ? '' : $c['source_url'],
                 'checked_on' => $c['provider_quoted'] ? null : $c['checked_on'],
+                'moves' => array_map(static fn (array $m): array => ['month' => $m['month'], 'items' => $m['items']], $c['moves']),
             ], $p['running_costs']),
+            'cost_plan' => $p['cost_plan'],
             'terms' => ProposalFacts::terms($p), 'has_pdf' => $p['document_id'] !== null && $this->documents?->kept($tenantId, $p['document_id']) !== null,
         ];
     }

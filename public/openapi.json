@@ -98415,11 +98415,11 @@
         "/api/v1/proposals/{id}/hours": {
             "get": {
                 "operationId": "get_api_v1_proposals_id_hours",
-                "summary": "Compare estimated with logged hours, for one proposal",
+                "summary": "See the work of an accepted proposal",
                 "tags": [
                     "proposals"
                 ],
-                "description": "Its accepted options, each with its time code.",
+                "description": "Its accepted options with estimated and logged hours, their tasks in Taskaat, and the phases delivered and invoiced.",
                 "parameters": [
                     {
                         "name": "id",
@@ -99356,6 +99356,149 @@
                 ]
             }
         },
+        "/api/v1/proposals/{id}/phases/{phaseId}/delivered": {
+            "post": {
+                "operationId": "post_api_v1_proposals_id_phases_phaseid_delivered",
+                "summary": "Mark an accepted phase as delivered",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Dates the draft invoice of what is paid on delivery today. Can be taken back while that invoice is a draft.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "phaseId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProposalDeliveredRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The hours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalHours"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/proposals/{id}/phases/{phaseId}/evidence": {
             "get": {
                 "operationId": "get_api_v1_proposals_id_phases_phaseid_evidence",
@@ -100226,6 +100369,121 @@
                     },
                     "422": {
                         "description": "A value that doesn't look right, or something still missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/{id}/tasks": {
+            "post": {
+                "operationId": "post_api_v1_proposals_id_tasks",
+                "summary": "Make the tasks of an accepted proposal",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "In Taskaat: a project, a section for each accepted phase and a task for each option. Makes only what is missing. Also needs tasks:write.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The hours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalHours"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An input is not right",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -142781,6 +143039,15 @@
                             "decided_at": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "proposal_id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The proposal the quote is a phase of."
+                            },
+                            "proposal_number": {
+                                "type": "string",
+                                "nullable": true
                             }
                         }
                     }
@@ -165688,6 +165955,102 @@
                         },
                         "description": "What the customer pays the providers; not in the total."
                     },
+                    "cost_inputs": {
+                        "type": "object",
+                        "properties": {
+                            "growth_bp": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 3000,
+                                "description": "How much use grows each month, in basis points: 500 = 5%."
+                            },
+                            "sizes": {
+                                "type": "array",
+                                "description": "How much is expected at the start, by what the price book counts.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "unit": {
+                                            "type": "string",
+                                            "description": "Such as users."
+                                        },
+                                        "amount": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                        }
+                                    },
+                                    "required": [
+                                        "unit",
+                                        "amount"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "growth_bp",
+                            "sizes"
+                        ],
+                        "description": "What the running costs are worked out from."
+                    },
+                    "cost_plan": {
+                        "type": "array",
+                        "description": "The running costs together, for each currency.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "currency": {
+                                    "type": "string"
+                                },
+                                "months": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer"
+                                    },
+                                    "description": "The first 24 months."
+                                },
+                                "first_24_minor": {
+                                    "type": "integer"
+                                },
+                                "yearly_after_minor": {
+                                    "type": "integer",
+                                    "description": "A year's cost after that."
+                                },
+                                "complete": {
+                                    "type": "boolean",
+                                    "description": "False when a provider's price is not in it."
+                                }
+                            },
+                            "required": [
+                                "currency",
+                                "months",
+                                "first_24_minor",
+                                "yearly_after_minor",
+                                "complete"
+                            ]
+                        }
+                    },
+                    "deposit_bp": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000,
+                        "description": "The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered."
+                    },
+                    "change_of": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "number": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "description": "The accepted proposal this is a change request to."
+                    },
                     "outdated": {
                         "type": "object",
                         "properties": {
@@ -165767,6 +166130,10 @@
                     "contracts",
                     "totals",
                     "running_costs",
+                    "cost_inputs",
+                    "cost_plan",
+                    "deposit_bp",
+                    "change_of",
                     "outdated",
                     "problems",
                     "ready_to_send",
@@ -166211,6 +166578,15 @@
                     },
                     "decline_reason": {
                         "type": "string"
+                    },
+                    "annex_document_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The PDF with its scope, as it was accepted."
+                    },
+                    "delivered_at": {
+                        "type": "string",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -166225,7 +166601,9 @@
                     "decided_by_name",
                     "decided_at",
                     "decided_online",
-                    "decline_reason"
+                    "decline_reason",
+                    "annex_document_id",
+                    "delivered_at"
                 ]
             },
             "ProposalCreateRequest": {
@@ -166238,6 +166616,10 @@
                     "from_proposal_id": {
                         "type": "integer",
                         "description": "Start from this earlier proposal."
+                    },
+                    "change_request": {
+                        "type": "boolean",
+                        "description": "A change to the accepted `from_proposal_id`: its customer and deal, and no options yet."
                     },
                     "catalog_id": {
                         "type": "integer",
@@ -166302,6 +166684,18 @@
                 },
                 "required": [
                     "accepted"
+                ]
+            },
+            "ProposalDeliveredRequest": {
+                "type": "object",
+                "properties": {
+                    "delivered": {
+                        "type": "boolean",
+                        "description": "True when the phase is delivered, false to take it back."
+                    }
+                },
+                "required": [
+                    "delivered"
                 ]
             },
             "ProposalDraftRequest": {
@@ -166760,6 +167154,11 @@
                                 "finished_at": {
                                     "type": "string",
                                     "nullable": true
+                                },
+                                "taskaat_task_ref": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "Its task in Taskaat."
                                 }
                             },
                             "required": [
@@ -166772,9 +167171,121 @@
                                 "estimated_minutes",
                                 "logged_minutes",
                                 "difference_minutes",
-                                "finished_at"
+                                "finished_at",
+                                "taskaat_task_ref"
                             ]
                         }
+                    },
+                    "phases": {
+                        "type": "array",
+                        "description": "The accepted phases.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "phase_id": {
+                                    "type": "integer"
+                                },
+                                "delivered_at": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "delivered_by_name": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "invoices": {
+                                    "type": "array",
+                                    "nullable": true,
+                                    "description": "Made from the phase; null without invoices:read.",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "id": {
+                                                "type": "integer"
+                                            },
+                                            "number": {
+                                                "type": "string",
+                                                "nullable": true
+                                            },
+                                            "status": {
+                                                "type": "string"
+                                            },
+                                            "total_minor": {
+                                                "type": "integer"
+                                            },
+                                            "paid_minor": {
+                                                "type": "integer"
+                                            },
+                                            "currency": {
+                                                "type": "string"
+                                            },
+                                            "issue_date": {
+                                                "type": "string"
+                                            },
+                                            "on_delivery": {
+                                                "type": "boolean",
+                                                "description": "The part paid when the phase is delivered."
+                                            }
+                                        },
+                                        "required": [
+                                            "id",
+                                            "number",
+                                            "status",
+                                            "total_minor",
+                                            "paid_minor",
+                                            "currency",
+                                            "issue_date",
+                                            "on_delivery"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "phase_id",
+                                "delivered_at",
+                                "delivered_by_name",
+                                "invoices"
+                            ]
+                        }
+                    },
+                    "taskaat": {
+                        "type": "object",
+                        "properties": {
+                            "connected": {
+                                "type": "boolean",
+                                "description": "The workspace is connected to Taskaat."
+                            },
+                            "project_id": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Its project in Taskaat."
+                            },
+                            "working": {
+                                "type": "boolean",
+                                "description": "The tasks are being made now."
+                            },
+                            "problem": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "What stopped the last try."
+                            },
+                            "missing": {
+                                "type": "integer",
+                                "description": "Accepted options without a task."
+                            },
+                            "may_make": {
+                                "type": "boolean",
+                                "description": "Whether you may make tasks."
+                            }
+                        },
+                        "required": [
+                            "connected",
+                            "project_id",
+                            "working",
+                            "problem",
+                            "missing",
+                            "may_make"
+                        ]
                     },
                     "estimated_minutes": {
                         "type": "integer"
@@ -166789,6 +167300,8 @@
                 },
                 "required": [
                     "items",
+                    "phases",
+                    "taskaat",
                     "estimated_minutes",
                     "logged_minutes",
                     "finished"
@@ -168617,6 +169130,77 @@
                             }
                         },
                         "description": "The options that need it."
+                    },
+                    "tier_group": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The product whose sizes it is picked from."
+                    },
+                    "capacity": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "What its size holds."
+                    },
+                    "capacity_unit": {
+                        "type": "string",
+                        "description": "What is counted, such as users."
+                    },
+                    "months": {
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "What it costs in each of the first 24 months; null without a price."
+                    },
+                    "first_24_minor": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "yearly_after_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "A year's cost after that."
+                    },
+                    "moves": {
+                        "type": "array",
+                        "description": "The months it moves to a larger size as it grows.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "month": {
+                                    "type": "integer"
+                                },
+                                "price_entry_id": {
+                                    "type": "integer"
+                                },
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "capacity": {
+                                    "type": "integer",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "month",
+                                "price_entry_id",
+                                "items",
+                                "capacity"
+                            ]
+                        }
+                    },
+                    "too_small": {
+                        "type": "boolean",
+                        "description": "No size in the price book is large enough."
                     }
                 },
                 "required": [
@@ -168637,7 +169221,15 @@
                     "stale",
                     "missing_price",
                     "provider_quoted",
-                    "options"
+                    "options",
+                    "tier_group",
+                    "capacity",
+                    "capacity_unit",
+                    "months",
+                    "first_24_minor",
+                    "yearly_after_minor",
+                    "moves",
+                    "too_small"
                 ]
             },
             "ProposalSendRequest": {
@@ -168872,6 +169464,49 @@
                     "valid_days": {
                         "type": "integer"
                     },
+                    "deposit_bp": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000,
+                        "description": "The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered."
+                    },
+                    "cost_inputs": {
+                        "type": "object",
+                        "properties": {
+                            "growth_bp": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 3000,
+                                "description": "How much use grows each month, in basis points: 500 = 5%."
+                            },
+                            "sizes": {
+                                "type": "array",
+                                "description": "How much is expected at the start, by what the price book counts.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "unit": {
+                                            "type": "string",
+                                            "description": "Such as users."
+                                        },
+                                        "amount": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                        }
+                                    },
+                                    "required": [
+                                        "unit",
+                                        "amount"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "growth_bp",
+                            "sizes"
+                        ],
+                        "description": "What the running costs are worked out from."
+                    },
                     "position": {
                         "type": "integer"
                     },
@@ -168887,6 +169522,8 @@
                     "names",
                     "picks",
                     "valid_days",
+                    "deposit_bp",
+                    "cost_inputs",
                     "archived_at"
                 ]
             },
@@ -168993,6 +169630,49 @@
                         "minimum": 1,
                         "maximum": 365,
                         "description": "How many days a proposal from it is valid; 10 by default."
+                    },
+                    "deposit_bp": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000,
+                        "description": "The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered."
+                    },
+                    "cost_inputs": {
+                        "type": "object",
+                        "properties": {
+                            "growth_bp": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 3000,
+                                "description": "How much use grows each month, in basis points: 500 = 5%."
+                            },
+                            "sizes": {
+                                "type": "array",
+                                "description": "How much is expected at the start, by what the price book counts.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "unit": {
+                                            "type": "string",
+                                            "description": "Such as users."
+                                        },
+                                        "amount": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                        }
+                                    },
+                                    "required": [
+                                        "unit",
+                                        "amount"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "growth_bp",
+                            "sizes"
+                        ],
+                        "description": "What the running costs are worked out from."
                     }
                 },
                 "required": [
@@ -169103,6 +169783,49 @@
                         "maximum": 365,
                         "description": "How many days a proposal from it is valid; 10 by default."
                     },
+                    "deposit_bp": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000,
+                        "description": "The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered."
+                    },
+                    "cost_inputs": {
+                        "type": "object",
+                        "properties": {
+                            "growth_bp": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 3000,
+                                "description": "How much use grows each month, in basis points: 500 = 5%."
+                            },
+                            "sizes": {
+                                "type": "array",
+                                "description": "How much is expected at the start, by what the price book counts.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "unit": {
+                                            "type": "string",
+                                            "description": "Such as users."
+                                        },
+                                        "amount": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                        }
+                                    },
+                                    "required": [
+                                        "unit",
+                                        "amount"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "growth_bp",
+                            "sizes"
+                        ],
+                        "description": "What the running costs are worked out from."
+                    },
                     "archived": {
                         "type": "boolean",
                         "description": "True to archive it, false to bring it back."
@@ -169197,6 +169920,49 @@
                             "type": "integer"
                         },
                         "description": "Price book entries printed as \"Quoted by the provider\" instead of a price."
+                    },
+                    "deposit_bp": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000,
+                        "description": "The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered."
+                    },
+                    "cost_inputs": {
+                        "type": "object",
+                        "properties": {
+                            "growth_bp": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 3000,
+                                "description": "How much use grows each month, in basis points: 500 = 5%."
+                            },
+                            "sizes": {
+                                "type": "array",
+                                "description": "How much is expected at the start, by what the price book counts.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "unit": {
+                                            "type": "string",
+                                            "description": "Such as users."
+                                        },
+                                        "amount": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                        }
+                                    },
+                                    "required": [
+                                        "unit",
+                                        "amount"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "growth_bp",
+                            "sizes"
+                        ],
+                        "description": "What the running costs are worked out from."
                     }
                 }
             },
@@ -170821,6 +171587,33 @@
                                 "checked_on": {
                                     "type": "string",
                                     "nullable": true
+                                },
+                                "moves": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "month": {
+                                                "type": "integer"
+                                            },
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "required": [
+                                            "month",
+                                            "items"
+                                        ]
+                                    },
+                                    "description": "The months it moves to a larger size."
                                 }
                             },
                             "required": [
@@ -170828,7 +171621,45 @@
                                 "items",
                                 "price",
                                 "source_url",
-                                "checked_on"
+                                "checked_on",
+                                "moves"
+                            ]
+                        }
+                    },
+                    "cost_plan": {
+                        "type": "array",
+                        "description": "The running costs together, for each currency.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "currency": {
+                                    "type": "string"
+                                },
+                                "months": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer"
+                                    },
+                                    "description": "The first 24 months."
+                                },
+                                "first_24_minor": {
+                                    "type": "integer"
+                                },
+                                "yearly_after_minor": {
+                                    "type": "integer",
+                                    "description": "A year's cost after that."
+                                },
+                                "complete": {
+                                    "type": "boolean",
+                                    "description": "False when a provider's price is not in it."
+                                }
+                            },
+                            "required": [
+                                "currency",
+                                "months",
+                                "first_24_minor",
+                                "yearly_after_minor",
+                                "complete"
                             ]
                         }
                     },
@@ -170885,6 +171716,7 @@
                     "phases",
                     "totals",
                     "running_costs",
+                    "cost_plan",
                     "terms",
                     "has_pdf"
                 ]

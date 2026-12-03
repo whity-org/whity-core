@@ -146,7 +146,7 @@ final class Proposals
      * Starts a draft from one of `template_id`, `from_proposal_id` or
      * `catalog_id` (blank, with what the catalog always includes).
      *
-     * @param array<string, mixed> $data `title`, `contact_id` or `deal_id`, `language`, `valid_until`, and where it starts
+     * @param array<string, mixed> $data `title`, `contact_id` or `deal_id`, `language`, `valid_until`, and where it starts; with `change_request`, an accepted `from_proposal_id` gives its customer and deal and no options
      * @param array{agent_id?: ?int, on_behalf_of?: ?int, idempotency_key?: ?string, owner_plugin?: ?string} $meta
      * @return array{proposal: array<string, mixed>, repeated: bool, skipped: list<string>}
      */
@@ -164,6 +164,7 @@ final class Proposals
         }
         $template = null;
         $from = null;
+        $change = false;
         if (($data['template_id'] ?? null) !== null) {
             if (!is_int($data['template_id'])) {
                 throw ProposalsRejectedException::field('template_id', 'Choose a template');
@@ -179,6 +180,14 @@ final class Proposals
             }
             $from = $this->row($tenantId, $data['from_proposal_id']);
             $catalogId = (int) $from['catalog_id'];
+            $change = self::yes($data['change_request'] ?? false, 'change_request') === 'true';
+            if ($change && !in_array($from['status'], ['accepted', 'partly_accepted'], true)) {
+                throw ProposalsRejectedException::field('from_proposal_id', 'A change request is to a proposal the customer accepted');
+            }
+            if ($change) {
+                // The same customer and deal, whatever was asked.
+                $data = ['contact_id' => (int) $from['contact_id'], 'deal_id' => InventoryDb::int($from['deal_id'])] + $data;
+            }
         } elseif (is_int($data['catalog_id'] ?? null)) {
             $catalogId = $data['catalog_id'];
         } else {
@@ -198,17 +207,18 @@ final class Proposals
         $rate = $this->rates->current($tenantId, $catalogId);
 
         $skipped = [];
-        $id = $this->db->transaction(function () use ($tenantId, $actor, $data, $meta, $key, $template, $from, $catalog, $catalogId, $who, $title, $days, $today, $rate, &$skipped): int {
+        $id = $this->db->transaction(function () use ($tenantId, $actor, $data, $meta, $key, $template, $from, $catalog, $catalogId, $who, $title, $days, $today, $rate, $change, &$skipped): int {
             $id = $this->db->insert(
-                "INSERT INTO prop_proposals (tenant_id, title, status, catalog_id, template_id, cloned_from_id, contact_id, company_id, deal_id, currency,
-                        rate_id, rate_minor, tax_category, language, ask_signature, valid_until, terms, payment_terms, idempotency_key, owner_plugin,
+                "INSERT INTO prop_proposals (tenant_id, title, status, catalog_id, template_id, cloned_from_id, change_of_id, contact_id, company_id, deal_id, currency,
+                        rate_id, rate_minor, tax_category, language, ask_signature, valid_until, terms, payment_terms, deposit_bp, cost_inputs, idempotency_key, owner_plugin,
                         created_by_profile_id, agent_id, on_behalf_of_profile_id, created_at, updated_at)
-                 VALUES (:tenant_id, :title, 'draft', :catalog_id, :template_id, :cloned_from_id, :contact_id, :company_id, :deal_id, :currency,
-                        :rate_id, :rate_minor, :tax_category, :language, :ask_signature, :valid_until, :terms, :payment_terms, :key, :plugin,
+                 VALUES (:tenant_id, :title, 'draft', :catalog_id, :template_id, :cloned_from_id, :change_of_id, :contact_id, :company_id, :deal_id, :currency,
+                        :rate_id, :rate_minor, :tax_category, :language, :ask_signature, :valid_until, :terms, :payment_terms, :deposit_bp, :cost_inputs, :key, :plugin,
                         :actor, :agent_id, :on_behalf_of, :now, :now2)",
                 [
                     ':tenant_id' => $tenantId, ':title' => self::title($title), ':catalog_id' => $catalogId, ':template_id' => $template['id'] ?? null,
-                    ':cloned_from_id' => $from === null ? null : (int) $from['id'], ':contact_id' => $who['contact_id'], ':company_id' => $who['company_id'],
+                    ':cloned_from_id' => $from === null ? null : (int) $from['id'],
+                    ':change_of_id' => $change ? (int) $from['id'] : null, ':contact_id' => $who['contact_id'], ':company_id' => $who['company_id'],
                     ':deal_id' => $who['deal_id'], ':currency' => $catalog['currency'], ':rate_id' => $rate['id'] ?? null, ':rate_minor' => $rate['rate_minor'] ?? null,
                     ':tax_category' => (string) ($from['tax_category'] ?? 'standard'),
                     ':language' => self::language($data['language'] ?? $from['language'] ?? 'en'),
@@ -216,17 +226,19 @@ final class Proposals
                     ':valid_until' => self::date($data['valid_until'] ?? $today->modify('+' . $days . ' days')->format('Y-m-d'), $today),
                     ':terms' => $template === null ? ($from['terms'] ?? null) : ProposalText::encode($template['terms']),
                     ':payment_terms' => $template === null ? ($from['payment_terms'] ?? null) : ProposalText::encode($template['payment_terms']),
+                    ':deposit_bp' => (int) ($template['deposit_bp'] ?? $from['deposit_bp'] ?? 5000),
+                    ':cost_inputs' => $template === null ? ($from['cost_inputs'] ?? null) : (string) json_encode($template['cost_inputs'], JSON_UNESCAPED_UNICODE),
                     ':key' => $key, ':plugin' => $meta['owner_plugin'] ?? null, ':actor' => $actor, ':agent_id' => $meta['agent_id'] ?? null,
                     ':on_behalf_of' => $meta['on_behalf_of'] ?? null, ':now' => $this->stamp(), ':now2' => $this->stamp(),
                 ]
             );
             $options = $this->pickable($catalog);
             foreach ($options as $option) {
-                if ($option['current']['always_included']) {
+                if (!$change && $option['current']['always_included']) {
                     $this->pick($tenantId, $id, $option, 'always');
                 }
             }
-            foreach ($this->startingPicks($tenantId, $template, $from, $catalog) as $pick) {
+            foreach ($this->startingPicks($tenantId, $template, $change ? null : $from, $catalog) as $pick) {
                 $option = $options[$pick['option_id']] ?? null;
                 if ($option === null) {
                     $skipped[] = $pick['name'];
@@ -249,7 +261,7 @@ final class Proposals
     }
 
     /**
-     * @param array<string, mixed> $changes `title`, `contact_id`, `deal_id`, `language`, `ask_signature`, `valid_until`, `terms`, `payment_terms`, `notes`, `tax_category`, `provider_quoted`
+     * @param array<string, mixed> $changes `title`, `contact_id`, `deal_id`, `language`, `ask_signature`, `valid_until`, `terms`, `payment_terms`, `notes`, `tax_category`, `provider_quoted`, `deposit_bp`, `cost_inputs`
      * @return array<string, mixed>
      */
     public function update(int $tenantId, int $id, array $changes, ?DealViewer $viewer = null): array
@@ -297,6 +309,12 @@ final class Proposals
                 throw ProposalsRejectedException::field('provider_quoted', 'provider_quoted is a list of price book entries');
             }
             $set['provider_quoted'] = (string) json_encode(array_values(array_unique($ids)));
+        }
+        if (array_key_exists('deposit_bp', $changes)) {
+            $set['deposit_bp'] = self::deposit($changes['deposit_bp']);
+        }
+        if (array_key_exists('cost_inputs', $changes)) {
+            $set['cost_inputs'] = (string) json_encode(RunningCostPlan::inputs($changes['cost_inputs']), JSON_UNESCAPED_UNICODE);
         }
         $this->db->transaction(function () use ($tenantId, $id, $set): void {
             if ($set !== []) {
@@ -1240,6 +1258,7 @@ final class Proposals
                 AND EXISTS (SELECT 1 FROM sales_quote_conversions v WHERE v.tenant_id = q.tenant_id AND v.quote_id = q.id AND v.target = 'invoice')
                 AND NOT EXISTS (SELECT 1 FROM sales_quote_conversions v LEFT JOIN acc_invoices n ON n.tenant_id = v.tenant_id AND n.id = v.target_id
                                  WHERE v.tenant_id = q.tenant_id AND v.quote_id = q.id AND v.target = 'invoice' AND (n.status IS NULL OR n.status <> 'paid'))
+                AND NOT EXISTS (SELECT 1 FROM acc_invoices n WHERE n.tenant_id = q.tenant_id AND n.quote_id = q.id AND n.kind = 'sale' AND n.status <> 'paid')
                 AND NOT EXISTS (SELECT 1 FROM prop_credit_uses u WHERE u.tenant_id = i.tenant_id AND u.source_item_id = i.id)",
             [
                 ':tenant_id' => $tenantId, ':id' => (int) $row['id'], ':currency' => (string) $row['currency'],
@@ -1318,19 +1337,27 @@ final class Proposals
     {
         $quoted = json_decode((string) $row['provider_quoted'], true);
         $quoted = is_array($quoted) ? array_map('intval', $quoted) : [];
+        $inputs = RunningCostPlan::stored($row['cost_inputs']);
+        $expected = array_column($inputs['sizes'], 'amount', 'unit');
+        $lineOf = [];
         $out = [];
         foreach ($items as $item) {
             foreach ($item['version']['costs'] as $cost) {
-                $entryId = $cost['price_entry_id'];
+                $entryId = $lineOf[$cost['price_entry_id']] ?? $cost['price_entry_id'];
                 if (!isset($out[$entryId])) {
                     $entry = $this->priceBook->get($tenantId, $entryId);
+                    // Once its size is expected, whichever size an option names is one line: the one that fits.
+                    $sizes = isset($expected[$entry['capacity_unit']]) ? $this->priceBook->sizes($tenantId, $entryId) : [$entry];
+                    foreach ($sizes as $size) {
+                        $lineOf[$size['id']] = $entryId;
+                    }
                     $out[$entryId] = [
-                        'price_entry_id' => $entryId, 'provider' => $entry['provider'], 'items' => $entry['items'], 'unit' => $entry['unit'],
+                        'sizes' => $sizes, 'price_entry_id' => $entryId, 'provider' => $entry['provider'], 'items' => $entry['items'], 'unit' => $entry['unit'],
                         'quantity' => 0, 'quantity_notes' => [], 'price_minor' => $entry['price_minor'], 'currency' => $entry['currency'],
                         'free_quantity' => $entry['free_quantity'], 'free_unit' => $entry['free_unit'], 'intro_months' => $entry['intro_months'],
                         'renewal_price_minor' => $entry['renewal_price_minor'], 'source_url' => $entry['source_url'], 'checked_on' => $entry['checked_on'],
                         'stale' => $entry['stale'] && !$entry['missing_price'], 'missing_price' => $entry['missing_price'],
-                        'provider_quoted' => in_array($entryId, $quoted, true), 'options' => [],
+                        'provider_quoted' => array_intersect(array_column($sizes, 'id'), $quoted) !== [], 'options' => [],
                     ];
                 }
                 $byUse = in_array($out[$entryId]['unit'], ['per_1000', 'per_unit'], true);
@@ -1342,7 +1369,7 @@ final class Proposals
             }
         }
 
-        return array_values($out);
+        return RunningCostPlan::plan(array_values($out), $inputs);
     }
 
     // ── presenting ───────────────────────────────────────────────────────
@@ -1358,7 +1385,7 @@ final class Proposals
         $head = self::head($row);
         if ($frozen) {
             $rules = json_decode((string) $row['rules'], true) ?: [];
-            $costs = json_decode((string) $row['running_costs'], true) ?: [];
+            $costs = RunningCostPlan::frozen(array_values(json_decode((string) $row['running_costs'], true) ?: []));
             $uses = $this->creditUses($tenantId, (int) $row['id']);
             $contracts = [];
             $totals = [];
@@ -1373,6 +1400,7 @@ final class Proposals
                     'status' => $phase['quote_status'] === 'converted' ? 'accepted' : (string) $phase['quote_status'],
                     'decided_by_name' => (string) $phase['decided_by_name'], 'decided_at' => is_string($phase['decided_at']) ? $phase['decided_at'] : null,
                     'decided_online' => DbBool::of($phase['decided_online']), 'decline_reason' => (string) $phase['decline_reason'],
+                    'annex_document_id' => InventoryDb::int($phase['annex_document_id']), 'delivered_at' => is_string($phase['delivered_at']) ? $phase['delivered_at'] : null,
                 ];
             }
             foreach ($items as $i => $item) {
@@ -1398,7 +1426,7 @@ final class Proposals
             }
             $contracts = array_map(static fn (array $c): array => $c + [
                 'phase_id' => null, 'totals' => $worked['contracts'][$c['key']], 'quote_id' => null, 'quote_number' => null, 'status' => 'draft',
-                'decided_by_name' => '', 'decided_at' => null, 'decided_online' => false, 'decline_reason' => '',
+                'decided_by_name' => '', 'decided_at' => null, 'decided_online' => false, 'decline_reason' => '', 'annex_document_id' => null, 'delivered_at' => null,
             ], $contracts);
             $costs = $this->runningCosts($tenantId, $row, $items);
             $rate = $this->rates->current($tenantId, (int) $row['catalog_id']);
@@ -1418,7 +1446,8 @@ final class Proposals
             'tax_category' => (string) $row['tax_category'], 'tax_bp' => $taxBp, 'terms' => ProposalText::decode($row['terms']),
             'payment_terms' => ProposalText::decode($row['payment_terms']), 'notes' => (string) $row['notes'],
             'items' => array_map(static fn (array $i): array => array_diff_key($i, ['phase_quote_id' => 1, 'is_phase' => 1]), $items),
-            'contracts' => $contracts, 'totals' => $totals, 'running_costs' => $costs, 'outdated' => $outdated, 'problems' => $problems,
+            'contracts' => $contracts, 'totals' => $totals, 'running_costs' => $costs, 'cost_inputs' => RunningCostPlan::stored($row['cost_inputs']),
+            'cost_plan' => RunningCostPlan::totals($costs), 'deposit_bp' => (int) $row['deposit_bp'], 'change_of' => $this->changeOf($tenantId, $row), 'outdated' => $outdated, 'problems' => $problems,
             'ready_to_send' => $row['status'] === 'waiting_approval' && array_unique(array_column($contracts, 'status')) === ['ready'],
             'sent_back' => $row['status'] === 'waiting_approval' && array_intersect(array_column($contracts, 'status'), ['draft', 'cancelled']) !== [],
         ];
@@ -1453,6 +1482,9 @@ final class Proposals
         foreach ($costs as $cost) {
             if ($cost['missing_price'] && !$cost['provider_quoted']) {
                 $add('price_missing', $cost['provider'] . ': fill in its price in the price book, or mark it as quoted by the provider');
+            }
+            if ($cost['too_small'] && !$cost['provider_quoted']) {
+                $add('no_size', $cost['provider'] . ': no size in the price book is large enough; add a larger one, or mark it as quoted by the provider');
             }
         }
         $languages = $row['language'] === 'both' ? ['en', 'ar'] : [(string) $row['language']];
@@ -1669,6 +1701,32 @@ final class Proposals
     private static function in(array $text, string $lang): string
     {
         return $text[$lang] ?? $text['en'] ?? (string) reset($text);
+    }
+
+    /** The share paid when a phase is accepted, in basis points; the rest is paid on its delivery. */
+    private static function deposit(mixed $value): int
+    {
+        if (!is_int($value) || $value < 0 || $value > 10000) {
+            throw ProposalsRejectedException::field('deposit_bp', 'What is paid on accepting is 0 to 100%');
+        }
+
+        return $value;
+    }
+
+    /**
+     * The accepted proposal this one changes.
+     *
+     * @param array<string, mixed> $row
+     * @return array{id: int, number: string, title: string}|null
+     */
+    private function changeOf(int $tenantId, array $row): ?array
+    {
+        $of = $row['change_of_id'] === null ? null : $this->db->one(
+            'SELECT id, number, title FROM prop_proposals WHERE tenant_id = :tenant_id AND id = :id',
+            [':tenant_id' => $tenantId, ':id' => (int) $row['change_of_id']]
+        );
+
+        return $of === null ? null : ['id' => (int) $of['id'], 'number' => (string) $of['number'], 'title' => (string) $of['title']];
     }
 
     /** A yes or no, as a database boolean. */

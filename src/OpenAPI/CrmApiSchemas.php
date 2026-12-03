@@ -586,6 +586,7 @@ final class CrmApiSchemas
                 'invoices' => ['type' => 'array', 'nullable' => true, 'items' => SchemaBuilder::ref('CrmDealInvoice')],
                 'accepted_quote' => ['type' => 'object', 'nullable' => true, 'properties' => [
                     'id' => self::int(), 'number' => self::str(true), 'total_minor' => self::int(), 'currency' => self::str(), 'decided_at' => self::str(true),
+                    'proposal_id' => self::int(true) + ['description' => 'The proposal the quote is a phase of.'], 'proposal_number' => self::str(true),
                 ]],
             ], []),
             'CrmDealQuoteRequest' => self::object(['quote_id' => self::int() + ['description' => 'The quote to put on the deal.']], ['quote_id']),

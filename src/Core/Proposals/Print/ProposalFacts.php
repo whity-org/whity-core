@@ -40,7 +40,7 @@ final class ProposalFacts
             $terms[] = ['en' => 'Sales tax of ' . $percent . ' is added to our price and is in the total.', 'ar' => 'تُضاف ضريبة المبيعات ' . $percent . ' إلى سعرنا، وهي ضمن الإجمالي.'];
         }
         $payment = self::both($p['payment_terms']);
-        $terms[] = $payment['en'] !== '' ? $payment : ['en' => 'Payment: 50% when a phase is accepted and 50% when it is delivered.', 'ar' => 'الدفع: 50% عند قبول المرحلة و50% عند تسليمها.'];
+        $terms[] = $payment['en'] !== '' ? $payment : self::payment((int) ($p['deposit_bp'] ?? 5000));
         if (count($p['contracts']) > 1) {
             $terms[] = [
                 'en' => 'Each phase is its own contract with its own scope in Annex A. Accepting one phase does not commit either side to the next.',
@@ -139,6 +139,49 @@ final class ProposalFacts
         }
 
         return $out;
+    }
+
+    /**
+     * How a phase is paid, when nobody wrote it in their own words.
+     *
+     * @return array{en: string, ar: string}
+     */
+    public static function payment(int $depositBp): array
+    {
+        if ($depositBp === 10000) {
+            return ['en' => 'Payment: in full when a phase is accepted.', 'ar' => 'الدفع: كاملًا عند قبول المرحلة.'];
+        }
+        if ($depositBp === 0) {
+            return ['en' => 'Payment: in full when a phase is delivered.', 'ar' => 'الدفع: كاملًا عند تسليم المرحلة.'];
+        }
+        $now = self::percent($depositBp);
+        $then = self::percent(10000 - $depositBp);
+
+        return ['en' => 'Payment: ' . $now . ' when a phase is accepted and ' . $then . ' when it is delivered.', 'ar' => 'الدفع: ' . $now . ' عند قبول المرحلة و' . $then . ' عند تسليمها.'];
+    }
+
+    /**
+     * What the providers cost over time: "First year USD 108.00, second year
+     * USD 168.00, then USD 168.00 a year". Takes a line of the running costs
+     * or a total of them; null when it has no price yet.
+     *
+     * @param array<string, mixed> $cost `months`, `yearly_after_minor`, `currency`
+     * @return array{en: string, ar: string}|null
+     */
+    public static function overTime(array $cost): ?array
+    {
+        if (!is_array($cost['months'] ?? null)) {
+            return null;
+        }
+        $money = static fn (int $minor): string => Currency::display($minor, (string) $cost['currency']);
+        $first = $money((int) array_sum(array_slice($cost['months'], 0, 12)));
+        $second = $money((int) array_sum(array_slice($cost['months'], 12, 12)));
+        $after = $money((int) $cost['yearly_after_minor']);
+
+        return [
+            'en' => 'First year ' . $first . ', second year ' . $second . ', then ' . $after . ' a year',
+            'ar' => 'السنة الأولى ' . $first . '، السنة الثانية ' . $second . '، ثم ' . $after . ' في السنة',
+        ];
     }
 
     /** "16", "1.5": hours, without needless zeros. */

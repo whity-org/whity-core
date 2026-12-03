@@ -215,6 +215,10 @@ final class CoreJobs
                     isset($GLOBALS['whity_services'][\Whity\Core\Hooks\HookManager::class]) ? \Whity\app(\Whity\Core\Hooks\HookManager::class) : null,
                 )
             ), false);
+            // WHIT-1486: the Taskaat project and tasks of accepted proposals, and the time codes of finished tasks. Internal.
+            $registry->register(\Whity\Core\Proposals\ProposalProjectsJob::NAME, new \Whity\Core\Proposals\ProposalProjectsJob(
+                static fn (): array => \Whity\Core\Proposals\ProposalsFactory::projects($pdo)
+            ), false);
             // WHIT-1459: owners told, once, when a deal goes quiet. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Crm\DealsQuietJob::NAME, new \Whity\Core\Crm\DealsQuietJob(
                 static function () use ($pdo, $calendarSettings): array {

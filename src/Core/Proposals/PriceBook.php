@@ -92,6 +92,31 @@ final class PriceBook
     }
 
     /**
+     * The sizes of one product to pick from, smallest first; the entry alone when it has none.
+     *
+     * @return non-empty-list<array<string, mixed>>
+     */
+    public function sizes(int $tenantId, int $id): array
+    {
+        $entry = $this->get($tenantId, $id);
+        if ($entry['tier_group'] === null || $entry['capacity'] === null) {
+            return [$entry];
+        }
+        $rows = $this->db->all(
+            'SELECT * FROM prop_price_entries
+              WHERE tenant_id = :tenant_id AND provider = :provider AND tier_group = :tier AND currency = :currency AND unit = :unit AND capacity_unit = :capacity_unit
+                AND capacity IS NOT NULL AND (archived_at IS NULL OR id = :id)
+              ORDER BY capacity, id',
+            [
+                ':tenant_id' => $tenantId, ':provider' => $entry['provider'], ':tier' => $entry['tier_group'], ':currency' => $entry['currency'], ':unit' => $entry['unit'],
+                ':capacity_unit' => $entry['capacity_unit'], ':id' => $id,
+            ]
+        );
+
+        return $rows === [] ? [$entry] : array_map(fn (array $r): array => $this->present($r), $rows);
+    }
+
+    /**
      * @param array<string, mixed> $data `provider`, `item` (text or {en, ar}), `unit`, `price_minor` (null: not known yet), `currency`, `free_quantity`, `free_unit`, `intro_months`, `renewal_price_minor`, `tier_group`, `capacity`, `capacity_unit`, `source_url`, `checked_on`, `note`
      * @return array<string, mixed>
      */

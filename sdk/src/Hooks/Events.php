@@ -738,6 +738,15 @@ final class Events
     public const PROPOSALS_PHASE_DECLINED = 'proposals.phase.declined';
     public const PROPOSALS_PHASE_DECLINED_ASYNC = 'proposals.phase.declined.async';
     /**
+     * A person marked an accepted phase of a proposal as delivered (SDK
+     * 1.189, WHIT-1486). Payload: `tenant_id`, `proposal_id`, `number`,
+     * `phase_id`, `phase` ({en, ar}; empty when the proposal has no phases),
+     * `quote_id`, `contact_id`, `deal_id`, `invoice_id` (the draft of what is
+     * paid on delivery, when there is one), `acting_profile_id`.
+     */
+    public const PROPOSALS_PHASE_DELIVERED = 'proposals.phase.delivered';
+    public const PROPOSALS_PHASE_DELIVERED_ASYNC = 'proposals.phase.delivered.async';
+    /**
      * A person approved a new hourly rate for a catalog (SDK 1.187). Payload:
      * `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`,
      * `acting_profile_id`.

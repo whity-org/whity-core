@@ -37,7 +37,8 @@ interface Calibration
     /**
      * One proposal's accepted options: `items` (each with `names`,
      * `time_code_id`, `estimated_minutes`, `logged_minutes`,
-     * `difference_minutes`, `finished_at`), the two sums and `finished`.
+     * `difference_minutes`, `finished_at`, and `taskaat_task_ref`, its task in
+     * Taskaat, since SDK 1.189), the two sums and `finished`.
      *
      * @return array<string, mixed>
      * @throws ProposalsRejected `not_found`

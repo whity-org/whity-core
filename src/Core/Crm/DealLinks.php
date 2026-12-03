@@ -19,6 +19,8 @@ use Whity\Core\Inventory\InventoryDb;
  * When a customer accepts a deal's quote and the deal is still open, the
  * deal carries `accepted_quote`: its owner is asked "Quote accepted: mark as
  * won?" (on the deal and in Waiting for you), never moved on its own (Q4).
+ * A proposal's quotes are its phases (section 44 §11): the prompt names the
+ * proposal, once for the deal however many phases were accepted.
  *
  * TENANT-OWNED: every statement binds `tenant_id`.
  */
@@ -68,9 +70,10 @@ final class DealLinks
               WHERE i.tenant_id = :tenant_id AND i.kind IN ('sale', 'sale_credit')
                 AND (i.deal_id = :deal_id OR i.id IN (
                     SELECT c.target_id FROM sales_quote_conversions c JOIN sales_quotes q ON q.tenant_id = c.tenant_id AND q.id = c.quote_id
-                     WHERE c.tenant_id = :tenant_id2 AND c.target = 'invoice' AND q.deal_id = :deal_id2))
+                     WHERE c.tenant_id = :tenant_id2 AND c.target = 'invoice' AND q.deal_id = :deal_id2)
+                    OR i.quote_id IN (SELECT q.id FROM sales_quotes q WHERE q.tenant_id = :tenant_id3 AND q.deal_id = :deal_id3))
               ORDER BY i.id DESC LIMIT 100",
-            [':tenant_id' => $tenantId, ':deal_id' => $dealId, ':tenant_id2' => $tenantId, ':deal_id2' => $dealId]
+            [':tenant_id' => $tenantId, ':deal_id' => $dealId, ':tenant_id2' => $tenantId, ':deal_id2' => $dealId, ':tenant_id3' => $tenantId, ':deal_id3' => $dealId]
         ));
     }
 
@@ -78,13 +81,14 @@ final class DealLinks
      * The deal's latest accepted quote while the deal is open, for "Quote
      * accepted: mark as won?"; null otherwise.
      *
-     * @return array{id: int, number: ?string, total_minor: int, currency: string, decided_at: ?string}|null
+     * @return array{id: int, number: ?string, total_minor: int, currency: string, decided_at: ?string, proposal_id: ?int, proposal_number: ?string}|null
      */
     public function acceptedQuote(int $tenantId, int $dealId): ?array
     {
         $row = $this->db->one(
-            "SELECT q.id, q.number, q.total_minor, q.currency, q.decided_at
+            "SELECT q.id, q.number, q.total_minor, q.currency, q.decided_at, p.id AS proposal_id, p.number AS proposal_number
                FROM sales_quotes q JOIN crm_deals d ON d.tenant_id = q.tenant_id AND d.id = q.deal_id
+               LEFT JOIN prop_proposals p ON p.tenant_id = q.tenant_id AND p.id = q.proposal_id
               WHERE q.tenant_id = :tenant_id AND q.deal_id = :deal_id AND q.status IN ('accepted', 'converted') AND d.status = 'open'
               ORDER BY q.decided_at DESC, q.id DESC LIMIT 1",
             [':tenant_id' => $tenantId, ':deal_id' => $dealId]
@@ -94,24 +98,30 @@ final class DealLinks
             'id' => (int) $row['id'], 'number' => is_string($row['number']) ? $row['number'] : null,
             'total_minor' => (int) $row['total_minor'], 'currency' => (string) $row['currency'],
             'decided_at' => is_string($row['decided_at']) ? $row['decided_at'] : null,
+            'proposal_id' => InventoryDb::int($row['proposal_id']), 'proposal_number' => is_string($row['proposal_number']) ? $row['proposal_number'] : null,
         ];
     }
 
     /**
-     * Open deals of an owner with an accepted quote, for Waiting for you.
+     * Open deals of an owner with an accepted quote, for Waiting for you:
+     * each deal once, with its latest.
      *
-     * @return list<array{deal_id: int, title: string, quote_id: int, number: ?string, decided_at: string}>
+     * @return list<array{deal_id: int, title: string, quote_id: int, number: ?string, decided_at: string, proposal_number: ?string}>
      */
     public function acceptedForOwner(int $tenantId, int $profileId, int $limit = 100): array
     {
         return array_map(static fn (array $r): array => [
             'deal_id' => (int) $r['deal_id'], 'title' => (string) $r['title'], 'quote_id' => (int) $r['quote_id'],
             'number' => is_string($r['number']) ? $r['number'] : null, 'decided_at' => (string) $r['decided_at'],
+            'proposal_number' => is_string($r['proposal_number']) ? $r['proposal_number'] : null,
         ], $this->db->all(
-            "SELECT d.id AS deal_id, d.title, q.id AS quote_id, q.number, q.decided_at
+            "SELECT d.id AS deal_id, d.title, q.id AS quote_id, q.number, q.decided_at, p.number AS proposal_number
                FROM crm_deals d JOIN sales_quotes q ON q.tenant_id = d.tenant_id AND q.deal_id = d.id
+               LEFT JOIN prop_proposals p ON p.tenant_id = q.tenant_id AND p.id = q.proposal_id
               WHERE d.tenant_id = :tenant_id AND d.owner_profile_id = :profile_id AND d.status = 'open' AND d.archived_at IS NULL
                 AND q.status IN ('accepted', 'converted') AND q.decided_at IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM sales_quotes n WHERE n.tenant_id = q.tenant_id AND n.deal_id = q.deal_id AND n.status IN ('accepted', 'converted')
+                                   AND (n.decided_at > q.decided_at OR (n.decided_at = q.decided_at AND n.id > q.id)))
               ORDER BY q.decided_at DESC LIMIT :limit",
             [':tenant_id' => $tenantId, ':profile_id' => $profileId, ':limit' => max(1, min(500, $limit))]
         ));

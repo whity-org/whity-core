@@ -14,14 +14,20 @@ use Whity\Core\Accounting\Taxes;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Http\FrontendUrls;
+use Whity\Core\Http\HttpFetcher;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\Sales\QuoteConversions;
 use Whity\Core\Sales\Quotes;
+use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Taskaat\TaskaatClient;
+use Whity\Core\Taskaat\TaskaatConnection;
 use Whity\Core\TimeLog\TimeLog;
 use Whity\Database\SequenceCounters;
 
@@ -53,6 +59,34 @@ final class ProposalsFactory
         $financial = new FinancialReports($accounting, $books, new Periods($accounting, $books), new Receivables($accounting, $books));
 
         return [$db, new Rates($db, $hooks), new RateWorking($db, $financial->profitAndLoss(...)), new Calibration($db, new Catalog($db, $currency, $hooks), new TimeLog($db))];
+    }
+
+    /**
+     * What {@see ProposalProjectsJob} works with.
+     *
+     * @return array{0: InventoryDb, 1: ProposalProjects}
+     */
+    public static function projects(PDO $pdo): array
+    {
+        $db = new InventoryDb($pdo);
+        $urls = FrontendUrls::fromEnv();
+        $http = static fn (int $seconds = 10, int $bytes = 4194304): HttpFetcher => new HttpFetcher(timeoutSeconds: $seconds, maxBytes: $bytes);
+        $connection = new TaskaatConnection(
+            new TenantSettingsRepository($pdo),
+            EncryptedSecretStore::fromEnv($_ENV),
+            TaskaatConnection::originFromEnv(),
+            $urls->link(FrontendUrls::TASKAAT_CONNECT),
+            'Whity (' . ((string) parse_url($urls->base(), PHP_URL_HOST) ?: 'installation') . ')',
+            static fn (string $url, array $headers = []): ?array => $http()->getJson($url, $headers),
+            static fn (string $url, array $params): ?array => $http()->postForm($url, $params),
+            static fn (string $url, array $payload): ?array => $http()->postJson($url, $payload),
+        );
+
+        return [$db, new ProposalProjects(
+            $db,
+            new TaskaatClient($connection, static fn (string $url, array $payload, array $headers): ?array => $http(30)->postJson($url, $payload, $headers)),
+            $urls->base(),
+        )];
     }
 
     public static function reader(PDO $pdo, SettingsService $settings): Proposals

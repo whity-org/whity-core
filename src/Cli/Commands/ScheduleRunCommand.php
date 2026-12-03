@@ -341,6 +341,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1486: accepted proposals and their tasks in Taskaat, once an hour.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Proposals\ProposalProjectsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'proposals-projects-' . $bucket,
+            ]);
+        }
+
         // WHIT-1459: deals gone quiet, told to their owners once a day at 06:00 UTC.
         if ((int) $now->format('G') === 6 && (int) $now->format('i') === 0) {
             $this->queue->dispatch(\Whity\Core\Crm\DealsQuietJob::NAME, [], [

@@ -192,9 +192,10 @@ final class Calibration
                 'item_id' => (int) $r['id'], 'option_id' => (int) $r['option_id'], 'names' => $names === [] ? ['en' => (string) $r['name']] : $names, 'phase_id' => (int) $r['phase_quote_id'],
                 'time_code_id' => (int) $r['code_id'], 'code' => (string) $r['code'], 'estimated_minutes' => (int) $r['minutes'], 'logged_minutes' => (int) $r['logged'],
                 'difference_minutes' => (int) $r['logged'] - (int) $r['minutes'], 'finished_at' => is_string($r['closed_at']) ? $r['closed_at'] : null,
+                'taskaat_task_ref' => is_string($r['taskaat_task_ref']) ? $r['taskaat_task_ref'] : null,
             ];
         }, $this->db->all(
-            'SELECT i.id, i.option_id, i.phase_quote_id, i.minutes, v.name, v.names, c.id AS code_id, c.code, c.closed_at,
+            'SELECT i.id, i.option_id, i.phase_quote_id, i.minutes, v.name, v.names, c.id AS code_id, c.code, c.closed_at, c.taskaat_task_ref,
                     (SELECT COALESCE(SUM(e.minutes), 0) FROM time_entries e WHERE e.tenant_id = c.tenant_id AND e.time_code_id = c.id) AS logged
                FROM prop_proposal_items i
                JOIN prop_option_versions v ON v.tenant_id = i.tenant_id AND v.id = i.option_version_id

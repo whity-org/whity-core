@@ -6582,8 +6582,6 @@ $router->register('POST',   '/api/proposals/rates/{id:\d+}/dismiss',            
 $router->register('GET',    '/api/proposals/calibration',                                 [$proposalRatesHandler, 'calibration'], null, null, CorePermissions::PROPOSALS_READ);
 $router->register('POST',   '/api/proposals/calibration/{id:\d+}/accept',                 [$proposalRatesHandler, 'acceptHours'], null, null, CorePermissions::PROPOSALS_RATES);
 $router->register('POST',   '/api/proposals/calibration/{id:\d+}/dismiss',                [$proposalRatesHandler, 'dismissHours'], null, null, CorePermissions::PROPOSALS_RATES);
-$router->register('GET',    '/api/proposals/{id:\d+}/hours',                              [$proposalRatesHandler, 'project'], null, null, CorePermissions::PROPOSALS_READ);
-$router->register('PATCH',  '/api/proposals/{id:\d+}/hours/{itemId:\d+}',                 [$proposalRatesHandler, 'finishItem'], null, null, CorePermissions::PROPOSALS_WRITE);
 $publicProposalsHandler = new \Whity\Api\PublicProposalsApiHandler(
     $proposalAnswers,
     new DatabaseSharedStore($db->getPdo()),
@@ -6632,7 +6630,13 @@ $accountingInvoices->useApprovals(new \Whity\Core\Accounting\InvoiceRoutes(
     static fn (int $tenantId): array => $settingsService->effective($tenantId),
 ));
 // An accepted quote turns into a draft invoice (QT.6).
-$salesQuoteConversions->register(new \Whity\Core\Accounting\InvoiceQuoteConversion($accountingInvoices, $inventoryUnits, null, $roleChecker));
+$salesQuoteConversions->register(new \Whity\Core\Accounting\InvoiceQuoteConversion(
+    $accountingInvoices,
+    $inventoryUnits,
+    null,
+    $roleChecker,
+    static fn (int $tenantId, int $quoteId): ?array => \Whity\Core\Proposals\ProposalWork::parts($inventoryDb, $tenantId, $quoteId),
+));
 // The invoices meter (invoices.per_month, BM.3) counts issued sales invoices.
 \Whity\register_service(\Whity\Core\Usage\InvoiceUsageCounter::class, new \Whity\Core\Accounting\InvoiceCounter($accountingInvoices)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard)); // @phpstan-ignore-line
@@ -7848,6 +7852,32 @@ $taskaatClient = new \Whity\Core\Taskaat\TaskaatClient(
     static fn (string $url, array $payload, array $headers): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: 30, maxBytes: 4194304))->postJson($url, $payload, $headers),
 );
 $taskaatTools = new \Whity\Core\Taskaat\TaskaatTools($taskaatClient);
+// WHIT-1486: the work after a customer accepts a proposal's phase (design section 44 §11): its Taskaat
+// project and tasks, made by the worker; the phases delivered and what is invoiced for them.
+$proposalProjects = new \Whity\Core\Proposals\ProposalProjects($inventoryDb, $taskaatClient, $frontendUrls->base());
+$hookManager->listen(\Whity\Sdk\Hooks\Events::PROPOSALS_PHASE_ACCEPTED, static function (array $data) use ($proposalProjects, $queueService): array {
+    try {
+        if ($proposalProjects->connected((int) $data['tenant_id'])) {
+            $queueService->dispatch(\Whity\Core\Proposals\ProposalProjectsJob::NAME, ['tenant_id' => (int) $data['tenant_id'], 'proposal_id' => (int) $data['proposal_id']], ['tenant_id' => (int) $data['tenant_id']]);
+        }
+    } catch (\Throwable $e) {
+        // The hourly look makes them, or a person does.
+        \Whity\Core\Log\ScrubbedErrorLog::failure('[proposals] the tasks of an accepted phase could not be queued', $e);
+    }
+
+    return $data;
+});
+$proposalWorkHandler = new \Whity\Api\ProposalWorkApiHandler(
+    $inventoryDb,
+    $proposalCalibration,
+    new \Whity\Core\Proposals\ProposalWork($inventoryDb, $proposals, $accountingInvoices, $hookManager),
+    $proposalProjects,
+    $proposalMay,
+);
+$router->register('GET',    '/api/proposals/{id:\d+}/hours',                              [$proposalWorkHandler, 'show'], null, null, CorePermissions::PROPOSALS_READ);
+$router->register('PATCH',  '/api/proposals/{id:\d+}/hours/{itemId:\d+}',                 [$proposalWorkHandler, 'finishItem'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/{id:\d+}/tasks',                              [$proposalWorkHandler, 'makeTasks'], null, null, CorePermissions::PROPOSALS_WRITE);
+$router->register('POST',   '/api/proposals/{id:\d+}/phases/{phaseId:\d+}/delivered',     [$proposalWorkHandler, 'deliver'], null, null, CorePermissions::PROPOSALS_WRITE);
 $taskaatHandler = new \Whity\Api\TaskaatApiHandler($taskaatConnection, $auditLogger);
 $router->register('GET',    '/api/taskaat/connection',       [$taskaatHandler, 'status'],     null, null, CorePermissions::TASKS_READ);
 $router->register('POST',   '/api/taskaat/connect',          [$taskaatHandler, 'connect'],    null, null, CorePermissions::TASKS_MANAGE);

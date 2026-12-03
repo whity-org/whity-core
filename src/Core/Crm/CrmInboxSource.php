@@ -14,8 +14,8 @@ use Whity\Sdk\Inbox\InboxSource;
  *
  * - each planned activity assigned to you that is due ("Call Awss about the
  *   tasting", from its due time), until it is done;
- * - each open deal you own whose customer accepted a quote: "Quote accepted:
- *   mark as won?". It goes when the deal is won or lost, or the quote leaves
+ * - each open deal you own whose customer accepted a quote or a proposal's
+ *   phase, once: "Quote accepted: mark as won?", "Proposal accepted: …". It goes when the deal is won or lost, or the quote leaves
  *   the deal. Never moved on its own (owner, 1 Dec 2026, Q4).
  *
  * Items name `crm_deal` (or `contact` for an activity on a contact alone) so
@@ -73,8 +73,8 @@ final class CrmInboxSource implements InboxSource
         foreach ($this->links->acceptedForOwner($tenantId, $profileId) as $d) {
             $items[] = new InboxItem(
                 id: 'quote-accepted:' . $d['deal_id'] . ':' . $d['quote_id'],
-                title: 'Quote accepted: mark ' . $d['title'] . ' as won?',
-                subtitle: $d['number'] !== null ? 'The customer accepted ' . $d['number'] : 'The customer accepted the quote',
+                title: ($d['proposal_number'] !== null ? 'Proposal accepted: mark ' : 'Quote accepted: mark ') . $d['title'] . ' as won?',
+                subtitle: $d['proposal_number'] !== null ? 'The customer accepted ' . $d['proposal_number'] : ($d['number'] !== null ? 'The customer accepted ' . $d['number'] : 'The customer accepted the quote'),
                 timestamp: $d['decided_at'],
                 status: 'waiting',
                 resourceType: 'crm_deal',
