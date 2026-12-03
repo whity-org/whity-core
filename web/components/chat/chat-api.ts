@@ -3,7 +3,8 @@
  * messages: the server's own sentence for a refusal, ours otherwise.
  */
 
-import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatInbox, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatReads, ChatState, ChatSections, ChatSummary, ChatLink } from '@/lib/chat-wire';
+import { deviceTimeZone } from '@whity/features/datetime';
+import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatFoundPage, ChatInbox, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatReads, ChatState, ChatSections, ChatSummary, ChatLink } from '@/lib/chat-wire';
 
 /** What can be changed about a channel; the server decides who may change what. */
 export interface ChannelChanges {
@@ -13,6 +14,17 @@ export interface ChannelChanges {
   default?: boolean;
   visibility?: 'private';
   archived?: boolean;
+}
+
+/** What to search every chat for. */
+export interface SearchAsked {
+  q: string;
+  from: { id: number; name: string } | null;
+  in: { id: number; name: string } | null;
+  /** Days, as YYYY-MM-DD: from this one on, and before this one. */
+  after: string;
+  before: string;
+  file: boolean;
 }
 
 type ApiClient = (path: string, init?: RequestInit) => Promise<Response>;
@@ -58,7 +70,8 @@ export function chatApi(api: ApiClient) {
     readCustomer: (id: number, messageId: number) => call<unknown>(api, `/api/v1/chat/inbox/${id}/read`, json('POST', { message_id: messageId })),
     show: (id: number) => call<ChatDetail>(api, `/api/v1/chat/chats/${id}`),
     after: (id: number, after: number) => call<ChatMessage[]>(api, `/api/v1/chat/chats/${id}/messages?after=${after}`),
-    before: (id: number, before: number) => call<ChatMessage[]>(api, `/api/v1/chat/chats/${id}/messages?before=${before}`),
+    before: (id: number, before: number, limit?: number) =>
+      call<ChatMessage[]>(api, `/api/v1/chat/chats/${id}/messages?before=${before}${limit ? `&limit=${limit}` : ''}`),
     post: (
       id: number,
       body: string,
@@ -72,7 +85,25 @@ export function chatApi(api: ApiClient) {
     deleteMessage: (messageId: number) => call<ChatMessage>(api, `/api/v1/chat/messages/${messageId}`, { method: 'DELETE' }),
     react: (messageId: number, emoji: string) => call<ChatMessage>(api, `/api/v1/chat/messages/${messageId}/reactions`, json('POST', { emoji })),
     pinMessage: (messageId: number, pinned: boolean) => call<ChatMessage>(api, `/api/v1/chat/messages/${messageId}/pin`, json('POST', { pinned })),
-    thread: (messageId: number) => call<{ root: ChatMessage; replies: ChatMessage[] }>(api, `/api/v1/chat/messages/${messageId}/thread`),
+    // Keeping up (WHIT-1498): search in every chat, followed threads, mark unread.
+    searchEverywhere: (asked: SearchAsked, cursor?: number) => {
+      const query = new URLSearchParams({ q: asked.q.trim(), tz: deviceTimeZone() ?? '' });
+      if (asked.from !== null) query.set('from', String(asked.from.id));
+      if (asked.in !== null) query.set('in', String(asked.in.id));
+      if (asked.after !== '') query.set('after', asked.after);
+      if (asked.before !== '') query.set('before', asked.before);
+      if (asked.file) query.set('has', 'file');
+      if (cursor !== undefined) query.set('cursor', String(cursor));
+      return whole<ChatFoundPage>(api, `/api/v1/chat/search?${query.toString()}`);
+    },
+    threads: (unreadOnly: boolean, cursor?: number) => {
+      const query = new URLSearchParams({ ...(unreadOnly ? { unread: '1' } : {}), ...(cursor !== undefined ? { cursor: String(cursor) } : {}) });
+      return whole<{ data: ChatFollowedThread[]; more: boolean }>(api, `/api/v1/chat/threads?${query.toString()}`);
+    },
+    followThread: (messageId: number, following: boolean) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/follow`, json('PUT', { following })),
+    readThread: (messageId: number, upTo: number) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/thread-read`, json('POST', { message_id: upTo })),
+    markUnread: (messageId: number) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/unread`, { method: 'POST' }),
+    thread: (messageId: number) => call<{ root: ChatMessage; replies: ChatMessage[]; following?: boolean }>(api, `/api/v1/chat/messages/${messageId}/thread`),
     search: (id: number, q: string, from: number | null) =>
       call<ChatMessage[]>(api, `/api/v1/chat/chats/${id}/search?q=${encodeURIComponent(q)}${from ? `&from=${from}` : ''}`),
     // Start a customer chat by email (UC.1); the reply comes back to Chat.

@@ -7313,6 +7313,9 @@ $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core
 ), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess, $realtimeHub,
     // Whoever may change the workspace's settings looks after its channels (WC.3).
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE));
+// Search in every chat, and the threads a person follows (WHIT-1498).
+$chatSearch = new \Whity\Core\Chat\ChatSearch($db->getPdo(), $chatService);
+$chatThreads = new \Whity\Core\Chat\ChatThreads($db->getPdo(), $chatService, $chatRepository);
 // One chat (UC.1, WHIT-1093): team chats and, for people with messages.read,
 // the customer conversations, in one list with each person's pins.
 $chatHandler = new \Whity\Api\ChatApiHandler(
@@ -7336,7 +7339,14 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
         new \Whity\Core\Settings\TenantSettingsRepository($db->getPdo()),
         static fn (int $tenantId): string => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::LOCALE] ?? 'en'),
     ),
+    $chatSearch,
+    $chatThreads,
 );
+$router->register('GET',    '/api/chat/search',                                 [$chatHandler, 'searchEverywhere'], null);
+$router->register('GET',    '/api/chat/threads',                                [$chatHandler, 'threads'],       null);
+$router->register('PUT',    '/api/chat/messages/{id:\d+}/follow',               [$chatHandler, 'followThread'],  null);
+$router->register('POST',   '/api/chat/messages/{id:\d+}/thread-read',          [$chatHandler, 'readThread'],    null);
+$router->register('POST',   '/api/chat/messages/{id:\d+}/unread',               [$chatHandler, 'markUnread'],    null);
 $router->register('GET',    '/api/chat/inbox',                                  [$chatHandler, 'inbox'],         null);
 $router->register('POST',   '/api/chat/inbox/{id:\d+}/pin',                     [$chatHandler, 'pin'],           null);
 $router->register('POST',   '/api/chat/inbox/{id:\d+}/read',                    [$chatHandler, 'readCustomer'],  null);

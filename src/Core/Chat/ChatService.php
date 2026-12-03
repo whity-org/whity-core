@@ -137,7 +137,7 @@ final class ChatService
         $out = [];
         foreach ($rows as $r) {
             $id = (int) $r['id'];
-            $mark = max((int) $r['last_read_message_id'], (int) $r['reads_after_message_id']);
+            $mark = ChatRepository::readMark($r);
             if ((string) $r['type'] === 'channel') {
                 $admin ??= $this->isAdmin($tenantId, $viewer);
             }
@@ -203,12 +203,28 @@ final class ChatService
         [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId);
         $upTo = min($messageId, $this->repo->maxMessageId($tenantId, $chatId));
         $this->repo->markRead($tenantId, (int) $me['id'], $upTo);
-        if ($upTo > (int) $me['last_read_message_id']) {
+        if ($upTo > (int) $me['last_read_message_id'] || ($me['unread_from_id'] ?? null) !== null) {
             // Your other tabs, and in a direct chat the other person's Seen. In a
             // group that would tell everyone about everyone, so marks there
             // arrive with the next message or poll.
             $this->nudge($tenantId, $chatId, (string) $chat['type'] === 'direct' ? $members : [$me], 'read');
         }
+    }
+
+    /**
+     * Back to unread from this message on, for the person alone: the others
+     * still see it as seen. Reading the chat again clears it (WHIT-1498).
+     */
+    public function markUnread(int $tenantId, ChatViewer $viewer, int $messageId): void
+    {
+        $this->personOnly($viewer);
+        $message = $this->messageInChat($tenantId, $viewer, $messageId, self::AS_MEMBER);
+        if ($message['thread_root_id'] !== null && !DbBool::of($message['in_chat'])) {
+            throw new ChatException('A reply in a thread can\'t be marked unread.');
+        }
+        [, , $me] = $this->open($tenantId, $viewer, (int) $message['conversation_id']);
+        $this->repo->markUnread($tenantId, (int) $me['id'], (int) $message['id']);
+        $this->nudge($tenantId, (int) $message['conversation_id'], [$me], 'read');
     }
 
     /**
@@ -641,6 +657,7 @@ final class ChatService
         if ($root !== null) {
             // The root's "n replies" changed: open chats fetch it again.
             $this->repo->touch($tenantId, (int) $root['id']);
+            $this->repo->threadReplied($tenantId, (int) $root['id'], $id, $viewer->isAgent() ? null : $viewer->profileId, self::concerned($root, $kept));
         }
         if ($attachmentIds !== []) {
             $this->files()->attach($tenantId, $id, $attachmentIds);
@@ -1492,9 +1509,86 @@ final class ChatService
         $replies = $this->repo->threadMessages($tenantId, (int) $root['conversation_id'], (int) $root['id'], $floor);
 
         return [
+            'following' => !$viewer->isAgent() && $this->repo->followsThread($tenantId, (int) $root['id'], $viewer->profileId),
             'root' => $this->presentMessages($tenantId, [$root], $viewer, $floor)[0],
             'replies' => $this->presentMessages($tenantId, $replies, $viewer, $floor),
         ];
+    }
+
+    /** Follow a thread, or stop: it is in Threads while followed (WHIT-1498). */
+    public function followThread(int $tenantId, ChatViewer $viewer, int $messageId, bool $following): void
+    {
+        $this->personOnly($viewer);
+        $root = $this->rootOf($tenantId, $viewer, $messageId);
+        $this->repo->followThread($tenantId, $root, $viewer->profileId, $following, $this->repo->lastReply($tenantId, $root));
+    }
+
+    /** How far the person has read a thread they follow. */
+    public function readThread(int $tenantId, ChatViewer $viewer, int $messageId, int $upTo): void
+    {
+        $this->personOnly($viewer);
+        $root = $this->rootOf($tenantId, $viewer, $messageId);
+        $this->repo->readThread($tenantId, $root, $viewer->profileId, min($upTo, $this->repo->lastReply($tenantId, $root)));
+    }
+
+    private function rootOf(int $tenantId, ChatViewer $viewer, int $messageId): int
+    {
+        $message = $this->messageInChat($tenantId, $viewer, $messageId);
+
+        return (int) ($message['thread_root_id'] ?? $message['id']);
+    }
+
+    /**
+     * The people a thread reply concerns: whose message it is under, and who is
+     * mentioned there or in the reply.
+     *
+     * @param array<string, mixed>       $root
+     * @param list<array<string, mixed>> $mentions the reply's own
+     * @return list<int>
+     */
+    private static function concerned(array $root, array $mentions): array
+    {
+        $ids = $root['author_profile_id'] !== null && !$root['by_agent'] ? [(int) $root['author_profile_id']] : [];
+        $inRoot = is_array($root['chat_meta']['mentions'] ?? null) ? $root['chat_meta']['mentions'] : [];
+        foreach ([...$inRoot, ...$mentions] as $m) {
+            if (is_array($m) && ($m['type'] ?? null) === 'person') {
+                $ids[] = (int) ($m['id'] ?? 0);
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * What each chat is called for the viewer, for lists of things from several.
+     *
+     * @param list<int> $chatIds chats the viewer can read
+     * @return array<int, array{id: int, type: string, title: string}>
+     */
+    public function titles(int $tenantId, ChatViewer $viewer, array $chatIds): array
+    {
+        $members = $this->repo->membersOf($tenantId, $chatIds);
+        $out = [];
+        foreach ($chatIds as $id) {
+            $chat = $this->repo->findChat($tenantId, $id);
+            if ($chat !== null) {
+                $shown = $this->presentChat($chat, $members[$id] ?? [], $viewer);
+                $out[$id] = ['id' => $id, 'type' => (string) $shown['type'], 'title' => (string) $shown['title']];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Messages of one chat as the viewer sees them.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public function presentRows(int $tenantId, ChatViewer $viewer, array $rows, int $floorId): array
+    {
+        return $this->presentMessages($tenantId, $rows, $viewer, $floorId);
     }
 
     /**
