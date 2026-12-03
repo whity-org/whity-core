@@ -13,7 +13,8 @@ describe('PR F: Web PWA XSS, cache poisoning & proxy hardening (#2657, #2676, #2
       themeColor: '#0961bb',
     });
 
-    expect(sw).toContain(".replace(/</g, '\\u003c')");
+    expect(() => new Function('self', 'caches', 'fetch', sw)).not.toThrow();
+    expect(sw).toContain(".replace(/</g, '\\\\u003c')");
     expect(sw).toContain('Content-Security-Policy');
     expect(sw).toContain('X-Content-Type-Options');
   });

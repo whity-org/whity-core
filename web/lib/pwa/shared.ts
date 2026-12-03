@@ -301,7 +301,7 @@ function offlinePage() {
     + '<button type="button" onclick="location.reload()"><span data-l="en">Try again</span><span data-l="ar" lang="ar" hidden>حاول مرة أخرى</span></button>'
     + '</main><script>'
     + 'try{var l=localStorage.getItem("i18n_language")||navigator.language||"";'
-    + 'if(/^ar/i.test(l)){document.documentElement.lang="ar";document.documentElement.dir="rtl";document.title=' + JSON.stringify(CONFIG.name.ar).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') + ';'
+    + 'if(/^ar/i.test(l)){document.documentElement.lang="ar";document.documentElement.dir="rtl";document.title=' + JSON.stringify(CONFIG.name.ar).replace(/</g, '\\\\u003c').replace(/\\u2028/g, '\\\\u2028').replace(/\\u2029/g, '\\\\u2029') + ';'
     + 'document.querySelectorAll("[data-l]").forEach(function(e){e.hidden=e.getAttribute("data-l")!=="ar"})}}catch(e){}'
     + 'addEventListener("online",function(){location.reload()});'
     + '</script></body></html>';
