@@ -229,6 +229,10 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
                 'money_cash_flow',
                 'money_profit_and_loss',
                 'money_trial_balance',
+                // WHIT-1484: proposals and logged time.
+                'proposal_hours',
+                'proposals',
+                'time_entries',
             ],
             $result['keys'],
             'The registry must boot POPULATED. An empty one is indistinguishable from an '

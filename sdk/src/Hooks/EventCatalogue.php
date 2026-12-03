@@ -336,13 +336,16 @@ final class EventCatalogue
         return array_keys(self::EVENTS);
     }
 
+    /** @return array{group: string, kind: string, vetoable?: bool, payload?: list<string>, async?: string, since: string, notes?: string} */
+    private static function entry(string $name): array
+    {
+        return self::EVENTS[$name];
+    }
+
     private static function build(string $name): EventInfo
     {
-        $entry = self::EVENTS[$name];
+        $entry = self::entry($name);
         $base = str_ends_with($name, '.async') ? substr($name, 0, -6) : null;
-        $payload = $entry['payload'] ?? [];
-        $async = $entry['async'] ?? null;
-        $notes = $entry['notes'] ?? '';
         $renamedFrom = self::renamedFrom()[$name] ?? null;
 
         return new EventInfo(
@@ -350,11 +353,11 @@ final class EventCatalogue
             $entry['group'],
             $entry['kind'],
             $entry['kind'] === self::VETO || ($entry['vetoable'] ?? false) === true,
-            is_array($payload) ? array_values(array_filter($payload, 'is_string')) : [],
-            is_string($async) ? $async : null,
+            $entry['payload'] ?? [],
+            $entry['async'] ?? null,
             $base !== null && isset(self::EVENTS[$base]) ? $base : null,
             $entry['since'],
-            is_string($notes) ? $notes : '',
+            $entry['notes'] ?? '',
             $renamedFrom,
         );
     }
