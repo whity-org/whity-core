@@ -7,7 +7,9 @@
  */
 
 import { useUnitLabel } from '@/components/proposals/bits';
+import { CostPlan } from '@/components/proposals/cost-plan';
 import { useLocalName } from '@/components/crm/deal-bits';
+import type { ReactNode } from 'react';
 import { UserText } from '@/components/ui/user-text';
 import { percentText } from '@/lib/proposals/api';
 import { totalRows, type Proposal, type ProposalRunningCost, type ProposalStatus, type ProposalTotals, type TotalKey } from '@/lib/proposals/documents';
@@ -80,6 +82,10 @@ export function useProposalProblems(): (proposal: Proposal) => string[] {
           return proposal.running_costs
             .filter((cost) => cost.missing_price && !cost.provider_quoted)
             .map((cost) => t('proposals.problem.price', 'Fill in the price of {provider} under Running costs, or let the provider quote it.', { provider: cost.provider }));
+        case 'no_size':
+          return proposal.running_costs
+            .filter((cost) => cost.too_small && !cost.provider_quoted)
+            .map((cost) => t('proposals.problem.noSize', 'No size of {provider} in the price book is large enough. Add a larger one, or let the provider quote it.', { provider: cost.provider }));
         case 'terms_language':
           return [t('proposals.problem.terms', 'Write the terms in the customer’s language too, in Details.')];
         default:
@@ -122,11 +128,17 @@ export function ProposalTotalsList({ totals, taxBp, currency }: { totals: Propos
 /** Paid by the customer to the providers; never in the total. */
 export function RunningCosts({
   costs,
+  plan,
+  inputs,
   onFill,
   onProviderQuoted,
   busy = false,
 }: {
   costs: ProposalRunningCost[];
+  /** The months together, for each currency. */
+  plan: Proposal['cost_plan'];
+  /** What they are worked out from, where it can be changed. */
+  inputs?: ReactNode;
   /** Opens the price to fill in; only for people who may. */
   onFill?: (priceEntryId: number) => void;
   /** Marks a price as quoted by the provider, or not. */
@@ -168,6 +180,7 @@ export function RunningCosts({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-3 text-sm">
+                {cost.too_small && !cost.provider_quoted && <Badge variant="warning">{t('proposals.costs.tooSmall', 'No size is large enough')}</Badge>}
                 {cost.missing_price && !cost.provider_quoted ? (
                   <Badge variant="warning">{t('proposals.costs.missing', 'Price to fill in')}</Badge>
                 ) : (
@@ -188,7 +201,7 @@ export function RunningCosts({
                     {cost.missing_price ? t('proposals.costs.fill', 'Fill it in') : t('proposals.costs.check', 'Check the price')}
                   </Button>
                 )}
-                {onProviderQuoted && (cost.missing_price || cost.provider_quoted) && (
+                {onProviderQuoted && (cost.missing_price || cost.too_small || cost.provider_quoted) && (
                   <Button variant="outline" size="sm" disabled={busy} onClick={() => onProviderQuoted(cost.price_entry_id, !cost.provider_quoted)}>
                     {cost.provider_quoted ? t('proposals.costs.useBook', 'Use our price book') : t('proposals.costs.providerQuotes', 'The provider quotes it')}
                   </Button>
@@ -198,6 +211,8 @@ export function RunningCosts({
           ))}
         </ul>
       )}
+      {costs.length > 0 && inputs}
+      <CostPlan plan={plan} costs={costs} />
     </section>
   );
 }

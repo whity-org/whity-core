@@ -59,6 +59,7 @@ export function useBillWords() {
     invoice: t('bill.kind.invoice', 'Invoice'),
     credit_note: t('bill.kind.credit_note', 'Credit note'),
     receipt: t('bill.kind.receipt', 'Receipt'),
+    proposal: t('bill.kind.proposal', 'Proposal'),
   };
   const status = (bill: Pick<BillRow, 'kind' | 'status' | 'overdue' | 'due_minor'>): string => {
     if (bill.kind === 'quote') {
@@ -82,7 +83,8 @@ export function useBillWords() {
   return { kind, status };
 }
 
-export function billHref(handle: string, bill: Pick<BillRow, 'kind' | 'id'>): string {
+export function billHref(handle: string, bill: Pick<BillRow, 'kind' | 'id' | 'proposal'>): string {
+  if (bill.proposal) return areaHref(handle, `bills/proposals/${bill.proposal.id}`);
   const path = bill.kind === 'quote' ? 'quotes' : bill.kind === 'receipt' ? 'receipts' : 'invoices';
   return areaHref(handle, `bills/${path}/${bill.id}`);
 }
@@ -90,6 +92,9 @@ export function billHref(handle: string, bill: Pick<BillRow, 'kind' | 'id'>): st
 export function BillLine({ handle, bill }: { handle: string; bill: BillRow }) {
   const dates = useDateDisplay();
   const words = useBillWords();
+  const text = useLocalized();
+  const proposal = bill.proposal ?? null;
+  const about = proposal === null ? [] : [proposal.title, text(proposal.phase as Record<string, string>)].filter(Boolean);
   const due = (bill.due_minor ?? 0) > 0;
 
   return (
@@ -101,11 +106,21 @@ export function BillLine({ handle, bill }: { handle: string; bill: BillRow }) {
       <Icon name={bill.kind === 'quote' ? 'quote' : bill.kind === 'receipt' ? 'receipt' : 'invoice'} size={20} className="shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <span className="block font-medium">
-          {words.kind[bill.kind]}{' '}
+          {words.kind[proposal === null ? bill.kind : 'proposal']}{' '}
           <bdi dir="ltr" className="font-mono">
-            {bill.number}
+            {proposal === null ? bill.number : proposal.number}
           </bdi>
         </span>
+        {about.length > 0 && (
+          <span className="block text-sm">
+            {about.map((part, i) => (
+              <span key={i}>
+                {i > 0 && ' · '}
+                <bdi>{part}</bdi>
+              </span>
+            ))}
+          </span>
+        )}
         <span className="text-sm text-muted-foreground">{dates.date(bill.date ?? '')}</span>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">

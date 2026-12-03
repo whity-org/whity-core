@@ -2119,6 +2119,14 @@
       "since": "0.2.32"
     },
     {
+      "path": "/w/:handle/bills/proposals/:id",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/w/:handle/bills/quotes/:id",
       "kind": "page",
       "area": "public",

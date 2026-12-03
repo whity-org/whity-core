@@ -224,6 +224,14 @@ it('asks to mark the deal won when its quote was accepted', async () => {
   accepted = null;
 });
 
+it('names the proposal when the accepted quote is one of its phases', async () => {
+  accepted = { id: 71, number: 'QUO-0001', total_minor: 500000, currency: 'USD', decided_at: '2026-12-03 12:00:00', proposal_id: 41, proposal_number: 'PRP-0001' };
+  respond();
+  await openDeal();
+  expect(await screen.findByTestId('accepted-quote-banner')).toHaveTextContent('Proposal accepted: mark this deal as won? PRP-0001');
+  accepted = null;
+});
+
 it('offers nothing that changes a deal to someone who only reads', async () => {
   permissions = ['deals:read'];
   respond();

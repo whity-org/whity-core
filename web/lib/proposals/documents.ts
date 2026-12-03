@@ -164,6 +164,9 @@ export const proposalDocumentsApi = {
   hours: async (id: number) => read<ProposalHours>(await api.GET('/api/v1/proposals/{id}/hours', path(id)), 'The hours could not be loaded'),
   finish: async (id: number, itemId: number, finished: boolean) =>
     send<ProposalHours>(await api.PATCH('/api/v1/proposals/{id}/hours/{itemId}', { params: { path: { id, itemId } }, body: { finished } }), 'It could not be saved'),
+  deliver: async (id: number, phaseId: number, delivered: boolean) =>
+    send<ProposalHours>(await api.POST('/api/v1/proposals/{id}/phases/{phaseId}/delivered', { ...phase(id, phaseId), body: { delivered } }), 'It could not be saved'),
+  makeTasks: async (id: number) => send<ProposalHours>(await api.POST('/api/v1/proposals/{id}/tasks', { ...path(id), body: {} as never }), 'The tasks could not be made'),
 };
 
 /**

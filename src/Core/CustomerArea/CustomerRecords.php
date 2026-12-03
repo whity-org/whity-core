@@ -9,6 +9,7 @@ use Whity\Core\Calendar\BookingRepository;
 use Whity\Core\Calendar\Interval;
 use Whity\Core\Db\DbBool;
 use Whity\Core\i18n\LocalizedText;
+use Whity\Core\Proposals\ProposalText;
 
 /**
  * A signed-in customer's own records in one workspace (design section 41 §6,
@@ -184,10 +185,12 @@ final class CustomerRecords
         $rows = [];
         if ($kind === '' || $kind === 'quote') {
             $stmt = $this->db->prepare(
-                'SELECT id, number, revision, status, issue_date, valid_until, currency, total_minor
-                   FROM sales_quotes
-                  WHERE tenant_id = :tid AND contact_id IN (' . $in . ') AND status IN (' . self::quoted(self::QUOTE_STATUSES) . ')
-                  ORDER BY issue_date DESC, id DESC LIMIT ' . self::LIMIT
+                'SELECT q.id, q.number, q.revision, q.status, q.issue_date, q.valid_until, q.currency, q.total_minor, p.id AS proposal_id, p.number AS proposal_number, p.title, f.names
+                   FROM sales_quotes q
+                   LEFT JOIN prop_phase_quotes f ON f.tenant_id = q.tenant_id AND f.quote_id = q.id
+                   LEFT JOIN prop_proposals p ON p.tenant_id = f.tenant_id AND p.id = f.proposal_id
+                  WHERE q.tenant_id = :tid AND q.contact_id IN (' . $in . ') AND q.status IN (' . self::quoted(self::QUOTE_STATUSES) . ')
+                  ORDER BY q.issue_date DESC, q.id DESC LIMIT ' . self::LIMIT
             );
             $stmt->execute([':tid' => $tenantId] + $bind);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -204,6 +207,10 @@ final class CustomerRecords
                     'total_minor' => (int) $r['total_minor'],
                     'due_minor' => 0,
                     'waiting' => $r['status'] === 'sent',
+                    // A phase of a proposal is read and answered with the rest of it.
+                    'proposal' => $r['proposal_id'] === null ? null : [
+                        'id' => (int) $r['proposal_id'], 'number' => (string) $r['proposal_number'], 'title' => (string) $r['title'], 'phase' => (object) ProposalText::decode($r['names']),
+                    ],
                 ];
             }
         }
@@ -254,6 +261,33 @@ final class CustomerRecords
     public function ownsQuote(int $tenantId, int $profileId, int $quoteId): bool
     {
         return $this->owns('sales_quotes', $tenantId, $profileId, $quoteId, 'status IN (' . self::quoted(self::QUOTE_STATUSES) . ')');
+    }
+
+    /** The proposal a quote is a phase of, or null. */
+    public function proposalOf(int $tenantId, int $quoteId): ?int
+    {
+        $stmt = $this->db->prepare('SELECT proposal_id FROM prop_phase_quotes WHERE tenant_id = :tid AND quote_id = :id');
+        $stmt->execute([':tid' => $tenantId, ':id' => $quoteId]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
+    }
+
+    /** Whether one of the proposal's phases is the person's, and a customer may see it. */
+    public function ownsProposal(int $tenantId, int $profileId, int $proposalId): bool
+    {
+        $contacts = $this->contactIds($tenantId, $profileId);
+        if ($contacts === [] || $proposalId <= 0) {
+            return false;
+        }
+        [$in, $bind] = self::inList('c', $contacts);
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM prop_phase_quotes f JOIN sales_quotes q ON q.tenant_id = f.tenant_id AND q.id = f.quote_id
+              WHERE f.tenant_id = :tid AND f.proposal_id = :id AND q.contact_id IN (' . $in . ') AND q.status IN (' . self::quoted(self::QUOTE_STATUSES) . ') LIMIT 1'
+        );
+        $stmt->execute([':tid' => $tenantId, ':id' => $proposalId] + $bind);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     /**

@@ -20,6 +20,9 @@ use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
 use Whity\Core\Messaging\WebChat\WebChatChannel;
+use Whity\Core\Proposals\ProposalAnswers;
+use Whity\Core\Proposals\ProposalsRejectedException;
+use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimitRule;
 use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Request;
@@ -94,6 +97,7 @@ final class CustomerAreaApiHandler
         /** @var (\Closure(int, string, int): bool)|null whether a profile holds a permission in a workspace */
         private readonly ?\Closure $hasPermission = null,
         private readonly ?\Whity\Auth\JwtParser $jwt = null,
+        private readonly ?ProposalAnswers $proposals = null,
     ) {
     }
 
@@ -322,7 +326,7 @@ final class CustomerAreaApiHandler
                 return Response::error(self::NOT_FOUND, 404);
             }
 
-            return Response::json(['data' => ['id' => $id] + $this->quotes->publicView($ws['id'], $id)]);
+            return Response::json(['data' => ['id' => $id, 'proposal_id' => $this->records->proposalOf($ws['id'], $id)] + $this->quotes->publicView($ws['id'], $id)]);
         });
     }
 
@@ -336,6 +340,81 @@ final class CustomerAreaApiHandler
     public function declineQuote(Request $request, array $params): Response
     {
         return $this->decideQuote($request, $params, false);
+    }
+
+    // ---- Proposals (WHIT-1487, section 44 §10.3) ----
+
+    /**
+     * The proposal, as on the page its link opens.
+     *
+     * @param array<string, string> $params
+     */
+    public function proposal(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, $this->ownProposal($params, fn (array $ws, array $me, ProposalAnswers $answers, int $id): Response => self::proposalPage($ws, $answers->page($ws['id'], $id))));
+    }
+
+    /** @param array<string, string> $params */
+    public function proposalPdf(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, $this->ownProposal($params, static fn (array $ws, array $me, ProposalAnswers $answers, int $id): Response => PublicProposalsApiHandler::pdfResponse($answers->pdf($ws['id'], $id))));
+    }
+
+    /**
+     * The same record is kept as by the link: their name, the words ticked, the PDF and content, sealed.
+     *
+     * @param array<string, string> $params
+     */
+    public function acceptPhase(Request $request, array $params): Response
+    {
+        return $this->write($request, $params, $this->ownProposal($params, fn (array $ws, array $me, ProposalAnswers $answers, int $id): Response => self::proposalPage(
+            $ws, $answers->accept($ws['id'], $id, (int) ($params['phaseId'] ?? 0), JsonBody::parsed($request), ClientIp::fromRequest($request), $me['profile_id'])
+        )));
+    }
+
+    /** @param array<string, string> $params */
+    public function declinePhase(Request $request, array $params): Response
+    {
+        return $this->write($request, $params, $this->ownProposal($params, function (array $ws, array $me, ProposalAnswers $answers, int $id) use ($request, $params): Response {
+            $checked = FieldValidator::check(JsonBody::parsed($request), ['name' => Field::text()->max(200), 'reason' => Field::text()->max(1000)]);
+            if (!$checked->ok()) {
+                return $checked->refusal('Your answer could not be sent');
+            }
+            $name = trim($checked->value('name'));
+
+            return self::proposalPage($ws, $answers->decline($ws['id'], $id, (int) ($params['phaseId'] ?? 0), $name !== '' ? $name : self::nameOf($me), $checked->value('reason')));
+        }));
+    }
+
+    /**
+     * @param array<string, string> $params
+     * @param callable(array<string, mixed>, array<string, mixed>, ProposalAnswers, int): Response $work
+     * @return callable(array<string, mixed>, array<string, mixed>): Response
+     */
+    private function ownProposal(array $params, callable $work): callable
+    {
+        return function (array $ws, array $me) use ($params, $work): Response {
+            $id = self::id($params);
+
+            return $this->proposals !== null && $this->records->ownsProposal($ws['id'], $me['profile_id'], $id)
+                ? $work($ws, $me, $this->proposals, $id)
+                : Response::error(self::NOT_FOUND, 404);
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $ws
+     * @param array<string, mixed> $page
+     */
+    private static function proposalPage(array $ws, array $page): Response
+    {
+        return Response::json(['data' => $page + ['workspace' => ['name' => $ws['name'], 'brand' => $ws['brand']]]]);
+    }
+
+    /** @param array<string, mixed> $me */
+    private static function nameOf(array $me): string
+    {
+        return $me['name'] !== '' ? $me['name'] : $me['email'];
     }
 
     /** @param array<string, string> $params */
@@ -653,10 +732,14 @@ final class CustomerAreaApiHandler
             if (!$checked->ok()) {
                 return $checked->refusal('Your answer could not be sent');
             }
+            if ($this->records->proposalOf($ws['id'], $id) !== null) {
+                // Its record is kept only on the proposal's own page.
+                return Response::error('This is part of a proposal. Open the proposal to answer it.', 409, ['code' => 'proposal']);
+            }
             // The signed-in customer answers in their own name.
-            $this->quotes->decide($ws['id'], $id, $accepted, $me['name'] !== '' ? $me['name'] : $me['email'], $checked->value('reason'), null, true);
+            $this->quotes->decide($ws['id'], $id, $accepted, self::nameOf($me), $checked->value('reason'), null, true);
 
-            return Response::json(['data' => ['id' => $id] + $this->quotes->publicView($ws['id'], $id)]);
+            return Response::json(['data' => ['id' => $id, 'proposal_id' => null] + $this->quotes->publicView($ws['id'], $id)]);
         });
     }
 
@@ -696,6 +779,8 @@ final class CustomerAreaApiHandler
             } catch (CalendarRejectedException $e) {
                 return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
             } catch (SalesRejectedException $e) {
+                return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
+            } catch (ProposalsRejectedException $e) {
                 return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
             } catch (MessagingException $e) {
                 return Response::error($e->plain(), 422);

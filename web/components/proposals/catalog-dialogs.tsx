@@ -12,6 +12,8 @@ import { useLocalName } from '@/components/crm/deal-bits';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { UserText } from '@/components/ui/user-text';
+import { CostInputsFields, costInputsForm, readCostInputs, useCostInputsProblem } from '@/components/proposals/cost-inputs';
+import { useFetch } from '@/hooks/useFetch';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
 import {
   filled,
@@ -268,6 +270,11 @@ export function TemplateDialog({ catalog, template, onClose, onSaved }: { catalo
   const [payment, setPayment] = useState<Bilingual>({ ...(template?.payment_terms ?? {}) });
   const [terms, setTerms] = useState<Bilingual>({ ...(template?.terms ?? {}) });
   const [days, setDays] = useState(String(template?.valid_days ?? 10));
+  const [deposit, setDeposit] = useState(percentText(template?.deposit_bp ?? 5000));
+  const [costs, setCosts] = useState(() => costInputsForm(template?.cost_inputs));
+  const costsProblem = useCostInputsProblem();
+  // What the price book sells by size. Without it the sizes typed earlier still show.
+  const prices = useFetch(() => proposalsApi.prices(), []);
   const [picks, setPicks] = useState<Record<string, string>>(() =>
     Object.fromEntries((template?.picks ?? []).map((p) => [p.key, p.minutes == null ? '' : hoursText(p.minutes)]))
   );
@@ -277,13 +284,17 @@ export function TemplateDialog({ catalog, template, onClose, onSaved }: { catalo
     if (!names.en && !names.ar) return t('proposals.template.needName', 'Give the template a name.');
     const valid = Number(westernDigits(days).trim());
     if (!Number.isInteger(valid) || valid < 1 || valid > 365) return t('proposals.template.badDays', 'A proposal is valid for 1 to 365 days.');
+    const share = parsePercent(deposit);
+    if (share === null || Number.isNaN(share)) return t('proposals.details.badDeposit', 'Write the share as a percentage from 0 to 100.');
+    const inputs = readCostInputs(costs);
+    if (typeof inputs === 'string') return costsProblem(inputs);
     const list: { key: string; minutes: number | null }[] = [];
     for (const [key, hours] of Object.entries(picks)) {
       const minutes = hours.trim() === '' ? null : parseHours(hours);
       if (hours.trim() !== '' && minutes === null) return t('proposals.option.badHours', 'Write the hours as 30, 1.5 or 1:30.');
       list.push({ key, minutes });
     }
-    const body = { name: names, description: filled(description), picks: list, payment_terms: filled(payment), terms: filled(terms), valid_days: valid };
+    const body = { name: names, description: filled(description), picks: list, payment_terms: filled(payment), terms: filled(terms), valid_days: valid, deposit_bp: share, cost_inputs: inputs };
     if (template) {
       await proposalsApi.updateTemplate(template.id, body);
     } else {
@@ -365,9 +376,19 @@ export function TemplateDialog({ catalog, template, onClose, onSaved }: { catalo
         )}
         <p className="text-sm text-muted-foreground">{t('proposals.template.hoursHint', 'Leave the hours empty to use each option’s usual ones.')}</p>
       </fieldset>
-      <div className="w-40">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Input id="template-days" dir="ltr" inputMode="numeric" label={t('proposals.template.days', 'Valid for, days')} value={days} onChange={(e) => setDays(e.target.value)} />
+        <Input id="template-deposit" dir="ltr" inputMode="decimal" label={t('proposals.details.deposit', 'Paid when a phase is accepted, %')} value={deposit} onChange={(e) => setDeposit(e.target.value)} />
       </div>
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-semibold">{t('proposals.costs.title', 'Running costs')}</legend>
+        <CostInputsFields
+          id="template-cost"
+          units={(prices.data?.data ?? []).flatMap((p) => (p.tier_group && p.capacity_unit ? [p.capacity_unit] : []))}
+          value={costs}
+          onChange={setCosts}
+        />
+      </fieldset>
       <BilingualField id="template-payment" label={t('proposals.template.payment', 'How it is paid')} value={payment} rows={2} maxLength={2000} onChange={setPayment} />
       <BilingualField id="template-terms" label={t('proposals.template.terms', 'Terms')} value={terms} rows={4} maxLength={10000} onChange={setTerms} />
     </FormDialog>

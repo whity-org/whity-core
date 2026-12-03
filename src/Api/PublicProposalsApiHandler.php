@@ -53,16 +53,18 @@ final class PublicProposalsApiHandler
     /** @param array<string, string> $params */
     public function pdf(Request $request, array $params): Response
     {
-        return $this->open($request, $params, 'page', RateLimits::publicQuoteViewPerAddress(), function (int $tenantId, int $id): Response {
-            $pdf = $this->answers->pdf($tenantId, $id);
+        return $this->open($request, $params, 'page', RateLimits::publicQuoteViewPerAddress(), fn (int $tenantId, int $id): Response => self::pdfResponse($this->answers->pdf($tenantId, $id)));
+    }
 
-            return new Response(200, $pdf['bytes'], [
-                'Content-Type' => $pdf['content_type'],
-                'Content-Disposition' => 'inline; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $pdf['number']) . '.pdf"',
-                'Cache-Control' => 'private, no-store',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
-        });
+    /** @param array{bytes: string, content_type: string, number: string} $pdf */
+    public static function pdfResponse(array $pdf): Response
+    {
+        return new Response(200, $pdf['bytes'], [
+            'Content-Type' => $pdf['content_type'],
+            'Content-Disposition' => 'inline; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $pdf['number']) . '.pdf"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /** @param array<string, string> $params */

@@ -7,7 +7,8 @@
  */
 
 import Link from 'next/link';
-import { use, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { use, useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { areaHref, useCustomerArea } from '@/lib/customer-area';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -35,13 +36,21 @@ export default function CustomerQuote({ params }: { params: Promise<{ id: string
     [handle, quoteId],
   );
 
+  const proposalId = state.kind === 'ready' ? (state.data.proposal_id ?? null) : null;
+  const router = useRouter();
+
+  // A phase of a proposal is read and answered with the rest of it.
+  useEffect(() => {
+    if (proposalId !== null) router.replace(areaHref(handle, `bills/proposals/${proposalId}`));
+  }, [proposalId, handle, router]);
+
   return (
     <div className="space-y-5">
       <Link href={areaHref(handle, 'bills')} className="text-sm text-muted-foreground hover:underline">
         {t('doc.back', 'All bills')}
       </Link>
       <LoadState state={state} onRetry={retry} />
-      {state.kind === 'ready' && <QuoteView handle={handle} quote={state.data} onAnswered={retry} />}
+      {state.kind === 'ready' && proposalId === null && <QuoteView handle={handle} quote={state.data} onAnswered={retry} />}
     </div>
   );
 }

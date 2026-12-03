@@ -10,8 +10,9 @@ import React, { Suspense } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { listPriceMinor, totalRows } from '@/lib/proposals/documents';
 
+const push = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push, replace: jest.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
 const addToast = jest.fn();
@@ -35,6 +36,8 @@ jest.mock('@/lib/api/client', () => ({
     DELETE: (...a: unknown[]) => DELETE(...a),
   },
 }));
+
+jest.mock('@/components/lazy-heavy', () => ({ Chart: () => <div /> }));
 
 import ProposalPage from '@/app/(protected)/sales/proposals/[id]/page';
 
@@ -140,10 +143,16 @@ const proposal = (over: Record<string, unknown> = {}) => ({
       decided_at: null,
       decided_online: false,
       decline_reason: '',
+      annex_document_id: null,
+      delivered_at: null,
     },
   ],
   totals,
+  deposit_bp: 5000,
+  cost_inputs: { growth_bp: 0, sizes: [] },
+  change_of: null,
   running_costs: [],
+  cost_plan: [],
   outdated: { rate: false, versions: 0 },
   problems: [],
   ready_to_send: false,
@@ -151,14 +160,35 @@ const proposal = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const taskaat = { connected: true, project_id: null as string | null, working: false, problem: null as string | null, missing: 0, may_make: true };
+const invoice = (id: number, over: Record<string, unknown> = {}) => ({ id, number: null, status: 'draft', total_minor: 232000, paid_minor: 0, currency: 'JOD', issue_date: '2026-12-03', on_delivery: false, ...over });
+const workOf = (over: Record<string, unknown> = {}, phase: Record<string, unknown> = {}) => ({
+  items: [
+    { item_id: 105, option_id: 5, names: { en: 'App foundation' }, phase_id: 70, time_code_id: 9, code: 'prp-0001-found', estimated_minutes: 600, logged_minutes: 0, difference_minutes: -600, finished_at: null, taskaat_task_ref: null },
+  ],
+  phases: [{ phase_id: 70, delivered_at: null, delivered_by_name: null, invoices: [], ...phase }],
+  taskaat,
+  estimated_minutes: 600,
+  logged_minutes: 0,
+  finished: false,
+  ...over,
+});
+const accepted = () => {
+  const contract = { ...proposal().contracts[0], key: 70, phase_id: 70, quote_id: 15, status: 'accepted', decided_by_name: 'Emad Nasser', decided_at: '2026-12-03 09:00:00' };
+  return proposal({ number: 'PRP-0001', status: 'accepted', items: [item(foundation, 'found', { contract: 70 })], contracts: [contract] });
+};
+
 let current = proposal();
+let work: Record<string, unknown> = workOf();
 
 beforeEach(() => {
   for (const mock of [GET, POST, PATCH, DELETE, addToast]) mock.mockReset();
   permissions = ['proposals:read', 'proposals:write'];
   current = proposal();
+  work = workOf({ items: [], phases: [] });
+  push.mockReset();
   GET.mockImplementation(async (path: string) =>
-    path === '/api/v1/proposals/{id}' ? ok({ data: current }) : path === '/api/v1/proposals/catalogs/{id}' ? ok({ data: catalog }) : path === '/api/v1/proposals/{id}/hours' ? ok({ data: { items: [], estimated_minutes: 0, logged_minutes: 0, finished: false } }) : ok({ data: [] })
+    path === '/api/v1/proposals/{id}' ? ok({ data: current }) : path === '/api/v1/proposals/catalogs/{id}' ? ok({ data: catalog }) : path === '/api/v1/proposals/{id}/hours' ? ok({ data: work }) : ok({ data: [] })
   );
 });
 
@@ -268,4 +298,87 @@ it('gives read-only people nothing that changes it', async () => {
   for (const id of ['add-android', 'remove-found', 'hours-found', 'proposal-send', 'proposal-details', 'proposal-withdraw']) {
     expect(screen.queryByTestId(id)).not.toBeInTheDocument();
   }
+});
+
+it('makes the invoices of an accepted phase, then marks it as delivered', async () => {
+  permissions = ['proposals:read', 'proposals:write', 'quotes:write', 'invoices:write', 'invoices:read'];
+  current = accepted();
+  work = workOf();
+  await open();
+  const phase = screen.getByTestId('phase-work-70');
+  expect(phase).toHaveTextContent('50% is paid when it is accepted, and the rest when it is delivered.');
+
+  // A refusal is shown in the server's own words.
+  POST.mockResolvedValueOnce(refused("This quote is in JOD, but the workspace's books are in USD", 'currency'));
+  await click(screen.getByTestId('make-invoices-70'));
+  expect(phase).toHaveTextContent('books are in USD');
+  work = workOf({}, { invoices: [invoice(81, { number: 'INV-0001', status: 'issued', paid_minor: 232000 }), invoice(82, { on_delivery: true })] });
+  POST.mockResolvedValueOnce(ok({ data: {} }));
+  await click(screen.getByTestId('make-invoices-70'));
+  expect(POST).toHaveBeenCalledWith('/api/v1/sales/quotes/{id}/convert', { params: { path: { id: 15 } }, body: { target: 'invoice' } });
+  expect(screen.getByTestId('phase-invoice-81')).toHaveTextContent('INV-0001On accepting');
+  expect(screen.getByTestId('phase-invoice-82')).toHaveTextContent('Draft invoiceOn delivery');
+  expect(screen.queryByTestId('make-invoices-70')).not.toBeInTheDocument();
+
+  POST.mockResolvedValueOnce(ok({ data: workOf({}, { delivered_at: '2026-12-03 10:00:00', delivered_by_name: 'Amro Saleh' }) }));
+  await click(screen.getByTestId('deliver-70'));
+  expect(POST).toHaveBeenLastCalledWith('/api/v1/proposals/{id}/phases/{phaseId}/delivered', { params: { path: { id: 41, phaseId: 70 } }, body: { delivered: true } });
+  expect(phase).toHaveTextContent('marked by Amro Saleh');
+
+  POST.mockResolvedValueOnce(refused('The invoice for the delivery is no longer a draft. Credit it instead.', 'invoiced'));
+  await click(screen.getByTestId('deliver-70'));
+  expect(phase).toHaveTextContent('no longer a draft');
+});
+
+it('says why the tasks are missing and tries again, then links to the board', async () => {
+  current = accepted();
+  work = workOf({ taskaat: { ...taskaat, missing: 1, problem: 'Taskaat did not answer.' } });
+  await open();
+  expect(screen.getByTestId('taskaat-problem')).toHaveTextContent('Taskaat did not answer.');
+  POST.mockResolvedValueOnce(ok({ data: workOf({ taskaat: { ...taskaat, project_id: 'p-1' } }) }));
+  await click(screen.getByTestId('make-tasks'));
+  expect(POST).toHaveBeenCalledWith('/api/v1/proposals/{id}/tasks', { params: { path: { id: 41 } }, body: {} });
+  expect(screen.getByTestId('taskaat-board')).toHaveAttribute('href', '/boards/p-1');
+  expect(screen.queryByTestId('make-tasks')).not.toBeInTheDocument();
+});
+
+it('without Taskaat it says what connecting gives', async () => {
+  current = accepted();
+  work = workOf({ taskaat: { ...taskaat, connected: false, missing: 1 } });
+  await open();
+  expect(screen.getByTestId('taskaat-state')).toHaveTextContent('Connect Taskaat and each accepted option gets its own task.');
+  expect(screen.queryByTestId('make-tasks')).not.toBeInTheDocument();
+});
+
+it('starts a change from an accepted proposal', async () => {
+  current = accepted();
+  work = workOf();
+  await open();
+  await click(screen.getByTestId('proposal-change'));
+  expect(screen.getByTestId('change-start')).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('What it is for'), { target: { value: 'Loyalty points' } });
+  POST.mockResolvedValueOnce(ok({ data: proposal({ id: 42 }) }));
+  await click(screen.getByTestId('change-start'));
+  expect(POST).toHaveBeenCalledWith('/api/v1/proposals', { body: expect.objectContaining({ from_proposal_id: 41, change_request: true, title: 'Loyalty points' }) });
+  expect(push).toHaveBeenCalledWith('/sales/proposals/42');
+});
+
+it('works out the running costs from what is expected', async () => {
+  const cost = {
+    price_entry_id: 4, provider: 'Example Mail', items: { en: 'Mail, 500 users' }, unit: 'month', quantity: 1, quantity_notes: [], price_minor: 900, currency: 'USD', free_quantity: null, free_unit: '', intro_months: null,
+    renewal_price_minor: null, source_url: '', checked_on: '2026-12-01', stale: false, missing_price: false, provider_quoted: false, options: [], tier_group: 'mail', capacity: 500, capacity_unit: 'users',
+    months: Array(24).fill(900), first_24_minor: 21600, yearly_after_minor: 10800, moves: [], too_small: false,
+  };
+  current = proposal({ running_costs: [cost], cost_plan: [{ currency: 'USD', months: Array(24).fill(900), first_24_minor: 21600, yearly_after_minor: 10800, complete: true }] });
+  await open();
+  expect(screen.getByTestId('plan-first-USD')).toHaveTextContent('216.00');
+  fireEvent.change(screen.getByLabelText('Growth each month, %'), { target: { value: '40' } });
+  await click(screen.getByTestId('cost-inputs-save'));
+  expect(screen.getByTestId('cost-inputs')).toHaveTextContent('from 0 to 30');
+  expect(PATCH).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Growth each month, %'), { target: { value: '5' } });
+  fireEvent.change(screen.getByLabelText('Expected at the start: users'), { target: { value: '٨٠٠' } });
+  PATCH.mockResolvedValueOnce(ok({ data: current }));
+  await click(screen.getByTestId('cost-inputs-save'));
+  expect(PATCH).toHaveBeenCalledWith('/api/v1/proposals/{id}', { params: { path: { id: 41 } }, body: { cost_inputs: { growth_bp: 500, sizes: [{ unit: 'users', amount: 800 }] } } });
 });

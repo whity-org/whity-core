@@ -119,12 +119,13 @@ final class ProposalAnswers
     }
 
     /**
-     * The customer accepts a phase on their page.
+     * The customer accepts a phase on their page, or signed in to their own
+     * area (`$profileId`).
      *
      * @param array<string, mixed> $data `name`, `agreed` (true), `language` they read it in, `signature` (strokes) when the proposal asks for one
      * @return array<string, mixed> their page
      */
-    public function accept(int $tenantId, int $id, int $phaseId, array $data, ?string $ip): array
+    public function accept(int $tenantId, int $id, int $phaseId, array $data, ?string $ip, ?int $profileId = null): array
     {
         $name = is_string($data['name'] ?? null) ? trim($data['name']) : '';
         if ($name === '' || mb_strlen($name) > 200) {
@@ -148,7 +149,7 @@ final class ProposalAnswers
             'how' => 'online', 'agreed' => self::consent(is_string($data['language'] ?? null) ? $data['language'] : '', $phase),
             'ip_hash' => $ip === null || $ip === '' ? null : hash_hmac('sha256', $ip, $this->ipPepper),
             'document_id' => $p['document_id'], 'document_sha256' => $pdf['sha256'] ?? null, 'signature' => $signature,
-        ], null);
+        ] + ($profileId === null ? [] : ['signed_in_profile_id' => $profileId]), null);
 
         return $this->page($tenantId, $id);
     }
