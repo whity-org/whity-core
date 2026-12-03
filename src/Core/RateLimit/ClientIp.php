@@ -110,11 +110,19 @@ final class ClientIp
         $remote = self::clean(is_string($server['REMOTE_ADDR'] ?? null) ? $server['REMOTE_ADDR'] : null);
 
         if ($secret === '' && $proxies === []) {
-            // Not configured: the header is believed as before #2386. Without
-            // one the caller reached this port directly, so it is counted as
-            // its peer address rather than as nobody: a request with no IP
-            // skipped several per-IP limits (READINESS TM-19).
-            return $claimed ?? $remote;
+            $appEnv = strtolower(
+                ($env !== null && array_key_exists('APP_ENV', $env))
+                    ? trim($env['APP_ENV'])
+                    : (string) ($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: '')
+            );
+            if (in_array($appEnv, ['local', 'development', 'dev', 'testing'], true)) {
+                return $claimed ?? $remote;
+            }
+
+            // #2659: fail closed outside dev/testing — never trust an
+            // unauthenticated X-Whity-Client-Ip header when neither
+            // WHITY_CLIENT_IP_SECRET nor WHITY_TRUSTED_PROXIES is configured.
+            return $remote;
         }
         if ($claimed === null) {
             return $remote;

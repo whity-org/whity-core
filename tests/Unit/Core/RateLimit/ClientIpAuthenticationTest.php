@@ -35,9 +35,11 @@ final class ClientIpAuthenticationTest extends TestCase
         return ClientIp::fromRequest($request);
     }
 
-    public function testUnconfiguredKeepsTheOldBehaviour(): void
+    public function testUnconfiguredFailsClosedOutsideDevAndHonorsHeaderInDev(): void
     {
-        self::assertSame('203.0.113.7', $this->resolved(['X-Whity-Client-Ip' => '203.0.113.7'], '198.51.100.9', []));
+        // #2659: unconfigured outside dev/testing ignores spoofed X-Whity-Client-Ip.
+        self::assertSame('198.51.100.9', $this->resolved(['X-Whity-Client-Ip' => '203.0.113.7'], '198.51.100.9', []));
+        self::assertSame('203.0.113.7', $this->resolved(['X-Whity-Client-Ip' => '203.0.113.7'], '198.51.100.9', ['APP_ENV' => 'development']));
         // TM-19: no header means a direct caller, counted as itself rather than
         // as nobody (which skipped the per-IP limits).
         self::assertSame('198.51.100.9', $this->resolved([], '198.51.100.9', []));
@@ -92,8 +94,8 @@ final class ClientIpAuthenticationTest extends TestCase
     {
         $env = [ClientIp::SECRET_ENV => 'short'];
 
-        // Unset means the old behaviour, not "everything is refused".
-        self::assertSame('203.0.113.7', $this->resolved(['X-Whity-Client-Ip' => '203.0.113.7'], '198.51.100.9', $env));
+        // #2659: a short secret is treated as unset and fails closed outside dev/testing.
+        self::assertSame('198.51.100.9', $this->resolved(['X-Whity-Client-Ip' => '203.0.113.7'], '198.51.100.9', $env));
     }
 
     public function testRangesParseAndMatchBothFamilies(): void
