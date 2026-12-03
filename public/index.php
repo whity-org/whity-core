@@ -3071,7 +3071,8 @@ $workspaceTemplatesHandler = new \Whity\Api\WorkspaceTemplatesApiHandler(
         return new \Whity\Core\Workspace\Templates\TemplateApplier(
             $templateSetup,
             $templateRuns,
-            static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+            static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
+                && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, str_ends_with($permission, ':read')),
             null,
             static fn (string $method, string $path): bool => $templateSetup->permits($method, $path),
         );
@@ -3094,8 +3095,10 @@ $workspaceTemplatesHandler = new \Whity\Api\WorkspaceTemplatesApiHandler(
             return is_string($name) ? $name : null;
         },
     ),
-    // WHIT-1433: choosing a template whose plugin is off here turns it on.
-    static fn (int $profileId, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, \Whity\Core\RBAC\CorePermissions::PLUGINS_ENABLE, $tenantId),
+    // WHIT-1433 / #2656: choosing a template whose plugin is off here turns it on,
+    // subject to both RBAC and the active MCP caller scope.
+    static fn (int $profileId, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, \Whity\Core\RBAC\CorePermissions::PLUGINS_ENABLE, $tenantId)
+        && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), \Whity\Core\RBAC\CorePermissions::PLUGINS_ENABLE, false),
 );
 $workspaceCodePluginsHandler->useTemplateOnboardings(static fn (int $tenantId): array => $workspaceTemplatesHandler->onboardings($tenantId));
 $workspaceTemplatesHandler->useDisplayNames(static fn (): array => $pluginLoader->getDisplayNames());

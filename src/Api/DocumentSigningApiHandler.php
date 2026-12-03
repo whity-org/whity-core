@@ -224,7 +224,8 @@ final class DocumentSigningApiHandler
         // Anyone who may see the document sees who signed, in what capacity,
         // when, how they confirmed, and the drawing. Each signer's email, IP
         // address and browser are shown only to holders of `audit:read`.
-        $withDetails = $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::AUDIT_READ, $tenantId);
+        $withDetails = $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::AUDIT_READ, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits($request->user, CorePermissions::AUDIT_READ, true);
         $audit = $this->signing->audit($tenantId, $documentId, $withDetails);
         $total = $this->events->countForDocument($documentId, $tenantId);
         $events = $this->events->listForDocument($documentId, $tenantId, max(1, $total), 0);

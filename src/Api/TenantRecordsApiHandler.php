@@ -131,12 +131,15 @@ final class TenantRecordsApiHandler
         $id = (string) ($params['id'] ?? '0');
         $move = (string) ($params['move'] ?? '');
 
-        return $this->guard($request, $params, 'read', function (array $ctx) use ($id, $move): Response {
+        return $this->guard($request, $params, 'read', function (array $ctx) use ($request, $id, $move): Response {
             $declared = $ctx['decl']['lifecycle']['moves'][$move] ?? null;
             if (!is_array($declared)) {
                 return self::notFound();
             }
-            if (!$this->roleChecker->hasPermissionForProfile($ctx['profile'], (string) $declared['permission'], $ctx['tenant'])) {
+            if (
+                !$this->roleChecker->hasPermissionForProfile($ctx['profile'], (string) $declared['permission'], $ctx['tenant'])
+                || !\Whity\Mcp\Auth\McpCallerScope::permits($request->user, (string) $declared['permission'], false)
+            ) {
                 return Response::json(['error' => 'Insufficient permissions', 'details' => ['reason' => 'insufficient_permissions', 'required' => $declared['permission']]], 403);
             }
             $result = $this->writer->move($ctx['tenant'], $ctx['manifest'], $ctx['type'], (int) $id, $move, RecordActor::person($ctx['profile']));
@@ -208,9 +211,21 @@ final class TenantRecordsApiHandler
             }
 
             $permission = (string) ($decl['permissions'][$action] ?? '');
-            if ($permission === '' || !$this->roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)) {
+            $isRead = $action === 'read';
+            if (
+                $permission === ''
+                || !$this->roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
+                || !\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $permission, $isRead)
+            ) {
+                $readPerm = (string) ($decl['permissions']['read'] ?? '');
                 // A caller who can't read the type learns nothing about it.
-                if ($action === 'read' || $permission === '' || !$this->roleChecker->hasPermissionForProfile($profileId, (string) ($decl['permissions']['read'] ?? ''), $tenantId)) {
+                if (
+                    $isRead
+                    || $permission === ''
+                    || $readPerm === ''
+                    || !$this->roleChecker->hasPermissionForProfile($profileId, $readPerm, $tenantId)
+                    || !\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $readPerm, true)
+                ) {
                     return self::notFound();
                 }
                 return Response::json(['error' => 'Insufficient permissions', 'details' => ['reason' => 'insufficient_permissions', 'required' => $permission]], 403);

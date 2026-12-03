@@ -133,64 +133,76 @@ final class BooksClosing
     /** @return array<string, mixed> the closed year */
     public function closeYear(int $tenantId, int $yearId, ?int $actor, ?string $today = null): array
     {
-        $check = $this->yearChecklist($tenantId, $yearId, $today);
-        $year = $this->year($tenantId, $yearId);
-        if ($year['status'] === 'closed') {
-            throw new AccountingRejectedException('This year is already closed', 409);
-        }
-        if (!$check['can_close']) {
-            $first = array_values(array_filter($check['items'], static fn (array $i): bool => $i['blocking'] && !$i['ok']))[0];
-            $why = match ($first['key']) {
-                'year_ended' => 'A year closes after its last day, ' . $year['ends_on'] . '.',
-                'earlier_years' => 'Close the earlier years first.',
-                'drafts' => 'There are ' . $first['count'] . ' drafts dated in this year still waiting. Issue, post or cancel them first.',
-                default => 'The books do not balance at the end of this year. Ask your accountant before closing it.',
-            };
-            throw AccountingRejectedException::coded('checklist', $why, 409, (string) $first['key']);
-        }
-
-        $lines = $this->profitLines($tenantId, $year['starts_on'], $year['ends_on']);
-        $profit = array_sum(array_map(static fn (array $l): int => $l['credit_minor'] - $l['debit_minor'], $lines));
-        $entryId = null;
-        if ($lines !== []) {
-            $retained = $this->db->one(
-                "SELECT id FROM acc_accounts WHERE tenant_id = :tenant_id AND role = 'retained_earnings'",
-                [':tenant_id' => $tenantId]
-            ) ?? throw new AccountingRejectedException('The books have no Profit kept from past years account', 409);
-            // Each income and cost account back to nothing, the difference to retained earnings.
-            $closing = [];
-            foreach ($lines as $l) {
-                $closing[] = ['account_id' => $l['account_id'], 'debit_minor' => $l['credit_minor'], 'credit_minor' => $l['debit_minor'], 'description' => 'Year closed'];
+        [$year, $entryId, $profit] = $this->db->transaction(function () use ($tenantId, $yearId, $actor, $today): array {
+            if ($this->db->isPostgres()) {
+                $this->db->run(
+                    'SELECT id FROM acc_fiscal_years WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE',
+                    [':tenant_id' => $tenantId, ':id' => $yearId]
+                );
             }
-            if ($profit !== 0) {
-                $closing[] = [
-                    'account_id' => (int) $retained['id'],
-                    'debit_minor' => $profit < 0 ? -$profit : 0,
-                    'credit_minor' => $profit > 0 ? $profit : 0,
-                    'description' => $profit > 0 ? 'Profit for the year' : 'Loss for the year',
-                ];
-            }
-            $posted = $this->ledger->postClosing(
-                $tenantId,
-                $actor,
-                $yearId,
-                $year['ends_on'],
-                'Year ' . $year['starts_on'] . ' to ' . $year['ends_on'] . ' closed',
-                $closing
-            );
-            $entryId = (int) $posted['entry']['id'];
-        }
 
-        $this->db->transaction(function () use ($tenantId, $yearId, $entryId): void {
+            $check = $this->yearChecklist($tenantId, $yearId, $today);
+            $year = $this->year($tenantId, $yearId);
+            if ($year['status'] === 'closed') {
+                throw new AccountingRejectedException('This year is already closed', 409);
+            }
+            if (!$check['can_close']) {
+                $first = array_values(array_filter($check['items'], static fn (array $i): bool => $i['blocking'] && !$i['ok']))[0];
+                $why = match ($first['key']) {
+                    'year_ended' => 'A year closes after its last day, ' . $year['ends_on'] . '.',
+                    'earlier_years' => 'Close the earlier years first.',
+                    'drafts' => 'There are ' . $first['count'] . ' drafts dated in this year still waiting. Issue, post or cancel them first.',
+                    default => 'The books do not balance at the end of this year. Ask your accountant before closing it.',
+                };
+                throw AccountingRejectedException::coded('checklist', $why, 409, (string) $first['key']);
+            }
+
+            $lines = $this->profitLines($tenantId, $year['starts_on'], $year['ends_on']);
+            $profit = array_sum(array_map(static fn (array $l): int => $l['credit_minor'] - $l['debit_minor'], $lines));
+            $entryId = null;
+            if ($lines !== []) {
+                $retained = $this->db->one(
+                    "SELECT id FROM acc_accounts WHERE tenant_id = :tenant_id AND role = 'retained_earnings'",
+                    [':tenant_id' => $tenantId]
+                ) ?? throw new AccountingRejectedException('The books have no Profit kept from past years account', 409);
+                // Each income and cost account back to nothing, the difference to retained earnings.
+                $closing = [];
+                foreach ($lines as $l) {
+                    $closing[] = ['account_id' => $l['account_id'], 'debit_minor' => $l['credit_minor'], 'credit_minor' => $l['debit_minor'], 'description' => 'Year closed'];
+                }
+                if ($profit !== 0) {
+                    $closing[] = [
+                        'account_id' => (int) $retained['id'],
+                        'debit_minor' => $profit < 0 ? -$profit : 0,
+                        'credit_minor' => $profit > 0 ? $profit : 0,
+                        'description' => $profit > 0 ? 'Profit for the year' : 'Loss for the year',
+                    ];
+                }
+                $posted = $this->ledger->postClosing(
+                    $tenantId,
+                    $actor,
+                    $yearId,
+                    $year['ends_on'],
+                    'Year ' . $year['starts_on'] . ' to ' . $year['ends_on'] . ' closed',
+                    $closing
+                );
+                $entryId = (int) $posted['entry']['id'];
+            }
+
             $this->db->run(
                 "UPDATE acc_periods SET status = 'locked', closed_at = COALESCE(closed_at, CURRENT_TIMESTAMP)
                   WHERE tenant_id = :tenant_id AND fiscal_year_id = :year",
                 [':tenant_id' => $tenantId, ':year' => $yearId]
             );
-            $this->db->run(
-                "UPDATE acc_fiscal_years SET status = 'closed', closing_entry_id = :entry WHERE tenant_id = :tenant_id AND id = :id",
+            $updated = $this->db->run(
+                "UPDATE acc_fiscal_years SET status = 'closed', closing_entry_id = :entry WHERE tenant_id = :tenant_id AND id = :id AND status <> 'closed'",
                 [':tenant_id' => $tenantId, ':id' => $yearId, ':entry' => $entryId]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new AccountingRejectedException('This year is already closed', 409);
+            }
+
+            return [$year, $entryId, $profit];
         });
 
         $payload = [
@@ -228,24 +240,32 @@ final class BooksClosing
         if ($reason === '' || mb_strlen($reason) > 500) {
             throw AccountingRejectedException::field('reason', 'Say why the year is reopened, in up to 500 characters');
         }
-        $year = $this->year($tenantId, $yearId);
-        if ($year['status'] !== 'closed') {
-            throw new AccountingRejectedException('This year is not closed', 409);
-        }
-        $later = $this->db->one(
-            "SELECT COUNT(*) AS n FROM acc_fiscal_years WHERE tenant_id = :tenant_id AND starts_on > :ends AND status = 'closed'",
-            [':tenant_id' => $tenantId, ':ends' => $year['ends_on']]
-        );
-        if ((int) ($later['n'] ?? 0) > 0) {
-            throw AccountingRejectedException::coded('later_year_closed', 'A later year is closed. Reopen the later years first, newest first.', 409);
-        }
-        $lock = $this->workspace->books($tenantId)['lock_date'];
-        if ($lock !== null && $lock >= $year['starts_on']) {
-            throw AccountingRejectedException::coded('lock_date', 'The books are locked up to ' . $lock . '; move the lock date before reopening this year.', 409);
-        }
 
-        $closingId = $year['closing_entry_id'];
-        $reversalId = $this->db->transaction(function () use ($tenantId, $yearId, $year, $actor, $reason, $closingId): ?int {
+        [$year, $closingId, $reversalId] = $this->db->transaction(function () use ($tenantId, $yearId, $actor, $reason): array {
+            if ($this->db->isPostgres()) {
+                $this->db->run(
+                    'SELECT id FROM acc_fiscal_years WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE',
+                    [':tenant_id' => $tenantId, ':id' => $yearId]
+                );
+            }
+
+            $year = $this->year($tenantId, $yearId);
+            if ($year['status'] !== 'closed') {
+                throw new AccountingRejectedException('This year is not closed', 409);
+            }
+            $later = $this->db->one(
+                "SELECT COUNT(*) AS n FROM acc_fiscal_years WHERE tenant_id = :tenant_id AND starts_on > :ends AND status = 'closed'",
+                [':tenant_id' => $tenantId, ':ends' => $year['ends_on']]
+            );
+            if ((int) ($later['n'] ?? 0) > 0) {
+                throw AccountingRejectedException::coded('later_year_closed', 'A later year is closed. Reopen the later years first, newest first.', 409);
+            }
+            $lock = $this->workspace->books($tenantId)['lock_date'];
+            if ($lock !== null && $lock >= $year['starts_on']) {
+                throw AccountingRejectedException::coded('lock_date', 'The books are locked up to ' . $lock . '; move the lock date before reopening this year.', 409);
+            }
+
+            $closingId = $year['closing_entry_id'];
             // Locked months take no entry at all; the reversal goes in as the
             // closing entry did, into closed months.
             $this->db->run(
@@ -263,12 +283,15 @@ final class BooksClosing
                 );
                 $reversal = (int) $posted['entry']['id'];
             }
-            $this->db->run(
+            $updated = $this->db->run(
                 "UPDATE acc_fiscal_years SET status = 'open', closing_entry_id = NULL WHERE tenant_id = :tenant_id AND id = :id AND status = 'closed'",
                 [':tenant_id' => $tenantId, ':id' => $yearId]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new AccountingRejectedException('This year is not closed', 409);
+            }
 
-            return $reversal;
+            return [$year, $closingId, $reversal];
         });
 
         $payload = [

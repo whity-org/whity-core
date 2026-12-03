@@ -350,13 +350,21 @@ final class TimeLog
      */
     public function log(int $tenantId, int $profileId, array $data, array $meta = []): array
     {
+        $this->member($tenantId, $profileId);
         $ref = $meta['external_ref'] ?? null;
         if ($ref !== null && (!is_string($ref) || $ref === '' || strlen($ref) > 128)) {
             throw TimeLogRejectedException::field('external_ref', 'external_ref is text of up to 128 characters');
         }
         if (is_string($ref)) {
-            $done = $this->db->one('SELECT id FROM time_entries WHERE tenant_id = :tenant_id AND external_ref = :ref', [':tenant_id' => $tenantId, ':ref' => $ref]);
+            $done = $this->db->one(
+                'SELECT id, profile_id FROM time_entries WHERE tenant_id = :tenant_id AND external_ref = :ref',
+                [':tenant_id' => $tenantId, ':ref' => $ref]
+            );
             if ($done !== null) {
+                if ((int) $done['profile_id'] !== $profileId) {
+                    throw new TimeLogRejectedException('This external_ref is already in use', 409, ['code' => 'external_ref_conflict']);
+                }
+
                 return ['entry' => $this->presentEntry($this->entryRow($tenantId, (int) $done['id'])), 'repeated' => true];
             }
         }
@@ -364,7 +372,6 @@ final class TimeLog
         if (!in_array($source, self::SOURCES, true)) {
             throw TimeLogRejectedException::field('source', 'source is manual, timer, agent or plugin');
         }
-        $this->member($tenantId, $profileId);
         $date = $this->date($data['work_date'] ?? null, 'work_date');
         $minutes = $this->minutes($data['minutes'] ?? null);
         $code = $this->openCode($tenantId, $data['time_code_id'] ?? null);
@@ -375,6 +382,7 @@ final class TimeLog
         $note = $this->note($data['note'] ?? '');
 
         $id = $this->db->transaction(function () use ($tenantId, $profileId, $date, $minutes, $code, $billable, $note, $source, $ref, $meta): int {
+            $this->lockPerson($profileId);
             $this->dayFits($tenantId, $profileId, $date, $minutes, null);
 
             return $this->db->insert(
@@ -427,15 +435,19 @@ final class TimeLog
         $note = array_key_exists('note', $changes) ? $this->note($changes['note']) : (string) $row['note'];
 
         $this->db->transaction(function () use ($tenantId, $profileId, $id, $date, $minutes, $codeId, $billable, $note): void {
+            $this->lockPerson($profileId);
             $this->dayFits($tenantId, $profileId, $date, $minutes, $id);
-            $this->db->run(
+            $updated = $this->db->run(
                 'UPDATE time_entries SET work_date = :work_date, minutes = :minutes, time_code_id = :code, billable = :billable, note = :note, updated_at = :updated_at
-                  WHERE tenant_id = :tenant_id AND id = :id AND locked_at IS NULL',
+                  WHERE tenant_id = :tenant_id AND id = :id AND profile_id = :profile_id AND locked_at IS NULL',
                 [
                     ':work_date' => $date, ':minutes' => $minutes, ':code' => $codeId, ':billable' => $billable ? 1 : 0, ':note' => $note,
-                    ':updated_at' => $this->stamp(), ':tenant_id' => $tenantId, ':id' => $id,
+                    ':updated_at' => $this->stamp(), ':tenant_id' => $tenantId, ':id' => $id, ':profile_id' => $profileId,
                 ]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new TimeLogRejectedException('This entry is locked and can no longer be changed', 409, ['code' => 'locked']);
+            }
         });
 
         return $this->presentEntry($this->entryRow($tenantId, $id));
@@ -444,7 +456,13 @@ final class TimeLog
     public function delete(int $tenantId, int $profileId, int $id): void
     {
         $this->ownEntry($tenantId, $profileId, $id);
-        $this->db->run('DELETE FROM time_entries WHERE tenant_id = :tenant_id AND id = :id AND locked_at IS NULL', [':tenant_id' => $tenantId, ':id' => $id]);
+        $deleted = $this->db->run(
+            'DELETE FROM time_entries WHERE tenant_id = :tenant_id AND id = :id AND profile_id = :profile_id AND locked_at IS NULL',
+            [':tenant_id' => $tenantId, ':id' => $id, ':profile_id' => $profileId]
+        );
+        if ($deleted->rowCount() !== 1) {
+            throw new TimeLogRejectedException('This entry is locked and can no longer be removed', 409, ['code' => 'locked']);
+        }
     }
 
     // ── the timer ────────────────────────────────────────────────────────
@@ -475,16 +493,26 @@ final class TimeLog
         $code = $this->openCode($tenantId, $data['time_code_id'] ?? null);
         $note = $this->note($data['note'] ?? '');
         $day = $this->today($tenantId, $data['work_date'] ?? null);
-        $stopped = $this->running($tenantId, $profileId) !== null ? $this->stop($tenantId, $profileId) : null;
-        $now = ($this->now)();
-        $id = $this->db->insert(
-            'INSERT INTO time_entries (tenant_id, profile_id, work_date, minutes, time_code_id, billable, note, source, running_since, created_by_profile_id)
-             VALUES (:tenant_id, :profile_id, :work_date, 0, :code, :billable, :note, \'timer\', :since, :profile_id2)',
-            [
-                ':tenant_id' => $tenantId, ':profile_id' => $profileId, ':work_date' => $day, ':code' => (int) $code['id'],
-                ':billable' => DbBool::of($code['billable']) ? 1 : 0, ':note' => $note, ':since' => $now->format('Y-m-d H:i:s'), ':profile_id2' => $profileId,
-            ]
-        );
+
+        [$id, $stopped] = $this->db->transaction(function () use ($tenantId, $profileId, $code, $note, $day): array {
+            $this->lockPerson($profileId);
+            $stopped = $this->running($tenantId, $profileId) !== null ? $this->stopInsideTx($tenantId, $profileId) : null;
+            $now = ($this->now)();
+            $id = $this->db->insert(
+                'INSERT INTO time_entries (tenant_id, profile_id, work_date, minutes, time_code_id, billable, note, source, running_since, created_by_profile_id)
+                 VALUES (:tenant_id, :profile_id, :work_date, 0, :code, :billable, :note, \'timer\', :since, :profile_id2)',
+                [
+                    ':tenant_id' => $tenantId, ':profile_id' => $profileId, ':work_date' => $day, ':code' => (int) $code['id'],
+                    ':billable' => DbBool::of($code['billable']) ? 1 : 0, ':note' => $note, ':since' => $now->format('Y-m-d H:i:s'), ':profile_id2' => $profileId,
+                ]
+            );
+
+            return [$id, $stopped];
+        });
+
+        if ($stopped !== null) {
+            $this->event($tenantId, $stopped, $profileId);
+        }
 
         return ['entry' => $this->presentEntry($this->entryRow($tenantId, $id)), 'stopped' => $stopped];
     }
@@ -497,24 +525,47 @@ final class TimeLog
      */
     public function stop(int $tenantId, int $profileId): array
     {
-        $running = $this->running($tenantId, $profileId) ?? throw new TimeLogRejectedException('No timer is running', 409, ['code' => 'not_running']);
-        $since = new \DateTimeImmutable((string) $running['running_since'], new \DateTimeZone('UTC'));
-        $minutes = max(1, (int) ceil((($this->now)()->getTimestamp() - $since->getTimestamp()) / 60));
-        $id = (int) $running['id'];
-        $this->db->transaction(function () use ($tenantId, $profileId, $id, $running, $minutes): void {
-            $used = (int) ($this->db->one(
-                'SELECT COALESCE(SUM(minutes), 0) AS n FROM time_entries WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND work_date = :work_date AND id <> :id',
-                [':tenant_id' => $tenantId, ':profile_id' => $profileId, ':work_date' => $running['work_date'], ':id' => $id]
-            )['n'] ?? 0);
-            $this->db->run(
-                'UPDATE time_entries SET minutes = :minutes, running_since = NULL, updated_at = :updated_at WHERE tenant_id = :tenant_id AND id = :id',
-                [':minutes' => max(0, min($minutes, self::MAX_DAY_MINUTES - $used)), ':updated_at' => $this->stamp(), ':tenant_id' => $tenantId, ':id' => $id]
-            );
+        $entry = $this->db->transaction(function () use ($tenantId, $profileId): array {
+            $this->lockPerson($profileId);
+
+            return $this->stopInsideTx($tenantId, $profileId);
         });
-        $entry = $this->presentEntry($this->entryRow($tenantId, $id));
         $this->event($tenantId, $entry, $profileId);
 
         return $entry;
+    }
+
+    /** @return array<string, mixed> */
+    private function stopInsideTx(int $tenantId, int $profileId): array
+    {
+        $running = $this->running($tenantId, $profileId) ?? throw new TimeLogRejectedException('No timer is running', 409, ['code' => 'not_running']);
+        if (($running['locked_at'] ?? null) !== null) {
+            throw new TimeLogRejectedException('This entry is locked and can no longer be changed', 409, ['code' => 'locked']);
+        }
+        $since = new \DateTimeImmutable((string) $running['running_since'], new \DateTimeZone('UTC'));
+        $minutes = max(1, (int) ceil((($this->now)()->getTimestamp() - $since->getTimestamp()) / 60));
+        $id = (int) $running['id'];
+        $used = (int) ($this->db->one(
+            'SELECT COALESCE(SUM(minutes), 0) AS n FROM time_entries WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND work_date = :work_date AND id <> :id',
+            [':tenant_id' => $tenantId, ':profile_id' => $profileId, ':work_date' => $running['work_date'], ':id' => $id]
+        )['n'] ?? 0);
+        $updated = $this->db->run(
+            'UPDATE time_entries SET minutes = :minutes, running_since = NULL, updated_at = :updated_at
+              WHERE tenant_id = :tenant_id AND id = :id AND profile_id = :profile_id AND running_since IS NOT NULL AND locked_at IS NULL',
+            [':minutes' => max(0, min($minutes, self::MAX_DAY_MINUTES - $used)), ':updated_at' => $this->stamp(), ':tenant_id' => $tenantId, ':id' => $id, ':profile_id' => $profileId]
+        );
+        if ($updated->rowCount() !== 1) {
+            throw new TimeLogRejectedException('No timer is running', 409, ['code' => 'not_running']);
+        }
+
+        return $this->presentEntry($this->entryRow($tenantId, $id));
+    }
+
+    private function lockPerson(int $profileId): void
+    {
+        if ($this->db->isPostgres()) {
+            $this->db->run('SELECT id FROM profiles WHERE id = :id FOR UPDATE', [':id' => $profileId]);
+        }
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
