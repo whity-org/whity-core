@@ -14,6 +14,10 @@ import { Icon, type IconName } from "./icon"
  * While the on-screen keyboard is open the bar steps aside so the page's own
  * button can ride on the keyboard (`useKeyboardOpen`).
  *
+ * Tabs and Create share one centre line, with the same room above and below
+ * (WHIT-1493). On a phone with a home indicator the space it needs does part of
+ * that job, so the bar takes 12px less of it.
+ *
  * Chrome only: the composed wrapper decides the hrefs, labels and counts, and
  * which tab is current. From 640px up the bar is not rendered at all (`sm:hidden`),
  * so desktop layouts never reserve room for it.
@@ -48,7 +52,7 @@ export interface PhoneTabBarProps {
 }
 
 /** Height of the bar above the home indicator, for anything docked above it. */
-export const PHONE_TAB_BAR_HEIGHT = "4rem"
+export const PHONE_TAB_BAR_HEIGHT = "4.5rem"
 
 /**
  * True while an on-screen keyboard covers the bottom of the page.
@@ -106,20 +110,23 @@ export function PhoneTabBar({
         aria-current={item.active ? "page" : undefined}
         data-testid={`phone-tab-${item.id}`}
         className={cn(
-          "relative flex min-h-12 flex-col items-center justify-end gap-0.5 rounded-lg pb-1.5 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex min-h-12 min-w-0 items-center justify-center rounded-lg text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
           item.active && "font-semibold text-primary"
         )}
       >
-        <Icon name={item.icon} size={24} />
-        <span className="max-w-full truncate px-0.5">{item.label}</span>
-        {count && (
-          <b
-            className="absolute top-0 start-[calc(50%+6px)] grid h-5 min-w-5 place-items-center rounded-full bg-destructive px-1.5 text-xs leading-none font-semibold text-destructive-foreground"
-            aria-label={item.countLabel}
-          >
-            <span aria-hidden={item.countLabel ? true : undefined}>{count}</span>
-          </b>
-        )}
+        {/* The count hangs off the icon, but is read after the label. */}
+        <span className="relative flex max-w-full flex-col items-center gap-0.5">
+          <Icon name={item.icon} size={24} />
+          <span className="max-w-full truncate px-0.5">{item.label}</span>
+          {count && (
+            <b
+              className="absolute -top-1 start-[calc(50%+6px)] grid h-5 min-w-5 place-items-center rounded-full bg-destructive px-1.5 text-xs leading-none font-semibold text-destructive-foreground"
+              aria-label={item.countLabel}
+            >
+              <span aria-hidden={item.countLabel ? true : undefined}>{count}</span>
+            </b>
+          )}
+        </span>
       </LinkComponent>
     )
   }
@@ -130,18 +137,18 @@ export function PhoneTabBar({
       data-slot="phone-tab-bar"
       hidden={keyboardOpen || undefined}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] sm:hidden print:hidden",
+        "fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[max(0px,calc(env(safe-area-inset-bottom)-0.75rem))] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] sm:hidden print:hidden",
         className
       )}
     >
-      <div className="grid h-16 grid-cols-5 items-end px-2 pt-1.5">
+      <div className="grid h-18 grid-cols-5 items-center px-2">
         {start.map(tab)}
         <button
           type="button"
           onClick={onCreate}
           aria-label={createLabel}
           data-testid="phone-tab-create"
-          className="mb-2 grid size-14 place-items-center justify-self-center rounded-2xl bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="grid size-14 place-items-center justify-self-center rounded-2xl bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <Icon name="plus" size={28} />
         </button>

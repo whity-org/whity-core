@@ -42,11 +42,11 @@ export default function ProtectedLayout({
           that clips the fixed sidebar out of view as you scroll it.
           Being fixed, it also ignores body's safe-area padding (#1733), so it
           carries the insets itself (physical sides: the notch doesn't mirror).
-          Under 640px the phone's tab bar (PwNav) takes the bottom 4rem, so the
+          Under 640px the phone's tab bar (PwNav) takes the bottom 4.5rem, so the
           shell stops above it and `main`, sticky save bars included, ends where
           the bar begins; while the keyboard is open the bar is `hidden` and the
           room comes back. */}
-      <div className="fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4rem+env(safe-area-inset-bottom))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
+      <div className="fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
         {/* Sidebar - responsive widths handled in component */}
         <Sidebar />
 
