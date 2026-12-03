@@ -98,7 +98,7 @@ final class FeedGate
         }
         $volume = ($this->volume)($tenantId);
         if ($volume !== null && $volume['used'] >= $volume['limit']) {
-            $this->access->release((int) $key['id']);
+            $this->access->release((int) $key['id'], $tenantId);
             $retry = $volume['resets_at'] !== null ? max(1, strtotime($volume['resets_at']) - time()) : 3600;
 
             return new FeedRefusal(
@@ -116,7 +116,7 @@ final class FeedGate
         if ($current === null) {
             TenantContext::setTenantId($tenantId);
         } elseif ($current !== $tenantId) {
-            $this->access->release((int) $key['id']);
+            $this->access->release((int) $key['id'], $tenantId);
 
             return new FeedRefusal(401, 'Unauthorized', 'This feed key belongs to another workspace.', null, true);
         }
@@ -127,7 +127,7 @@ final class FeedGate
     /** Counts the answer, frees the key's slot, and audits its first use of the day. */
     public function finish(Request $request, FeedCaller $caller, int $rows): void
     {
-        $this->access->release($caller->keyId);
+        $this->access->release($caller->keyId, $caller->tenantId);
         try {
             $day = ($this->todayFor)($caller->tenantId);
             $first = $this->keys->recordUse(
@@ -158,7 +158,7 @@ final class FeedGate
     /** Frees the key's slot when no answer was counted. */
     public function release(FeedCaller $caller): void
     {
-        $this->access->release($caller->keyId);
+        $this->access->release($caller->keyId, $caller->tenantId);
     }
 
     private function isActiveMember(int $tenantId, int $profileId): bool

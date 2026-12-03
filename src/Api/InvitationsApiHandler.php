@@ -133,19 +133,6 @@ final class InvitationsApiHandler
             }
         }
 
-        // WHIT-1156: the plan's staff limit (`members.max`), as `seats.enforcement`
-        // says: `block` refuses the next invitation, `warn` sends it and says so.
-        // Nobody already in the workspace is ever removed.
-        $seat = $this->seats?->decide($ctx['tenantId']);
-        if ($seat !== null && !$seat->allowed) {
-            return Response::error(
-                "Your workspace's plan includes {$seat->limit} staff, and all of them are taken. "
-                . 'To invite more people, move the workspace to a larger plan on Billing. Nobody already here is removed.',
-                409,
-                ['code' => 'seat_limit', 'limit' => $seat->limit, 'used' => $seat->used],
-            );
-        }
-
         $throttled = $this->throttle($ctx['tenantId'], $ctx['userId']);
         if ($throttled instanceof Response) {
             return $throttled;
@@ -153,9 +140,37 @@ final class InvitationsApiHandler
 
         $ttlDays = $this->ttlDays($ctx['tenantId']);
 
+        // WHIT-1156 / #2663: lock the tenant row on PostgreSQL while checking
+        // `members.max` and inserting the invitation so concurrent calls cannot
+        // race past the seat cap.
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
         try {
+            $this->seats?->lockTenant($ctx['tenantId']);
+            $seat = $this->seats?->decide($ctx['tenantId']);
+            if ($seat !== null && !$seat->allowed) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                return Response::error(
+                    "Your workspace's plan includes {$seat->limit} staff, and all of them are taken. "
+                    . 'To invite more people, move the workspace to a larger plan on Billing. Nobody already here is removed.',
+                    409,
+                    ['code' => 'seat_limit', 'limit' => $seat->limit, 'used' => $seat->used],
+                );
+            }
+
             $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays);
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->commit();
+            }
         } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             error_log('[invitations] create failed: ' . $e->getMessage());
 
             return Response::error('Failed to create the invitation', 500);

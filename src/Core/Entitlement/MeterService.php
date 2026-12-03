@@ -173,37 +173,50 @@ final class MeterService
                 return MeterDecision::refused($key, 0, 0, $this->resetsAt($tenantId, $key, $now));
             }
 
+            // #2683: detect mid-window timezone flipping and enforce a UTC shadow
+            // counter whenever the tenant changed timezone within the last 24h.
+            $tzFlipped = $this->didTimezoneFlip($tenantId);
+            $this->recordActiveTimezone($tenantId);
+
             $counter = $this->counterKey($tenantId, $key, $now);
-            $count = $this->store->increment($counter, $this->ttlFor($tenantId, $key, $now));
+            $ttl = $this->ttlFor($tenantId, $key, $now);
+            $count = $this->store->increment($counter, $ttl);
+
+            $utcCounter = $this->utcCounterKey($tenantId, $key, $now);
+            $utcCount = $this->store->increment($utcCounter, $this->utcTtlFor($key, $now));
 
             // `increment` returns the count AFTER this action, and several units
             // may be spent at once, so the remaining ones are added on top.
             for ($i = 1; $i < $units; $i++) {
-                $count = $this->store->increment($counter, $this->ttlFor($tenantId, $key, $now));
+                $count = $this->store->increment($counter, $ttl);
+                $utcCount = $this->store->increment($utcCounter, $this->utcTtlFor($key, $now));
             }
 
             $taken[] = ['key' => $key, 'counter' => $counter, 'units' => $units];
+            $taken[] = ['key' => $key, 'counter' => $utcCounter, 'units' => $units];
+
+            $effectiveCount = $tzFlipped ? max($count, $utcCount) : $count;
 
             // Close to the limit: the action that reached 90% says so, once.
             $near = (int) ceil($limit * 0.9);
-            if ($limit > 1 && $count >= $near && $count - $units < $near && $count <= $limit) {
-                $this->tellThreshold($tenantId, $key, $count, $limit, 'near', $this->resetsAt($tenantId, $key, $now));
+            if ($limit > 1 && $effectiveCount >= $near && $effectiveCount - $units < $near && $effectiveCount <= $limit) {
+                $this->tellThreshold($tenantId, $key, $effectiveCount, $limit, 'near', $this->resetsAt($tenantId, $key, $now));
             }
 
-            if ($count > $limit && $keyWarns) {
+            if ($effectiveCount > $limit && $keyWarns) {
                 // Logged only on the action that crossed the line, so a
                 // workspace rendering all month past its limit is one entry
                 // per window and not one per document.
-                if ($count - $units <= $limit) {
+                if ($effectiveCount - $units <= $limit) {
                     error_log(sprintf('[meter] tenant %d passed %s (limit %d)', $tenantId, $key, $limit));
-                    $this->tellThreshold($tenantId, $key, $count, $limit, 'passed', $this->resetsAt($tenantId, $key, $now));
+                    $this->tellThreshold($tenantId, $key, $effectiveCount, $limit, 'passed', $this->resetsAt($tenantId, $key, $now));
                 }
                 $passed ??= MeterDecision::warned($key, $limit, $this->resetsAt($tenantId, $key, $now));
 
                 continue;
             }
 
-            if ($count > $limit) {
+            if ($effectiveCount > $limit) {
                 $this->giveBack($taken);
 
                 return MeterDecision::refused(
@@ -410,5 +423,49 @@ final class MeterService
         } catch (\Exception) {
             return new DateTimeZone('UTC');
         }
+    }
+
+    private function didTimezoneFlip(int $tenantId): bool
+    {
+        if ($this->store->count("meter_tz:{$tenantId}:used") === 0) {
+            return false;
+        }
+        $zoneHash = substr(hash('sha256', $this->zoneFor($tenantId)->getName()), 0, 16);
+
+        return $this->store->count("meter_tz:{$tenantId}:{$zoneHash}") === 0;
+    }
+
+    private function recordActiveTimezone(int $tenantId): void
+    {
+        $usedKey = "meter_tz:{$tenantId}:used";
+        if ($this->store->count($usedKey) === 0) {
+            $this->store->increment($usedKey, 86400);
+            $zoneHash = substr(hash('sha256', $this->zoneFor($tenantId)->getName()), 0, 16);
+            $this->store->increment("meter_tz:{$tenantId}:{$zoneHash}", 86400);
+        }
+    }
+
+    private function utcCounterKey(int $tenantId, string $key, DateTimeImmutable $now): string
+    {
+        $utc = $now->setTimezone(new DateTimeZone('UTC'));
+        $window = match (EntitlementRegistry::periodFor($key)) {
+            EntitlementDefinition::PERIOD_DAY => $utc->format('Y-m-d'),
+            EntitlementDefinition::PERIOD_WEEK => $utc->format('o-\WW'),
+            default => $utc->format('Y-m'),
+        };
+
+        return 'meter_utc:' . $tenantId . ':' . $key . ':' . $window;
+    }
+
+    private function utcTtlFor(string $key, DateTimeImmutable $now): int
+    {
+        $utc = $now->setTimezone(new DateTimeZone('UTC'));
+        $endsAt = match (EntitlementRegistry::periodFor($key)) {
+            EntitlementDefinition::PERIOD_DAY => $utc->modify('tomorrow midnight'),
+            EntitlementDefinition::PERIOD_WEEK => $utc->modify('monday next week midnight'),
+            default => $utc->modify('first day of next month midnight'),
+        };
+
+        return max(1, $endsAt->getTimestamp() - $now->getTimestamp()) + self::TTL_GRACE_SECONDS;
     }
 }

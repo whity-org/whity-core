@@ -316,7 +316,11 @@ final class FormSubmissionsApiHandler
                 return Response::error("'note' must be text of 4000 characters or fewer", 422);
             }
 
-            $fields = $this->fields->listForForm($tenantId, (int) $submission['form_id']);
+            // #2682: filter internal reference fields (profile_ref/ou_ref) so
+            // resubmitMine() cannot be used as a membership/OU ID oracle.
+            $fields = \Whity\Core\Form\PublicFormView::answerableFields(
+                $this->fields->listForForm($tenantId, (int) $submission['form_id'])
+            );
             $before = is_array($submission['data'] ?? null) ? $submission['data'] : [];
 
             /** @var array<string, mixed> $answers */

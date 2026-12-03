@@ -101,14 +101,12 @@ async function proxyRequest(request: Request, method: string): Promise<Response>
     // 'manual' surfaces the 3xx so its Location + Set-Cookie are forwarded and
     // the browser navigates itself. Scoped to the SSO routes to leave every other
     // proxied call's behaviour unchanged.
-    const isSsoRedirectRoute = /(^|\/)auth\/sso\//.test(pathWithoutApi);
-    // The website's contact form posted with scripts off is answered with a 303
-    // back to whity.dev (section 29); the browser has to follow it, not us.
-    const isWebsiteFormRedirect = /^(v1\/)?public\/contact$/.test(pathWithoutApi);
+    // #2677: always relay upstream 3xx redirects to the browser rather than
+    // following them server-side with forwarded cookies/headers.
     const options: RequestInit & { duplex?: string } = {
       method,
       headers,
-      redirect: isSsoRedirectRoute || isWebsiteFormRedirect ? 'manual' : 'follow',
+      redirect: 'manual',
     };
 
     if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {

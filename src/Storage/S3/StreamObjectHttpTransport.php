@@ -46,6 +46,9 @@ final class StreamObjectHttpTransport implements ObjectHttpTransport
 
         $headerLines = '';
         foreach ($headers as $name => $value) {
+            if (preg_match('/[\r\n\x00]/', (string) $name) === 1 || preg_match('/[\r\n\x00]/', (string) $value) === 1) {
+                throw new \InvalidArgumentException('HTTP header contains invalid control characters.');
+            }
             $headerLines .= $name . ': ' . $value . "\r\n";
         }
 

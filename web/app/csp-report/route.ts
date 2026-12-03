@@ -36,11 +36,18 @@ export function reportsIn(body: unknown): Report[] {
   if (Array.isArray(body)) {
     // Reporting API: [{ type: 'csp-violation', body: {...} }]
     return body
-      .filter((r): r is { body: Report } => typeof r === 'object' && r !== null && typeof (r as { body?: unknown }).body === 'object')
+      .filter((r): r is { body: Report } => {
+        if (typeof r !== 'object' || r === null) return false;
+        const inner = (r as { body?: unknown }).body;
+        return typeof inner === 'object' && inner !== null && !Array.isArray(inner);
+      })
       .map((r) => r.body);
   }
-  if (typeof body === 'object' && body !== null && typeof (body as { 'csp-report'?: unknown })['csp-report'] === 'object') {
-    return [(body as { 'csp-report': Report })['csp-report']];
+  if (typeof body === 'object' && body !== null) {
+    const inner = (body as { 'csp-report'?: unknown })['csp-report'];
+    if (typeof inner === 'object' && inner !== null && !Array.isArray(inner)) {
+      return [inner as Report];
+    }
   }
 
   return [];
@@ -56,6 +63,11 @@ export function describeReport(report: Report): string {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const cl = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(cl) && cl > MAX_BODY_BYTES) {
+    return new Response(null, { status: 413 });
+  }
+
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) {
     return new Response(null, { status: 413 });

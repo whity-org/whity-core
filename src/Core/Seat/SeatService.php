@@ -138,7 +138,47 @@ final class SeatService
         );
         $stmt->execute([$tenantId, ...$statuses]);
 
-        return (int) $stmt->fetchColumn();
+        $count = (int) $stmt->fetchColumn();
+
+        if ($this->countsInvited($tenantId)) {
+            // #2663: pending staff invitations live in `invitations` (not `memberships`),
+            // so count them too — excluding emails that already belong to an active or
+            // staged staff member in this tenant to avoid double counting.
+            $now = gmdate('Y-m-d H:i:s');
+            $invStmt = $this->db->prepare(
+                "SELECT COUNT(DISTINCT LOWER(i.email))
+                   FROM invitations i
+                  WHERE i.tenant_id = ?
+                    AND i.status = 'pending'
+                    AND i.kind = 'member'
+                    AND i.expires_at > ?
+                    AND NOT EXISTS (
+                        SELECT 1
+                          FROM profile_emails pe
+                          JOIN memberships m ON m.profile_id = pe.profile_id
+                          JOIN profiles p ON p.id = m.profile_id
+                         WHERE m.tenant_id = i.tenant_id
+                           AND m.status IN ({$placeholders})
+                           AND " . self::STAFF_ONLY . "
+                           AND LOWER(pe.email) = LOWER(i.email)
+                    )"
+            );
+            $invStmt->execute([$tenantId, $now, ...$statuses]);
+            $count += (int) $invStmt->fetchColumn();
+        }
+
+        return $count;
+    }
+
+    /**
+     * Serialize concurrent seat-consuming writes for a tenant inside an active
+     * PostgreSQL transaction (#2663).
+     */
+    public function lockTenant(int $tenantId): void
+    {
+        if ($this->db->inTransaction() && $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $this->db->prepare('SELECT id FROM tenants WHERE id = ? FOR UPDATE')->execute([$tenantId]);
+        }
     }
 
     /**

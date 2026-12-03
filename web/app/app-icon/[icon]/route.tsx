@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 import { backendUrl } from '@/lib/backend-url';
-import { getAppInstall } from '@/lib/pwa/app-install';
+import { getPublicAppInstall } from '@/lib/pwa/app-install';
 import { APP_ICONS, isAppIconName, LAUNCH_BACKGROUND, WHITY_BLUE } from '@/lib/pwa/shared';
 
 /**
@@ -65,7 +65,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ico
   if (!isAppIconName(icon)) {
     return new Response('Not found', { status: 404 });
   }
-  const install = await getAppInstall();
+  const install = await getPublicAppInstall();
   if (install.state !== 'on') {
     return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }

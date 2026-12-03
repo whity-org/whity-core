@@ -164,6 +164,13 @@ final class InvitationAcceptHandler
                 409
             ),
 
+            // #2663: plan seat limit reached while accepting a staff invitation.
+            InvitationService::ACCEPT_SEAT_LIMIT => Response::error(
+                'This workspace has reached its staff limit. Contact an administrator to upgrade the plan.',
+                409,
+                ['code' => 'seat_limit']
+            ),
+
             default => $this->invalid($request),
         };
     }

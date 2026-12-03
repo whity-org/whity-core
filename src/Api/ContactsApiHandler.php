@@ -156,25 +156,45 @@ final class ContactsApiHandler
     /** @param array<string, string> $params */
     public function showImport(Request $request, array $params): Response
     {
-        return $this->run($request, 'import', function (int $tenantId) use ($params): Response {
-            return Response::json(['data' => $this->imports->show($tenantId, (int) $params['id'])]);
+        return $this->run($request, 'import', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            return \Whity\Core\CustomFields\CustomFieldImportTargets::runWithPermissionChecker(
+                $this->importPermissionChecker($request, $tenantId, $actor),
+                fn (): Response => Response::json(['data' => $this->imports->show($tenantId, (int) $params['id'])]),
+            );
         });
     }
 
     /** @param array<string, string> $params */
     public function checkImport(Request $request, array $params): Response
     {
-        return $this->run($request, 'check', function (int $tenantId) use ($request, $params): Response {
-            return Response::json(['data' => $this->imports->check($tenantId, (int) $params['id'], JsonBody::parsed($request))]);
+        return $this->run($request, 'check', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            return \Whity\Core\CustomFields\CustomFieldImportTargets::runWithPermissionChecker(
+                $this->importPermissionChecker($request, $tenantId, $actor),
+                fn (): Response => Response::json(['data' => $this->imports->check($tenantId, (int) $params['id'], JsonBody::parsed($request))]),
+            );
         });
     }
 
     /** @param array<string, string> $params */
     public function runImport(Request $request, array $params): Response
     {
-        return $this->run($request, 'run', function (int $tenantId, ?int $actor) use ($params): Response {
-            return Response::json(['data' => $this->imports->run($tenantId, (int) $params['id'], $actor)]);
+        return $this->run($request, 'run', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            return \Whity\Core\CustomFields\CustomFieldImportTargets::runWithPermissionChecker(
+                $this->importPermissionChecker($request, $tenantId, $actor),
+                fn (): Response => Response::json(['data' => $this->imports->run($tenantId, (int) $params['id'], $actor)]),
+            );
         });
+    }
+
+    /** @return \Closure(string): bool */
+    private function importPermissionChecker(Request $request, int $tenantId, ?int $actor): \Closure
+    {
+        $checker = $this->roleChecker;
+
+        return static fn (string $permission): bool => $actor !== null
+            && $checker !== null
+            && $checker->hasPermissionForProfile($actor, $permission, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits($request->user, $permission, false);
     }
 
     /** @param array<string, string> $params */

@@ -208,11 +208,10 @@ final class ODataFeedHandler
                 $parsed['query'],
             );
         } catch (FeedQueryException $e) {
-            $this->gate->finish($request, $caller, 0);
-
             return self::error($e->status, $e->status === 501 ? 'NotImplemented' : 'BadRequest', $e->clientMessage);
+        } finally {
+            $this->gate->finish($request, $caller, 0);
         }
-        $this->gate->finish($request, $caller, 0);
 
         return new Response(200, (string) $count, [
             'Content-Type' => 'text/plain; charset=utf-8',

@@ -222,22 +222,45 @@ final class ActivationService
             // against hardware the tenant already holds does not add one, so it is
             // allowed even at the cap. Otherwise a customer at their limit could
             // never re-activate a device they already own.
-            if (
-                $this->allowance !== null
-                && !$this->isAlreadyInService($tenantId, $deviceId)
-                && $this->allowance->isExhausted($tenantId, $now)
-            ) {
-                throw LicensingException::of(
-                    LicensingException::REASON_LIMIT_REACHED,
-                    sprintf(
-                        'Tenant %d is at its devices.max cap of %d.',
-                        $tenantId,
-                        $this->allowance->capFor($tenantId)
-                    )
-                );
+            // #2683: serialize concurrent activations against the tenant row on
+            // PostgreSQL so two redemptions cannot race past `devices.max`.
+            $isPg = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+            $ownTx = $isPg && !$this->pdo->inTransaction();
+            if ($ownTx) {
+                $this->pdo->beginTransaction();
             }
+            try {
+                if ($this->allowance !== null && $isPg) {
+                    $this->pdo->prepare('SELECT id FROM tenants WHERE id = ? FOR UPDATE')->execute([$tenantId]);
+                }
 
-            $this->activate($tenantId, $deviceId, $now);
+                if (
+                    $this->allowance !== null
+                    && !$this->isAlreadyInService($tenantId, $deviceId)
+                    && $this->allowance->isExhausted($tenantId, $now)
+                ) {
+                    throw LicensingException::of(
+                        LicensingException::REASON_LIMIT_REACHED,
+                        sprintf(
+                            'Tenant %d is at its devices.max cap of %d.',
+                            $tenantId,
+                            $this->allowance->capFor($tenantId)
+                        )
+                    );
+                }
+
+                $this->activate($tenantId, $deviceId, $now);
+
+                if ($ownTx && $this->pdo->inTransaction()) {
+                    $this->pdo->commit();
+                }
+            } catch (\Throwable $inner) {
+                if ($ownTx && $this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+
+                throw $inner;
+            }
         } catch (\Throwable $e) {
             $this->releaseClaim($codeId, $tenantId);
 

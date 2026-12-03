@@ -44,6 +44,15 @@ final class OperatorLinkHandler
 
     public function open(Request $request): Response
     {
+        // #2685: throttle operator sign-in link attempts per client IP.
+        $ip = ClientIp::fromRequest($request);
+        if ($ip !== null && $ip !== '') {
+            $bucket = 'oplink:ip:' . hash('sha256', $ip) . ':' . intdiv(time(), 60);
+            if ($this->store->increment($bucket, 120) > 10) {
+                return \Whity\Core\RateLimit\RateLimited::response(60);
+            }
+        }
+
         $token = JsonBody::parsed($request)['token'] ?? null;
         if (!is_string($token) || $token === '') {
             return $this->refused($request, 'invalid', null);
@@ -89,11 +98,12 @@ final class OperatorLinkHandler
         ]);
 
         // One answer for every refusal: the page says the link has expired or
-        // was used, and how to get a new one.
+        // was used, and how to get a new one. Never expose the internal reason
+        // code to unauthenticated callers (#2685).
         return Response::error(
             'This sign-in link has expired or was already used. Ask for a new one from the server: whity-cli auth operator-link <email>.',
             410,
-            ['code' => 'operator_link_' . $reason],
+            ['code' => 'operator_link_invalid'],
         );
     }
 

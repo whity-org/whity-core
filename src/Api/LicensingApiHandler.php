@@ -177,69 +177,93 @@ final class LicensingApiHandler
         // provisioning stays free and the cap bites at redemption instead. That
         // is not a special case here — the count simply does not move, because
         // {@see DeviceAllowance} counts whatever the tenant is billed for.
-        $room = $this->allowance?->remaining($tenantId, $this->now());
+        // #2683: lock the tenant row on PostgreSQL while checking remaining
+        // device allowance and inserting serials so concurrent provision calls
+        // cannot race past `devices.max`.
+        $ownTx = !$this->pdo->inTransaction();
+        if ($ownTx) {
+            $this->pdo->beginTransaction();
+        }
 
-        $statement = $this->pdo->prepare("
-            INSERT INTO licensed_devices (tenant_id, serial_number, label, status, provisioned_at, created_at, updated_at)
-            VALUES (:tenant, :serial, :label, 'provisioned', :now, :now2, :now3)
-            ON CONFLICT (tenant_id, serial_number) DO NOTHING
-            RETURNING id
-        ");
-
-        $now = $this->now()->format('Y-m-d H:i:s');
-
-        foreach ($serials as $entry) {
-            $serial = is_array($entry) ? ($entry['serial_number'] ?? null) : $entry;
-            $label = is_array($entry) ? ($entry['label'] ?? null) : null;
-
-            if (!is_string($serial) || trim($serial) === '') {
-                $rejected[] = ['serial_number' => $serial, 'reason' => 'empty or not a string'];
-                continue;
+        try {
+            if ($this->allowance !== null && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $this->pdo->prepare('SELECT id FROM tenants WHERE id = ? FOR UPDATE')->execute([$tenantId]);
             }
 
-            $serial = trim($serial);
-            if (strlen($serial) > 128) {
-                $rejected[] = ['serial_number' => substr($serial, 0, 32) . '…', 'reason' => 'longer than 128 characters'];
-                continue;
-            }
+            $room = $this->allowance?->remaining($tenantId, $this->now());
 
-            // REJECTED ONE AT A TIME, not as a whole batch. Somebody pasting
-            // fifty serials with room for eight should get eight units and a
-            // list of the forty-two that did not fit — refusing the lot would
-            // make them work out the difference by hand, and re-paste.
-            if ($room !== null && $room < 1) {
-                $rejected[] = [
-                    'serial_number' => $serial,
-                    'reason' => sprintf(
-                        'this workspace has used all %d device(s) its plan allows',
-                        // $room is only counted when an allowance is wired.
-                        $this->allowance->capFor($tenantId)
-                    ),
-                ];
-                continue;
-            }
+            $statement = $this->pdo->prepare("
+                INSERT INTO licensed_devices (tenant_id, serial_number, label, status, provisioned_at, created_at, updated_at)
+                VALUES (:tenant, :serial, :label, 'provisioned', :now, :now2, :now3)
+                ON CONFLICT (tenant_id, serial_number) DO NOTHING
+                RETURNING id
+            ");
 
-            $statement->bindValue(':tenant', $tenantId, PDO::PARAM_INT);
-            $statement->bindValue(':serial', $serial);
-            $statement->bindValue(':label', is_string($label) && $label !== '' ? $label : null,
-                is_string($label) && $label !== '' ? PDO::PARAM_STR : PDO::PARAM_NULL);
-            $statement->bindValue(':now', $now);
-            $statement->bindValue(':now2', $now);
-            $statement->bindValue(':now3', $now);
-            $statement->execute();
+            $now = $this->now()->format('Y-m-d H:i:s');
 
-            if ($statement->fetchColumn() !== false) {
-                $created++;
-                // Only a NEW row spends allowance. A serial already on file is
-                // already counted, so re-importing a list does not eat into the
-                // cap — which is exactly what somebody re-running an import
-                // expects, and what would otherwise make the second run fail.
-                if ($room !== null) {
-                    $room--;
+            foreach ($serials as $entry) {
+                $serial = is_array($entry) ? ($entry['serial_number'] ?? null) : $entry;
+                $label = is_array($entry) ? ($entry['label'] ?? null) : null;
+
+                if (!is_string($serial) || trim($serial) === '') {
+                    $rejected[] = ['serial_number' => $serial, 'reason' => 'empty or not a string'];
+                    continue;
                 }
-            } else {
-                $existing++;
+
+                $serial = trim($serial);
+                if (strlen($serial) > 128) {
+                    $rejected[] = ['serial_number' => substr($serial, 0, 32) . '…', 'reason' => 'longer than 128 characters'];
+                    continue;
+                }
+
+                // REJECTED ONE AT A TIME, not as a whole batch. Somebody pasting
+                // fifty serials with room for eight should get eight units and a
+                // list of the forty-two that did not fit — refusing the lot would
+                // make them work out the difference by hand, and re-paste.
+                if ($room !== null && $room < 1) {
+                    $rejected[] = [
+                        'serial_number' => $serial,
+                        'reason' => sprintf(
+                            'this workspace has used all %d device(s) its plan allows',
+                            // $room is only counted when an allowance is wired.
+                            $this->allowance->capFor($tenantId)
+                        ),
+                    ];
+                    continue;
+                }
+
+                $statement->bindValue(':tenant', $tenantId, PDO::PARAM_INT);
+                $statement->bindValue(':serial', $serial);
+                $statement->bindValue(':label', is_string($label) && $label !== '' ? $label : null,
+                    is_string($label) && $label !== '' ? PDO::PARAM_STR : PDO::PARAM_NULL);
+                $statement->bindValue(':now', $now);
+                $statement->bindValue(':now2', $now);
+                $statement->bindValue(':now3', $now);
+                $statement->execute();
+
+                if ($statement->fetchColumn() !== false) {
+                    $created++;
+                    // Only a NEW row spends allowance. A serial already on file is
+                    // already counted, so re-importing a list does not eat into the
+                    // cap — which is exactly what somebody re-running an import
+                    // expects, and what would otherwise make the second run fail.
+                    if ($room !== null) {
+                        $room--;
+                    }
+                } else {
+                    $existing++;
+                }
             }
+
+            if ($ownTx && $this->pdo->inTransaction()) {
+                $this->pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
         }
 
         return Response::json([
