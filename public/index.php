@@ -1474,9 +1474,10 @@ $delegationRepository = new DelegationRepository($db->getPdo());
 $delegationService = new DelegationService($delegationRepository, $baseRoleChecker, $permissionRegistry);
 
 $roleChecker = new RoleChecker($db, $permissionRegistry, null, $delegationService);
-// #2235/#2236/#2241/#2246: every path that grants a role or a permission asks
-// this first, so a caller only grants what they hold.
-$roleGrantGuard = new \Whity\Core\RBAC\RoleGrantGuard($roleChecker);
+// #2235/#2236/#2241/#2246/#2661: every path that grants a role or a permission
+// asks this first against BASE RBAC (non-delegated) permissions, so a caller
+// can never permanently launder a temporary/revocable delegation into a role.
+$roleGrantGuard = new \Whity\Core\RBAC\RoleGrantGuard($baseRoleChecker);
 
 // 5b. Expose permission RESOLUTION to plugins (WC-712, issue #712).
 //     A route's `requiredPermission` is a flat, one-shot gate: it answers a

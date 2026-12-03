@@ -141,6 +141,26 @@ final class RoleGrantGuard
     }
 
     /**
+     * Effective permissions held by `$targetProfileId` in `$targetTenantId`
+     * (across primary + secondary memberships and OU inheritance) that the
+     * actor does not hold in `$actingTenantId` (#2651).
+     *
+     * @return list<string>
+     */
+    public function profileNotHeld(
+        int $actorProfileId,
+        int $actingTenantId,
+        int $targetProfileId,
+        ?int $targetTenantId = null
+    ): array {
+        return $this->notHeld(
+            $actorProfileId,
+            $actingTenantId,
+            $this->roleChecker->getEffectivePermissionsForProfile($targetProfileId, $targetTenantId ?? $actingTenantId),
+        );
+    }
+
+    /**
      * The 403 every grant path answers with. Names the permissions, which the
      * caller can already see in the permission catalogue, so they know what to
      * ask for.
