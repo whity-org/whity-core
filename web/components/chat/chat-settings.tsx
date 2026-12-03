@@ -14,7 +14,7 @@ import { Avatar } from '@whity/ui/avatar';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Icon } from '@whity/ui/icon';
-import { Input } from '@whity/ui/input';
+import { TimeSelect } from '@/components/time-select';
 import { Switch } from '@whity/ui/switch';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
@@ -195,8 +195,8 @@ function BotRule({ bot, people, onSave }: { bot: ChatBot; people: ChatDirectory[
             ))}
           </div>
           <div className="flex flex-wrap items-end gap-3">
-            <Input label={t('bots.from', 'Opens')} type="time" value={String(settings.from ?? '09:00')} onChange={(e) => set('from', e.target.value)} className="w-32" />
-            <Input label={t('bots.to', 'Closes')} type="time" value={String(settings.to ?? '18:00')} onChange={(e) => set('to', e.target.value)} className="w-32" />
+            <TimeSelect label={t('bots.from', 'Opens')} value={String(settings.from ?? '09:00')} onChange={(time) => set('from', time)} />
+            <TimeSelect label={t('bots.to', 'Closes')} value={String(settings.to ?? '18:00')} onChange={(time) => set('to', time)} />
             <Button
               type="button"
               variant="ghost"

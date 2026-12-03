@@ -7349,9 +7349,19 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
     $chatSearch,
     $chatThreads,
     $chatPersonal,
+    // Saved messages, reminders, send later and drafts (WHIT-1500).
+    new \Whity\Core\Chat\ChatLater($db->getPdo(), $chatService, $notificationDispatcher, $logger),
 );
 $router->register('GET',    '/api/chat/search',                                 [$chatHandler, 'searchEverywhere'], null);
 $router->register('GET',    '/api/chat/threads',                                [$chatHandler, 'threads'],       null);
+$router->register('GET',    '/api/chat/later',                                  [$chatHandler, 'later'],         null);
+$router->register('PUT',    '/api/chat/messages/{id:\d+}/saved',                [$chatHandler, 'saveMessage'],   null);
+$router->register('DELETE', '/api/chat/messages/{id:\d+}/saved',                [$chatHandler, 'saveMessage'],   null);
+$router->register('POST',   '/api/chat/chats/{id:\d+}/scheduled',               [$chatHandler, 'schedule'],      null);
+$router->register('PATCH',  '/api/chat/scheduled/{id:\d+}',                     [$chatHandler, 'scheduled'],     null);
+$router->register('DELETE', '/api/chat/scheduled/{id:\d+}',                     [$chatHandler, 'scheduled'],     null);
+$router->register('POST',   '/api/chat/scheduled/{id:\d+}/send',                [$chatHandler, 'sendScheduled'], null);
+$router->register('PUT',    '/api/chat/chats/{id:\d+}/draft',                   [$chatHandler, 'draft'],         null);
 $router->register('PUT',    '/api/chat/messages/{id:\d+}/follow',               [$chatHandler, 'followThread'],  null);
 $router->register('POST',   '/api/chat/messages/{id:\d+}/thread-read',          [$chatHandler, 'readThread'],    null);
 $router->register('POST',   '/api/chat/messages/{id:\d+}/unread',               [$chatHandler, 'markUnread'],    null);

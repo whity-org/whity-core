@@ -137,7 +137,9 @@ test('turning quiet hours on uses this device’s time zone; days off wait for S
   await waitFor(() => expect(save).toBeDisabled());
   await user.click(screen.getByRole('button', { name: 'Sat' }));
   await user.click(screen.getByRole('button', { name: 'Fri' }));
+  act(() => screen.getByLabelText('From').focus());
+  await user.keyboard('21:30');
   expect(http.PUT).toHaveBeenCalledTimes(1);
   await user.click(save);
-  expect(http.PUT).toHaveBeenLastCalledWith('/api/v1/me/quiet-hours', { body: expect.objectContaining({ days_off: [5, 6] }) });
+  expect(http.PUT).toHaveBeenLastCalledWith('/api/v1/me/quiet-hours', { body: expect.objectContaining({ from: '21:30', days_off: [5, 6] }) });
 });

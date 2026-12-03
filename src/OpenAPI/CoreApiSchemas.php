@@ -7878,6 +7878,69 @@ final class CoreApiSchemas
                 'replies' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')],
                 'following' => self::bool() + ['description' => 'Whether it is in your Threads.'],
             ], ['root', 'replies', 'following'])),
+            'ChatLaterSummary' => self::object([
+                'due' => self::int() + ['description' => 'Reminders that came and are not done.'],
+                'not_sent' => self::int() + ['description' => 'Messages to send later that could not be sent.'],
+                'saved' => ['type' => 'array', 'items' => self::object([
+                    'message_id' => self::int(),
+                    'remind_at' => self::str(true),
+                ], ['message_id', 'remind_at'])],
+                'drafts' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatDraft')],
+            ], ['due', 'not_sent', 'saved', 'drafts']),
+            'ChatDraft' => self::object([
+                'chat_id' => self::int(),
+                'thread_root' => ['oneOf' => [self::int(), ['type' => 'null']], 'description' => 'Written in the thread under this message; null in the chat itself.'],
+                'body' => self::str(),
+                'mentions' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatNamed')],
+                'updated_at' => self::str(),
+                'chat' => SchemaBuilder::ref('ChatPlaceName'),
+            ], ['chat_id', 'thread_root', 'body', 'mentions', 'updated_at']),
+            'ChatNamed' => self::object([
+                'type' => ['type' => 'string', 'enum' => ['person', 'agent', 'everyone', 'channel']],
+                'id' => self::int(),
+                'name' => self::str(),
+            ], ['type', 'id', 'name']),
+            'ChatPlaceName' => self::object(['id' => self::int(), 'type' => self::str(), 'title' => self::str()], ['id', 'type', 'title']),
+            'ChatLaterResponse' => self::dataEnvelope(self::object([
+                'saved' => ['type' => 'array', 'items' => self::object([
+                    'message' => SchemaBuilder::ref('ChatMessage'),
+                    'chat' => SchemaBuilder::ref('ChatPlaceName'),
+                    'remind_at' => self::str(true) + ['description' => 'When the reminder comes (ISO 8601, UTC).'],
+                    'reminded_at' => self::str(true) + ['description' => 'When it came.'],
+                    'saved_at' => self::str(),
+                ], ['message', 'chat', 'remind_at', 'reminded_at', 'saved_at'])],
+                'scheduled' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'chat_id' => self::int(),
+                    'thread_root' => ['oneOf' => [self::int(), ['type' => 'null']]],
+                    'body' => self::str(),
+                    'files' => self::int() + ['description' => 'How many files go with it.'],
+                    'send_at' => self::str(),
+                    'not_sent' => self::str(true) + ['description' => 'Why it could not be sent, in plain words; null while it waits.'],
+                    'chat' => SchemaBuilder::ref('ChatPlaceName'),
+                ], ['id', 'chat_id', 'thread_root', 'body', 'files', 'send_at', 'not_sent', 'chat'])],
+                'drafts' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatDraft')],
+            ], ['saved', 'scheduled', 'drafts'])),
+            'ChatSaveRequest' => self::object([
+                'remind_at' => self::str(true) + ['description' => 'When to be reminded (ISO 8601), within a year. Without it, the message is only kept.'],
+            ], []),
+            'ChatScheduleRequest' => self::object([
+                'body' => self::str() + ['description' => 'The message, at most 4000 characters.'],
+                'at' => self::str() + ['description' => 'When it goes out (ISO 8601), within a year.'],
+                'mentions' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatNamed')],
+                'thread_root' => self::int(),
+                'also_to_chat' => self::bool(),
+                'attachments' => ['type' => 'array', 'items' => self::int(), 'description' => 'Files you uploaded to this chat and have not sent yet.'],
+            ], ['body', 'at']),
+            'ChatRescheduleRequest' => self::object([
+                'body' => self::str(),
+                'at' => self::str(),
+            ], []),
+            'ChatDraftRequest' => self::object([
+                'body' => self::str() + ['description' => 'Empty removes the draft.'],
+                'mentions' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatNamed')],
+                'thread_root' => self::int(),
+            ], ['body']),
             'ChatFollowRequest' => self::object(['following' => self::bool()], ['following']),
             'ChatThreadListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => self::object([
@@ -7960,7 +8023,8 @@ final class CoreApiSchemas
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatInboxItem')],
                 'customers' => self::bool() + ['description' => 'Whether the list includes customer conversations (messages.read).'],
                 'threads' => self::object(['unread' => self::int() + ['description' => 'Threads you follow with new replies.']], ['unread']),
-            ], ['data', 'customers', 'threads']),
+                'later' => SchemaBuilder::ref('ChatLaterSummary'),
+            ], ['data', 'customers', 'threads', 'later']),
             'ChatForwardRequest' => self::object([
                 'chat_id' => self::int() + ['description' => 'The chat to forward to; you must be in it.'],
             ], ['chat_id']),
@@ -15055,6 +15119,63 @@ final class CoreApiSchemas
                     self::queryParam('cursor', 'integer', 'The cursor of the last thread you have, for the next ones'),
                 ],
                 'responses' => [200 => self::jsonResponse('Threads, latest reply first', 'ChatThreadListResponse')] + self::authErrors(),
+            ]),
+            // For later (WHIT-1500).
+            self::ungatedRoute('GET', '/api/chat/later', [
+                'mcp' => $personOnly,
+                'summary' => 'What you put off: saved messages, messages to send later and drafts',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Reminders that came first, then the newest saved', 'ChatLaterResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/messages/{id:\d+}/saved', [
+                'mcp' => $personOnly,
+                'summary' => 'Keep a message for later, with a reminder in your Inbox if you want one',
+                'tags' => ['chat'],
+                'request' => 'ChatSaveRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse'), 422 => self::errorResponse('Not a later time, or too many kept')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/messages/{id:\d+}/saved', [
+                'mcp' => $personOnly,
+                'summary' => 'Done with a message you kept',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/chats/{id:\d+}/scheduled', [
+                'mcp' => $personOnly,
+                'summary' => 'Send a message later',
+                'tags' => ['chat'],
+                'request' => 'ChatScheduleRequest',
+                'responses' => [
+                    201 => self::jsonResponse('Its id', 'ChatDoneResponse'),
+                    403 => self::errorResponse('You can\'t write there'),
+                    422 => self::errorResponse('Empty, too long, or not a later time'),
+                ] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PATCH', '/api/chat/scheduled/{id:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Change the words or the time of a message to send later',
+                'tags' => ['chat'],
+                'request' => 'ChatRescheduleRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse'), 422 => self::errorResponse('Empty, too long, or not a later time')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/scheduled/{id:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Delete a message to send later',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/scheduled/{id:\d+}/send', [
+                'mcp' => $personOnly,
+                'summary' => 'Send it now',
+                'tags' => ['chat'],
+                'responses' => [201 => self::jsonResponse('The message', 'ChatMessageResponse'), 403 => self::errorResponse('You can\'t write there')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/chats/{id:\d+}/draft', [
+                'mcp' => $personOnly,
+                'summary' => 'Keep what you are writing, for your other devices',
+                'tags' => ['chat'],
+                'request' => 'ChatDraftRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
             ]),
             self::ungatedRoute('PUT', '/api/chat/messages/{id:\d+}/follow', [
                 'mcp' => $personOnly,

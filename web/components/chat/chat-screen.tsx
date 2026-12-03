@@ -32,13 +32,13 @@ import { useLanguageDirection, useTranslation, type TranslateFn } from '@whity/f
 import { useDateDisplay } from '@whity/features/datetime';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
-import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatDetail, ChatInboxItem, ChatLayout, ChatLayoutChoice, ChatMember, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReadMark, ChatSections, ChatSummary } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatDetail, ChatInbox, ChatInboxItem, ChatLaterSummary, ChatLayout, ChatLayoutChoice, ChatMember, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReadMark, ChatSections, ChatSummary } from '@/lib/chat-wire';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { PollDialog, RecordDialog } from './blocks';
 import { LinkedRecord } from './discuss-in-chat';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { PendingFiles, VoiceRecorder, attachmentsLine, fileSize, type PendingFile } from './attachments';
-import { chatDraftKey, readChatDraft, saveChatDraft } from '@/lib/chat-drafts';
+import { chatDraftKey, flushChatDrafts, mergeChatDrafts, onDraftFromElsewhere, readChatDraft, saveChatDraft, setDraftSend } from '@/lib/chat-drafts';
 import { channelLabel, plainChatText } from '@/lib/chat-format';
 import { useIsActive, useLivePoll, useStatusOf } from '@/lib/live-updates';
 import { onDelivered, outboxMessage, removeFromOutbox, resumeOutbox, retryFromOutbox, sendFromOutbox, useOutbox, type OutboxItem, type OutboxSend } from '@/lib/chat-outbox';
@@ -49,6 +49,7 @@ import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } 
 import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi, type SearchAsked } from './chat-api';
 import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
 import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './keeping-up';
+import { LaterView, RemindDialog, SendLaterDialog } from './later';
 import { ChatSectionList, isAgentChat } from './chat-sections';
 import { MyStatus, StatusMark, StatusNotice, statusEmoji, useStatusLine } from './chat-status';
 import { AddMemberDialog } from './add-member-dialog';
@@ -170,7 +171,8 @@ export function ChatScreen() {
   const kindHint = params.get('k') === 'customer' ? 'customer' : null;
   // Threads and the search in every chat take the open chat's place (WHIT-1498).
   const asView = params.get('view');
-  const view = selected === null && (asView === 'threads' || asView === 'search') ? asView : null;
+  const view = selected === null && (asView === 'threads' || asView === 'search' || asView === 'later') ? asView : null;
+  const asPart = params.get('show');
   const toMessage = Number(params.get('m') ?? '') || null;
   const toThread = Number(params.get('t') ?? '') || null;
   const myId = Number((user as { profile_id?: number; id?: number } | null)?.profile_id ?? (user as { id?: number } | null)?.id ?? 0);
@@ -182,9 +184,10 @@ export function ChatScreen() {
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
   const [threadsUnread, setThreadsUnread] = useState(0);
+  const [later, setLater] = useState<ChatLaterSummary>(NOTHING_LATER);
   const [asked, setAsked] = useState<SearchAsked>(NOTHING_ASKED);
   // Opened from Threads or the search: Back leads there, and the words found are marked.
-  const [cameFrom, setCameFrom] = useState<{ view: 'threads' | 'search'; chatId: number; words: string[] } | null>(null);
+  const [cameFrom, setCameFrom] = useState<{ view: ListView; chatId: number; words: string[] } | null>(null);
   const [starting, setStarting] = useState<NewChatKind | null>(null);
   const [browsing, setBrowsing] = useState(false);
   // The chat screen renders only in the browser (useSearchParams under Suspense), so the preference is read at once.
@@ -218,33 +221,48 @@ export function ChatScreen() {
   // message box and not sent. The agent answers here, proposing; you approve.
   const [askDraft, setAskDraft] = useState<{ chatId: number; text: string } | null>(null);
 
-  const loadList = useCallback(async () => {
-    try {
-      const inbox = await api.inbox();
+  const applyInbox = useCallback(
+    (inbox: ChatInbox, askedAt: number) => {
       setItems(inbox.data);
       setCustomersOn(inbox.customers);
       setThreadsUnread(inbox.threads?.unread ?? 0);
+      if (!inbox.later) return;
+      setLater(inbox.later);
+      if (myId > 0) mergeChatDrafts(myId, inbox.later.drafts, new Set(inbox.data.map((i) => i.id)), askedAt);
+    },
+    [myId]
+  );
+  const loadList = useCallback(async () => {
+    try {
+      const askedAt = Date.now();
+      applyInbox(await api.inbox(), askedAt);
       setListError(null);
     } catch (e) {
       setListError(chatErrorText(e, ''));
     }
-  }, [api]);
+  }, [api, applyInbox]);
 
+  // Drafts reach the server, and so this person's other devices, while Chat is open.
+  useEffect(() => {
+    setDraftSend(api.draft);
+    const leaving = () => document.visibilityState === 'hidden' && flushChatDrafts();
+    document.addEventListener('visibilitychange', leaving);
+    return () => {
+      document.removeEventListener('visibilitychange', leaving);
+      setDraftSend(null);
+    };
+  }, [api]);
   useEffect(() => {
     let live = true;
+    const askedAt = Date.now();
     api.inbox().then(
-      (inbox) => {
-        if (!live) return;
-        setItems(inbox.data);
-        setCustomersOn(inbox.customers);
-        setThreadsUnread(inbox.threads?.unread ?? 0);
-      },
+      (inbox) => live && applyInbox(inbox, askedAt),
       (e: unknown) => live && setListError(chatErrorText(e, ''))
     );
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, applyInbox]);
   useLivePoll(() => void loadList(), { every: LIST_MS, everyLive: LIVE_MS, gap: 2000, wants: (n) => n.kind !== 'typing' });
   // What was on its way when the page was closed or reloaded carries on.
   useEffect(() => {
@@ -273,7 +291,7 @@ export function ChatScreen() {
   );
 
   const show = useCallback(
-    (next: 'threads' | 'search') => {
+    (next: ListView) => {
       setCameFrom(null);
       router.replace(`/chat?view=${next}`, { scroll: false });
     },
@@ -387,6 +405,7 @@ export function ChatScreen() {
     [api]
   );
 
+  const saved = useMemo(() => new Set(later.saved.map((s) => s.message_id)), [later.saved]);
   const counts = useMemo(() => {
     const all = items ?? [];
     return {
@@ -437,12 +456,24 @@ export function ChatScreen() {
         view={view}
         threadsUnread={threadsUnread}
         onThreads={() => show('threads')}
+        later={later}
+        onLater={() => show('later')}
         onSearch={searchFor}
         hidden={selected !== null || view !== null}
       />
       <div className={cn('relative min-w-0 flex-1', selected === null && view === null ? 'hidden md:flex' : 'flex')}>
         {view === 'threads' ? (
           <ThreadsView api={api} onOpen={openPlace} onBack={() => open(null)} />
+        ) : view === 'later' ? (
+          <LaterView
+            key={asPart}
+            api={api}
+            myId={myId}
+            part={asPart === 'scheduled' || asPart === 'drafts' ? asPart : 'saved'}
+            onOpen={openPlace}
+            onBack={() => open(null)}
+            onChanged={() => void loadList()}
+          />
         ) : view === 'search' ? (
           <SearchEverywhere api={api} chats={items ?? []} asked={asked} onAsk={setAsked} onOpen={openPlace} onBack={() => open(null)} />
         ) : selected !== null && currentKind === 'customer' ? (
@@ -475,6 +506,7 @@ export function ChatScreen() {
             onPin={(pinned) => void pin(selected, pinned)}
             level={current?.notify ?? 'all'}
             onNotify={(level) => void notify(selected, level)}
+            saved={saved}
             detailsOpen={detailsOpen}
             onToggleDetails={toggleDetails}
             initialDraft={askDraft?.chatId === selected ? askDraft.text : undefined}
@@ -545,6 +577,9 @@ export function ChatScreen() {
 // ── The list ─────────────────────────────────────────────────────────────────
 
 /** The list's tabs (UC.1). Customers shows only to people who may read customer conversations. */
+/** What takes the open chat's place. */
+type ListView = 'threads' | 'later' | 'search';
+const NOTHING_LATER: ChatLaterSummary = { due: 0, not_sent: 0, saved: [], drafts: [] };
 type Tab = 'all' | 'unread' | 'customers' | 'team' | 'groups' | 'agents';
 
 function inTab(i: ChatInboxItem, tab: Tab): boolean {
@@ -604,6 +639,8 @@ function ChatList({
   view,
   threadsUnread,
   onThreads,
+  later,
+  onLater,
   onSearch,
   hidden,
 }: {
@@ -624,16 +661,19 @@ function ChatList({
   sections: ChatSections;
   onSections: (next: ChatSections) => void;
   onBrowse: () => void;
-  view: 'threads' | 'search' | null;
+  view: ListView | null;
   threadsUnread: number;
   onThreads: () => void;
+  later: ChatLaterSummary;
+  onLater: () => void;
   /** Search the messages of every chat for these words. */
   onSearch: (q: string) => void;
   hidden: boolean;
 }) {
   // Looking for something, or at one kind of chat: one list, so nothing hides in a folded section.
   const inSections = tab === 'all' && query.trim() === '';
-  const row = (i: ChatInboxItem) => <ListRow item={i} active={i.id === selected} onOpen={() => onOpen(i.id)} t={t} />;
+  const drafts = new Map(later.drafts.filter((d) => d.thread_root === null).map((d) => [d.chat_id, d.body]));
+  const row = (i: ChatInboxItem) => <ListRow item={i} active={i.id === selected} draft={i.id === selected ? undefined : drafts.get(i.id)} onOpen={() => onOpen(i.id)} t={t} />;
   const tabs: { value: Tab; label: string; count?: number }[] = [
     { value: 'all', label: t('tab.all', 'All') },
     { value: 'unread', label: t('tab.unread', 'Unread'), count: counts.unread },
@@ -689,18 +729,17 @@ function ChatList({
           </button>
         ) : (
           tab === 'all' && (
-            <button type="button" onClick={onThreads} aria-current={view === 'threads' ? 'true' : undefined} className={cn(LIST_LINK, view === 'threads' && 'border-primary bg-primary-tint hover:bg-primary-tint')}>
-              <Icon name="comment" size={16} />
-              <span className={cn('flex-1', threadsUnread > 0 && 'font-semibold')}>{t('threads.title', 'Threads')}</span>
-              {threadsUnread > 0 && (
-                <span
-                  className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-normal text-primary-foreground"
-                  aria-label={t('list.unread', '{count} unread', { count: String(threadsUnread) })}
-                >
-                  {threadsUnread}
-                </span>
-              )}
-            </button>
+            <>
+              <ViewLink icon="comment" label={t('threads.title', 'Threads')} on={view === 'threads'} count={threadsUnread} countLabel={t('list.unread', '{count} unread', { count: String(threadsUnread) })} onOpen={onThreads} />
+              <ViewLink
+                icon="clock"
+                label={t('later.title', 'Later')}
+                on={view === 'later'}
+                count={later.due + later.not_sent}
+                countLabel={t('later.waiting', '{count} waiting for you', { count: String(later.due + later.not_sent) })}
+                onOpen={onLater}
+              />
+            </>
           )
         )}
         {items === null ? (
@@ -725,6 +764,21 @@ function ChatList({
   );
 }
 
+/** Threads and Later, above the chats. */
+function ViewLink({ icon, label, on, count, countLabel, onOpen }: { icon: IconName; label: string; on: boolean; count: number; countLabel: string; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} aria-current={on ? 'true' : undefined} className={cn(LIST_LINK, on && 'border-primary bg-primary-tint hover:bg-primary-tint')}>
+      <Icon name={icon} size={16} />
+      <span className={cn('flex-1', count > 0 && 'font-semibold')}>{label}</span>
+      {count > 0 && (
+        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-normal text-primary-foreground" aria-label={countLabel}>
+          {count}
+        </span>
+      )}
+    </button>
+  );
+}
+
 /** Minutes, hours or days since, for the "Waiting 12 min" tag. */
 function waitingFor(since: string, t: TranslateFn): string {
   const minutes = Math.max(1, Math.round((Date.now() - new Date(since).getTime()) / 60000));
@@ -734,7 +788,7 @@ function waitingFor(since: string, t: TranslateFn): string {
   return t('list.waitingDays', 'Waiting {n} d', { n: String(Math.round(hours / 24)) });
 }
 
-function ListRow({ item, active, onOpen, t }: { item: ChatInboxItem; active: boolean; onOpen: () => void; t: TranslateFn }) {
+function ListRow({ item, active, draft, onOpen, t }: { item: ChatInboxItem; active: boolean; draft?: string; onOpen: () => void; t: TranslateFn }) {
   const when = useListTime()(item.last_message_at);
   const ta = useTranslation('admin');
   const title = itemTitle(item, t);
@@ -775,7 +829,13 @@ function ListRow({ item, active, onOpen, t }: { item: ChatInboxItem; active: boo
           )}
         </span>
         <span dir="auto" className="block truncate text-start text-sm text-muted-foreground">
-          {line}
+          {draft !== undefined && item.unread === 0 ? (
+            <>
+              <span className="font-medium text-foreground">{t('list.draft', 'Draft:')}</span> {plainChatText(draft)}
+            </>
+          ) : (
+            line
+          )}
         </span>
       </span>
       <span className="grid justify-items-end gap-1 self-start pt-0.5">
@@ -873,6 +933,7 @@ function OpenChat({
   onPin,
   level,
   onNotify,
+  saved,
   detailsOpen,
   onToggleDetails,
   initialDraft,
@@ -888,6 +949,8 @@ function OpenChat({
   myId: number;
   level: ChatNotify;
   onNotify: (level: ChatNotify) => void;
+  /** The messages kept for later. */
+  saved: ReadonlySet<number>;
   layout: ChatLayoutChoice;
   /** Unread lines when the chat opened: the "n new" line goes above them. */
   unreadAtOpen: number;
@@ -923,6 +986,7 @@ function OpenChat({
   // UC.9: Forward to another chat, and Turn into a task through Taskaat.
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
   const [tasking, setTasking] = useState<ChatMessage | null>(null);
+  const [reminding, setReminding] = useState<ChatMessage | null>(null);
   const canTask = useActionPermission('tasks:write');
   const { addToast } = useToast();
   // The first unread line when the chat opened; it stays put while the chat is open.
@@ -1155,8 +1219,19 @@ function OpenChat({
           }
         : undefined,
       onTask: canTask ? (m) => setTasking(m) : undefined,
+      saved,
+      onSave: (m, keep) => {
+        (keep ? api.save(m.id, null) : api.unsave(m.id)).then(
+          () => {
+            addToast(keep ? t('later.kept', 'Saved. Find it in Later.') : t('later.removed', 'Removed from Later.'), 'success');
+            onChanged();
+          },
+          (e: unknown) => setNotice(chatErrorText(e, ''))
+        );
+      },
+      onRemind: (m) => setReminding(m),
     }),
-    [api, replace, goTo, canTask, canPost, canReply, joined, onChanged]
+    [api, t, addToast, replace, goTo, canTask, canPost, canReply, joined, onChanged, saved]
   );
 
   if (error !== null) {
@@ -1294,6 +1369,7 @@ function OpenChat({
               setEditing(null);
             }}
             onError={setNotice}
+            onScheduled={onChanged}
           />
         )}
       </section>
@@ -1381,6 +1457,16 @@ function OpenChat({
               setNotice(chatErrorText(e, t('forward.error', 'It was not forwarded. Please try again.')));
             }
           }}
+        />
+      )}
+      {reminding !== null && (
+        <RemindDialog
+          onPick={async (at) => {
+            await api.save(reminding.id, at);
+            addToast(t('later.reminderSet', 'Reminder set. It comes to your Inbox.'), 'success');
+            onChanged();
+          }}
+          onClose={() => setReminding(null)}
         />
       )}
       {tasking !== null && (
@@ -2017,6 +2103,7 @@ function Composer({
   onSent,
   onEdited,
   onError,
+  onScheduled,
 }: {
   t: TranslateFn;
   api: ChatApi;
@@ -2039,7 +2126,12 @@ function Composer({
   onSent: (m: ChatMessage) => void;
   onEdited?: (m: ChatMessage) => void;
   onError: (s: string | null) => void;
+  /** A message waits to go out later. */
+  onScheduled?: () => void;
 }) {
+  const { addToast } = useToast();
+  const { dateTime } = useDateDisplay();
+  const [timing, setTiming] = useState(false);
   const [draft, setDraft] = useState(() => initialDraft ?? readChatDraft(draftKey).text);
   const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<ChatMention[]>(() => readChatDraft(draftKey).mentions);
@@ -2168,6 +2260,17 @@ function Composer({
   useEffect(() => {
     if (!editing) saveChatDraft(draftKey, { text: draft, mentions: picked });
   }, [draftKey, draft, picked, editing]);
+  // Written or finished on another device.
+  useEffect(
+    () =>
+      onDraftFromElsewhere((key) => {
+        if (key !== draftKey || editing) return;
+        const there = readChatDraft(key);
+        setDraft(there.text);
+        setPicked(there.mentions);
+      }),
+    [draftKey, editing]
+  );
   useEffect(() => {
     if (editing || replyTo) box.current?.focus();
   }, [editing, replyTo]);
@@ -2226,6 +2329,22 @@ function Composer({
   const uploading = pending.some((f) => f.status === 'uploading');
   // Only an edit waits for the server; a new message goes to the outbox.
   const canSend = !sending && !uploading && (draft.trim() !== '' || (ready.length > 0 && !editing));
+
+  const sendLater = async (at: string) => {
+    const text = draft.trim();
+    await api.schedule(chat.id, {
+      body: text,
+      at,
+      mentions: picked.filter((m) => text.includes(mentionText(m))),
+      attachments: ready.map((f) => f.attachment!.id),
+      ...(threadRoot ? { thread_root: threadRoot, also_to_chat: alsoToChat } : {}),
+    });
+    ready.forEach((f) => removePending(f.key));
+    setDraft('');
+    setPicked([]);
+    addToast(t('later.scheduledFor', 'It goes out {time}. Until then it is in Later.', { time: dateTime(at) ?? '' }), 'success');
+    onScheduled?.();
+  };
 
   const send = async () => {
     const text = draft.trim();
@@ -2454,6 +2573,7 @@ function Composer({
             <Icon name="microphone" size={18} />
           </Button>
         )}
+        {!editing && !replyTo && canSend && <IconButton icon="clock" label={t('later.sendTitle', 'Send later')} onClick={() => setTiming(true)} />}
         <Button
           type="button"
           size="icon-sm"
@@ -2467,6 +2587,7 @@ function Composer({
         </Button>
       </div>
       )}
+      {timing && <SendLaterDialog onPick={sendLater} onClose={() => setTiming(false)} />}
       <PollDialog t={t} open={blockDialog === 'poll'} onOpenChange={(o) => setBlockDialog(o ? 'poll' : null)} onSend={(block) => sendBlock(block)} />
       {blockDialog === 'record' && (
         <RecordDialog t={t} api={api} open onOpenChange={(o) => setBlockDialog(o ? 'record' : null)} onPick={(block) => sendBlock(block)} />
