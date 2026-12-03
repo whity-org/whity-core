@@ -4,15 +4,18 @@
  * A catalog's hourly rate (WHIT-1481, design section 44 §7.3, PQ.12): what an
  * hour costs in new proposals, who approved it and when, and the rates before
  * it. A person with `proposals:rates` types and approves a new one; proposals
- * already sent keep theirs. Working it out from costs and hours comes with P4.
+ * already sent keep theirs. People who may also read the books can work it out
+ * from costs and hours on its own page, where a suggested rate waits too.
  */
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
+import { ACCOUNTING_READ } from '@/lib/accounting/api';
 import { proposalsErrorText, type ProposalCatalog } from '@/lib/proposals/api';
 import { PROPOSALS_RATES, proposalDocumentsApi, type ProposalRate } from '@/lib/proposals/documents';
 import { useToast } from '@/lib/toast-context';
@@ -47,9 +50,16 @@ export function RateCard({ catalog }: { catalog: ProposalCatalog }) {
           <p className="text-sm text-muted-foreground">{t('proposals.rate.hint', 'What an hour costs the customer. New proposals use it; ones already sent keep theirs.')}</p>
         </div>
         {has(PROPOSALS_RATES) && rates.data !== null && (
-          <Button variant="outline" size="sm" onClick={() => setChanging(true)} data-testid="rate-change">
-            {current ? t('proposals.rate.change', 'Change the rate') : t('proposals.rate.set', 'Set the rate')}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {has(ACCOUNTING_READ) && (
+              <Button variant="outline" size="sm" asChild data-testid="rate-work-out">
+                <Link href={`/sales/settings/rates/${catalog.id}`}>{t('proposals.rate.workOut', 'Work it out')}</Link>
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setChanging(true)} data-testid="rate-change">
+              {current ? t('proposals.rate.change', 'Change the rate') : t('proposals.rate.set', 'Set the rate')}
+            </Button>
+          </div>
         )}
       </div>
       {rates.error ? (
@@ -75,6 +85,14 @@ export function RateCard({ catalog }: { catalog: ProposalCatalog }) {
             )}
           </p>
         </div>
+      )}
+      {rates.data?.proposed && has(PROPOSALS_RATES) && has(ACCOUNTING_READ) && (
+        <p className="rounded-md border border-dashed border-input p-3 text-sm" data-testid="rate-suggested">
+          {t('proposals.rate.suggestedHere', 'A new rate is suggested from the latest costs and hours.')}{' '}
+          <Link href={`/sales/settings/rates/${catalog.id}`} className="font-medium text-primary hover:underline">
+            {t('proposals.rate.lookAtIt', 'Look at it')}
+          </Link>
+        </p>
       )}
       {earlier.length > 0 && (
         <Collapsible>

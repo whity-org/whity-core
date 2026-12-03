@@ -23,6 +23,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
+import { proposalsInboxHref } from '@/lib/proposals/api';
 import { routingHref, routingMeta, type InboxItem } from '@/components/documents/routing-wire';
 
 /** At most this many rows show; the rest are "and N more". */
@@ -101,9 +102,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
               ? `/sales/deals/${encodeURIComponent(row.item.resource_id)}`
               : row.item.resource_type === 'contact' && row.item.resource_id
                 ? `/contacts/${encodeURIComponent(row.item.resource_id)}`
-            : meta === null
-              ? undefined
-              : routingHref(meta),
+            : (proposalsInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
       }];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

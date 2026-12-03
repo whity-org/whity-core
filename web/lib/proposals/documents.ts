@@ -19,6 +19,11 @@ export type ProposalContract = Schemas['ProposalContract'];
 export type ProposalRunningCost = Schemas['ProposalRunningCost'];
 export type ProposalEvidence = Schemas['ProposalEvidence'];
 export type ProposalRate = Schemas['ProposalRate'];
+export type ProposalRateWorking = Schemas['ProposalRateWorking'];
+export type ProposalRateMade = Schemas['ProposalRateMade'];
+export type ProposalCapacityEstimate = Schemas['ProposalCapacityEstimate'];
+export type ProposalCalibratedOption = Schemas['ProposalCalibratedOption'];
+export type ProposalHours = Schemas['ProposalHours'];
 export type ProposalTotals = Proposal['totals'];
 export type ProposalStatus = Proposal['status'];
 export type ProposalLanguage = Proposal['language'];
@@ -46,7 +51,19 @@ export interface Sent {
 
 export interface Rates {
   current: ProposalRate | null;
+  /** Worked out by the monthly look, waiting for a person. */
+  proposed: ProposalRate | null;
   history: ProposalRate[];
+}
+
+/** Typed instead of the logged hours; `minutes` is worked out by the server. */
+export type TypedEstimate = Omit<ProposalCapacityEstimate, 'minutes'>;
+
+/** Months as 2026-06; left out, the server takes the last six that ended. */
+export interface WorkingQuery {
+  from?: string;
+  to?: string;
+  estimate?: TypedEstimate | null;
 }
 
 const path = (id: number) => ({ params: { path: { id } } });
@@ -125,6 +142,28 @@ export const proposalDocumentsApi = {
   rates: async (catalogId: number) => read<Rates>(await api.GET('/api/v1/proposals/catalogs/{id}/rate', path(catalogId)), 'The hourly rate could not be loaded'),
   approveRate: async (catalogId: number, body: Schemas['ProposalRateRequest']) =>
     send<ProposalRate>(await api.POST('/api/v1/proposals/catalogs/{id}/rate', { ...path(catalogId), body }), 'The hourly rate could not be saved'),
+  working: async (catalogId: number, { estimate, ...months }: WorkingQuery) =>
+    read<ProposalRateWorking>(
+      await api.GET('/api/v1/proposals/catalogs/{id}/rate/working', { params: { path: { id: catalogId }, query: { ...months, ...(estimate ?? {}) } as never } }),
+      'The rate could not be worked out'
+    ),
+  saveRateSetup: async (catalogId: number, body: Schemas['ProposalRateSetupRequest']) =>
+    send<unknown>(await api.PATCH('/api/v1/proposals/catalogs/{id}/rate/setup', { ...path(catalogId), body }), 'It could not be saved'),
+  approveWorking: async (catalogId: number, body: Schemas['ProposalRateWorkingRequest']) =>
+    send<ProposalRate>(await api.POST('/api/v1/proposals/catalogs/{id}/rate/working', { ...path(catalogId), body }), 'The hourly rate could not be saved'),
+  rateMade: async (rateId: number) => read<ProposalRateMade>(await api.GET('/api/v1/proposals/rates/{id}/working', path(rateId)), 'It could not be loaded'),
+  approveSuggestedRate: async (rateId: number) =>
+    send<ProposalRate>(await api.POST('/api/v1/proposals/rates/{id}/approve', { ...path(rateId), body: {} as never }), 'The hourly rate could not be saved'),
+  dismissSuggestedRate: async (rateId: number) =>
+    send<unknown>(await api.POST('/api/v1/proposals/rates/{id}/dismiss', { ...path(rateId), body: {} as never }), 'It could not be turned down'),
+  calibration: async () => read<ProposalCalibratedOption[]>(await api.GET('/api/v1/proposals/calibration', {}), 'The finished work could not be loaded'),
+  acceptHours: async (optionId: number, minutes: number) =>
+    send<unknown>(await api.POST('/api/v1/proposals/calibration/{id}/accept', { ...path(optionId), body: { minutes } }), 'The usual hours could not be changed'),
+  dismissHours: async (optionId: number) =>
+    send<unknown>(await api.POST('/api/v1/proposals/calibration/{id}/dismiss', { ...path(optionId), body: {} as never }), 'It could not be saved'),
+  hours: async (id: number) => read<ProposalHours>(await api.GET('/api/v1/proposals/{id}/hours', path(id)), 'The hours could not be loaded'),
+  finish: async (id: number, itemId: number, finished: boolean) =>
+    send<ProposalHours>(await api.PATCH('/api/v1/proposals/{id}/hours/{itemId}', { params: { path: { id, itemId } }, body: { finished } }), 'It could not be saved'),
 };
 
 /**

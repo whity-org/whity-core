@@ -16,6 +16,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
+import { ProjectHours } from '@/components/proposals/project-hours';
 import { PriceSheet } from '@/components/proposals/price-sheet';
 import { ProposalStatusBadge, ProposalTotalsList, RunningCosts, OptionScope, useProposalStatusLabel } from '@/components/proposals/proposal-bits';
 import { ProposalBuilder } from '@/components/proposals/proposal-builder';
@@ -296,6 +297,7 @@ function ProposalRecord({
                 </p>
               </section>
             ))}
+            {(proposal.status === 'accepted' || proposal.status === 'partly_accepted') && <ProjectHours proposalId={proposal.id} canWrite={canWrite} />}
             <RunningCosts costs={proposal.running_costs} />
           </div>
           <aside className="space-y-4 rounded-lg border border-border p-5 lg:sticky lg:top-20">

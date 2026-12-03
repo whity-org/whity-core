@@ -85,6 +85,7 @@ import {
   type InboxSource,
   type InboxSourcesResponse,
 } from '@/components/documents/routing-wire';
+import { proposalsInboxHref } from '@/lib/proposals/api';
 
 /** The registry key routing registers under (`InboxSourceRegistry::CORE_DOCUMENT_ROUTING`). */
 const DOCUMENT_ROUTING_SOURCE = 'document_routing';
@@ -411,6 +412,12 @@ function WaitingForMe() {
             // The sales pipeline (WHIT-1456): a next step or an accepted quote opens its deal or contact.
             if ((row.resource_type === 'crm_deal' || row.resource_type === 'contact') && row.resource_id) {
               router.push(row.resource_type === 'crm_deal' ? `/sales/deals/${encodeURIComponent(row.resource_id)}` : `/contacts/${encodeURIComponent(row.resource_id)}`);
+              return;
+            }
+            // Suggested rates and usual hours for proposals (WHIT-1485).
+            const proposalsPage = proposalsInboxHref(row);
+            if (proposalsPage !== null) {
+              router.push(proposalsPage);
               return;
             }
             // C3: an agent's line held for you opens its chat, where you decide it.

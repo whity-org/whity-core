@@ -158,7 +158,7 @@ beforeEach(() => {
   permissions = ['proposals:read', 'proposals:write'];
   current = proposal();
   GET.mockImplementation(async (path: string) =>
-    path === '/api/v1/proposals/{id}' ? ok({ data: current }) : path === '/api/v1/proposals/catalogs/{id}' ? ok({ data: catalog }) : ok({ data: [] })
+    path === '/api/v1/proposals/{id}' ? ok({ data: current }) : path === '/api/v1/proposals/catalogs/{id}' ? ok({ data: catalog }) : path === '/api/v1/proposals/{id}/hours' ? ok({ data: { items: [], estimated_minutes: 0, logged_minutes: 0, finished: false } }) : ok({ data: [] })
   );
 });
 
