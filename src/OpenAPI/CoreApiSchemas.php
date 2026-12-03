@@ -7652,6 +7652,7 @@ final class CoreApiSchemas
                 ], ['emoji', 'count', 'mine'])],
                 'attachments' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatAttachment'), 'description' => 'Photos (an album when several), videos, files and voice (UC.10).'],
                 'block' => ['oneOf' => [SchemaBuilder::ref('ChatBlock'), ['type' => 'null']], 'description' => 'A poll, or a Whity record with its live status (UC.5).'],
+                'preview' => ['oneOf' => [SchemaBuilder::ref('ChatPreview'), ['type' => 'null']], 'description' => 'What the first link in the message is about.'],
                 'forwarded_from' => self::str(true) + ['description' => 'Forwarded from another chat: who wrote it there (UC.9).'],
                 'pinned' => self::bool(),
                 'edited' => self::bool(),
@@ -7674,6 +7675,25 @@ final class CoreApiSchemas
                 'event' => ['type' => ['object', 'null'], 'additionalProperties' => true],
                 'created_at' => self::str(true),
             ], ['id', 'chat_id', 'kind', 'body', 'status', 'created_at']),
+            'ChatPreview' => self::object([
+                'type' => ['type' => 'string', 'enum' => ['waiting', 'link', 'record'], 'description' => 'waiting: Whity is looking at the page. record: one of this Whity\'s own records, as it is now.'],
+                'can_remove' => self::bool() + ['description' => 'You may take the preview away and keep the link.'],
+                'url' => self::str() + ['description' => 'link: the address.'],
+                'title' => self::str() + ['description' => 'The page\'s title, or the record\'s.'],
+                'site' => self::str() + ['description' => 'link: the name of the site.'],
+                'picture' => self::str(true) + ['description' => 'link: where to read its picture, kept by Whity.'],
+                'record' => ['type' => 'string', 'enum' => \Whity\Core\Chat\ChatRecordLinks::KINDS, 'description' => 'record: what it is.'],
+                'id' => self::int(),
+                'href' => self::str() + ['description' => 'record: its page in the app.'],
+                'seen' => self::bool() + ['description' => 'record: false when it is gone or you may not see it; nothing more is said then.'],
+                'number' => self::str(true),
+                'who' => self::str(true) + ['description' => 'record: the customer, supplier or company.'],
+                'status' => self::str(true),
+                'overdue' => self::bool(),
+                'amount_minor' => ['type' => ['integer', 'null']],
+                'currency' => self::str(true),
+                'at' => self::str(true) + ['description' => 'record: when it is, was issued or is due.'],
+            ], ['type', 'can_remove']),
             'ChatChannelInfo' => self::object([
                 'topic' => self::str(),
                 'visibility' => ['type' => 'string', 'enum' => ['public', 'private'], 'description' => 'public: any staff member finds, reads and joins it.'],
@@ -7702,10 +7722,12 @@ final class CoreApiSchemas
                 'can_create' => self::bool() + ['description' => 'Whether you may make a channel.'],
                 'can_administer' => self::bool(),
                 'admins_only' => self::bool() + ['description' => 'Only admins make channels in this workspace.'],
-            ], ['data', 'can_create', 'can_administer', 'admins_only']),
+                'link_previews' => self::bool() + ['description' => 'Links in this workspace\'s chats show what they are about.'],
+            ], ['data', 'can_create', 'can_administer', 'admins_only', 'link_previews']),
             'ChatChannelSettingsRequest' => self::object([
                 'admins_only' => self::bool() + ['description' => 'True: only admins make channels. False: everyone does.'],
-            ], ['admins_only']),
+                'link_previews' => self::bool() + ['description' => 'Whether web links show their page\'s title and picture.'],
+            ], []),
             'ChatSections' => self::object([
                 'order' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Chat\ChatService::SECTIONS]],
                 'folded' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Chat\ChatService::SECTIONS]],
@@ -15250,6 +15272,20 @@ final class CoreApiSchemas
                 'tags' => ['chat'],
                 'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
             ]),
+            // Link previews (WHIT-1502).
+            self::ungatedRoute('DELETE', '/api/chat/messages/{id:\d+}/preview', [
+                'mcp' => $personOnly,
+                'summary' => 'Take away what shows under a message for its link',
+                'description' => 'Your own message, or one a program posted to a channel you look after. The link stays.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('The message', 'ChatMessageResponse'), 403 => self::errorResponse('Not your message')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/link-pictures/{hash:[0-9a-f]{64}}', [
+                'mcp' => $personOnly,
+                'summary' => 'The picture of a page somebody linked to',
+                'tags' => ['chat'],
+                'responses' => [200 => ['description' => 'The picture\'s bytes, with its type']] + $notFound + self::authErrors(),
+            ]),
             // Channels (design section 47 §5, WHIT-1496).
             self::ungatedRoute('GET', '/api/chat/channels', [
                 'mcp' => $personOnly,
@@ -15263,13 +15299,13 @@ final class CoreApiSchemas
             ]),
             self::ungatedRoute('PUT', '/api/chat/channels/settings', [
                 'mcp' => $personOnly,
-                'summary' => 'Choose who makes channels (admins)',
+                'summary' => 'Choose who makes channels, and whether links show previews (admins)',
                 'tags' => ['chat'],
                 'request' => 'ChatChannelSettingsRequest',
                 'responses' => [
                     200 => self::jsonResponse('Done', 'ChatDoneResponse'),
-                    403 => self::errorResponse('Only admins choose who makes channels'),
-                    422 => self::errorResponse('admins_only is true or false'),
+                    403 => self::errorResponse('Only admins change this'),
+                    422 => self::errorResponse('Each is true or false'),
                 ] + self::authErrors(),
             ]),
             self::ungatedRoute('POST', '/api/chat/chats/{id:\d+}/join', [

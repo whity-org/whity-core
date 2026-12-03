@@ -266,18 +266,22 @@ final class ChatApiHandler
         });
     }
 
-    /** Who makes channels: everyone, or admins only. */
+    /** For the workspace: who makes channels, and whether links show what they are about. */
     /** @param array<string, string> $params */
     public function channelSettings(Request $request, array $params = []): Response
     {
         return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
-            $adminsOnly = JsonBody::parsed($request)['admins_only'] ?? null;
-            if (!is_bool($adminsOnly)) {
-                return Response::error('admins_only is true or false.', 422);
+            $body = JsonBody::parsed($request);
+            $chosen = array_filter(
+                ['admins_only' => $body['admins_only'] ?? null, 'link_previews' => $body['link_previews'] ?? null],
+                static fn (mixed $on): bool => $on !== null,
+            );
+            if ($chosen === [] || array_filter($chosen, 'is_bool') !== $chosen) {
+                return Response::error('admins_only and link_previews are true or false.', 422);
             }
-            $this->theChannels()->setAdminsOnly($t, $v, $adminsOnly);
+            $this->theChannels()->choose($t, $v, $chosen['admins_only'] ?? null, $chosen['link_previews'] ?? null);
 
-            return Response::json(['data' => ['admins_only' => $adminsOnly]]);
+            return Response::json(['data' => $chosen]);
         });
     }
 
@@ -895,6 +899,32 @@ final class ChatApiHandler
                 'Cache-Control' => 'private, max-age=3600',
             ]);
         });
+    }
+
+    /**
+     * The picture of a page somebody linked to.
+     *
+     * @param array<string, string> $params
+     */
+    public function linkPicture(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
+            $picture = $this->chat->linkPicture($t, $v, (string) ($params['hash'] ?? ''));
+
+            return new Response(200, $picture['bytes'], [
+                'Content-Type' => $picture['type'],
+                'Content-Length' => (string) strlen($picture['bytes']),
+                'Content-Disposition' => 'inline',
+                'X-Content-Type-Options' => 'nosniff',
+                'Cache-Control' => 'private, max-age=86400',
+            ]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function removePreview(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => $this->chat->removePreview($t, $v, (int) ($params['id'] ?? 0))]));
     }
 
     /** @param array<string, string> $params */

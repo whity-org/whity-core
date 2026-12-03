@@ -59,7 +59,7 @@ final class ChatChannels
     /**
      * The channels the person can find, and what they may do about channels.
      *
-     * @return array{data: list<array<string, mixed>>, can_create: bool, can_administer: bool, admins_only: bool}
+     * @return array{data: list<array<string, mixed>>, can_create: bool, can_administer: bool, admins_only: bool, link_previews: bool}
      */
     public function browse(int $tenantId, ChatViewer $viewer, string $q, bool $archived): array
     {
@@ -72,6 +72,7 @@ final class ChatChannels
             'can_create' => $admin || !$adminsOnly,
             'can_administer' => $admin,
             'admins_only' => $adminsOnly,
+            'link_previews' => $this->linkPreviews($tenantId),
         ];
     }
 
@@ -207,12 +208,24 @@ final class ChatChannels
         }
     }
 
-    public function setAdminsOnly(int $tenantId, ChatViewer $viewer, bool $adminsOnly): void
+    /** What admins choose for the whole workspace's chat; null leaves a choice as it is. */
+    public function choose(int $tenantId, ChatViewer $viewer, ?bool $adminsOnly, ?bool $linkPreviews): void
     {
         if ($viewer->isAgent() || !$this->chat->isAdmin($tenantId, $viewer)) {
-            throw new ChatException('Only admins choose who makes channels.', 403);
+            throw new ChatException('Only admins change this for the workspace.', 403);
         }
-        $this->settings->set($tenantId, SettingsRegistry::CHAT_CHANNELS_ADMINS_ONLY, $adminsOnly ? 'true' : 'false');
+        foreach ([SettingsRegistry::CHAT_CHANNELS_ADMINS_ONLY => $adminsOnly, SettingsRegistry::CHAT_LINK_PREVIEWS => $linkPreviews] as $key => $on) {
+            if ($on !== null) {
+                $this->settings->set($tenantId, $key, $on ? 'true' : 'false');
+            }
+        }
+    }
+
+    private function linkPreviews(int $tenantId): bool
+    {
+        $key = SettingsRegistry::CHAT_LINK_PREVIEWS;
+
+        return ($this->settings->valuesFor($tenantId, [$key])[$key] ?? 'true') !== 'false';
     }
 
     private function adminsOnly(int $tenantId): bool

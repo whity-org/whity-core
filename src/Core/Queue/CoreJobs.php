@@ -248,9 +248,21 @@ final class CoreJobs
                     ]);
                 },
             ), false);
+            // WHIT-1502: looks at a link somebody sent in Chat. Internal: sending queues it.
+            $chatLinks = static fn (): \Whity\Core\Chat\ChatLinks => new \Whity\Core\Chat\ChatLinks(
+                $pdo,
+                new \Whity\Core\Settings\TenantSettingsRepository($pdo),
+                null,
+                $calendarQueue,
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+                \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal($calendarSettings, $_ENV, getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage', $calendarLogger),
+            );
+            $registry->register(\Whity\Core\Chat\ChatLinkJob::NAME, new \Whity\Core\Chat\ChatLinkJob(
+                static fn (): array => [$chatLinks(), new \Whity\Core\Chat\LinkPage(), new \Whity\Core\Chat\ChatRepository($pdo)]
+            ), false);
             // WHIT-1500: chat reminders and messages to send later. Internal: the scheduler queues it in a minute that has some.
             $registry->register(\Whity\Core\Chat\ChatLaterJob::NAME, new \Whity\Core\Chat\ChatLaterJob(
-                static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings): \Whity\Core\Chat\ChatLater {
+                static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings, $chatLinks): \Whity\Core\Chat\ChatLater {
                     $notices = new NotificationDispatcher(
                         new NotificationRepository($pdo),
                         $transports,
@@ -283,6 +295,7 @@ final class CoreJobs
                             $calendarLogger,
                         )),
                         isAdmin: static fn (int $tenantId, int $profileId): bool => $roles->hasPermissionForProfile($profileId, \Whity\Core\RBAC\CorePermissions::SETTINGS_WRITE, $tenantId),
+                        links: $chatLinks(),
                     );
 
                     return new \Whity\Core\Chat\ChatLater($pdo, $chat, $notices, $calendarLogger);

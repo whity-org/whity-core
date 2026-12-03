@@ -1009,6 +1009,9 @@ final class SettingsRegistry
     // Settings > Chat, so an OWN-SCREEN key. Per workspace.
     public const CHAT_CHANNELS_ADMINS_ONLY = 'chat.channels_admins_only';
 
+    // Whether links in Chat show what they are about (WHIT-1502). Also there.
+    public const CHAT_LINK_PREVIEWS = 'chat.link_previews';
+
     // A workspace's inventory settings (WHIT-1233, design 31 §3.2, register
     // IV.14-IV.16). Set on Inventory's own settings with inventory:settings, so
     // these are OWN-SCREEN keys. Per workspace only.
@@ -1127,6 +1130,7 @@ final class SettingsRegistry
         self::MESSAGING_WEBCHAT_GREETING,
         self::MESSAGING_INBOUND_EMAIL_ADDRESS,
         self::CHAT_CHANNELS_ADMINS_ONLY,
+        self::CHAT_LINK_PREVIEWS,
         self::INVENTORY_APPROVE_ADJUSTMENTS_ABOVE,
         self::INVENTORY_APPROVE_COUNTS_ABOVE,
         self::INVENTORY_ADJUSTMENT_ROUTE_TEMPLATE_ID,
@@ -1285,6 +1289,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_ENABLED,
         self::MESSAGING_WEBCHAT_ENABLED,
         self::CHAT_CHANNELS_ADMINS_ONLY,
+        self::CHAT_LINK_PREVIEWS,
         self::INVENTORY_TRANSFERS_ONE_STEP,
         self::INVENTORY_FEFO,
         self::MAINTENANCE_ACTIVE,
@@ -1717,6 +1722,7 @@ final class SettingsRegistry
         self::MESSAGING_WEBCHAT_GREETING => '',
         self::MESSAGING_INBOUND_EMAIL_ADDRESS => '',
         self::CHAT_CHANNELS_ADMINS_ONLY => 'false',
+        self::CHAT_LINK_PREVIEWS => 'true',
         self::INVENTORY_APPROVE_ADJUSTMENTS_ABOVE => '25',
         self::INVENTORY_APPROVE_COUNTS_ABOVE => '25',
         self::INVENTORY_ADJUSTMENT_ROUTE_TEMPLATE_ID => '0',
@@ -2269,6 +2275,7 @@ final class SettingsRegistry
                 : self::SIGNUP_ROUTE_TEMPLATE_ID . ' must be a route template id, or 0 for the default.',
             self::MESSAGING_WEBCHAT_ENABLED => self::validateBoolean($value, self::MESSAGING_WEBCHAT_ENABLED),
             self::CHAT_CHANNELS_ADMINS_ONLY => self::validateBoolean($value, self::CHAT_CHANNELS_ADMINS_ONLY),
+            self::CHAT_LINK_PREVIEWS => self::validateBoolean($value, self::CHAT_LINK_PREVIEWS),
             self::MESSAGING_WEBCHAT_GREETING => mb_strlen($value) <= 500
                 ? null
                 : self::MESSAGING_WEBCHAT_GREETING . ' must be 500 characters or fewer.',

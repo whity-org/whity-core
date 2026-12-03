@@ -139,6 +139,8 @@ export interface ChatMessage {
   reactions: ChatReaction[];
   attachments: ChatAttachment[];
   block: ChatBlock | null;
+  /** What its first link is about (WHIT-1502). */
+  preview?: ChatPreview | null;
   /** Forwarded from another chat: who wrote it there. */
   forwarded_from?: string | null;
   pinned: boolean;
@@ -149,6 +151,31 @@ export interface ChatMessage {
   /** On your own messages: the id this browser sent it with. */
   client_id?: string | null;
 }
+
+/** The kinds of Whity record a link in Chat shows as a card. */
+export type ChatRecordKind = 'document' | 'meeting' | 'contact' | 'deal' | 'lead' | 'quote' | 'proposal' | 'invoice' | 'bill' | 'item' | 'purchase_order';
+
+/** `seen: false`: gone, or not for this person; nothing more is said then. */
+export type ChatRecordPreview = { type: 'record'; record: ChatRecordKind; id: number; href: string; can_remove: boolean } & (
+  | { seen: false }
+  | {
+      seen: true;
+      title: string;
+      number: string | null;
+      who: string | null;
+      status: string | null;
+      overdue: boolean;
+      amount_minor: number | null;
+      currency: string | null;
+      at: string | null;
+    }
+);
+
+/** What the first link of a message is about (WHIT-1502). */
+export type ChatPreview =
+  | { type: 'waiting'; can_remove: boolean }
+  | { type: 'link'; url: string; title: string; site: string; picture: string | null; can_remove: boolean }
+  | ChatRecordPreview;
 
 /** The message a reply answers, quoted above it. */
 export interface ChatQuote {
@@ -272,6 +299,7 @@ export interface ChatChannelList {
   can_create: boolean;
   can_administer: boolean;
   admins_only: boolean;
+  link_previews: boolean;
 }
 
 export interface ChatSummary {

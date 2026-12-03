@@ -180,7 +180,8 @@ export function chatApi(api: ApiClient) {
     webhooks: (id: number) => call<ChatWebhook[]>(api, `/api/v1/chat/chats/${id}/webhooks`),
     addWebhook: (id: number, name: string) => call<ChatWebhookMade>(api, `/api/v1/chat/chats/${id}/webhooks`, json('POST', { name })),
     deleteWebhook: (id: number, webhook: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/webhooks/${webhook}`, { method: 'DELETE' }),
-    setChannelsAdminsOnly: (adminsOnly: boolean) => call<unknown>(api, '/api/v1/chat/channels/settings', json('PUT', { admins_only: adminsOnly })),
+    setForWorkspace: (choice: { admins_only?: boolean; link_previews?: boolean }) => call<unknown>(api, '/api/v1/chat/channels/settings', json('PUT', choice)),
+    removePreview: (messageId: number) => call<ChatMessage>(api, `/api/v1/chat/messages/${messageId}/preview`, { method: 'DELETE' }),
     read: (id: number, messageId: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/read`, json('POST', { message_id: messageId })),
     // WHIT-1077: no push for this chat while it is open in a focused window.
     focus: (id: number, focused: boolean) => call<unknown>(api, `/api/v1/chat/chats/${id}/focus`, json('POST', { focused })),

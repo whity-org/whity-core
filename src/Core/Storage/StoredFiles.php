@@ -41,7 +41,10 @@ final class StoredFiles
     /** WHIT-1480 (PQ.21): the scan of a proposal's phase signed on paper. */
     public const PROPOSAL_PAPER = 'proposal_paper';
 
-    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER];
+    /** WHIT-1502: the picture of a page somebody linked to in Chat. */
+    public const CHAT_LINK_PICTURE = 'chat_link_picture';
+
+    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER, self::CHAT_LINK_PICTURE];
 
     private const KEY_ENTROPY_BYTES = 16;
 
