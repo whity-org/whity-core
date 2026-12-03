@@ -152,7 +152,7 @@ final class FeedKeysApiHandler
         $existing = $this->keys->list($tenantId, $profileId, ($this->todayFor)($tenantId));
         $activeCount = count(array_filter($existing, static fn (array $k): bool => ($k['revoked_at'] ?? null) === null));
         if ($activeCount >= 25) {
-            return Response::error('You have reached the maximum of 25 active feed keys. Revoke an unused key before creating another.', 429);
+            return Response::error('You have reached the maximum of 25 active feed keys. Revoke an unused key before creating another.', 409);
         }
 
         $made = $this->keys->create($tenantId, $profileId, $name, $datasets, $expiry);
