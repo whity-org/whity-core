@@ -123,7 +123,7 @@ final class ChatPushNotifier
                 if ($this->isLooking($tenantId, $profileId, $chatId)) {
                     continue;
                 }
-                $mark = max((int) $member['last_read_message_id'], (int) $member['reads_after_message_id']);
+                $mark = ChatRepository::readMark($member);
                 $unread = max(1, $this->chats->unreadLines($tenantId, $chatId, $mark, $profileId));
                 // UC.8: a muted chat pushes nothing, except a mention, which reaches them through mute.
                 if (!$isMention && $this->chats->isMuted($tenantId, $chatId, $profileId)) {

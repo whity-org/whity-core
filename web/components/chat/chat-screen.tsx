@@ -45,8 +45,9 @@ import { ComposerBanner, DayLine, MessageBody, MessageItem, NewLine, PinnedBar, 
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } from './customer-chat';
-import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi } from './chat-api';
+import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi, type SearchAsked } from './chat-api';
 import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
+import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './keeping-up';
 import { ChatSectionList, isAgentChat } from './chat-sections';
 import { AddMemberDialog } from './add-member-dialog';
 import { NewChatDialog, type NewChatKind } from './new-chat-dialog';
@@ -56,6 +57,8 @@ import { useToast } from '@/lib/toast-context';
 import { NewTaskDialog } from '@/components/tasks/new-task-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 
+/** How far back opening a message looks for it. */
+const GO_BACK = 3000;
 const THREAD_MS = 5000;
 const LIST_MS = 15000;
 /** The safety net while live updates are on: agents in a worker can't send one. */
@@ -163,6 +166,11 @@ export function ChatScreen() {
   const selected = Number(params.get('c') ?? '') || null;
   // A customer conversation opened by address that isn't in the list (closed long ago).
   const kindHint = params.get('k') === 'customer' ? 'customer' : null;
+  // Threads and the search in every chat take the open chat's place (WHIT-1498).
+  const asView = params.get('view');
+  const view = selected === null && (asView === 'threads' || asView === 'search') ? asView : null;
+  const toMessage = Number(params.get('m') ?? '') || null;
+  const toThread = Number(params.get('t') ?? '') || null;
   const myId = Number((user as { profile_id?: number; id?: number } | null)?.profile_id ?? (user as { id?: number } | null)?.id ?? 0);
   const api = useMemo(() => chatApi(apiFetch), []);
 
@@ -171,6 +179,10 @@ export function ChatScreen() {
   const [listError, setListError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
+  const [threadsUnread, setThreadsUnread] = useState(0);
+  const [asked, setAsked] = useState<SearchAsked>(NOTHING_ASKED);
+  // Opened from Threads or the search: Back leads there, and the words found are marked.
+  const [cameFrom, setCameFrom] = useState<{ view: 'threads' | 'search'; chatId: number; words: string[] } | null>(null);
   const [starting, setStarting] = useState<NewChatKind | null>(null);
   const [browsing, setBrowsing] = useState(false);
   // The chat screen renders only in the browser (useSearchParams under Suspense), so the preference is read at once.
@@ -209,6 +221,7 @@ export function ChatScreen() {
       const inbox = await api.inbox();
       setItems(inbox.data);
       setCustomersOn(inbox.customers);
+      setThreadsUnread(inbox.threads?.unread ?? 0);
       setListError(null);
     } catch (e) {
       setListError(chatErrorText(e, ''));
@@ -222,6 +235,7 @@ export function ChatScreen() {
         if (!live) return;
         setItems(inbox.data);
         setCustomersOn(inbox.customers);
+        setThreadsUnread(inbox.threads?.unread ?? 0);
       },
       (e: unknown) => live && setListError(chatErrorText(e, ''))
     );
@@ -255,6 +269,39 @@ export function ChatScreen() {
     },
     [router]
   );
+
+  const show = useCallback(
+    (next: 'threads' | 'search') => {
+      setCameFrom(null);
+      router.replace(`/chat?view=${next}`, { scroll: false });
+    },
+    [router]
+  );
+  const openPlace = useCallback(
+    (place: ChatPlace) => {
+      if (view !== null) setCameFrom({ view, chatId: place.chatId, words: place.words ?? [] });
+      const where = new URLSearchParams({ c: String(place.chatId) });
+      if (place.customer) where.set('k', 'customer');
+      if (place.message !== undefined) where.set('m', String(place.message));
+      if (place.thread !== undefined) where.set('t', String(place.thread));
+      // Pushed, so the browser's Back returns to the list it came from.
+      router.push(`/chat?${where.toString()}`, { scroll: false });
+    },
+    [router, view]
+  );
+  const searchFor = useCallback(
+    (q: string) => {
+      setAsked({ ...NOTHING_ASKED, q });
+      // The words moved to the search; the list shows every chat again.
+      setQuery('');
+      show('search');
+    },
+    [show]
+  );
+  const back = () => {
+    if (cameFrom !== null && cameFrom.chatId === selected) show(cameFrom.view);
+    else open(null);
+  };
 
   useNewIntent('ask', ({ text, target }) => {
     if (target === undefined) return;
@@ -383,10 +430,18 @@ export function ChatScreen() {
         sections={sections}
         onSections={saveSections}
         onBrowse={() => setBrowsing(true)}
-        hidden={selected !== null}
+        view={view}
+        threadsUnread={threadsUnread}
+        onThreads={() => show('threads')}
+        onSearch={searchFor}
+        hidden={selected !== null || view !== null}
       />
-      <div className={cn('relative min-w-0 flex-1', selected === null ? 'hidden md:flex' : 'flex')}>
-        {selected !== null && currentKind === 'customer' ? (
+      <div className={cn('relative min-w-0 flex-1', selected === null && view === null ? 'hidden md:flex' : 'flex')}>
+        {view === 'threads' ? (
+          <ThreadsView api={api} onOpen={openPlace} onBack={() => open(null)} />
+        ) : view === 'search' ? (
+          <SearchEverywhere api={api} chats={items ?? []} asked={asked} onAsk={setAsked} onOpen={openPlace} onBack={() => open(null)} />
+        ) : selected !== null && currentKind === 'customer' ? (
           <CustomerChat
             key={selected}
             id={selected}
@@ -399,7 +454,7 @@ export function ChatScreen() {
             muted={current?.muted ?? false}
             onMute={(muted) => void mute(selected, muted)}
             onToggleDetails={toggleDetails}
-            onBack={() => open(null)}
+            onBack={back}
             onChanged={() => void loadList()}
             onRead={(messageId) => readCustomer(selected, messageId)}
           />
@@ -419,7 +474,10 @@ export function ChatScreen() {
             detailsOpen={detailsOpen}
             onToggleDetails={toggleDetails}
             initialDraft={askDraft?.chatId === selected ? askDraft.text : undefined}
-            onBack={() => open(null)}
+            toMessage={toMessage}
+            toThread={toThread}
+            found={cameFrom?.chatId === selected ? cameFrom.words : NO_WORDS}
+            onBack={back}
             onChanged={() => void loadList()}
           />
         ) : selected !== null ? (
@@ -515,6 +573,12 @@ function itemPreview(i: ChatInboxItem, t: TranslateFn): string {
   return t('list.teamWrote', '{name}: {text}', { name: m.author?.name.split(' ')[0] ?? t('list.team', 'Team'), text: m.body });
 }
 
+const NO_WORDS: string[] = [];
+
+/** A row of the chat list that isn't a chat. */
+const LIST_LINK =
+  'flex h-11 w-full items-center gap-2.5 border-s-[3px] border-transparent px-3.5 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-sm:h-12 max-sm:text-base';
+
 function ChatList({
   t,
   items,
@@ -531,6 +595,10 @@ function ChatList({
   sections,
   onSections,
   onBrowse,
+  view,
+  threadsUnread,
+  onThreads,
+  onSearch,
   hidden,
 }: {
   t: TranslateFn;
@@ -548,6 +616,11 @@ function ChatList({
   sections: ChatSections;
   onSections: (next: ChatSections) => void;
   onBrowse: () => void;
+  view: 'threads' | 'search' | null;
+  threadsUnread: number;
+  onThreads: () => void;
+  /** Search the messages of every chat for these words. */
+  onSearch: (q: string) => void;
   hidden: boolean;
 }) {
   // Looking for something, or at one kind of chat: one list, so nothing hides in a folded section.
@@ -575,7 +648,7 @@ function ChatList({
         <SearchField
           value={query}
           onValueChange={onQuery}
-          onSearch={onQuery}
+          onSearch={onSearch}
           label={t('list.search', 'Search chats')}
           clearLabel={t('list.clear', 'Clear search')}
           placeholder={t('list.search', 'Search chats')}
@@ -600,6 +673,27 @@ function ChatList({
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        {query.trim() !== '' ? (
+          <button type="button" onClick={() => onSearch(query)} className={LIST_LINK}>
+            <Icon name="search" size={16} />
+            <span className="min-w-0 truncate">{t('find.for', 'Search messages for “{words}”', { words: query.trim() })}</span>
+          </button>
+        ) : (
+          tab === 'all' && (
+            <button type="button" onClick={onThreads} aria-current={view === 'threads' ? 'true' : undefined} className={cn(LIST_LINK, view === 'threads' && 'border-primary bg-primary-tint hover:bg-primary-tint')}>
+              <Icon name="comment" size={16} />
+              <span className={cn('flex-1', threadsUnread > 0 && 'font-semibold')}>{t('threads.title', 'Threads')}</span>
+              {threadsUnread > 0 && (
+                <span
+                  className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-normal text-primary-foreground"
+                  aria-label={t('list.unread', '{count} unread', { count: String(threadsUnread) })}
+                >
+                  {threadsUnread}
+                </span>
+              )}
+            </button>
+          )
+        )}
         {items === null ? (
           <div className="grid gap-2 p-3" aria-busy="true">
             {[0, 1, 2, 3].map((i) => (
@@ -772,6 +866,9 @@ function OpenChat({
   detailsOpen,
   onToggleDetails,
   initialDraft,
+  toMessage,
+  toThread,
+  found,
   onBack,
   onChanged,
 }: {
@@ -790,6 +887,11 @@ function OpenChat({
   onToggleDetails: () => void;
   /** Words to start the message box with (⌘K `/ask`). */
   initialDraft?: string;
+  /** Open at this message, or with this thread beside the chat (WHIT-1498). */
+  toMessage: number | null;
+  toThread: number | null;
+  /** Words to mark in that message. */
+  found: string[];
   onBack: () => void;
   onChanged: () => void;
 }) {
@@ -804,10 +906,10 @@ function OpenChat({
   const [readMarks, setReadMarks] = useState<ChatReadMark[]>([]);
   const [typing, setTyping] = useState<string[]>([]);
   const [pins, setPins] = useState<ChatMessage[]>([]);
-  const [side, setSide] = useState<Side>(detailsOpen ? { kind: 'details' } : null);
+  const [side, setSide] = useState<Side>(toThread !== null ? { kind: 'thread', rootId: toThread } : detailsOpen ? { kind: 'details' } : null);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
-  const [highlight, setHighlight] = useState<{ id: number; words: string } | null>(null);
+  const [highlight, setHighlight] = useState<{ id: number; words: string[] } | null>(null);
   // UC.9: Forward to another chat, and Turn into a task through Taskaat.
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
   const [tasking, setTasking] = useState<ChatMessage | null>(null);
@@ -821,6 +923,8 @@ function OpenChat({
   const isActive = useIsActive();
   const lastId = useRef(0);
   const readMark = useRef(0);
+  // Marked unread: what is on screen isn't read again until the chat is opened again.
+  const keptUnread = useRef(false);
   const since = useRef<string | null>(null);
 
   const merge = useCallback((incoming: ChatMessage[]) => {
@@ -926,7 +1030,7 @@ function OpenChat({
 
   // Mark what is on screen as read.
   useEffect(() => {
-    if (lastId.current > readMark.current && chat && chat.my_member_id !== null) {
+    if (lastId.current > readMark.current && chat && chat.my_member_id !== null && !keptUnread.current) {
       readMark.current = lastId.current;
       void api.read(chatId, lastId.current).then(onChanged, () => undefined);
     }
@@ -955,30 +1059,42 @@ function OpenChat({
 
   // Scroll to a message in place (a quote, a pin, a search result), loading earlier pages when it is further back.
   const goTo = useCallback(
-    async (id: number, words = '') => {
+    async (id: number, words: string[] = NO_WORDS) => {
       setHighlight({ id, words });
-      let have = messages;
-      for (let i = 0; i < 10 && !have.some((m) => m.id === id) && have.length > 0; i++) {
+      let first = messages[0]?.id;
+      const older: ChatMessage[] = [];
+      while (first !== undefined && first > id && older.length < GO_BACK) {
         try {
-          const page = await api.before(chatId, have[0].id);
+          const page = await api.before(chatId, first, 100);
           if (page.length === 0) {
             setEarlier(false);
             break;
           }
-          have = [...page, ...have];
-          merge(page);
+          older.unshift(...page);
+          first = page[0].id;
         } catch {
           break;
         }
       }
-      window.requestAnimationFrame(() => document.getElementById(`chat-msg-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+      // The thread scrolls to it once it is drawn.
+      merge(older);
     },
     [api, chatId, merge, messages]
   );
 
+  // Opened at a message: once the chat is here.
+  const went = useRef(false);
+  const ready = chat !== null;
+  useEffect(() => {
+    if (!ready || went.current || toMessage === null || toThread !== null) return;
+    went.current = true;
+    void goTo(toMessage, found);
+  }, [ready, toMessage, toThread, found, goTo]);
+
   const info = chat?.channel_info ?? null;
   const canPost = chat === null || canPostIn(chat);
   const canReply = chat === null || canReplyIn(chat);
+  const joined = chat !== null && chat.my_member_id !== null;
   const layout: ChatLayout = chosenLayout === 'auto' ? (info !== null ? 'rows' : 'bubbles') : chosenLayout;
 
   const actions: MessageActions = useMemo(
@@ -1016,9 +1132,19 @@ function OpenChat({
         : undefined,
       onQuote: (id) => void goTo(id),
       onForward: (m) => setForwarding(m),
+      onUnread: joined
+        ? (m) => {
+            keptUnread.current = true;
+            setNewFrom(m.id);
+            api.markUnread(m.id).then(onChanged, (e: unknown) => {
+              keptUnread.current = false;
+              setNotice(chatErrorText(e, ''));
+            });
+          }
+        : undefined,
       onTask: canTask ? (m) => setTasking(m) : undefined,
     }),
-    [api, replace, goTo, canTask, canPost, canReply]
+    [api, replace, goTo, canTask, canPost, canReply, joined, onChanged]
   );
 
   if (error !== null) {
@@ -1204,6 +1330,9 @@ function OpenChat({
           api={api}
           chat={chat}
           rootId={side.rootId}
+          toReply={side.rootId === toThread ? toMessage : null}
+          found={found}
+          onRead={onChanged}
           myId={myId}
           layout={layout}
           readMarks={readMarks}
@@ -1215,7 +1344,7 @@ function OpenChat({
         />
       )}
       {side?.kind === 'search' && (
-        <SearchPane t={t} api={api} chat={chat} people={people} onOpen={(id, words) => void goTo(id, words)} onClose={() => setSide(null)} />
+        <SearchPane t={t} api={api} chat={chat} people={people} onOpen={(id, words) => void goTo(id, words.split(/\s+/))} onClose={() => setSide(null)} />
       )}
       {forwarding !== null && (
         <ForwardDialog
@@ -1243,7 +1372,7 @@ function OpenChat({
             text: tasking.body,
             name: tasking.author?.name ?? '',
             chat: chat.title,
-            link: `${window.location.origin}/chat?c=${chat.id}`,
+            link: `${window.location.origin}/chat?c=${chat.id}&m=${tasking.id}${tasking.thread_root_id !== null && !tasking.in_chat ? `&t=${tasking.thread_root_id}` : ''}`,
           })}
           onClose={() => setTasking(null)}
           onCreated={() => {
@@ -1410,7 +1539,7 @@ function Thread({
   readMarks: ChatReadMark[];
   typing: string[];
   newFrom: number | null;
-  highlight: { id: number; words: string } | null;
+  highlight: { id: number; words: string[] } | null;
   actions: MessageActions;
   /** There are older messages to load. */
   earlier: boolean;
@@ -1444,6 +1573,17 @@ function Thread({
     shownFirst.current = firstId;
     fromBottom.current = el.scrollHeight - el.scrollTop;
   });
+
+  // Taken to a message: from here on this is where the reader is, not at the newest line.
+  const shownHighlight = useRef<typeof highlight>(null);
+  useEffect(() => {
+    if (highlight === null || shownHighlight.current === highlight) return;
+    const line = document.getElementById(`chat-msg-${highlight.id}`);
+    if (line === null) return;
+    shownHighlight.current = highlight;
+    atBottom.current = false;
+    line.scrollIntoView({ block: 'center' });
+  }, [highlight, messages]);
 
   const toLatest = useCallback(() => {
     atBottom.current = true;
@@ -1685,7 +1825,7 @@ function MessageRow({
   readMarks: ChatReadMark[];
   actions: MessageActions;
   inThread?: boolean;
-  highlight?: string;
+  highlight?: string[];
   continued?: boolean;
   continues?: boolean;
   onItsWay?: PendingLine['onItsWay'];
@@ -2333,6 +2473,9 @@ function ThreadPane({
   api,
   chat,
   rootId,
+  toReply,
+  found,
+  onRead,
   myId,
   layout,
   readMarks,
@@ -2344,6 +2487,11 @@ function ThreadPane({
   api: ChatApi;
   chat: ChatDetail;
   rootId: number;
+  /** Open at this reply, with the words found in it marked. */
+  toReply: number | null;
+  found: string[];
+  /** A followed thread was read: the list's count changed. */
+  onRead: () => void;
   myId: number;
   layout: ChatLayout;
   readMarks: ChatReadMark[];
@@ -2354,12 +2502,14 @@ function ThreadPane({
   const [root, setRoot] = useState<ChatMessage | null>(null);
   const [replies, setReplies] = useState<ChatMessage[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [following, setFollowing] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const thread = await api.thread(rootId);
       setRoot(thread.root);
       setReplies(thread.replies);
+      setFollowing(thread.following ?? false);
     } catch (e) {
       setNotice(chatErrorText(e, ''));
     }
@@ -2371,6 +2521,7 @@ function ThreadPane({
         if (!live) return;
         setRoot(thread.root);
         setReplies(thread.replies);
+        setFollowing(thread.following ?? false);
       },
       (e: unknown) => live && setNotice(chatErrorText(e, ''))
     );
@@ -2388,6 +2539,30 @@ function ThreadPane({
   );
   const myName = chat.members.find((m) => m.type === 'person' && m.profile_id === myId)?.name ?? '';
   const pending = usePendingLines(api, myId, myName, chat.id, rootId, replies);
+
+  // A followed thread is read as far as it is on screen.
+  const newestReply = replies[replies.length - 1]?.id ?? 0;
+  const readTo = useRef(0);
+  useEffect(() => {
+    if (!following || newestReply <= readTo.current) return;
+    readTo.current = newestReply;
+    void api.readThread(rootId, newestReply).then(onRead, () => undefined);
+  }, [api, rootId, following, newestReply, onRead]);
+
+  const went = useRef(false);
+  useEffect(() => {
+    if (toReply === null || went.current || root === null) return;
+    went.current = true;
+    document.getElementById(`chat-reply-${toReply}`)?.scrollIntoView({ block: 'center' });
+  }, [toReply, root]);
+
+  const follow = (next: boolean) => {
+    setFollowing(next);
+    api.followThread(rootId, next).then(onRead, (e: unknown) => {
+      setFollowing(!next);
+      setNotice(chatErrorText(e, ''));
+    });
+  };
 
   // In the thread, reactions and the rest change this pane's copy too.
   const local: MessageActions = {
@@ -2411,6 +2586,9 @@ function ThreadPane({
       ) : (
         <div className="-mx-4 -mt-4 -mb-4 flex flex-1 flex-col">
           <div className="grid gap-3 px-4 pt-4">
+            <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-12" onClick={() => follow(!following)}>
+              {following ? t('thread.unfollow', 'Stop following') : t('thread.follow', 'Follow this thread')}
+            </Button>
             <MessageRow t={t} api={api} message={root} chat={chat} myId={myId} layout={layout} readMarks={readMarks} actions={local} inThread onMessage={setRoot} onNotice={setNotice} />
             <div className="flex items-center gap-3 text-sm text-muted-foreground" role="separator">
               <span className="h-px flex-1 bg-border" />
@@ -2418,20 +2596,22 @@ function ThreadPane({
               <span className="h-px flex-1 bg-border" />
             </div>
             {replies.map((m) => (
-              <MessageRow
-                key={m.id}
-                t={t}
-                api={api}
-                message={m}
-                chat={chat}
-                myId={myId}
-                layout={layout}
-                readMarks={readMarks}
-                actions={local}
-                inThread
-                onMessage={(x) => setReplies((prev) => prev.map((y) => (y.id === x.id ? x : y)))}
-                onNotice={setNotice}
-              />
+              <div key={m.id} id={`chat-reply-${m.id}`}>
+                <MessageRow
+                  highlight={m.id === toReply ? found : undefined}
+                  t={t}
+                  api={api}
+                  message={m}
+                  chat={chat}
+                  myId={myId}
+                  layout={layout}
+                  readMarks={readMarks}
+                  actions={local}
+                  inThread
+                  onMessage={(x) => setReplies((prev) => prev.map((y) => (y.id === x.id ? x : y)))}
+                  onNotice={setNotice}
+                />
+              </div>
             ))}
             {pending.map((p) => (
               <MessageRow
@@ -2568,7 +2748,7 @@ function SearchPane({
                   <span className="font-medium text-foreground">{m.author?.name}</span>
                   {dateTime(m.created_at)}
                 </span>
-                <MessageBody text={m.body} mentions={m.mentions} highlight={words} />
+                <MessageBody text={m.body} mentions={m.mentions} highlight={words.split(/\s+/)} />
               </button>
             </li>
           ))}

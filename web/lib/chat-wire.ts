@@ -366,4 +366,35 @@ export interface ChatInbox {
   data: ChatInboxItem[];
   /** Whether customer conversations are in the list (messages.read). */
   customers: boolean;
+  /** Followed threads with new replies. */
+  threads?: { unread: number };
+}
+
+/** A message found by searching every chat (WHIT-1498). */
+export interface ChatFound {
+  id: number;
+  thread_root_id: number | null;
+  chat: { id: number; kind: 'team' | 'customer'; type?: string | null; title: string };
+  author: { name: string; agent: boolean };
+  body: string;
+  /** Each file's name, or what a voice message says. */
+  files: { kind: string; text: string }[];
+  created_at: string;
+}
+
+export interface ChatFoundPage {
+  data: ChatFound[];
+  /** The words that were looked for, without `from:`, `in:` and the rest. */
+  words: string[];
+  more: boolean;
+}
+
+/** A thread the person follows, with its last replies. */
+export interface ChatFollowedThread {
+  root: ChatMessage;
+  latest: ChatMessage[];
+  unread: number;
+  /** Asks for the threads after this one. */
+  cursor: number;
+  chat: { id: number; type: string; title: string };
 }

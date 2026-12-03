@@ -81,6 +81,14 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - **Link previews:** title, site name and picture, fetched by the server with the same address checks as webhooks. A person can remove one, and admins can turn them off. A link to a Whity record becomes a live card that shows each reader what they may see.
 - **Slash commands:** `/task`, `/remind`, `/poll`, `/away`, `/meet`, and those that plugins add (additive SDK contract).
 
+**Built in WHIT-1498** (search, Threads and Mark unread; notifications, status, save, remind and send later follow):
+
+- Search matches **inside words**, not whole words as PostgreSQL full text does: Arabic writes "the", "and" and "to" onto the next word, so whole-word search would miss "الطحين" for "طحين". An index of three-letter pieces (`pg_trgm`, migration 396) keeps it fast: 20 to 50 ms over 300,000 messages. Where a database user may not add `pg_trgm`, search works without it, more slowly.
+- It finds what opening the chats would show: chats you are in, from where you may read; public channels; customer conversations for those who may read them. Also file names and what voice messages say. Agents can't search.
+- The operators work in Arabic too: `من:` `في:` `قبل:` `بعد:` `فيه:ملف`. `after:` includes its day. Days are the person's own.
+- You follow a thread when you write in it, when someone answers your message, or when it or a reply mentions you. After **Stop following**, only writing in it or following it again brings it back.
+- **Mark unread** changes nothing for others: they still see the message as seen. It is for team chats; a customer conversation's state belongs to the team, not to one reader.
+
 ## 7. Calls, history and moving in (W6)
 
 - **Calls:** a Call button makes a meeting link through the workspace's meeting tool and posts it. Whity does not build its own calling.

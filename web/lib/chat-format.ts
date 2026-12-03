@@ -162,3 +162,47 @@ export function plainChatText(text: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+// ── Marking what search found (WHIT-1498) ────────────────────────────────────
+
+/** Letters search takes for one another, as `SearchText` on the server does. */
+const SAME_LETTER: Record<string, string> = { أ: 'ا', إ: 'ا', آ: 'ا', ٱ: 'ا', ة: 'ه', ى: 'ي' };
+
+/** The text as search compares it, and where each of its letters is in the text. */
+function folded(text: string): { text: string; at: number[] } {
+  let out = '';
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    // Vowel marks and the stretching line count for nothing.
+    if (/[\u064B-\u0652\u0670\u0640]/.test(c)) continue;
+    const digit = /[\u0660-\u0669]/.test(c) ? c.charCodeAt(0) - 0x660 : /[\u06F0-\u06F9]/.test(c) ? c.charCodeAt(0) - 0x6f0 : null;
+    const same = digit !== null ? String(digit) : (SAME_LETTER[c] ?? c.toLowerCase());
+    out += same;
+    for (let j = 0; j < same.length; j++) at.push(i);
+  }
+  at.push(text.length);
+  return { text: out, at };
+}
+
+/** Where the words are in the text, in order and not overlapping. */
+export function findWords(text: string, wanted: string[]): [number, number][] {
+  const needles = wanted.map((w) => folded(w.trim().replace(/\s+/g, ' ')).text).filter((w) => w !== '');
+  if (needles.length === 0) return [];
+  const hay = folded(text);
+  const token = new RegExp(needles.sort((a, b) => b.length - a.length).map(escapeRegExp).join('|'), 'gu');
+  const out: [number, number][] = [];
+  for (let m = token.exec(hay.text); m !== null; m = token.exec(hay.text)) {
+    out.push([hay.at[m.index], hay.at[m.index + m[0].length]]);
+  }
+  return out;
+}
+
+/** The part of a long text where the first of the words is. */
+export function snippetAround(text: string, wanted: string[], length = 240): string {
+  if (text.length <= length) return text;
+  const first = findWords(text, wanted)[0]?.[0] ?? 0;
+  const space = first < length / 2 ? 0 : text.indexOf(' ', first - 60) + 1;
+  const start = space > first ? first : space;
+  return `${start > 0 ? '… ' : ''}${text.slice(start, start + length).trimEnd()}${start + length < text.length ? ' …' : ''}`;
+}

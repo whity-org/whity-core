@@ -7828,7 +7828,37 @@ final class CoreApiSchemas
             'ChatThreadResponse' => self::dataEnvelope(self::object([
                 'root' => SchemaBuilder::ref('ChatMessage'),
                 'replies' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')],
-            ], ['root', 'replies'])),
+                'following' => self::bool() + ['description' => 'Whether it is in your Threads.'],
+            ], ['root', 'replies', 'following'])),
+            'ChatFollowRequest' => self::object(['following' => self::bool()], ['following']),
+            'ChatThreadListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => self::object([
+                    'root' => SchemaBuilder::ref('ChatMessage'),
+                    'latest' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage'), 'description' => 'The last two replies.'],
+                    'unread' => self::int() + ['description' => 'Replies from others you have not read.'],
+                    'cursor' => self::int(),
+                    'chat' => self::object(['id' => self::int(), 'type' => self::str(), 'title' => self::str()], ['id', 'type', 'title']),
+                ], ['root', 'latest', 'unread', 'cursor', 'chat'])],
+                'more' => self::bool(),
+            ], ['data', 'more']),
+            'ChatSearchResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'thread_root_id' => ['oneOf' => [self::int(), ['type' => 'null']]],
+                    'chat' => self::object([
+                        'id' => self::int(),
+                        'kind' => ['type' => 'string', 'enum' => ['team', 'customer']],
+                        'type' => self::str(true),
+                        'title' => self::str(),
+                    ], ['id', 'kind', 'title']),
+                    'author' => self::object(['name' => self::str(), 'agent' => self::bool()], ['name', 'agent']),
+                    'body' => self::str(),
+                    'files' => ['type' => 'array', 'items' => self::object(['kind' => self::str(), 'text' => self::str()], ['kind', 'text']), 'description' => 'text: the file\'s name, or what a voice message says.'],
+                    'created_at' => self::str(),
+                ], ['id', 'chat', 'author', 'body', 'files', 'created_at'])],
+                'words' => ['type' => 'array', 'items' => self::str(), 'description' => 'The words that were looked for, without from:, in: and the rest.'],
+                'more' => self::bool(),
+            ], ['data', 'words', 'more']),
             'ChatStateResponse' => self::dataEnvelope(self::object([
                 'messages' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage'), 'description' => 'New lines after `after`.'],
                 'changed' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage'), 'description' => 'Lines edited, deleted, reacted to, pinned or replied to since `since`.'],
@@ -7881,7 +7911,8 @@ final class CoreApiSchemas
             'ChatInboxResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatInboxItem')],
                 'customers' => self::bool() + ['description' => 'Whether the list includes customer conversations (messages.read).'],
-            ], ['data', 'customers']),
+                'threads' => self::object(['unread' => self::int() + ['description' => 'Threads you follow with new replies.']], ['unread']),
+            ], ['data', 'customers', 'threads']),
             'ChatForwardRequest' => self::object([
                 'chat_id' => self::int() + ['description' => 'The chat to forward to; you must be in it.'],
             ], ['chat_id']),
@@ -14946,6 +14977,57 @@ final class CoreApiSchemas
                     409 => self::errorResponse('There is already a channel with that name'),
                     422 => self::errorResponse('No name, someone who is not in this workspace, or an agent that does not work for you'),
                 ] + self::authErrors(),
+            ]),
+            // Keeping up (design section 47 §6, WHIT-1498).
+            self::ungatedRoute('GET', '/api/chat/search', [
+                'mcp' => $personOnly,
+                'summary' => 'Search the messages of every chat you can read',
+                'description' => 'Words match in the message, its file names and voice transcripts; Arabic matches with or without vowel marks. '
+                    . 'q also takes from:, in:, before:, after: and has:file, and "exact words" in quotes.',
+                'tags' => ['chat'],
+                'parameters' => [
+                    self::queryParam('q', 'string', 'Words to find'),
+                    self::queryParam('from', 'integer', 'Only messages this person wrote'),
+                    self::queryParam('in', 'integer', 'Only this chat'),
+                    self::queryParam('before', 'string', 'Before this day (YYYY-MM-DD)'),
+                    self::queryParam('after', 'string', 'From this day on (YYYY-MM-DD)'),
+                    self::queryParam('has', 'string', 'file: only messages with a photo, video, file or voice message'),
+                    self::queryParam('tz', 'string', 'The time zone the days are in, like Asia/Amman. UTC without it'),
+                    self::queryParam('cursor', 'integer', 'The last message id you have, for the next ones'),
+                ],
+                'responses' => [200 => self::jsonResponse('Matching messages, newest first', 'ChatSearchResponse'), 422 => self::errorResponse('A date that can\'t be read')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/threads', [
+                'mcp' => $personOnly,
+                'summary' => 'The threads you follow, in all your chats',
+                'description' => 'You follow a thread you wrote in, one under your message and one you were mentioned in, until you stop.',
+                'tags' => ['chat'],
+                'parameters' => [
+                    self::queryParam('unread', 'string', '1 for those with new replies only'),
+                    self::queryParam('cursor', 'integer', 'The cursor of the last thread you have, for the next ones'),
+                ],
+                'responses' => [200 => self::jsonResponse('Threads, latest reply first', 'ChatThreadListResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/messages/{id:\d+}/follow', [
+                'mcp' => $personOnly,
+                'summary' => 'Follow a message\'s thread, or stop following it',
+                'tags' => ['chat'],
+                'request' => 'ChatFollowRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/messages/{id:\d+}/thread-read', [
+                'mcp' => $personOnly,
+                'summary' => 'Say how far you have read a thread you follow',
+                'tags' => ['chat'],
+                'request' => 'ChatReadRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/messages/{id:\d+}/unread', [
+                'mcp' => $personOnly,
+                'summary' => 'Mark a chat unread from this message on, for yourself',
+                'description' => 'Others still see the messages as seen. Reading the chat again clears it.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
             ]),
             // Channels (design section 47 §5, WHIT-1496).
             self::ungatedRoute('GET', '/api/chat/channels', [

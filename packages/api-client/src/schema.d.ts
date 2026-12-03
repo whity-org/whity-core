@@ -4731,6 +4731,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/messages/{id}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Follow a message's thread, or stop following it */
+        put: operations["put_api_v1_chat_messages_id_follow"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/messages/{id}/forward": {
         parameters: {
             query?: never;
@@ -4799,6 +4816,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/messages/{id}/thread-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say how far you have read a thread you follow */
+        post: operations["post_api_v1_chat_messages_id_thread_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat/messages/{id}/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a chat unread from this message on, for yourself
+         * @description Others still see the messages as seen. Reading the chat again clears it.
+         */
+        post: operations["post_api_v1_chat_messages_id_unread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/messages/{id}/vote": {
         parameters: {
             query?: never;
@@ -4843,6 +4897,46 @@ export interface paths {
         };
         /** Find a booking or a document to put in a message */
         get: operations["get_api_v1_chat_records"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the messages of every chat you can read
+         * @description Words match in the message, its file names and voice transcripts; Arabic matches with or without vowel marks. q also takes from:, in:, before:, after: and has:file, and "exact words" in quotes.
+         */
+        get: operations["get_api_v1_chat_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The threads you follow, in all your chats
+         * @description You follow a thread you wrote in, one under your message and one you were mentioned in, until you stop.
+         */
+        get: operations["get_api_v1_chat_threads"];
         put?: never;
         post?: never;
         delete?: never;
@@ -22140,6 +22234,9 @@ export interface components {
             /** @description True while the chat is open in a focused window; false when it stops. */
             focused?: boolean;
         };
+        ChatFollowRequest: {
+            following: boolean;
+        };
         ChatForwardRequest: {
             /** @description The chat to forward to; you must be in it. */
             chat_id: number;
@@ -22183,6 +22280,10 @@ export interface components {
             data: components["schemas"]["ChatInboxItem"][];
             /** @description Whether the list includes customer conversations (messages.read). */
             customers: boolean;
+            threads: {
+                /** @description Threads you follow with new replies. */
+                unread: number;
+            };
         };
         ChatLink: {
             /** @enum {string} */
@@ -22386,6 +22487,33 @@ export interface components {
         ChatRecordsResponse: {
             data: components["schemas"]["ChatBlock"][];
         };
+        ChatSearchResponse: {
+            data: {
+                id: number;
+                thread_root_id?: number | null;
+                chat: {
+                    id: number;
+                    /** @enum {string} */
+                    kind: "team" | "customer";
+                    type?: string | null;
+                    title: string;
+                };
+                author: {
+                    name: string;
+                    agent: boolean;
+                };
+                body: string;
+                /** @description text: the file's name, or what a voice message says. */
+                files: {
+                    kind: string;
+                    text: string;
+                }[];
+                created_at: string;
+            }[];
+            /** @description The words that were looked for, without from:, in: and the rest. */
+            words: string[];
+            more: boolean;
+        };
         ChatSections: {
             order: ("starred" | "channels" | "direct" | "customers" | "agents")[];
             folded: ("starred" | "channels" | "direct" | "customers" | "agents")[];
@@ -22415,10 +22543,28 @@ export interface components {
                 now?: string | null;
             };
         };
+        ChatThreadListResponse: {
+            data: {
+                root: components["schemas"]["ChatMessage"];
+                /** @description The last two replies. */
+                latest: components["schemas"]["ChatMessage"][];
+                /** @description Replies from others you have not read. */
+                unread: number;
+                cursor: number;
+                chat: {
+                    id: number;
+                    type: string;
+                    title: string;
+                };
+            }[];
+            more: boolean;
+        };
         ChatThreadResponse: {
             data: {
                 root: components["schemas"]["ChatMessage"];
                 replies: components["schemas"]["ChatMessage"][];
+                /** @description Whether it is in your Threads. */
+                following: boolean;
             };
         };
         ChatTranscriptRequest: {
@@ -59670,6 +59816,86 @@ export interface operations {
             };
         };
     };
+    put_api_v1_chat_messages_id_follow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatFollowRequest"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chat not found, or you are not in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_chat_messages_id_forward: {
         parameters: {
             query?: never;
@@ -59977,6 +60203,153 @@ export interface operations {
             };
         };
     };
+    post_api_v1_chat_messages_id_thread_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chat not found, or you are not in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_chat_messages_id_unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatDoneResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chat not found, or you are not in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_chat_messages_id_vote: {
         parameters: {
             query?: never;
@@ -60230,6 +60603,167 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatRecordsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_chat_search: {
+        parameters: {
+            query?: {
+                /** @description Words to find */
+                q?: string;
+                /** @description Only messages this person wrote */
+                from?: number;
+                /** @description Only this chat */
+                in?: number;
+                /** @description Before this day (YYYY-MM-DD) */
+                before?: string;
+                /** @description From this day on (YYYY-MM-DD) */
+                after?: string;
+                /** @description file: only messages with a photo, video, file or voice message */
+                has?: string;
+                /** @description The time zone the days are in, like Asia/Amman. UTC without it */
+                tz?: string;
+                /** @description The last message id you have, for the next ones */
+                cursor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching messages, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSearchResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A date that can't be read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_chat_threads: {
+        parameters: {
+            query?: {
+                /** @description 1 for those with new replies only */
+                unread?: string;
+                /** @description The cursor of the last thread you have, for the next ones */
+                cursor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Threads, latest reply first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatThreadListResponse"];
                 };
             };
             /** @description Missing or invalid authentication */

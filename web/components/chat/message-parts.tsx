@@ -28,7 +28,7 @@ import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
-import { parseChatBlocks, parseChatInline, plainChatText, type ChatInline } from '@/lib/chat-format';
+import { findWords, parseChatBlocks, parseChatInline, plainChatText, type ChatInline } from '@/lib/chat-format';
 import type { ChatLayout, ChatMention, ChatMessage, ChatReadMark } from '@/lib/chat-wire';
 import { MessageAttachments, attachmentsLine } from './attachments';
 import { MessageBlock } from './blocks';
@@ -65,45 +65,49 @@ export interface MessageActions {
   onTask?: (m: ChatMessage) => void;
   /** Vote in a poll (UC.5); absent where nobody can vote (a preview). */
   onVote?: (m: ChatMessage, choices: number[]) => void;
+  /** Mark the chat unread from here (WHIT-1498); absent where there is no read mark. */
+  onUnread?: (m: ChatMessage) => void;
   /** Reading without writing: a channel not joined, or an archived one. */
   readOnly?: boolean;
 }
 
-/** Searched words, marked. */
-function Marked({ text, term }: { text: string; term: string }) {
-  if (term === '') return text;
-  const parts = text.split(new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
-  return parts.map((p, i) =>
-    p.toLowerCase() === term.toLowerCase() ? (
-      <mark key={i} className="rounded-control-sm bg-warning-tint text-foreground">
-        {p}
+/** Searched words, marked where search found them. */
+export function Marked({ text, words }: { text: string; words: string[] }) {
+  const out: ReactNode[] = [];
+  let from = 0;
+  for (const [start, end] of findWords(text, words)) {
+    out.push(text.slice(from, start));
+    out.push(
+      <mark key={start} className="rounded-control-sm bg-warning-tint text-foreground">
+        {text.slice(start, end)}
       </mark>
-    ) : (
-      p
-    )
-  );
+    );
+    from = end;
+  }
+  out.push(text.slice(from));
+  return out;
 }
 
 /** `links`: where each #channel in the text leads, by its words in lower case. */
-function Inline({ nodes, term, links }: { nodes: ChatInline[]; term: string; links: Map<string, string> }) {
+function Inline({ nodes, words, links }: { nodes: ChatInline[]; words: string[]; links: Map<string, string> }) {
   return nodes.map((n, i) => {
     switch (n.type) {
       case 'text':
         return (
           <span key={i}>
-            <Marked text={n.text} term={term} />
+            <Marked text={n.text} words={words} />
           </span>
         );
       case 'code':
         return (
           <code key={i} dir="ltr" className="rounded-control-sm bg-muted px-1 py-px font-mono text-sm">
-            <Marked text={n.text} term={term} />
+            <Marked text={n.text} words={words} />
           </code>
         );
       case 'link':
         return (
           <a key={i} dir="ltr" href={n.href} target="_blank" rel="noopener noreferrer" className="[overflow-wrap:anywhere] text-primary underline underline-offset-2">
-            <Marked text={n.href} term={term} />
+            <Marked text={n.href} words={words} />
           </a>
         );
       case 'mention': {
@@ -124,30 +128,32 @@ function Inline({ nodes, term, links }: { nodes: ChatInline[]; term: string; lin
       case 'bold':
         return (
           <strong key={i} className="font-semibold">
-            <Inline nodes={n.children} term={term} links={links} />
+            <Inline nodes={n.children} words={words} links={links} />
           </strong>
         );
       case 'italic':
         return (
           <em key={i}>
-            <Inline nodes={n.children} term={term} links={links} />
+            <Inline nodes={n.children} words={words} links={links} />
           </em>
         );
       case 'strike':
         return (
           <s key={i}>
-            <Inline nodes={n.children} term={term} links={links} />
+            <Inline nodes={n.children} words={words} links={links} />
           </s>
         );
     }
   });
 }
 
+const NO_WORDS: string[] = [];
+
 /**
  * The text as its writer marked it (bold, code, lists, web addresses), with the
  * people and agents it mentions in the main colour and searched words marked.
  */
-export function MessageBody({ text, mentions, highlight }: { text: string; mentions: ChatMention[]; highlight?: string }) {
+export function MessageBody({ text, mentions, highlight = NO_WORDS }: { text: string; mentions: ChatMention[]; highlight?: string[] }) {
   const blocks = useMemo(() => {
     const names = mentions.map((m) => `${m.type === 'channel' ? '#' : '@'}${m.name}`);
     return parseChatBlocks(text).map((b) => {
@@ -157,14 +163,13 @@ export function MessageBody({ text, mentions, highlight }: { text: string; menti
     });
   }, [text, mentions]);
   const links = useMemo(() => new Map(mentions.flatMap((m): [string, string][] => (m.type === 'channel' ? [[`#${m.name}`.toLowerCase(), `/chat?c=${m.id}`]] : []))), [mentions]);
-  const term = highlight?.trim() ?? '';
   const size = 'text-base max-sm:text-lg';
   return blocks.map((b, i) => {
     switch (b.type) {
       case 'code':
         return (
           <pre key={i} dir="ltr" className="my-1 max-w-full overflow-x-auto rounded-control border border-border bg-muted px-3 py-2 text-start font-mono text-sm">
-            <Marked text={b.text} term={term} />
+            <Marked text={b.text} words={highlight} />
           </pre>
         );
       case 'list':
@@ -172,7 +177,7 @@ export function MessageBody({ text, mentions, highlight }: { text: string; menti
           <ul key={i} dir="auto" className={cn('list-disc ps-5 text-start break-words', size)}>
             {b.items.map((nodes, j) => (
               <li key={j}>
-                <Inline nodes={nodes} term={term} links={links} />
+                <Inline nodes={nodes} words={highlight} links={links} />
               </li>
             ))}
           </ul>
@@ -180,13 +185,13 @@ export function MessageBody({ text, mentions, highlight }: { text: string; menti
       case 'quote':
         return (
           <blockquote key={i} dir="auto" className={cn('border-s-[3px] border-input ps-2.5 text-start whitespace-pre-wrap break-words text-muted-foreground', size)}>
-            <Inline nodes={b.nodes} term={term} links={links} />
+            <Inline nodes={b.nodes} words={highlight} links={links} />
           </blockquote>
         );
       default:
         return (
           <p key={i} dir="auto" className={cn('text-start whitespace-pre-wrap break-words', size)}>
-            <Inline nodes={b.nodes} term={term} links={links} />
+            <Inline nodes={b.nodes} words={highlight} links={links} />
           </p>
         );
     }
@@ -355,6 +360,12 @@ function ActionBar({
             <Icon name="copy" size={16} />
             {t('msg.copy', 'Copy text')}
           </DropdownMenuItem>
+          {actions.onUnread && !inThread && (
+            <DropdownMenuItem onSelect={() => actions.onUnread!(message)}>
+              <Icon name="mail" size={16} />
+              {t('msg.unread', 'Mark unread')}
+            </DropdownMenuItem>
+          )}
           {actions.onForward && (
             <DropdownMenuItem onSelect={() => actions.onForward!(message)}>
               <Icon name="send" size={16} />
@@ -426,7 +437,7 @@ export function MessageItem({
   readMarks: ChatReadMark[];
   actions: MessageActions;
   inThread?: boolean;
-  highlight?: string;
+  highlight?: string[];
   /** The Agent tag, for an agent's message. */
   agentTag?: ReactNode;
   /** "for Amro", for an agent's message. */
@@ -443,6 +454,8 @@ export function MessageItem({
   const author = message.author;
   const isAgent = author?.type === 'agent';
   const mine = !isAgent && author?.type === 'person' && author.profile_id === myId;
+  // Your own message is never unread to you.
+  const menu = mine ? { ...actions, onUnread: undefined } : actions;
   const sentAt = time(message.created_at);
   const bubbles = layout === 'bubbles';
   const deleted = message.deleted;
@@ -450,7 +463,7 @@ export function MessageItem({
   const [sheet, setSheet] = useState(false);
   const inert = deleted || onItsWay !== undefined || actions.readOnly === true;
   const touch = useTouchActions(() => !inert && setSheet(true), () => !inert && actions.onReply(message));
-  const sheetEl = !inert && <ActionSheet t={t} open={sheet} onOpenChange={setSheet} message={message} actions={actions} inThread={inThread} />;
+  const sheetEl = !inert && <ActionSheet t={t} open={sheet} onOpenChange={setSheet} message={message} actions={menu} inThread={inThread} />;
 
   const body = deleted ? (
     <p className="flex items-center gap-1.5 text-muted-foreground italic">
@@ -522,7 +535,7 @@ export function MessageItem({
     <ActionBar
       t={t}
       message={message}
-      actions={actions}
+      actions={menu}
       inThread={inThread}
       className={cn(
         // Hover, or keyboard focus inside the message; a click leaves no bar behind.
@@ -724,6 +737,12 @@ function ActionSheet({
             <Icon name="copy" size={20} />
             {t('msg.copy', 'Copy text')}
           </button>
+          {actions.onUnread && !inThread && (
+            <button type="button" className={row} onClick={() => run(() => actions.onUnread!(message))}>
+              <Icon name="mail" size={20} />
+              {t('msg.unread', 'Mark unread')}
+            </button>
+          )}
           {actions.onTask && (
             <button type="button" className={row} onClick={() => run(() => actions.onTask!(message))}>
               <Icon name="list-todo" size={20} />

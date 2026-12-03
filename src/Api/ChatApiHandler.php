@@ -13,7 +13,9 @@ use Whity\Core\Chat\CustomerBlocks;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
+use Whity\Core\Chat\ChatSearch;
 use Whity\Core\Chat\ChatService;
+use Whity\Core\Chat\ChatThreads;
 use Whity\Core\Chat\ChatViewer;
 use Whity\Core\Request;
 use Whity\Core\RBAC\CorePermissions;
@@ -50,7 +52,80 @@ final class ChatApiHandler
         private readonly ?MessagingService $messaging = null,
         private readonly ?RealtimeHub $live = null,
         private readonly ?ChatChannels $channels = null,
+        private readonly ?ChatSearch $everywhere = null,
+        private readonly ?ChatThreads $threads = null,
     ) {
+    }
+
+    // ── Keeping up (section 47 §6, WHIT-1498) ────────────────────────────────
+
+    /**
+     * Search every chat the caller can read.
+     *
+     * @param array<string, string> $params
+     */
+    public function searchEverywhere(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            $q = MessagesApiHandler::query($request);
+            $found = $this->everywhere?->find($t, $v, $this->readsCustomers($t, $v), [
+                'q' => (string) ($q['q'] ?? ''),
+                'from' => self::positiveInt($q['from'] ?? null),
+                'in' => self::positiveInt($q['in'] ?? null),
+                'before' => (string) ($q['before'] ?? ''),
+                'after' => (string) ($q['after'] ?? ''),
+                'file' => ($q['has'] ?? '') === 'file',
+                'tz' => (string) ($q['tz'] ?? ''),
+                'cursor' => self::positiveInt($q['cursor'] ?? null),
+            ]);
+
+            return Response::json($found ?? ['data' => [], 'words' => [], 'more' => false]);
+        });
+    }
+
+    /**
+     * The threads the caller follows.
+     *
+     * @param array<string, string> $params
+     */
+    public function threads(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            $q = MessagesApiHandler::query($request);
+
+            return Response::json($this->threads?->list($t, $v, ($q['unread'] ?? '') === '1', self::positiveInt($q['cursor'] ?? null)) ?? ['data' => [], 'more' => false]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function followThread(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $following = (JsonBody::parsed($request)['following'] ?? true) !== false;
+            $this->chat->followThread($t, $v, (int) ($params['id'] ?? 0), $following);
+
+            return Response::json(['data' => ['following' => $following]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function readThread(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $this->chat->readThread($t, $v, (int) ($params['id'] ?? 0), (int) (JsonBody::parsed($request)['message_id'] ?? 0));
+
+            return Response::json(['data' => ['read' => true]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function markUnread(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
+            $this->chat->markUnread($t, $v, (int) ($params['id'] ?? 0));
+
+            return Response::json(['data' => ['unread' => true]]);
+        });
     }
 
     // ── Channels (section 47 §5, WHIT-1496) ──────────────────────────────────
@@ -280,7 +355,11 @@ final class ChatApiHandler
                 $this->channels?->ensure($t);
             }
 
-            return Response::json(['data' => $this->theInbox()->list($t, $v, $customers), 'customers' => $customers]);
+            return Response::json([
+                'data' => $this->theInbox()->list($t, $v, $customers),
+                'customers' => $customers,
+                'threads' => ['unread' => $this->threads?->unread($t, $v) ?? 0],
+            ]);
         });
     }
 
