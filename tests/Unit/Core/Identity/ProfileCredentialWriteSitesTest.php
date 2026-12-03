@@ -79,6 +79,9 @@ final class ProfileCredentialWriteSitesTest extends TestCase
      */
     private const PROFILE_CREATORS = [
         'src/Api/RegisterApiHandler.php',
+        // WHIT-1497: an API key's service account. Names 'service', which is
+        // terminal: no password can ever be written to it.
+        'src/Core/ApiKeys/ServiceAccounts.php',
         'src/Core/Identity/FederatedIdentityLinker.php',
         'src/Core/Identity/ProfileProvisioner.php',
         // WHIT-915: customer sign-up creates a profile only with a chosen password, as `local`.

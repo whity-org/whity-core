@@ -181,7 +181,11 @@ final class ApiKeyScopes
         return null;
     }
 
-    /** Whether a key with these scopes may send this method to this address. @param array<string, string> $scopes */
+    /**
+     * Whether a key with these scopes may send this method to this address.
+     *
+     * @param array<string, string> $scopes
+     */
     public static function allows(array $scopes, string $method, string $path): bool
     {
         if (self::isSelf($method, $path)) {
@@ -196,7 +200,11 @@ final class ApiKeyScopes
         return $level === self::WRITE || self::isRead($method);
     }
 
-    /** Whether these scopes let a permission through. @param array<string, string> $scopes */
+    /**
+     * Whether these scopes let a permission through.
+     *
+     * @param array<string, string> $scopes
+     */
     public static function covers(array $scopes, string $permission): bool
     {
         foreach ($scopes as $area => $level) {

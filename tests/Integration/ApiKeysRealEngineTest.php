@@ -16,12 +16,18 @@ use Whity\Core\ApiKeys\ApiKeyGate;
 use Whity\Core\ApiKeys\ApiKeys;
 use Whity\Core\ApiKeys\ServiceAccounts;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Entitlement\EntitlementService;
+use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Keys\KeyLockout;
 use Whity\Core\Keys\KeySecret;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Core\Request;
+use Whity\Core\Seat\SeatService;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Store\ArraySharedStore;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Usage\UsageLedger;
@@ -339,8 +345,15 @@ final class ApiKeysRealEngineTest extends TestCase
         self::assertSame(422, $api->create($this->session(self::OWNER, 'POST', $body(103, ['contacts' => 'write'])))->getStatusCode(), 'more than its role can');
         self::assertSame([], $this->accounts->list(1), 'a refused key leaves no service account behind');
 
+        $seats = new SeatService(
+            $this->pdo,
+            new EntitlementService(new TenantEntitlementRepository($this->pdo)),
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+        );
+        $used = $seats->used(1);
         $made = $api->create($this->session(self::OWNER, 'POST', $body(102, ['contacts' => 'write'])));
         self::assertSame(201, $made->getStatusCode(), $made->getBody());
+        self::assertSame($used, $seats->used(1), 'a service account takes no seat');
         $key = json_decode($made->getBody(), true)['data'];
         self::assertSame(['Website', 'Sales', null], [$key['acts_as']['name'], $key['role']['name'], $key['expires_at']]);
         $id = ['id' => (string) $key['id']];
