@@ -676,6 +676,10 @@ class OusApiHandler
                 // the prior guard SELECT, so a cross-tenant id can never mutate
                 // another tenant's OU even if the guard were bypassed (TOCTOU).
                 $this->updateOuScoped((int)$id, $updates, $params_array, $tenantId);
+                if ($parentChanged) {
+                    // #2681: re-parenting changes inherited OU roles for every member in the subtree.
+                    RoleChecker::clearCache();
+                }
             }
             if ($naming !== null) {
                 (new LocalizedTexts($this->db))->replace(
@@ -1011,6 +1015,21 @@ class OusApiHandler
             $stmt->execute([$ouId, $roleId, $tenantId]);
             if (!$stmt->fetch()) {
                 return Response::error('Role assignment not found', 404);
+            }
+
+            // #2681: a lower-privileged user must not strip a higher-privileged role from an OU.
+            if ($this->grantGuard !== null && $tenantId !== null) {
+                $actor = $request->user;
+                $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+                    ? $actor->profile_id
+                    : null;
+                if ($actorId === null) {
+                    return RoleGrantGuard::refusal([], 'You may not remove roles from organizational units');
+                }
+                $missing = $this->grantGuard->roleNotHeld($actorId, (int) $tenantId, (int) $roleId);
+                if ($missing !== []) {
+                    return RoleGrantGuard::refusal($missing, 'This role has permissions you do not hold, so you may not remove it');
+                }
             }
 
             // Delete assignment

@@ -273,6 +273,51 @@ class UsersApiHandler
     }
 
     /**
+     * #2651: refuse credential, status, OU, or deletion mutations targeting a
+     * Workspace Owner (unless the caller is also an owner or system tenant) or
+     * a user whose full effective permissions (primary + secondary roles + OU
+     * inheritance) outrank the caller.
+     */
+    private function refuseTargetOutranked(
+        Request $request,
+        int $targetProfileId,
+        int $actingTenantId,
+        int $ownerTenantId,
+        string $message = 'This person has access you do not hold, so you may not modify their account'
+    ): ?Response {
+        $actor = $request->user;
+        $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+            ? $actor->profile_id
+            : null;
+
+        if ($actorId !== null && $actorId === $targetProfileId) {
+            return null;
+        }
+
+        if ($actingTenantId !== self::SYSTEM_TENANT_ID) {
+            $owners = new \Whity\Core\Tenant\WorkspaceOwners($this->db);
+            if ($owners->isOwner($ownerTenantId, $targetProfileId)
+                && ($actorId === null || !$owners->isOwner($ownerTenantId, $actorId))
+            ) {
+                return RoleGrantGuard::refusal([], 'Only a workspace owner may modify another workspace owner');
+            }
+        }
+
+        if ($this->grantGuard === null) {
+            return null;
+        }
+        if ($actorId === null) {
+            return RoleGrantGuard::refusal([], $message);
+        }
+
+        $missing = $this->grantGuard->profileNotHeld($actorId, $actingTenantId, $targetProfileId, $ownerTenantId);
+
+        return $missing === []
+            ? null
+            : RoleGrantGuard::refusal($missing, $message);
+    }
+
+    /**
      * What `GET /api/users` lets a caller sort and search by.
      *
      * The keys are the columns the users screen actually RENDERS — name, email,
@@ -1022,22 +1067,28 @@ class UsersApiHandler
 
             // Email change lives on profile_emails (global identity). Enforce the
             // GLOBAL uniqueness of profile_emails.email (ADR 0005 §2).
-            $currentEmail = (string)($membership['email'] ?? '');
-            if (isset($body['email']) && $body['email'] !== '' && $body['email'] !== $currentEmail) {
-                // Bound the email (VARCHAR(255)) before the write.
-                if ($tooLong = InputLimits::firstViolation(['email' => [(string) $body['email'], InputLimits::NAME_MAX]])) {
-                    return $tooLong;
+            $currentEmail = strtolower(trim((string)($membership['email'] ?? '')));
+            if (isset($body['email']) && is_string($body['email']) && trim($body['email']) !== '') {
+                $candidateEmail = strtolower(trim($body['email']));
+                if ($candidateEmail !== $currentEmail) {
+                    // Bound the email (VARCHAR(255)) before the write.
+                    if ($tooLong = InputLimits::firstViolation(['email' => [$candidateEmail, InputLimits::NAME_MAX]])) {
+                        return $tooLong;
+                    }
+                    if (filter_var($candidateEmail, FILTER_VALIDATE_EMAIL) === false) {
+                        return Response::error('Invalid email format', 400);
+                    }
+                    // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); UNIQUE(email)
+                    $checkStmt = $this->db->prepare(
+                        'SELECT profile_id FROM profile_emails WHERE LOWER(email) = ? AND profile_id != ?'
+                    );
+                    $checkStmt->execute([$candidateEmail, $profileId]);
+                    if ($checkStmt->fetch()) {
+                        return Response::error('Email already exists', 409);
+                    }
+                    $newEmail = $candidateEmail;
+                    $emailChanged = true;
                 }
-                // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); UNIQUE(email)
-                $checkStmt = $this->db->prepare(
-                    'SELECT profile_id FROM profile_emails WHERE email = ? AND profile_id != ?'
-                );
-                $checkStmt->execute([$body['email'], $profileId]);
-                if ($checkStmt->fetch()) {
-                    return Response::error('Email already exists', 409);
-                }
-                $newEmail = (string)$body['email'];
-                $emailChanged = true;
             }
 
             // Password change lives on profiles (global identity).
@@ -1203,6 +1254,15 @@ class UsersApiHandler
                 );
             }
 
+            // #2651: refuse credential, status, role, or OU mutations targeting
+            // a workspace owner or a user whose full effective permissions outrank
+            // the caller (prevents horizontal-to-vertical takeover via users:write).
+            if ($emailChanged || $passwordChanged || $accountStatusChanged || $roleChanged || $ouChanged) {
+                if (($refused = $this->refuseTargetOutranked($request, $profileId, $currentTenantId, $ownerTenantId)) !== null) {
+                    return $refused;
+                }
+            }
+
             // A true no-op (nothing genuinely changed) still returns a sensible 200.
             if (!$roleChanged && !$ouChanged && !$emailChanged && !$passwordChanged && !$accountStatusChanged && !$displayNameChanged) {
                 $this->log('info', 'User update was a no-op', [
@@ -1222,9 +1282,10 @@ class UsersApiHandler
             try {
                 // Identity writes (global tables).
                 if ($emailChanged) {
-                    // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); scoped to the target profile's PRIMARY email
+                    // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); scoped to the target profile's PRIMARY email.
+                    // #2651: an admin-overwritten address has not proven mailbox ownership, so mark verified = false.
                     $this->db->prepare(
-                        'UPDATE profile_emails SET email = ? WHERE profile_id = ? AND is_primary = true'
+                        'UPDATE profile_emails SET email = ?, verified = false WHERE profile_id = ? AND is_primary = true'
                     )->execute([$newEmail, $profileId]);
                 }
                 if ($passwordChanged) {
@@ -1458,6 +1519,17 @@ class UsersApiHandler
                     409,
                     ['code' => 'is_owner']
                 );
+            }
+
+            // #2651: a lower-privileged users:write caller cannot delete a higher-privileged admin.
+            if (($refused = $this->refuseTargetOutranked(
+                $request,
+                $profileId,
+                $currentTenantId,
+                $ownerTenantId,
+                'This person has access you do not hold, so you may not remove them'
+            )) !== null) {
+                return $refused;
             }
 
             // Read every row about to go, BEFORE it goes (#889).
@@ -1766,6 +1838,11 @@ class UsersApiHandler
             if ($ouId instanceof Response) {
                 return $ouId;
             }
+            // #2650: placing somebody in an OU via a secondary membership hands
+            // them that OU's ancestor role chain — enforce the same OU grant guard.
+            if ($ouId !== null && ($refused = $this->refuseOuGrant($request, $ouId, $ownerTenantId)) !== null) {
+                return $refused;
+            }
 
             // Null-safe comparison written longhand: SQLite has no
             // IS NOT DISTINCT FROM, and this suite runs on both engines.
@@ -1819,6 +1896,9 @@ class UsersApiHandler
             );
             $insert->execute([$profileId, $ownerTenantId, $roleId, $ouId]);
             $newId = (int) $this->db->lastInsertId();
+
+            // #2650: invalidate the worker-level permission cache on membership add.
+            RoleChecker::clearCache();
 
             // A new role changes effective access, so the worker-level permission
             // cache must not keep serving the old answer (#701/#727: a stale grant
@@ -1940,8 +2020,20 @@ class UsersApiHandler
                 );
             }
 
+            // #2650: a lower-privileged users:write caller cannot strip a secondary
+            // role or OU membership carrying permissions they do not hold.
+            if (isset($row['role_id']) && ($refused = $this->refuseOutranked($request, (int) $row['role_id'], $currentTenantId)) !== null) {
+                return $refused;
+            }
+            if (isset($row['ou_id']) && ($refused = $this->refuseOuGrant($request, (int) $row['ou_id'], $ownerTenantId)) !== null) {
+                return $refused;
+            }
+
             $del = $this->db->prepare('DELETE FROM memberships WHERE id = ? AND profile_id = ? AND tenant_id = ?');
             $del->execute([$membershipId, $profileId, $ownerTenantId]);
+
+            // #2650: invalidate the worker-level permission cache on membership revocation.
+            RoleChecker::clearCache();
 
             // The payload IS the surviving record of the deleted row (#889).
             // {@see \Whity\Core\Audit\AuditLogger::subscribe()} maps this event
