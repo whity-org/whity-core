@@ -15,22 +15,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whit
 import { Skeleton } from '@whity/ui/skeleton';
 import { useTranslation } from '@whity/features/i18n';
 import { calendarApi } from '@/lib/calendar/api';
+import { zoneNames } from '@/lib/time-zones';
 import { useCalendarWords } from './use-calendar-words';
 
 /** The workspace's own zone, as the select's value. */
 const WORKSPACE = 'workspace';
-
-function zoneNames(): string[] {
-  const supported = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
-  if (typeof supported === 'function') {
-    try {
-      return supported('timeZone');
-    } catch {
-      // The short list below.
-    }
-  }
-  return ['UTC', 'Asia/Amman', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'Australia/Sydney'];
-}
 
 export function BranchZonesCard({ canChange }: { canChange: boolean }) {
   const t = useTranslation('calendar');

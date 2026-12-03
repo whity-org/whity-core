@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import type { ChatStatus } from '@/lib/chat-wire';
 
 export interface LiveNudge {
   chat: number;
@@ -19,6 +20,8 @@ type Listener = (nudge: LiveNudge | null) => void;
 
 let connected = false;
 let active: ReadonlySet<number> = new Set();
+let statuses: ReadonlyMap<number, ChatStatus> = new Map();
+let statusesRaw = '[]';
 const changed = new Set<() => void>();
 const listeners = new Set<Listener>();
 
@@ -39,6 +42,15 @@ export function setLiveConnected(now: boolean): void {
 export function setActivePeople(ids: readonly number[]): void {
   if (ids.length === active.size && ids.every((id) => active.has(id))) return;
   active = new Set(ids);
+  changed.forEach((fn) => fn());
+}
+
+/** Everyone's status (WHIT-1499); it comes with who is active, each minute. */
+export function setStatuses(all: readonly ChatStatus[]): void {
+  const raw = JSON.stringify(all);
+  if (raw === statusesRaw) return;
+  statusesRaw = raw;
+  statuses = new Map(all.map((s) => [s.profile_id, s]));
   changed.forEach((fn) => fn());
 }
 
@@ -75,6 +87,16 @@ export function useIsActive(): (profileId: number | null | undefined) => boolean
     () => active
   );
   return (profileId) => typeof profileId === 'number' && people.has(profileId);
+}
+
+/** What this person says they are doing, or that they are away. */
+export function useStatusOf(): (profileId: number | null | undefined) => ChatStatus | null {
+  const all = useSyncExternalStore(
+    subscribe,
+    () => statuses,
+    () => statuses
+  );
+  return (profileId) => (typeof profileId === 'number' ? (all.get(profileId) ?? null) : null);
 }
 
 /**

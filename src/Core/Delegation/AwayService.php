@@ -91,6 +91,33 @@ final class AwayService
     }
 
     /**
+     * Who in the workspace is away on `$day`: when they are back and what they
+     * left for people who write to them.
+     *
+     * @return array<int, array{back_on: string, message: string|null}> by profile id
+     */
+    public function inForce(int $tenantId, string $day): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT a.profile_id, a.back_on, a.message FROM away_periods a
+              WHERE a.tenant_id = :tenant_id AND a.ended_at IS NULL AND a.starts_on <= :day AND a.back_on > :day2
+                AND EXISTS (SELECT 1 FROM memberships m
+                             WHERE m.tenant_id = a.tenant_id AND m.profile_id = a.profile_id AND m.status = 'active' AND m.kind <> 'customer')
+              ORDER BY a.id"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':day' => $day, ':day2' => $day]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[(int) $row['profile_id']] = [
+                'back_on' => substr((string) $row['back_on'], 0, 10),
+                'message' => $row['message'] !== null ? (string) $row['message'] : null,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * Hand over: replaces any open period of the person's.
      *
      * @param list<string> $covers

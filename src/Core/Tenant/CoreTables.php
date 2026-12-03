@@ -326,6 +326,8 @@ final class CoreTables
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).
         'chat_message_reactions' => '282_add_chat_message_parts.php',
+        // Each person's keywords and status in a workspace (WHIT-1499).
+        'chat_profile_settings' => '397_add_chat_status_and_quiet_hours.php',
         // The threads each person follows, and how far they read them (WHIT-1498).
         'chat_thread_follows' => '396_add_chat_threads_and_unread.php',
         // Who has Whity open now (WHIT-1495).

@@ -320,12 +320,26 @@ export interface CustomerChatItem {
   unread: number;
   pinned: boolean;
   muted?: boolean;
+  notify?: ChatNotify;
   last_message: CustomerLastMessage | null;
   last_message_at: string | null;
   created_at: string | null;
 }
 
-export type TeamChatItem = ChatSummary & { kind: 'team'; pinned: boolean; muted?: boolean };
+export type TeamChatItem = ChatSummary & { kind: 'team'; pinned: boolean; muted?: boolean; notify?: ChatNotify };
+
+/** What a person hears from a chat (WHIT-1499); `muted` is anything less than all. */
+export type ChatNotify = 'all' | 'mentions' | 'nothing';
+
+/** What a person says they are doing, and that they are away (WHIT-1499). */
+export interface ChatStatus {
+  profile_id: number;
+  emoji: string | null;
+  text: string | null;
+  until: string | null;
+  paused: boolean;
+  away: { back_on: string; message: string | null } | null;
+}
 
 /** A block the team sent a customer (UC.5): the customer got words and the link. */
 export type CustomerBlock =

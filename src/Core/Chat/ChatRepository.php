@@ -918,13 +918,22 @@ final class ChatRepository
         return $out;
     }
 
-    /** Whether this person muted this chat (UC.8). */
-    public function isMuted(int $tenantId, int $chatId, int $profileId): bool
+    /**
+     * The people who want fewer notifications from this chat than all (UC.8,
+     * WHIT-1499): 'mentions' or 'nothing', by profile id.
+     *
+     * @return array<int, 'mentions'|'nothing'>
+     */
+    public function quietedLevels(int $tenantId, int $chatId): array
     {
-        $stmt = $this->db->prepare('SELECT 1 FROM chat_person_state WHERE tenant_id = :tid AND conversation_id = :cid AND profile_id = :pid AND muted = TRUE');
-        $stmt->execute([':tid' => $tenantId, ':cid' => $chatId, ':pid' => $profileId]);
+        $stmt = $this->db->prepare('SELECT profile_id, silent FROM chat_person_state WHERE tenant_id = :tid AND conversation_id = :cid AND muted = TRUE');
+        $stmt->execute([':tid' => $tenantId, ':cid' => $chatId]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[(int) $row['profile_id']] = DbBool::of($row['silent']) ? 'nothing' : 'mentions';
+        }
 
-        return $stmt->fetchColumn() !== false;
+        return $out;
     }
 
     /**

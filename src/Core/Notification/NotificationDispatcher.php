@@ -85,8 +85,9 @@ final class NotificationDispatcher
      *   bodyHtml?: string|null,
      *   data?: array<string, mixed>,
      *   locale?: string|null,
-     *   queue?: string
-     * } $options
+     *   queue?: string,
+     *   push?: bool
+     * } $options `push` false: in the app only, never to a device
      */
     public function dispatch(int $tenantId, ?int $recipientProfileId, string $type, array $options = []): int
     {
@@ -106,7 +107,9 @@ final class NotificationDispatcher
         // the person turned on, through the same gate as email (the
         // workspace's push switch, then the person's choice for the kind;
         // security kinds always). A person with no device gets no push row.
-        $channels = $this->withPush($tenantId, $recipientProfileId, $type, $channels);
+        $channels = ($options['push'] ?? true) === false
+            ? array_values(array_diff($channels, [PushTransport::CHANNEL]))
+            : $this->withPush($tenantId, $recipientProfileId, $type, $channels);
         // E2: email goes only where every core email may go: not when the
         // workspace turned its email off, nor when the person turned this kind
         // (or all email) off. Security types always go.
@@ -213,7 +216,7 @@ final class NotificationDispatcher
      * is enqueued.
      *
      * @param array<string, mixed>                                                                       $data
-     * @param array{channels?: list<string>, to?: string, subject?: string, body?: string, bodyHtml?: string|null, data?: array<string, mixed>, locale?: string|null, queue?: string} $options
+     * @param array{channels?: list<string>, to?: string, subject?: string, body?: string, bodyHtml?: string|null, data?: array<string, mixed>, locale?: string|null, queue?: string, push?: bool} $options
      */
     private function dispatchChannel(
         int $tenantId,

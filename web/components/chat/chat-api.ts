@@ -4,7 +4,7 @@
  */
 
 import { deviceTimeZone } from '@whity/features/datetime';
-import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatFoundPage, ChatInbox, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatReads, ChatState, ChatSections, ChatSummary, ChatLink } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatFollowedThread, ChatFoundPage, ChatInbox, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReads, ChatState, ChatStatus, ChatSections, ChatSummary, ChatLink } from '@/lib/chat-wire';
 
 /** What can be changed about a channel; the server decides who may change what. */
 export interface ChannelChanges {
@@ -148,7 +148,14 @@ export function chatApi(api: ApiClient) {
       call<ChatAttachment[]>(api, `/api/v1/chat/chats/${id}/media${kind ? `?kind=${kind}` : ''}`),
     typing: (id: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/typing`, { method: 'POST' }),
     // Live chat (WHIT-1495): say you have Whity open, and see who else does.
-    here: () => call<{ active: number[] }>(api, '/api/v1/chat/active', { method: 'POST' }),
+    here: () => call<{ active: number[]; statuses?: ChatStatus[] }>(api, '/api/v1/chat/active', { method: 'POST' }),
+    // Notification levels, keywords and status (WHIT-1499).
+    notify: (id: number, level: ChatNotify) => call<unknown>(api, `/api/v1/chat/inbox/${id}/notify`, json('PUT', { level })),
+    setStatus: (status: { emoji: string; text: string; until: string | null; paused: boolean }) =>
+      call<{ statuses: ChatStatus[] }>(api, '/api/v1/chat/status', json('PUT', status)),
+    clearStatus: () => call<{ statuses: ChatStatus[] }>(api, '/api/v1/chat/status', { method: 'DELETE' }),
+    keywords: () => call<{ keywords: string[] }>(api, '/api/v1/chat/keywords'),
+    setKeywords: (keywords: string[]) => call<{ keywords: string[] }>(api, '/api/v1/chat/keywords', json('PUT', { keywords })),
     layout: () => call<{ layout: ChatLayoutChoice; show_active?: boolean; sections?: ChatSections }>(api, '/api/v1/chat/preferences'),
     showActive: (shows: boolean) => call<unknown>(api, '/api/v1/chat/preferences', json('PUT', { show_active: shows })),
     setLayout: (layout: ChatLayoutChoice) => call<{ layout: ChatLayoutChoice }>(api, '/api/v1/chat/preferences', json('PUT', { layout })),

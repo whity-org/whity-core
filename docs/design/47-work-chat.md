@@ -89,6 +89,14 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - You follow a thread when you write in it, when someone answers your message, or when it or a reply mentions you. After **Stop following**, only writing in it or following it again brings it back.
 - **Mark unread** changes nothing for others: they still see the message as seen. It is for team chats; a customer conversation's state belongs to the team, not to one reader.
 
+**Built in WHIT-1499** (notification levels, keywords, quiet hours and status; save, remind and send later follow):
+
+- **Levels** are in a chat's details, **Notify me about**. Mute (UC.8) is now **Mentions**, so a mention still reaches a muted chat. With **Nothing** a mention goes to the Inbox without a push. Customer conversations keep Mute.
+- **Keywords** match whole words, unlike search, so "oven" isn't in "ovens"; Arabic's joined "and", "with" and "the" are allowed for. They are per workspace, and only in chats the person is in.
+- **Quiet hours** are the person's, in every workspace, and stop every push, not only Chat's: they are checked where pushes are sent. Security notifications always come. Nothing is saved up for the morning; Chat and the Inbox have it.
+- **Status** comes with who is active, each minute. It can pause notifications in its workspace while it lasts.
+- **Away** shows by itself while it is in force (OR.1), with when the person is back, and their message over the box of a direct chat.
+
 ## 7. Calls, history and moving in (W6)
 
 - **Calls:** a Call button makes a meeting link through the workspace's meeting tool and posts it. Whity does not build its own calling.

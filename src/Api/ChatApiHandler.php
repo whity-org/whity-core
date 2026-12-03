@@ -14,6 +14,7 @@ use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
 use Whity\Core\Chat\ChatSearch;
+use Whity\Core\Chat\ChatPersonal;
 use Whity\Core\Chat\ChatService;
 use Whity\Core\Chat\ChatThreads;
 use Whity\Core\Chat\ChatViewer;
@@ -54,6 +55,7 @@ final class ChatApiHandler
         private readonly ?ChatChannels $channels = null,
         private readonly ?ChatSearch $everywhere = null,
         private readonly ?ChatThreads $threads = null,
+        private readonly ?ChatPersonal $personal = null,
     ) {
     }
 
@@ -250,9 +252,74 @@ final class ChatApiHandler
                 return Response::error('Agents can\'t mute chats.', 403);
             }
             $muted = (JsonBody::parsed($request)['muted'] ?? true) !== false;
-            $this->theInbox()->mute($t, $v, (int) ($params['id'] ?? 0), $muted, $this->readsCustomers($t, $v));
+            $this->theInbox()->setLevel($t, $v, (int) ($params['id'] ?? 0), $muted ? 'mentions' : 'all', $this->readsCustomers($t, $v));
 
             return Response::json(['data' => ['muted' => $muted]]);
+        });
+    }
+
+    /**
+     * All messages, Mentions or Nothing from one chat (WHIT-1499).
+     *
+     * @param array<string, string> $params
+     */
+    public function notify(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            if ($v->isAgent()) {
+                return Response::error('Agents have no notifications.', 403);
+            }
+            $level = JsonBody::parsed($request)['level'] ?? null;
+            $level = is_string($level) ? $level : '';
+            $this->theInbox()->setLevel($t, $v, (int) ($params['id'] ?? 0), $level, $this->readsCustomers($t, $v));
+
+            return Response::json(['data' => ['notify' => $level]]);
+        });
+    }
+
+    /**
+     * The caller's status: PUT sets it, DELETE clears it. Answers everyone's.
+     *
+     * @param array<string, string> $params
+     */
+    public function status(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            if ($v->isAgent() || $this->personal === null) {
+                return Response::error('Only people have a status.', 403);
+            }
+            if ($request->getMethod() === 'DELETE') {
+                $this->personal->clearStatus($t, $v->profileId);
+            } else {
+                $body = JsonBody::parsed($request);
+                $word = static fn (string $key): string => is_string($body[$key] ?? null) ? $body[$key] : '';
+                $this->personal->setStatus($t, $v->profileId, $word('emoji'), $word('text'), $word('until') !== '' ? $word('until') : null, ($body['paused'] ?? false) === true);
+            }
+
+            return Response::json(['data' => ['statuses' => $this->personal->statuses($t)]]);
+        });
+    }
+
+    /**
+     * The words that notify the caller like a mention.
+     *
+     * @param array<string, string> $params
+     */
+    public function keywords(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            if ($v->isAgent() || $this->personal === null) {
+                return Response::error('Agents have no notifications.', 403);
+            }
+            if ($request->getMethod() !== 'PUT') {
+                return Response::json(['data' => ['keywords' => $this->personal->keywords($t, $v->profileId)]]);
+            }
+            $words = JsonBody::parsed($request)['keywords'] ?? null;
+            if (!is_array($words)) {
+                return Response::error('Send your words as a list.', 422);
+            }
+
+            return Response::json(['data' => ['keywords' => $this->personal->setKeywords($t, $v->profileId, $words)]]);
         });
     }
 
@@ -763,7 +830,10 @@ final class ChatApiHandler
     /** @param array<string, string> $params */
     public function here(Request $request, array $params = []): Response
     {
-        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => ['active' => $this->chat->here($t, $v)]]));
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => [
+            'active' => $this->chat->here($t, $v),
+            'statuses' => $this->personal?->statuses($t) ?? [],
+        ]]));
     }
 
     /**

@@ -1461,8 +1461,7 @@ final class ChatService
     {
         $this->personOnly($viewer);
         $emoji = trim($emoji);
-        // One emoji (a few code points with skin tones and joiners), never words or markup.
-        if ($emoji === '' || mb_strlen($emoji) > 8 || strlen($emoji) > 32 || preg_match('/[\p{L}\p{N}<>&"\x27\s]/u', $emoji) === 1) {
+        if (!self::isEmoji($emoji)) {
             throw new ChatException('Pick an emoji to react with.');
         }
         $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
@@ -1473,6 +1472,12 @@ final class ChatService
         $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
 
         return $this->presented($tenantId, $messageId, $viewer);
+    }
+
+    /** One emoji (a few code points with skin tones and joiners), never words or markup. */
+    public static function isEmoji(string $emoji): bool
+    {
+        return $emoji !== '' && mb_strlen($emoji) <= 8 && strlen($emoji) <= 32 && preg_match('/[\p{L}\p{N}<>&"\x27\s]/u', $emoji) === 0;
     }
 
     /**
