@@ -14089,6 +14089,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proposals/setups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the questions customers haven't answered
+         * @description Newest first. One whose link has expired is here too, for a new link.
+         */
+        get: operations["get_api_v1_proposals_setups"];
+        put?: never;
+        /**
+         * Send a template's questions to a customer
+         * @description Makes a link that works for 14 days without an account, and emails it when the customer has an address. The answers make a draft for you to check; nothing is sent by itself.
+         */
+        post: operations["post_api_v1_proposals_setups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/setups/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new link to a customer's questions
+         * @description Works for 14 days from now; the old link stops working.
+         */
+        post: operations["post_api_v1_proposals_setups_id_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/setups/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw questions sent to a customer
+         * @description Their link stops working.
+         */
+        post: operations["post_api_v1_proposals_setups_id_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/proposals/templates/{id}": {
         parameters: {
             query?: never;
@@ -14997,6 +15061,27 @@ export interface paths {
         get: operations["get_api_v1_public_plugin_forms_key"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/proposal-questions/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The questions a business asks before a proposal, by its link (public) */
+        get: operations["get_api_v1_public_proposal_questions_token"];
+        put?: never;
+        /**
+         * Answer the questions a business asks before a proposal (public)
+         * @description Once. The answers make a draft for the business; nothing is ordered.
+         */
+        post: operations["post_api_v1_public_proposal_questions_token"];
         delete?: never;
         options?: never;
         head?: never;
@@ -29565,6 +29650,28 @@ export interface components {
                 number?: string;
                 title?: string;
             } | null;
+            /** @description The questions it was started from, as they were worded, with the answers. */
+            setup: {
+                /** @description The customer's name when they answered from a link; null when the team did. */
+                answered_by: string | null;
+                note: string;
+                questions: {
+                    key: string;
+                    text: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    answers: {
+                        key: string;
+                        text: {
+                            en?: string;
+                            ar?: string;
+                        };
+                    }[];
+                }[];
+                /** @description Options an answer asked for that couldn't be added. */
+                skipped: string[];
+            } | null;
             /** @description For a draft: whether a newer rate is approved, and how many options have a newer version. */
             outdated: {
                 rate: boolean;
@@ -29722,6 +29829,10 @@ export interface components {
         ProposalCreateRequest: {
             /** @description Start from this template. */
             template_id?: number;
+            /** @description Answers to the template's questions: question key => the keys of the chosen answers. */
+            answers?: {
+                [key: string]: string[];
+            };
             /** @description Start from this earlier proposal. */
             from_proposal_id?: number;
             /** @description A change to the accepted `from_proposal_id`: its customer and deal, and no options yet. */
@@ -30536,6 +30647,50 @@ export interface components {
             /** @description True to send with provider prices checked more than 90 days ago. */
             confirm_stale?: boolean;
         };
+        ProposalSetup: {
+            id: number;
+            title: string;
+            template_id: number;
+            template_names: {
+                en?: string;
+                ar?: string;
+            };
+            contact_id: number;
+            contact_name: string;
+            contact_email: string;
+            deal_id: number | null;
+            deal_title: string | null;
+            /** @enum {string} */
+            language: "en" | "ar" | "both";
+            /** @enum {string} */
+            status: "waiting" | "expired" | "withdrawn" | "answered";
+            expires_at: string;
+            /** @description The draft the answers made. */
+            proposal_id: number | null;
+            created_by_name: string | null;
+            created_at: string;
+        };
+        ProposalSetupLinkRequest: {
+            /** @description Email the new link to the customer; false by default. */
+            email?: boolean;
+        };
+        ProposalSetupRequest: {
+            /** @description A template with questions. */
+            template_id: number;
+            /** @description The customer: a contact, a person or a company. */
+            contact_id?: number;
+            /** @description The deal it belongs to; its customer is used when none is given. */
+            deal_id?: number | null;
+            /** @description What the proposal is for. */
+            title?: string;
+            /**
+             * @description The language of the questions and the proposal: en, ar, or both side by side on the PDF.
+             * @enum {string}
+             */
+            language?: "en" | "ar" | "both";
+            /** @description Email the link to the customer; true by default. */
+            email?: boolean;
+        };
         ProposalSummary: {
             id: number;
             /** @description Such as PRP-0042; null until it goes out. */
@@ -30610,6 +30765,42 @@ export interface components {
                     amount: number;
                 }[];
             };
+            /** @description Asked before a proposal from it; each answer adds options or takes them out, by key. A later answer wins. */
+            questions: {
+                /** @description Given to it when left out. */
+                key?: string;
+                text: {
+                    en?: string;
+                    ar?: string;
+                };
+                hint?: {
+                    en?: string;
+                    ar?: string;
+                };
+                /**
+                 * @description One answer, or several.
+                 * @enum {string}
+                 */
+                kind?: "one" | "several";
+                required?: boolean;
+                /** @description A short animation shown with it, by name. */
+                animation?: string | null;
+                answers: {
+                    key?: string;
+                    text: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    hint?: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description Options it adds. */
+                    add?: string[];
+                    /** @description Options it takes out. */
+                    remove?: string[];
+                }[];
+            }[];
             position?: number;
             archived_at: string | null;
         };
@@ -30654,6 +30845,46 @@ export interface components {
                     amount: number;
                 }[];
             };
+            /** @description Asked before a proposal from it; each answer adds options or takes them out, by key. A later answer wins. */
+            questions?: {
+                /** @description Given to it when left out. */
+                key?: string;
+                /** @description In English, Arabic or both. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                text: string | {
+                    en?: string;
+                    ar?: string;
+                };
+                /** @description In English, Arabic or both. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                hint?: string | {
+                    en?: string;
+                    ar?: string;
+                };
+                /**
+                 * @description One answer, or several.
+                 * @enum {string}
+                 */
+                kind?: "one" | "several";
+                required?: boolean;
+                /** @description A short animation shown with it, by name. */
+                animation?: string | null;
+                answers: {
+                    key?: string;
+                    /** @description In English, Arabic or both. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                    text: string | {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description In English, Arabic or both. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                    hint?: string | {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description Options it adds. */
+                    add?: string[];
+                    /** @description Options it takes out. */
+                    remove?: string[];
+                }[];
+            }[];
         };
         ProposalTemplateUpdateRequest: {
             /** @description The template's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
@@ -30696,6 +30927,46 @@ export interface components {
                     amount: number;
                 }[];
             };
+            /** @description Asked before a proposal from it; each answer adds options or takes them out, by key. A later answer wins. */
+            questions?: {
+                /** @description Given to it when left out. */
+                key?: string;
+                /** @description In English, Arabic or both. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                text: string | {
+                    en?: string;
+                    ar?: string;
+                };
+                /** @description In English, Arabic or both. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                hint?: string | {
+                    en?: string;
+                    ar?: string;
+                };
+                /**
+                 * @description One answer, or several.
+                 * @enum {string}
+                 */
+                kind?: "one" | "several";
+                required?: boolean;
+                /** @description A short animation shown with it, by name. */
+                animation?: string | null;
+                answers: {
+                    key?: string;
+                    /** @description In English, Arabic or both. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                    text: string | {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description In English, Arabic or both. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
+                    hint?: string | {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description Options it adds. */
+                    add?: string[];
+                    /** @description Options it takes out. */
+                    remove?: string[];
+                }[];
+            }[];
             /** @description True to archive it, false to bring it back. */
             archived?: boolean;
         };
@@ -31253,6 +31524,61 @@ export interface components {
             name?: string;
             /** @description Why, if they say. */
             reason?: string;
+        };
+        PublicProposalQuestions: {
+            /** @enum {string} */
+            status: "open" | "answered";
+            title: string;
+            /** @enum {string} */
+            language: "en" | "ar" | "both";
+            contact_name: string;
+            expires_at: string;
+            /** @description Send it back with the answers. */
+            version: string;
+            /** @description Empty once answered. */
+            questions: {
+                key: string;
+                text: {
+                    en?: string;
+                    ar?: string;
+                };
+                hint: {
+                    en?: string;
+                    ar?: string;
+                };
+                /** @enum {string} */
+                kind: "one" | "several";
+                required: boolean;
+                animation: string | null;
+                answers: {
+                    key: string;
+                    text: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    hint: {
+                        en?: string;
+                        ar?: string;
+                    };
+                }[];
+            }[];
+            workspace: {
+                name: string;
+                brand: {
+                    [key: string]: unknown;
+                } | null;
+            };
+        };
+        PublicProposalQuestionsAnswer: {
+            version: string;
+            /** @description Answers to the template's questions: question key => the keys of the chosen answers. */
+            answers: {
+                [key: string]: string[];
+            };
+            /** @description Who answered. */
+            name: string;
+            /** @description Anything else they want to say. */
+            note?: string;
         };
         PublicProposalScope: {
             number: string;
@@ -109177,6 +109503,337 @@ export interface operations {
             };
         };
     };
+    get_api_v1_proposals_setups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The questions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalSetup"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_setups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalSetupRequest"];
+            };
+        };
+        responses: {
+            /** @description The questions and their link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalSetup"];
+                        /** @description The customer's link, shown once. */
+                        link: string;
+                        emailed: boolean;
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The template has no questions, or the customer is missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_setups_id_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalSetupLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description The questions and their link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalSetup"];
+                        /** @description The customer's link, shown once. */
+                        link: string;
+                        emailed: boolean;
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The customer has already answered, or it was withdrawn */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_setups_id_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The questions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalSetup"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The customer has already answered, or it was withdrawn */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     patch_api_v1_proposals_templates_id: {
         parameters: {
             query?: never;
@@ -113324,6 +113981,159 @@ export interface operations {
             };
             /** @description Temporarily unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_public_proposal_questions_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the link the business sent. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The questions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicProposalQuestions"];
+                    };
+                };
+            };
+            /** @description This link is not valid any more */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_public_proposal_questions_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the link the business sent. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicProposalQuestionsAnswer"];
+            };
+        };
+        responses: {
+            /** @description Answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicProposalQuestions"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This link is not valid any more */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `answered` already, or `questions_changed` since they were opened */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The name or a needed answer is missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

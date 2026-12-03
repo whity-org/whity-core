@@ -211,6 +211,7 @@ final class CoreTables
         'prop_proposal_items' => '387_create_proposals.php',
         'prop_credit_uses' => '387_create_proposals.php',
         'prop_hour_suggestions' => '389_add_proposal_rate_working.php',
+        'prop_setup_links' => '391_add_proposal_guided_setup.php',
         // Company stamps (#1729).
         'company_stamps' => '336_create_company_stamps.php',
         'company_stamp_holders' => '336_create_company_stamps.php',

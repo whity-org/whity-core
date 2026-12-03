@@ -4,7 +4,8 @@
  * /sales/proposals (WHIT-1481, design section 44 §5): the Proposals tab of
  * Operations › Sales, between Leads and Quotes. Newest first: what each is
  * for, its customer, how long it can be accepted, its total with tax and its
- * state; a row opens it. Section 21's list page until the brand team's card.
+ * state; a row opens it. Questions sent to customers and not answered yet are
+ * above it. Section 21's list page until the brand team's card.
  */
 
 import { useState } from 'react';
@@ -14,6 +15,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { ProposalStatusBadge, useProposalStatusLabel } from '@/components/proposals/proposal-bits';
+import { SentQuestions } from '@/components/proposals/sent-questions';
 import { SalesTabs } from '@/components/sales/sales-tabs';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { UserText } from '@/components/ui/user-text';
@@ -103,6 +105,8 @@ export default function ProposalsPage() {
       />
 
       <SalesTabs current="proposals" />
+
+      <SentQuestions canWrite={has(PROPOSALS_WRITE)} />
 
       <div className="w-60 space-y-1.5">
         <label htmlFor="proposal-status-filter" className="text-sm font-medium">

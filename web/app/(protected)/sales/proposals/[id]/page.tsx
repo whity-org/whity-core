@@ -23,6 +23,7 @@ import { PriceSheet } from '@/components/proposals/price-sheet';
 import { ProposalStatusBadge, ProposalTotalsList, RunningCosts, OptionScope, useProposalStatusLabel } from '@/components/proposals/proposal-bits';
 import { ProposalBuilder } from '@/components/proposals/proposal-builder';
 import { ChangeRequestDialog, EvidenceDialog, PhaseAnswerDialog, ProposalDetailsDialog, SendProposalDialog } from '@/components/proposals/proposal-dialogs';
+import { SetupAnswers } from '@/components/proposals/sent-questions';
 import { QuoteLinkDialog } from '@/components/sales/quote-dialogs';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
@@ -222,6 +223,8 @@ function ProposalRecord({
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       )}
+
+      {proposal.setup && <SetupAnswers setup={proposal.setup} />}
 
       {draft && catalog ? (
         <ProposalBuilder

@@ -747,6 +747,14 @@ final class Events
     public const PROPOSALS_PHASE_DELIVERED = 'proposals.phase.delivered';
     public const PROPOSALS_PHASE_DELIVERED_ASYNC = 'proposals.phase.delivered.async';
     /**
+     * A customer answered a template's questions from the link they were sent,
+     * and their answers made a draft (SDK 1.190, WHIT-1488). Payload:
+     * `tenant_id`, `setup_id`, `proposal_id`, `template_id`, `contact_id`,
+     * `deal_id`, `created_by_profile_id` (who sent the link).
+     */
+    public const PROPOSALS_SETUP_ANSWERED = 'proposals.setup.answered';
+    public const PROPOSALS_SETUP_ANSWERED_ASYNC = 'proposals.setup.answered.async';
+    /**
      * A person approved a new hourly rate for a catalog (SDK 1.187). Payload:
      * `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`,
      * `acting_profile_id`.

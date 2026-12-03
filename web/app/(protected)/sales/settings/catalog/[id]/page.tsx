@@ -362,14 +362,24 @@ export default function ProposalCatalogPage({ params }: { params: Promise<{ id: 
                     <span>
                       <UserText className="block font-medium">{name(template.names as Record<string, string>, template.name)}</UserText>
                       <span className="text-sm text-muted-foreground">
-                        {t('proposals.template.summary', 'Options: {count}. Valid for {days} days.', { count: template.picks.length, days: template.valid_days })}
+                        {t('proposals.template.summary', 'Options: {count}. Valid for {days} days.', { count: template.picks.length, days: template.valid_days })}{' '}
+                        {template.questions.length > 0 && t('proposals.template.questionCount', 'Questions: {count}.', { count: template.questions.length })}
                       </span>
                     </span>
-                    {canWrite && (
-                      <Button variant="outline" size="sm" onClick={() => setOpen({ kind: 'template', template })}>
-                        {t('proposals.change', 'Change')}
-                      </Button>
-                    )}
+                    <span className="flex flex-wrap gap-2">
+                      {(canWrite || template.questions.length > 0) && (
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href={`/sales/settings/catalog/${catalog.id}/templates/${template.id}`} data-testid={`template-questions-${template.id}`}>
+                            {t('proposals.questions', 'Questions')}
+                          </Link>
+                        </Button>
+                      )}
+                      {canWrite && (
+                        <Button variant="outline" size="sm" onClick={() => setOpen({ kind: 'template', template })}>
+                          {t('proposals.change', 'Change')}
+                        </Button>
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>

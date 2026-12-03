@@ -98402,6 +98402,455 @@
                 ]
             }
         },
+        "/api/v1/proposals/setups": {
+            "get": {
+                "operationId": "get_api_v1_proposals_setups",
+                "summary": "List the questions customers haven't answered",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Newest first. One whose link has expired is here too, for a new link.",
+                "responses": {
+                    "200": {
+                        "description": "The questions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ProposalSetup"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_proposals_setups",
+                "summary": "Send a template's questions to a customer",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Makes a link that works for 14 days without an account, and emails it when the customer has an address. The answers make a draft for you to check; nothing is sent by itself.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProposalSetupRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The questions and their link",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalSetup"
+                                        },
+                                        "link": {
+                                            "type": "string",
+                                            "description": "The customer's link, shown once."
+                                        },
+                                        "emailed": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "link",
+                                        "emailed"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The template has no questions, or the customer is missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/setups/{id}/link": {
+            "post": {
+                "operationId": "post_api_v1_proposals_setups_id_link",
+                "summary": "Make a new link to a customer's questions",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Works for 14 days from now; the old link stops working.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProposalSetupLinkRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The questions and their link",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalSetup"
+                                        },
+                                        "link": {
+                                            "type": "string",
+                                            "description": "The customer's link, shown once."
+                                        },
+                                        "emailed": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "link",
+                                        "emailed"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The customer has already answered, or it was withdrawn",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/proposals/setups/{id}/withdraw": {
+            "post": {
+                "operationId": "post_api_v1_proposals_setups_id_withdraw",
+                "summary": "Withdraw questions sent to a customer",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Their link stops working.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The questions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProposalSetup"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The customer has already answered, or it was withdrawn",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/proposals/templates/{id}": {
             "patch": {
                 "operationId": "patch_api_v1_proposals_templates_id",
@@ -104128,6 +104577,221 @@
                     },
                     "503": {
                         "description": "Temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/proposal-questions/{token}": {
+            "get": {
+                "operationId": "get_api_v1_public_proposal_questions_token",
+                "summary": "The questions a business asks before a proposal, by its link (public)",
+                "tags": [
+                    "proposals"
+                ],
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "From the link the business sent."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The questions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PublicProposalQuestions"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This link is not valid any more",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests; Retry-After says when to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_public_proposal_questions_token",
+                "summary": "Answer the questions a business asks before a proposal (public)",
+                "tags": [
+                    "proposals"
+                ],
+                "description": "Once. The answers make a draft for the business; nothing is ordered.",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "From the link the business sent."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PublicProposalQuestionsAnswer"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Answered",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PublicProposalQuestions"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This link is not valid any more",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "`answered` already, or `questions_changed` since they were opened",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The name or a needed answer is missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests; Retry-After says when to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -166651,6 +167315,91 @@
                         },
                         "description": "The accepted proposal this is a change request to."
                     },
+                    "setup": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "answered_by": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "description": "The customer's name when they answered from a link; null when the team did."
+                                    },
+                                    "note": {
+                                        "type": "string"
+                                    },
+                                    "questions": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "text": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "en": {
+                                                            "type": "string"
+                                                        },
+                                                        "ar": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                },
+                                                "answers": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "key": {
+                                                                "type": "string"
+                                                            },
+                                                            "text": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "en": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "ar": {
+                                                                        "type": "string"
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "key",
+                                                            "text"
+                                                        ]
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "key",
+                                                "text",
+                                                "answers"
+                                            ]
+                                        }
+                                    },
+                                    "skipped": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "description": "Options an answer asked for that couldn't be added."
+                                    }
+                                },
+                                "required": [
+                                    "answered_by",
+                                    "note",
+                                    "questions",
+                                    "skipped"
+                                ]
+                            }
+                        ],
+                        "description": "The questions it was started from, as they were worded, with the answers."
+                    },
                     "outdated": {
                         "type": "object",
                         "properties": {
@@ -166734,6 +167483,7 @@
                     "cost_plan",
                     "deposit_bp",
                     "change_of",
+                    "setup",
                     "outdated",
                     "problems",
                     "ready_to_send",
@@ -167212,6 +167962,16 @@
                     "template_id": {
                         "type": "integer",
                         "description": "Start from this template."
+                    },
+                    "answers": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "description": "Answers to the template's questions: question key => the keys of the chosen answers."
                     },
                     "from_proposal_id": {
                         "type": "integer",
@@ -169845,6 +170605,145 @@
                     }
                 }
             },
+            "ProposalSetup": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "template_id": {
+                        "type": "integer"
+                    },
+                    "template_names": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "contact_id": {
+                        "type": "integer"
+                    },
+                    "contact_name": {
+                        "type": "string"
+                    },
+                    "contact_email": {
+                        "type": "string"
+                    },
+                    "deal_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "deal_title": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar",
+                            "both"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "waiting",
+                            "expired",
+                            "withdrawn",
+                            "answered"
+                        ]
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "proposal_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The draft the answers made."
+                    },
+                    "created_by_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "title",
+                    "template_id",
+                    "template_names",
+                    "contact_id",
+                    "contact_name",
+                    "contact_email",
+                    "deal_id",
+                    "deal_title",
+                    "language",
+                    "status",
+                    "expires_at",
+                    "proposal_id",
+                    "created_by_name",
+                    "created_at"
+                ]
+            },
+            "ProposalSetupLinkRequest": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "boolean",
+                        "description": "Email the new link to the customer; false by default."
+                    }
+                }
+            },
+            "ProposalSetupRequest": {
+                "type": "object",
+                "properties": {
+                    "template_id": {
+                        "type": "integer",
+                        "description": "A template with questions."
+                    },
+                    "contact_id": {
+                        "type": "integer",
+                        "description": "The customer: a contact, a person or a company."
+                    },
+                    "deal_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The deal it belongs to; its customer is used when none is given."
+                    },
+                    "title": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "What the proposal is for."
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar",
+                            "both"
+                        ],
+                        "description": "The language of the questions and the proposal: en, ar, or both side by side on the PDF."
+                    },
+                    "email": {
+                        "type": "boolean",
+                        "description": "Email the link to the customer; true by default."
+                    }
+                },
+                "required": [
+                    "template_id"
+                ]
+            },
             "ProposalSummary": {
                 "type": "object",
                 "properties": {
@@ -170107,6 +171006,114 @@
                         ],
                         "description": "What the running costs are worked out from."
                     },
+                    "questions": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "description": "Asked before a proposal from it; each answer adds options or takes them out, by key. A later answer wins.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string",
+                                    "description": "Given to it when left out."
+                                },
+                                "text": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "hint": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "one",
+                                        "several"
+                                    ],
+                                    "description": "One answer, or several."
+                                },
+                                "required": {
+                                    "type": "boolean"
+                                },
+                                "animation": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "A short animation shown with it, by name."
+                                },
+                                "answers": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 12,
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "text": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "hint": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "add": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "description": "Options it adds."
+                                            },
+                                            "remove": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "description": "Options it takes out."
+                                            }
+                                        },
+                                        "required": [
+                                            "text"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "text",
+                                "answers"
+                            ]
+                        }
+                    },
                     "position": {
                         "type": "integer"
                     },
@@ -170124,6 +171131,7 @@
                     "valid_days",
                     "deposit_bp",
                     "cost_inputs",
+                    "questions",
                     "archived_at"
                 ]
             },
@@ -170273,6 +171281,146 @@
                             "sizes"
                         ],
                         "description": "What the running costs are worked out from."
+                    },
+                    "questions": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "description": "Asked before a proposal from it; each answer adds options or takes them out, by key. A later answer wins.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string",
+                                    "description": "Given to it when left out."
+                                },
+                                "text": {
+                                    "description": "In English, Arabic or both. Text, or {\"en\": \u2026, \"ar\": \u2026}; text alone is English. Publishing needs both.",
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "en": {
+                                                    "type": "string"
+                                                },
+                                                "ar": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                },
+                                "hint": {
+                                    "description": "In English, Arabic or both. Text, or {\"en\": \u2026, \"ar\": \u2026}; text alone is English. Publishing needs both.",
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "en": {
+                                                    "type": "string"
+                                                },
+                                                "ar": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "one",
+                                        "several"
+                                    ],
+                                    "description": "One answer, or several."
+                                },
+                                "required": {
+                                    "type": "boolean"
+                                },
+                                "animation": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "A short animation shown with it, by name."
+                                },
+                                "answers": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 12,
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "text": {
+                                                "description": "In English, Arabic or both. Text, or {\"en\": \u2026, \"ar\": \u2026}; text alone is English. Publishing needs both.",
+                                                "oneOf": [
+                                                    {
+                                                        "type": "string"
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "en": {
+                                                                "type": "string"
+                                                            },
+                                                            "ar": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "hint": {
+                                                "description": "In English, Arabic or both. Text, or {\"en\": \u2026, \"ar\": \u2026}; text alone is English. Publishing needs both.",
+                                                "oneOf": [
+                                                    {
+                                                        "type": "string"
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "en": {
+                                                                "type": "string"
+                                                            },
+                                                            "ar": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "add": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "description": "Options it adds."
+                                            },
+                                            "remove": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "description": "Options it takes out."
+                                            }
+                                        },
+                                        "required": [
+                                            "text"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "text",
+                                "answers"
+                            ]
+                        }
                     }
                 },
                 "required": [
@@ -170425,6 +171573,146 @@
                             "sizes"
                         ],
                         "description": "What the running costs are worked out from."
+                    },
+                    "questions": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "description": "Asked before a proposal from it; each answer adds options or takes them out, by key. A later answer wins.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string",
+                                    "description": "Given to it when left out."
+                                },
+                                "text": {
+                                    "description": "In English, Arabic or both. Text, or {\"en\": \u2026, \"ar\": \u2026}; text alone is English. Publishing needs both.",
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "en": {
+                                                    "type": "string"
+                                                },
+                                                "ar": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                },
+                                "hint": {
+                                    "description": "In English, Arabic or both. Text, or {\"en\": \u2026, \"ar\": \u2026}; text alone is English. Publishing needs both.",
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "en": {
+                                                    "type": "string"
+                                                },
+                                                "ar": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "one",
+                                        "several"
+                                    ],
+                                    "description": "One answer, or several."
+                                },
+                                "required": {
+                                    "type": "boolean"
+                                },
+                                "animation": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "A short animation shown with it, by name."
+                                },
+                                "answers": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 12,
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "text": {
+                                                "description": "In English, Arabic or both. Text, or {\"en\": \u2026, \"ar\": \u2026}; text alone is English. Publishing needs both.",
+                                                "oneOf": [
+                                                    {
+                                                        "type": "string"
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "en": {
+                                                                "type": "string"
+                                                            },
+                                                            "ar": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "hint": {
+                                                "description": "In English, Arabic or both. Text, or {\"en\": \u2026, \"ar\": \u2026}; text alone is English. Publishing needs both.",
+                                                "oneOf": [
+                                                    {
+                                                        "type": "string"
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "en": {
+                                                                "type": "string"
+                                                            },
+                                                            "ar": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "add": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "description": "Options it adds."
+                                            },
+                                            "remove": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "description": "Options it takes out."
+                                            }
+                                        },
+                                        "required": [
+                                            "text"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "text",
+                                "answers"
+                            ]
+                        }
                     },
                     "archived": {
                         "type": "boolean",
@@ -172366,6 +173654,194 @@
                         "description": "Why, if they say."
                     }
                 }
+            },
+            "PublicProposalQuestions": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "answered"
+                        ]
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar",
+                            "both"
+                        ]
+                    },
+                    "contact_name": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "string",
+                        "description": "Send it back with the answers."
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "text": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "hint": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "one",
+                                        "several"
+                                    ]
+                                },
+                                "required": {
+                                    "type": "boolean"
+                                },
+                                "animation": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "answers": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "text": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "hint": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "required": [
+                                            "key",
+                                            "text",
+                                            "hint"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "text",
+                                "hint",
+                                "kind",
+                                "required",
+                                "animation",
+                                "answers"
+                            ]
+                        },
+                        "description": "Empty once answered."
+                    },
+                    "workspace": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "brand": {
+                                "type": "object",
+                                "nullable": true,
+                                "additionalProperties": true
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "brand"
+                        ]
+                    }
+                },
+                "required": [
+                    "status",
+                    "title",
+                    "language",
+                    "contact_name",
+                    "expires_at",
+                    "version",
+                    "questions",
+                    "workspace"
+                ]
+            },
+            "PublicProposalQuestionsAnswer": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "string"
+                    },
+                    "answers": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "description": "Answers to the template's questions: question key => the keys of the chosen answers."
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Who answered."
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 1000,
+                        "description": "Anything else they want to say."
+                    }
+                },
+                "required": [
+                    "version",
+                    "answers",
+                    "name"
+                ]
             },
             "PublicProposalScope": {
                 "type": "object",

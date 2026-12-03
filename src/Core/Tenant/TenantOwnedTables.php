@@ -728,6 +728,7 @@ final class TenantOwnedTables
         'prop_proposal_items' => '387_create_proposals.php',
         'prop_credit_uses' => '387_create_proposals.php',
         'prop_hour_suggestions' => '389_add_proposal_rate_working.php',
+        'prop_setup_links' => '391_add_proposal_guided_setup.php',
         // Accounting (WHIT-1318, design section 32). Every query binds tenant_id;
         // acc_entries and acc_lines are append-only (a trigger refuses UPDATE and DELETE).
         'acc_books' => '344_create_accounting_chart.php',

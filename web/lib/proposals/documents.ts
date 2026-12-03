@@ -24,6 +24,7 @@ export type ProposalRateMade = Schemas['ProposalRateMade'];
 export type ProposalCapacityEstimate = Schemas['ProposalCapacityEstimate'];
 export type ProposalCalibratedOption = Schemas['ProposalCalibratedOption'];
 export type ProposalHours = Schemas['ProposalHours'];
+export type ProposalSetup = Schemas['ProposalSetup'];
 export type ProposalTotals = Proposal['totals'];
 export type ProposalStatus = Proposal['status'];
 export type ProposalLanguage = Proposal['language'];
@@ -115,6 +116,19 @@ export const proposalDocumentsApi = {
   reopen: async (id: number) => send<Proposal>(await api.POST('/api/v1/proposals/{id}/reopen', { ...path(id), body: {} as never }), 'The proposal could not be taken back'),
   cancel: async (id: number) => send<Proposal>(await api.POST('/api/v1/proposals/{id}/cancel', { ...path(id), body: {} as never }), 'The proposal could not be withdrawn'),
   newLink: async (id: number) => send<{ link: string }>(await api.POST('/api/v1/proposals/{id}/link', { ...path(id), body: {} as never }), 'A new link could not be made').link,
+  /** Questions customers haven't answered, the expired ones too. */
+  setups: async () => read<ProposalSetup[]>(await api.GET('/api/v1/proposals/setups'), 'The questions sent to customers could not be loaded'),
+  sendSetup: async (body: Schemas['ProposalSetupRequest']) => {
+    const result = await api.POST('/api/v1/proposals/setups', { body });
+    send<ProposalSetup>(result, 'The questions could not be sent');
+    return result.data as { data: ProposalSetup; link: string; emailed: boolean };
+  },
+  newSetupLink: async (id: number) => {
+    const result = await api.POST('/api/v1/proposals/setups/{id}/link', { ...path(id), body: { email: false } });
+    send<ProposalSetup>(result, 'A new link could not be made');
+    return result.data as { data: ProposalSetup; link: string; emailed: boolean };
+  },
+  withdrawSetup: async (id: number) => send<ProposalSetup>(await api.POST('/api/v1/proposals/setups/{id}/withdraw', { ...path(id), body: {} as never }), 'The questions could not be withdrawn'),
   decide: async (id: number, phaseId: number, body: Schemas['ProposalDecisionRequest']) =>
     send<Proposal>(await api.POST('/api/v1/proposals/{id}/phases/{phaseId}/decision', { ...phase(id, phaseId), body }), 'The answer could not be recorded'),
   acceptOnPaper: async (id: number, phaseId: number, name: string, file: File) => {

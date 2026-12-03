@@ -5,6 +5,9 @@
  * what it is for, and where it starts: a template, an earlier proposal, or
  * blank with a catalog. It is saved as a draft and opens in the builder.
  *
+ * A template with questions (WHIT-1488) asks how they are answered: here, one
+ * at a time; by the customer, from a link; or not at all.
+ *
  * `?deal=42&customer=41` start it on a deal and its customer (from the deal's
  * page); `?from=7` starts it from an earlier proposal.
  */
@@ -16,6 +19,8 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
+import { GuidedQuestions, type GuidedAnswers } from '@/components/proposals/guided-questions';
+import { QuoteLinkDialog } from '@/components/sales/quote-dialogs';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Input } from '@/components/ui/input';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -26,10 +31,13 @@ import { PROPOSALS_WRITE, proposalDocumentsApi, type ProposalLanguage } from '@/
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
+import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 
 type Start = 'template' | 'earlier' | 'blank';
+/** Who answers a template's questions. */
+type Asking = 'here' | 'customer' | 'skip';
 
 export default function NewProposalPage() {
   const t = useTranslation('admin');
@@ -111,6 +119,10 @@ function StartForm({
   const [past, setPast] = useState(from ? String(from.id) : '');
   const [catalog, setCatalog] = useState(catalogs.length === 1 ? String(catalogs[0].id) : '');
   const [language, setLanguage] = useState<ProposalLanguage>(from?.language ?? (screenLanguage === 'ar' ? 'ar' : 'en'));
+  const [asking, setAsking] = useState<Asking>('here');
+  /** The questions are open, with the form's answers kept behind them. */
+  const [answering, setAnswering] = useState(false);
+  const [sent, setSent] = useState<{ link: string; emailed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [key] = useState(() => `web-${crypto.randomUUID()}`);
@@ -121,7 +133,10 @@ function StartForm({
     { id: 'blank', label: t('proposals.start.blank', 'Blank'), hint: t('proposals.start.blankHint', 'Only what every proposal has.'), possible: true },
   ];
 
-  const save = async () => {
+  const questions = (start === 'template' && templates.find((x) => String(x.id) === template)?.questions) || [];
+  const hasQuestions = questions.length > 0;
+
+  const save = async (answers?: GuidedAnswers) => {
     const chosen = { template, earlier: past, blank: catalog }[start];
     const missing =
       customer === '' && dealId === undefined
@@ -135,15 +150,26 @@ function StartForm({
       setProblem(missing);
       return;
     }
+    if (hasQuestions && asking === 'here' && answers === undefined) {
+      setProblem(null);
+      setAnswering(true);
+      return;
+    }
     setBusy(true);
     setProblem(null);
+    const who = { ...(customer !== '' ? { contact_id: Number(customer) } : {}), ...(dealId !== undefined ? { deal_id: dealId } : {}) };
     try {
+      if (hasQuestions && asking === 'customer') {
+        setSent(await proposalDocumentsApi.sendSetup({ template_id: Number(chosen), title: title.trim(), language, ...who }));
+        setBusy(false);
+        return;
+      }
       const made = await proposalDocumentsApi.create({
         title: title.trim(),
         language,
         idempotency_key: key,
-        ...(customer !== '' ? { contact_id: Number(customer) } : {}),
-        ...(dealId !== undefined ? { deal_id: dealId } : {}),
+        ...who,
+        ...(answers !== undefined ? { answers } : {}),
         ...(start === 'template' ? { template_id: Number(chosen) } : start === 'earlier' ? { from_proposal_id: Number(chosen) } : { catalog_id: Number(chosen) }),
       });
       if (made.skipped.length > 0) {
@@ -155,6 +181,24 @@ function StartForm({
       setBusy(false);
     }
   };
+
+  if (answering) {
+    return (
+      <div className="max-w-2xl rounded-lg border border-border p-5">
+        <GuidedQuestions
+          questions={questions as React.ComponentProps<typeof GuidedQuestions>['questions']}
+          doneLabel={t('proposals.start.save', 'Start the proposal')}
+          busy={busy}
+          problem={problem}
+          onBack={() => {
+            setProblem(null);
+            setAnswering(false);
+          }}
+          onDone={(answers) => void save(answers)}
+        />
+      </div>
+    );
+  }
 
   return (
     <form
@@ -223,6 +267,27 @@ function StartForm({
             </Select>
           </Field>
         )}
+        {hasQuestions && (
+          <div className="space-y-1.5">
+            <p id="proposal-asking" className="text-sm font-medium">
+              {t('proposals.ask.label', 'Its questions: {count}. Who answers them?', { count: questions.length })}
+            </p>
+            <RadioGroup aria-labelledby="proposal-asking" value={asking} onValueChange={(v) => setAsking(v as Asking)} className="gap-0">
+              {(
+                [
+                  ['here', t('proposals.ask.here', 'I answer them now')],
+                  ['customer', t('proposals.ask.customer', 'The customer, from a link. Their answers make a draft for you to check.')],
+                  ['skip', t('proposals.ask.skip', 'Nobody. Start from the template’s usual options.')],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="flex min-h-10 cursor-pointer items-center gap-3 text-sm">
+                  <RadioGroupItem value={value} data-testid={`ask-${value}`} />
+                  {label}
+                </label>
+              ))}
+            </RadioGroup>
+          </div>
+        )}
         {start === 'earlier' && (
           <Field id="proposal-earlier" label={t('proposals.start.whichEarlier', 'Which proposal')}>
             <Select value={past} onValueChange={setPast}>
@@ -269,9 +334,14 @@ function StartForm({
           {t('action.cancel', 'Cancel')}
         </Button>
         <Button type="submit" loading={busy} data-testid="proposal-start-save">
-          {t('proposals.start.save', 'Start the proposal')}
+          {hasQuestions && asking === 'here'
+            ? t('proposals.ask.next', 'Go to the questions')
+            : hasQuestions && asking === 'customer'
+              ? t('proposals.ask.send', 'Send the questions')
+              : t('proposals.start.save', 'Start the proposal')}
         </Button>
       </div>
+      {sent && <QuoteLinkDialog link={sent.link} emailed={sent.emailed} onOpenChange={(isOpen) => !isOpen && router.push('/sales/proposals')} />}
     </form>
   );
 }

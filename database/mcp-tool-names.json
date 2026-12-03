@@ -3370,7 +3370,7 @@
   },
   "patch_api_proposals_id_hours_itemid": {
     "en": "Mark an option's work as finished",
-    "ar": "تحديد عمل خيار كمنتهٍ"
+    "ar": "تحديد عمل بند كمنتهٍ"
   },
   "post_api_proposals_id_tasks": {
     "en": "Make the tasks of an accepted proposal",
@@ -3379,6 +3379,22 @@
   "post_api_proposals_id_phases_phaseid_delivered": {
     "en": "Mark an accepted phase as delivered",
     "ar": "تحديد مرحلة مقبولة كمُسلَّمة"
+  },
+  "get_api_proposals_setups": {
+    "en": "List questions waiting for customers",
+    "ar": "عرض الأسئلة المرسلة إلى العملاء"
+  },
+  "post_api_proposals_setups": {
+    "en": "Send a template's questions to a customer",
+    "ar": "إرسال أسئلة القالب إلى عميل"
+  },
+  "post_api_proposals_setups_id_link": {
+    "en": "Make a new link to a customer's questions",
+    "ar": "إنشاء رابط جديد لأسئلة عميل"
+  },
+  "post_api_proposals_setups_id_withdraw": {
+    "en": "Withdraw questions sent to a customer",
+    "ar": "سحب الأسئلة المرسلة إلى عميل"
   },
   "get_api_proposals_catalogs": {
     "en": "List proposal catalogs",

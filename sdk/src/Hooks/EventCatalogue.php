@@ -268,6 +268,8 @@ final class EventCatalogue
         'proposals.phase.declined.async' => ['group' => 'Proposals', 'kind' => 'queued', 'since' => '1.187'],
         'proposals.phase.delivered' => ['group' => 'Proposals', 'kind' => 'observe', 'payload' => ['tenant_id', 'proposal_id', 'number', 'phase_id', 'phase', 'quote_id', 'contact_id', 'deal_id', 'invoice_id', 'acting_profile_id'], 'async' => 'proposals.phase.delivered.async', 'since' => '1.189', 'notes' => 'A person marked an accepted phase of a proposal as delivered (SDK 1.189).'],
         'proposals.phase.delivered.async' => ['group' => 'Proposals', 'kind' => 'queued', 'since' => '1.189'],
+        'proposals.setup.answered' => ['group' => 'Proposals', 'kind' => 'observe', 'payload' => ['tenant_id', 'setup_id', 'proposal_id', 'template_id', 'contact_id', 'deal_id', 'created_by_profile_id'], 'async' => 'proposals.setup.answered.async', 'since' => '1.190', 'notes' => 'A customer answered a template\'s questions from their link, and the answers made a draft (SDK 1.190).'],
+        'proposals.setup.answered.async' => ['group' => 'Proposals', 'kind' => 'queued', 'since' => '1.190'],
         'proposals.rate.approved' => ['group' => 'Proposals', 'kind' => 'observe', 'payload' => ['tenant_id', 'catalog_id', 'rate_id', 'rate_minor', 'currency', 'acting_profile_id'], 'async' => 'proposals.rate.approved.async', 'since' => '1.187', 'notes' => 'A person approved a new hourly rate for a proposal catalog (SDK 1.187).'],
         'proposals.rate.approved.async' => ['group' => 'Proposals', 'kind' => 'queued', 'since' => '1.187'],
         'proposals.rate.proposed' => ['group' => 'Proposals', 'kind' => 'observe', 'payload' => ['tenant_id', 'catalog_id', 'rate_id', 'rate_minor', 'currency', 'current_rate_minor', 'period_from', 'period_to'], 'async' => 'proposals.rate.proposed.async', 'since' => '1.188', 'notes' => 'The monthly look found the hourly rate moved more than 5%, and a new one waits for a person (SDK 1.188).'],
@@ -341,7 +343,7 @@ final class EventCatalogue
     /** @return array{group: string, kind: string, vetoable?: bool, payload?: list<string>, async?: string, since: string, notes?: string} */
     private static function entry(string $name): array
     {
-        return self::EVENTS[$name];
+        return self::EVENTS[$name]; // @phpstan-ignore return.type (past 256 events PHPStan loses each one's shape)
     }
 
     private static function build(string $name): EventInfo

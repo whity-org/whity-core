@@ -25,7 +25,8 @@ use Whity\Sdk\Hooks\Events;
  *   (section 44 §4.2), and refuses a needs-cycle.
  * - TEMPLATES are starting points: picks by option key, terms, payment terms,
  *   days valid. They point at options, not versions, so a new proposal always
- *   uses current versions.
+ *   uses current versions. A template's questions add and take out options
+ *   by key too ({@see GuidedQuestions}).
  *
  * TENANT-OWNED: every statement binds `tenant_id`.
  */
@@ -543,7 +544,7 @@ final class Catalog
     }
 
     /**
-     * @param array<string, mixed> $data `name`, `description`, `picks` ([{key, minutes?}]), `terms`, `payment_terms`, `valid_days`, `deposit_bp`, `cost_inputs`
+     * @param array<string, mixed> $data `name`, `description`, `picks` ([{key, minutes?}]), `terms`, `payment_terms`, `valid_days`, `deposit_bp`, `cost_inputs`, `questions`
      * @return array<string, mixed>
      */
     public function createTemplate(int $tenantId, int $catalogId, array $data, ?int $actor): array
@@ -552,8 +553,8 @@ final class Catalog
         $fields = $this->templateFields($tenantId, $catalogId, $data, []);
         $position = (int) ($this->db->one('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM prop_templates WHERE tenant_id = :tenant_id AND catalog_id = :catalog_id', [':tenant_id' => $tenantId, ':catalog_id' => $catalogId])['n'] ?? 0);
         $id = $this->db->insert(
-            'INSERT INTO prop_templates (tenant_id, catalog_id, name, names, description, picks, terms, payment_terms, valid_days, deposit_bp, cost_inputs, position, created_by_profile_id)
-             VALUES (:tenant_id, :catalog_id, :name, :names, :description, :picks, :terms, :payment_terms, :valid_days, :deposit_bp, :cost_inputs, :position, :actor)',
+            'INSERT INTO prop_templates (tenant_id, catalog_id, name, names, description, picks, terms, payment_terms, valid_days, deposit_bp, cost_inputs, questions, position, created_by_profile_id)
+             VALUES (:tenant_id, :catalog_id, :name, :names, :description, :picks, :terms, :payment_terms, :valid_days, :deposit_bp, :cost_inputs, :questions, :position, :actor)',
             [':tenant_id' => $tenantId, ':catalog_id' => $catalogId, ':position' => $position, ':actor' => $actor] + $fields
         );
 
@@ -574,7 +575,7 @@ final class Catalog
         }
         $this->db->run(
             'UPDATE prop_templates SET name = :name, names = :names, description = :description, picks = :picks, terms = :terms,
-                    payment_terms = :payment_terms, valid_days = :valid_days, deposit_bp = :deposit_bp, cost_inputs = :cost_inputs, archived_at = :archived, updated_at = :now
+                    payment_terms = :payment_terms, valid_days = :valid_days, deposit_bp = :deposit_bp, cost_inputs = :cost_inputs, questions = :questions, archived_at = :archived, updated_at = :now
               WHERE tenant_id = :tenant_id AND id = :id',
             $fields + [':archived' => $archived, ':now' => $this->stamp(), ':tenant_id' => $tenantId, ':id' => $id]
         );
@@ -811,6 +812,13 @@ final class Catalog
                 array_key_exists('cost_inputs', $data) ? RunningCostPlan::inputs($data['cost_inputs']) : RunningCostPlan::stored($row['cost_inputs'] ?? null),
                 JSON_UNESCAPED_UNICODE
             ),
+            ':questions' => array_key_exists('questions', $data) ? (string) json_encode(
+                GuidedQuestions::checked($data['questions'] ?? [], array_map('strval', array_column(
+                    $this->db->all('SELECT key FROM prop_options WHERE tenant_id = :tenant_id AND catalog_id = :catalog_id', [':tenant_id' => $tenantId, ':catalog_id' => $catalogId]),
+                    'key'
+                ))),
+                JSON_UNESCAPED_UNICODE
+            ) : ($row['questions'] ?? null),
         ];
     }
 
@@ -1100,6 +1108,7 @@ final class Catalog
             'valid_days' => (int) $r['valid_days'],
             'deposit_bp' => (int) $r['deposit_bp'],
             'cost_inputs' => RunningCostPlan::stored($r['cost_inputs']),
+            'questions' => GuidedQuestions::stored($r['questions']),
             'position' => (int) $r['position'],
             'archived_at' => is_string($r['archived_at']) && $r['archived_at'] !== '' ? $r['archived_at'] : null,
         ];

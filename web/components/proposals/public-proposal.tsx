@@ -93,18 +93,30 @@ export function useStartInLanguage(language: string | null) {
   }, [chosen, user, loading, isLoading, language, currentLanguage, setLanguage]);
 }
 
-/** Every state but the proposal itself, saying what to do next (SU.10). */
-export function LinkOutcome({ kind, onRetry }: { kind: Exclude<LinkState<unknown>['kind'], 'ready'>; onRetry: () => void }) {
+/** Every state but what the link opens, saying what to do next (SU.10). The words are a proposal's unless given. */
+export function LinkOutcome({
+  kind,
+  onRetry,
+  goneTitle,
+  failedTitle,
+  loadingLabel,
+}: {
+  kind: Exclude<LinkState<unknown>['kind'], 'ready'>;
+  onRetry: () => void;
+  goneTitle?: string;
+  failedTitle?: string;
+  loadingLabel?: string;
+}) {
   const t = useTranslation('auth');
   switch (kind) {
     case 'loading':
-      return <div className="h-64 animate-pulse rounded-lg bg-muted" aria-busy="true" aria-label={t('proposal.loading', 'Opening the proposal…')} />;
+      return <div className="h-64 animate-pulse rounded-lg bg-muted" aria-busy="true" aria-label={loadingLabel ?? t('proposal.loading', 'Opening the proposal…')} />;
     case 'gone':
       return (
         <Outcome
           icon="link"
           tone="muted"
-          title={t('proposal.gone.title', 'This link doesn’t open a proposal')}
+          title={goneTitle ?? t('proposal.gone.title', 'This link doesn’t open a proposal')}
           body={t('quote.gone.body', 'It may have been replaced by a newer link. Ask the business that sent it for a new one.')}
         />
       );
@@ -115,7 +127,7 @@ export function LinkOutcome({ kind, onRetry }: { kind: Exclude<LinkState<unknown
         <Outcome
           icon="sync"
           tone="warn"
-          title={t('proposal.failed.title', 'The proposal didn’t open')}
+          title={failedTitle ?? t('proposal.failed.title', 'The proposal didn’t open')}
           body={t('quote.failed.body', 'Check your connection and try again.')}
           action={<Button onClick={onRetry}>{t('quote.failed.retry', 'Try again')}</Button>}
         />
@@ -123,7 +135,7 @@ export function LinkOutcome({ kind, onRetry }: { kind: Exclude<LinkState<unknown
   }
 }
 
-function Outcome({ icon, tone, title, body, action }: { icon: IconName; tone: OutcomeTone; title: string; body: string; action?: ReactNode }) {
+export function Outcome({ icon, tone, title, body, action }: { icon: IconName; tone: OutcomeTone; title: string; body: string; action?: ReactNode }) {
   return (
     <Card>
       <CardContent className="space-y-4 py-8 text-center" data-testid="proposal-outcome">

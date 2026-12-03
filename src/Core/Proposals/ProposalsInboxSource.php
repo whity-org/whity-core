@@ -14,8 +14,11 @@ use Whity\Sdk\Inbox\InboxSource;
  * What the monthly look at proposals suggests, in Waiting for you (WHIT-1484,
  * design section 44 §7.3, §8): a new hourly rate, and default hours that
  * finished projects keep missing. Only for people who may approve them; a rate
- * also needs access to the books, since its working shows salary totals. It
- * only reads.
+ * also needs access to the books, since its working shows salary totals.
+ *
+ * And a customer's answers to a template's questions (WHIT-1488, §12 P6), for
+ * the person who sent them, until the draft they made goes out or is
+ * withdrawn. It only reads.
  */
 final class ProposalsInboxSource implements InboxSource
 {
@@ -46,6 +49,38 @@ final class ProposalsInboxSource implements InboxSource
 
     /** @return list<InboxItem> */
     private function items(int $tenantId, int $profileId): array
+    {
+        return array_merge($this->answers($tenantId, $profileId), $this->suggestions($tenantId, $profileId));
+    }
+
+    /** @return list<InboxItem> */
+    private function answers(int $tenantId, int $profileId): array
+    {
+        if (!($this->hasPermission)($profileId, CorePermissions::PROPOSALS_WRITE, $tenantId)) {
+            return [];
+        }
+
+        return array_map(static fn (array $r): InboxItem => new InboxItem(
+            id: 'answers:' . $r['id'],
+            title: $r['contact_name'] . ' answered your questions',
+            subtitle: 'Check the draft "' . $r['title'] . '" and send it',
+            timestamp: (string) $r['answered_at'],
+            status: 'waiting',
+            resourceType: 'proposal',
+            resourceId: (string) $r['proposal_id'],
+            meta: ['url' => '/sales/proposals/' . $r['proposal_id']],
+        ), $this->db->all(
+            "SELECT s.id, s.answered_at, s.proposal_id, p.title, c.name AS contact_name
+               FROM prop_setup_links s
+               JOIN prop_proposals p ON p.tenant_id = s.tenant_id AND p.id = s.proposal_id
+               JOIN contacts c ON c.tenant_id = p.tenant_id AND c.id = p.contact_id
+              WHERE s.tenant_id = :tenant_id AND s.created_by_profile_id = :profile_id AND s.answered_at IS NOT NULL AND p.status = 'draft' ORDER BY s.answered_at, s.id",
+            [':tenant_id' => $tenantId, ':profile_id' => $profileId]
+        ));
+    }
+
+    /** @return list<InboxItem> */
+    private function suggestions(int $tenantId, int $profileId): array
     {
         if (!($this->hasPermission)($profileId, CorePermissions::PROPOSALS_RATES, $tenantId)) {
             return [];

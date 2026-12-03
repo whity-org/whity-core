@@ -38,8 +38,8 @@ import { MoneyInput } from '@whity/ui/money/money-input';
 import { parseMoney, toDecimalString } from '@whity/ui/money/currency';
 import { useTranslation } from '@whity/features/i18n';
 
-/** The frame every dialog here shares: title, fields, the problem, Cancel and Save. */
-function FormDialog({
+/** The frame the catalog's dialogs share: title, fields, the problem, Cancel and Save. */
+export function FormDialog({
   title,
   description,
   saveLabel,

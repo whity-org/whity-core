@@ -38,7 +38,8 @@ interface Proposals
      * One proposal with its `items` (each with its option `version`, hours and
      * price), `contracts` (one per phase, with the quote it was sent as),
      * `totals`, `running_costs`, and for a draft `problems` (what stops it
-     * from going out) and `outdated`.
+     * from going out) and `outdated`. `setup` is the questions it was started
+     * from with their answers, or null (since SDK 1.190).
      *
      * @return array<string, mixed>
      * @throws ProposalsRejected `not_found`
@@ -48,7 +49,7 @@ interface Proposals
     /**
      * Starts a draft from a template, an earlier proposal or a catalog.
      *
-     * @param array<string, mixed> $data one of `template_id`, `from_proposal_id` or `catalog_id`; `contact_id` or `deal_id`; `title`, `language` (en, ar, both), `valid_until`
+     * @param array<string, mixed> $data one of `template_id`, `from_proposal_id` or `catalog_id`; `contact_id` or `deal_id`; `title`, `language` (en, ar, both), `valid_until`; with a `template_id`, `answers` to its questions (question key => the keys of the chosen answers; since SDK 1.190)
      * @param string|null $externalRef your own reference: the same one answers the same draft
      * @return array<string, mixed> the proposal
      * @throws ProposalsRejected

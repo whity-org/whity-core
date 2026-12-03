@@ -60,6 +60,7 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'a customer accepting a phase' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/phases/12/accept'];
         yield 'a customer declining a phase' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/phases/12/decline'];
         yield 'anyone scanning a printed proposal' => ['/api/v1/public/proposal-scopes/' . str_repeat('a', 64)];
+        yield 'a customer answering questions for a proposal' => ['/api/v1/public/proposal-questions/' . str_repeat('a', 64)];
     }
 
     #[DataProvider('pathsWithNoPossibleSession')]
@@ -114,6 +115,8 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'anything else under a proposal link' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/send'];
         yield 'anything else on a phase' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/phases/12/scan'];
         yield 'deeper than a proposal scope' => ['/api/v1/public/proposal-scopes/' . str_repeat('a', 64) . '/pdf'];
+        yield 'deeper than the questions for a proposal' => ['/api/v1/public/proposal-questions/' . str_repeat('a', 64) . '/link'];
+        yield 'the questions staff sent' => ['/api/v1/proposals/setups'];
         yield 'the staff proposals list' => ['/api/v1/proposals'];
     }
 

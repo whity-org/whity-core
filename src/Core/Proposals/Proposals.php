@@ -146,8 +146,8 @@ final class Proposals
      * Starts a draft from one of `template_id`, `from_proposal_id` or
      * `catalog_id` (blank, with what the catalog always includes).
      *
-     * @param array<string, mixed> $data `title`, `contact_id` or `deal_id`, `language`, `valid_until`, and where it starts; with `change_request`, an accepted `from_proposal_id` gives its customer and deal and no options
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, idempotency_key?: ?string, owner_plugin?: ?string} $meta
+     * @param array<string, mixed> $data `title`, `contact_id` or `deal_id`, `language`, `valid_until`, and where it starts; with `change_request`, an accepted `from_proposal_id` gives its customer and deal and no options; with `template_id`, `answers` to its questions (question key => the keys of the chosen answers)
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, idempotency_key?: ?string, owner_plugin?: ?string, answered_by?: string, answer_note?: string} $meta `answered_by` is the customer, when they answered
      * @return array{proposal: array<string, mixed>, repeated: bool, skipped: list<string>}
      */
     public function create(int $tenantId, ?int $actor, array $data, array $meta = [], ?DealViewer $viewer = null): array
@@ -193,6 +193,14 @@ final class Proposals
         } else {
             throw ProposalsRejectedException::field('catalog_id', 'Choose a template, an earlier proposal or a catalog to start from');
         }
+        $answered = null;
+        if (($data['answers'] ?? null) !== null) {
+            if ($template === null) {
+                throw ProposalsRejectedException::field('answers', 'Answers are to a template\'s questions');
+            }
+            $answered = GuidedQuestions::answered($template['questions'], $data['answers']);
+            $template['picks'] = GuidedQuestions::picks($template['picks'], $template['questions'], $answered);
+        }
         $catalog = $this->catalog->catalog($tenantId, $catalogId, true);
         if ($catalog['archived_at'] !== null) {
             throw ProposalsRejectedException::field('catalog_id', 'This catalog is archived');
@@ -207,7 +215,7 @@ final class Proposals
         $rate = $this->rates->current($tenantId, $catalogId);
 
         $skipped = [];
-        $id = $this->db->transaction(function () use ($tenantId, $actor, $data, $meta, $key, $template, $from, $catalog, $catalogId, $who, $title, $days, $today, $rate, $change, &$skipped): int {
+        $id = $this->db->transaction(function () use ($tenantId, $actor, $data, $meta, $key, $template, $from, $catalog, $catalogId, $who, $title, $days, $today, $rate, $change, $answered, &$skipped): int {
             $id = $this->db->insert(
                 "INSERT INTO prop_proposals (tenant_id, title, status, catalog_id, template_id, cloned_from_id, change_of_id, contact_id, company_id, deal_id, currency,
                         rate_id, rate_minor, tax_category, language, ask_signature, valid_until, terms, payment_terms, deposit_bp, cost_inputs, idempotency_key, owner_plugin,
@@ -244,13 +252,27 @@ final class Proposals
                     $skipped[] = $pick['name'];
                     continue;
                 }
-                $this->addWithNeeds($tenantId, $id, $option, $options);
+                try {
+                    $this->addWithNeeds($tenantId, $id, $option, $options);
+                } catch (ProposalsRejectedException $e) {
+                    if ($answered === null) {
+                        throw $e;
+                    }
+                    // An answer can ask for what can't be together; the person finishing the draft is told.
+                    $skipped[] = $pick['name'];
+                    continue;
+                }
                 if ($pick['minutes'] !== null && $option['current']['pricing'] === 'hours' && $pick['minutes'] !== $option['current']['default_minutes']) {
                     $this->db->run(
                         'UPDATE prop_proposal_items SET minutes = :minutes, adjust_reason = :reason WHERE tenant_id = :tenant_id AND proposal_id = :id AND option_id = :option_id',
                         [':minutes' => $pick['minutes'], ':reason' => $pick['reason'], ':tenant_id' => $tenantId, ':id' => $id, ':option_id' => $option['id']]
                     );
                 }
+            }
+            if ($answered !== null) {
+                $this->change($tenantId, $id, ['setup' => (string) json_encode([
+                    'answered_by' => $meta['answered_by'] ?? null, 'note' => $meta['answer_note'] ?? '', 'questions' => $answered, 'skipped' => array_values(array_unique($skipped)),
+                ], JSON_UNESCAPED_UNICODE)]);
             }
             $this->store($tenantId, $id);
 
@@ -1447,7 +1469,7 @@ final class Proposals
             'payment_terms' => ProposalText::decode($row['payment_terms']), 'notes' => (string) $row['notes'],
             'items' => array_map(static fn (array $i): array => array_diff_key($i, ['phase_quote_id' => 1, 'is_phase' => 1]), $items),
             'contracts' => $contracts, 'totals' => $totals, 'running_costs' => $costs, 'cost_inputs' => RunningCostPlan::stored($row['cost_inputs']),
-            'cost_plan' => RunningCostPlan::totals($costs), 'deposit_bp' => (int) $row['deposit_bp'], 'change_of' => $this->changeOf($tenantId, $row), 'outdated' => $outdated, 'problems' => $problems,
+            'cost_plan' => RunningCostPlan::totals($costs), 'deposit_bp' => (int) $row['deposit_bp'], 'change_of' => $this->changeOf($tenantId, $row), 'setup' => is_string($row['setup']) ? json_decode($row['setup'], true) : null, 'outdated' => $outdated, 'problems' => $problems,
             'ready_to_send' => $row['status'] === 'waiting_approval' && array_unique(array_column($contracts, 'status')) === ['ready'],
             'sent_back' => $row['status'] === 'waiting_approval' && array_intersect(array_column($contracts, 'status'), ['draft', 'cancelled']) !== [],
         ];
@@ -1627,7 +1649,7 @@ final class Proposals
      * @param array<string, mixed> $data
      * @return array{contact_id: int, company_id: ?int, deal_id: ?int, deal_title: ?string}
      */
-    private function customer(int $tenantId, array $data, ?DealViewer $viewer): array
+    public function customer(int $tenantId, array $data, ?DealViewer $viewer): array
     {
         $deal = null;
         if (($data['deal_id'] ?? null) !== null) {
@@ -1666,7 +1688,7 @@ final class Proposals
         return trim($title);
     }
 
-    private static function language(mixed $language): string
+    public static function language(mixed $language): string
     {
         if (!in_array($language, self::LANGUAGES, true)) {
             throw ProposalsRejectedException::field('language', 'language is en, ar or both');

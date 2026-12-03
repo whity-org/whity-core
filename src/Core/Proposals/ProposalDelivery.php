@@ -63,6 +63,21 @@ final class ProposalDelivery
         return $this->link($this->proposals->newLink($tenantId, $id));
     }
 
+    /**
+     * A template's questions, to the customer (WHIT-1488).
+     *
+     * @param array<string, mixed> $setup as {@see SetupLinks::get()} answers it
+     * @return array{link: string, emailed: bool}
+     */
+    public function questions(int $tenantId, array $setup, string $token, bool $email): array
+    {
+        $link = rtrim($this->appBase, '/') . '/proposal-questions/' . $token;
+
+        return ['link' => $link, 'emailed' => $email && $this->emails !== null && (string) $setup['contact_email'] !== '' && $this->emails->proposalQuestions($tenantId, (string) $setup['contact_email'], [
+            'title' => (string) $setup['title'], 'customer' => (string) $setup['contact_name'], 'language' => (string) $setup['language'], 'open_until' => substr((string) $setup['expires_at'], 0, 10),
+        ], $link)];
+    }
+
     private function link(string $token): string
     {
         return rtrim($this->appBase, '/') . '/proposal/' . $token;
