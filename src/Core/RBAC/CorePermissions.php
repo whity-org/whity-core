@@ -579,6 +579,11 @@ final class CorePermissions
     // 384, WHIT-1470, design section 43 §6.4): granted to the roles holding
     // settings:write (Owner, Admin) and accounting:post (Accountant).
     public const FEED_USE = 'feed:use';
+    // API keys (migration 393, WHIT-1497, design section 46 §3, CN.6): make keys
+    // that act as yourself, and make and revoke everyone's, service accounts
+    // included. Granted to the roles holding settings:write (Owner, Admin).
+    public const API_KEYS_USE = 'api_keys:use';
+    public const API_KEYS_MANAGE = 'api_keys:manage';
     // A person claims back money they spent (migration 353, WHIT-1318 A3b).
     public const EXPENSES_SUBMIT = 'expenses:submit';
     // TASKS on Taskaat (A10, T.3). Tasks and boards live in the workspace's
@@ -764,6 +769,8 @@ final class CorePermissions
             self::BILLS_READ,
             self::BILLS_WRITE,
             self::FEED_USE,
+            self::API_KEYS_USE,
+            self::API_KEYS_MANAGE,
             self::EXPENSES_SUBMIT,
             self::FIELDS_MANAGE,
             self::TASKS_READ,

@@ -1509,6 +1509,15 @@ $rbacMiddleware = new RbacMiddleware($jwtParser, $roleChecker);
 // The membership guard (WC-d4340daf) gates the new {profile_id, active_tenant_id}
 // JWT claims against live `memberships` rows (typed 403 on a suspended/revoked
 // membership); legacy tokens are unaffected during the dual-claim window.
+// API keys (WHIT-1497, design section 46 §3): `Bearer wak_…` in a session
+// token's place, narrowed to the key's scopes. HTTPS only, except a development
+// server on localhost.
+$apiKeys = new \Whity\Core\ApiKeys\ApiKeys($db->getPdo());
+$apiKeyLockout = new \Whity\Core\Keys\KeyLockout(
+    new DatabaseSharedStore($db->getPdo()),
+    hash('sha256', 'whity.apikey.ip|' . $jwtSecret),
+    'apikey',
+);
 $tenantIsolationMiddleware = new EnforceTenantIsolation(
     $jwtParser,
     $logger,
@@ -1517,6 +1526,12 @@ $tenantIsolationMiddleware = new EnforceTenantIsolation(
     $router,
     // A signed-out or superseded session's access token stops working at once.
     (new TokenValidator($jwtParser, $db->getPdo()))->isAccessTokenLive(...),
+    new \Whity\Core\ApiKeys\ApiKeyGate(
+        $apiKeys,
+        $apiKeyLockout,
+        $roleChecker,
+        in_array(strtolower((string) ($_ENV['APP_ENV'] ?? 'production')), ['local', 'development', 'dev', 'testing'], true),
+    ),
 );
 
 // 8. Initialize HTTP kernel and register middleware
@@ -1583,6 +1598,20 @@ $postAuthRateLimiter = new RateLimitMiddleware(
         RateLimitRule::principal(
             (int) ($_ENV['RATE_LIMIT_PRINCIPAL_LIMIT']  ?? 2000),
             (int) ($_ENV['RATE_LIMIT_PRINCIPAL_WINDOW'] ?? 60),
+        ),
+        // API keys (WHIT-1497, design section 46 §3.2): per key, and for all of a
+        // workspace's keys together. Other requests have no key and are skipped.
+        new RateLimitRule(
+            'api_key',
+            static fn (): ?string => ($key = \Whity\Core\ApiKeys\ActiveApiKey::current()) === null ? null : (string) $key->keyId,
+            (int) ($_ENV['RATE_LIMIT_API_KEY_LIMIT']  ?? 120),
+            (int) ($_ENV['RATE_LIMIT_API_KEY_WINDOW'] ?? 60),
+        ),
+        new RateLimitRule(
+            'api_workspace',
+            static fn (): ?string => ($key = \Whity\Core\ApiKeys\ActiveApiKey::current()) === null ? null : (string) $key->tenantId,
+            (int) ($_ENV['RATE_LIMIT_API_WORKSPACE_LIMIT']  ?? 600),
+            (int) ($_ENV['RATE_LIMIT_API_WORKSPACE_WINDOW'] ?? 60),
         ),
         // SDK 1.152 (#1686): a plugin route's own `rateLimit`, per person a minute.
         \Whity\Core\Plugin\PluginRouteLimits::rule($router),
@@ -1819,6 +1848,28 @@ $kernel->use(new \Whity\Http\Middleware\PaymentWall(
     exemptPrefixes: \Whity\Http\Middleware\PaymentWall::DEADLOCK_EXEMPT_PREFIXES,
     billingUrl: ($_ENV['BILLING_URL'] ?? getenv('BILLING_URL')) ?: null,
     logger: $logger,
+));
+
+// The workspace's date today, in its own time zone, for what is counted by day.
+$workspaceTodayFor = static function (int $tenantId) use ($settingsService): string {
+    $zone = $settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC';
+    try {
+        return (new \DateTimeImmutable('now', new \DateTimeZone(is_string($zone) && $zone !== '' ? $zone : 'UTC')))->format('Y-m-d');
+    } catch (\Exception) {
+        return gmdate('Y-m-d');
+    }
+};
+// What each workspace has used of what its plan counts.
+$usageLedger = new \Whity\Core\Usage\UsageLedger($db->getPdo(), $settingsService);
+// Calls made with an API key (WHIT-1497): Idempotency-Key and counting. After
+// the wall and the limiter, so a call they refused neither runs nor counts.
+$kernel->use(new \Whity\Http\Middleware\ApiKeyCalls(
+    new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()),
+    $apiKeys,
+    $usageLedger,
+    $apiKeyLockout,
+    $workspaceTodayFor,
+    $auditLogger,
 ));
 
 // WC-email: the Mailer is built from the GLOBAL instance mail.* settings
@@ -3495,7 +3546,6 @@ $customerUsage = new \Whity\Core\Usage\CustomerUsage($db->getPdo(), $entitlement
 $customerUsage->subscribe($hookManager);
 // Section 33 §5 (BM.17): the durable usage ledger every meter writes to, per
 // workspace and month, that a bill is made from.
-$usageLedger = new \Whity\Core\Usage\UsageLedger($db->getPdo(), $settingsService);
 $planLimitMeters = new \Whity\Core\Entitlement\MeterService(
     new DatabaseSharedStore($db->getPdo()),
     $entitlementService,
@@ -4269,14 +4319,6 @@ $feedPermissionsFor = static fn (int $profileId, int $tenantId): callable
     => \Whity\Core\RBAC\ScopedPermissionSet::forProfile($roleChecker, $profileId, $tenantId);
 $feedWorkspaceOn = static fn (int $tenantId): bool
     => ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::FEED_ENABLED] ?? 'true') !== 'false';
-$feedTodayFor = static function (int $tenantId) use ($settingsService): string {
-    $zone = $settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC';
-    try {
-        return (new \DateTimeImmutable('now', new \DateTimeZone(is_string($zone) && $zone !== '' ? $zone : 'UTC')))->format('Y-m-d');
-    } catch (\Exception) {
-        return gmdate('Y-m-d');
-    }
-};
 $feedGate = new \Whity\Core\Report\Feed\Keys\FeedGate(
     $db->getPdo(),
     $feedKeys,
@@ -4286,7 +4328,7 @@ $feedGate = new \Whity\Core\Report\Feed\Keys\FeedGate(
     ),
     $feedPermissionsFor,
     $feedWorkspaceOn,
-    $feedTodayFor,
+    $workspaceTodayFor,
     static function (int $tenantId) use ($planLimitMeters): ?array {
         $key = \Whity\Core\Entitlement\EntitlementRegistry::FEED_ROWS_PER_DAY;
         $meter = $planLimitMeters->peek($tenantId, [$key])[$key] ?? null;
@@ -4324,7 +4366,7 @@ $feedKeysHandler = new \Whity\Api\FeedKeysApiHandler(
     static fn (int $tenantId, bool $on) => $settingsService->setTenant($tenantId, \Whity\Core\Settings\SettingsRegistry::FEED_ENABLED, $on ? 'true' : 'false'),
     $feedPermissionsFor,
     static fn (int $tenantId, int $profileId): bool => (new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()))->isOwner($tenantId, $profileId),
-    $feedTodayFor,
+    $workspaceTodayFor,
     $auditLogger,
     $feedEnabled,
 );
@@ -4335,6 +4377,27 @@ $router->register('POST',  '/api/feed/keys',                     [$feedKeysHandl
 $router->register('GET',   '/api/feed/keys/{id:\d+}',            [$feedKeysHandler, 'show'],           null, null, CorePermissions::FEED_USE);
 $router->register('PATCH', '/api/feed/keys/{id:\d+}',            [$feedKeysHandler, 'rename'],         null, null, CorePermissions::FEED_USE);
 $router->register('POST',  '/api/feed/keys/{id:\d+}/revoke',     [$feedKeysHandler, 'revoke'],         null, null, CorePermissions::FEED_USE);
+
+// WHIT-1497: Settings › Connections. Every route needs api_keys:use; the handler
+// adds api_keys:manage for service accounts, keys that never expire and other
+// people's keys. `this-key` has no route permission: it answers only a call made
+// WITH an API key, about that key.
+$apiKeysHandler = new \Whity\Api\ApiKeysApiHandler(
+    $db->getPdo(),
+    $apiKeys,
+    new \Whity\Core\ApiKeys\ServiceAccounts($db->getPdo()),
+    $roleChecker,
+    $roleGrantGuard,
+    $workspaceTodayFor,
+    $auditLogger,
+);
+$router->register('GET',   '/api/connections',                       [$apiKeysHandler, 'overview'], null, null, CorePermissions::API_KEYS_USE);
+$router->register('GET',   '/api/connections/this-key',              [$apiKeysHandler, 'thisKey'],  null);
+$router->register('GET',   '/api/connections/keys',                  [$apiKeysHandler, 'list'],     null, null, CorePermissions::API_KEYS_USE);
+$router->register('POST',  '/api/connections/keys',                  [$apiKeysHandler, 'create'],   null, null, CorePermissions::API_KEYS_USE);
+$router->register('GET',   '/api/connections/keys/{id:\d+}',         [$apiKeysHandler, 'show'],     null, null, CorePermissions::API_KEYS_USE);
+$router->register('PATCH', '/api/connections/keys/{id:\d+}',         [$apiKeysHandler, 'update'],   null, null, CorePermissions::API_KEYS_USE);
+$router->register('POST',  '/api/connections/keys/{id:\d+}/revoke',  [$apiKeysHandler, 'revoke'],   null, null, CorePermissions::API_KEYS_USE);
 
 // #1019. The names of a few units and roles, for a screen that holds their ids.
 // Registered without a route permission because the permission depends on the

@@ -169,6 +169,9 @@ final class CoreTables
         'feed_deletions' => '383_add_data_feed_change_tracking.php',
         'feed_keys' => '384_create_feed_keys.php',
         'feed_usage_daily' => '385_create_feed_usage_daily.php',
+        // API keys (WHIT-1497, design section 46 §3).
+        'api_keys' => '393_create_api_keys.php',
+        'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
         'inv_categories' => '317_create_inventory_items.php',

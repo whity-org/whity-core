@@ -2077,6 +2077,9 @@ class UsersApiHandler
      * memberships in multiple tenants the most-recent is returned, matching the
      * cross-tenant "any tenant's membership" contract).
      *
+     * A service account (WHIT-1497) is not a person: it is managed under
+     * Settings, Connections, and reads as absent here.
+     *
      * @return array<string, mixed>|null Public-shaped row, or null when absent.
      */
     private function fetchMembershipRow(int $profileId, int $tenantId): ?array
@@ -2093,7 +2096,7 @@ class UsersApiHandler
                 JOIN roles r ON m.role_id = r.id
                 JOIN profiles p ON p.id = m.profile_id
                 LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                WHERE m.profile_id = ?
+                WHERE m.profile_id = ? AND m.status <> 'service'
                 ORDER BY m.created_at DESC, m.tenant_id ASC
                 LIMIT 1
             ");
@@ -2109,7 +2112,7 @@ class UsersApiHandler
                 JOIN roles r ON m.role_id = r.id
                 JOIN profiles p ON p.id = m.profile_id
                 LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                WHERE m.profile_id = ? AND m.tenant_id = ?
+                WHERE m.profile_id = ? AND m.tenant_id = ? AND m.status <> 'service'
                 ORDER BY m.is_primary DESC, m.id ASC
                 LIMIT 1
             ");

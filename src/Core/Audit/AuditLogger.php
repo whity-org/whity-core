@@ -8,6 +8,7 @@ use PDO;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Tenant\TenantContext;
 
 /**
@@ -167,8 +168,14 @@ final class AuditLogger implements AuditLoggerInterface
             // could overwrite would be provenance an attacker could launder.
             unset(
                 $metadata[AuditOrigin::METADATA_KEY],
-                $metadata[AuditOrigin::COMMAND_METADATA_KEY]
+                $metadata[AuditOrigin::COMMAND_METADATA_KEY],
+                $metadata[AuditOrigin::API_KEY_METADATA_KEY]
             );
+            $apiKey = ActiveApiKey::current();
+            if ($apiKey !== null) {
+                $metadata[AuditOrigin::METADATA_KEY] = AuditOrigin::CHANNEL_API_KEY;
+                $metadata[AuditOrigin::API_KEY_METADATA_KEY] = $apiKey->keyId;
+            }
 
             if ($this->origin !== null) {
                 foreach ($this->origin->toMetadata() as $key => $value) {

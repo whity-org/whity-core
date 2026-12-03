@@ -119,6 +119,15 @@ final class RouteCatalogueCompletenessTest extends TestCase
         'GET /api/feed/keys/{id}',
         'PATCH /api/feed/keys/{id}',
         'POST /api/feed/keys/{id}/revoke',
+        // WHIT-1497: Settings › Connections. Never declared: a declared route
+        // becomes an MCP tool, and agents never make or see API keys.
+        'GET /api/connections',
+        'GET /api/connections/this-key',
+        'GET /api/connections/keys',
+        'POST /api/connections/keys',
+        'GET /api/connections/keys/{id}',
+        'PATCH /api/connections/keys/{id}',
+        'POST /api/connections/keys/{id}/revoke',
         // WC-2686308f: MCP token management — schema to follow in documentation task.
         'DELETE /api/mcp/tokens/{jti}',
         'GET /api/mcp/tokens',

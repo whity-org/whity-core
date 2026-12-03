@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Report\Feed\Keys;
 
 use PDO;
+use Whity\Core\Keys\KeySecret;
 
 /**
  * Feed keys: how Power BI, Excel and other tools sign in to the data feed
@@ -25,13 +26,11 @@ use PDO;
 final class FeedKeys
 {
     public const PREFIX = 'wfk_';
-    public const EXPIRY_90_DAYS = '90d';
-    public const EXPIRY_1_YEAR = '1y';
-    public const EXPIRY_NEVER = 'never';
-    public const EXPIRIES = [self::EXPIRY_90_DAYS, self::EXPIRY_1_YEAR, self::EXPIRY_NEVER];
+    public const EXPIRY_90_DAYS = KeySecret::EXPIRY_90_DAYS;
+    public const EXPIRY_1_YEAR = KeySecret::EXPIRY_1_YEAR;
+    public const EXPIRY_NEVER = KeySecret::EXPIRY_NEVER;
+    public const EXPIRIES = KeySecret::EXPIRIES;
     public const ALL_DATASETS = '*';
-
-    private const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 
     /** @param (\Closure(): \DateTimeImmutable)|null $clock */
     public function __construct(private readonly PDO $pdo, private readonly ?\Closure $clock = null)
@@ -41,12 +40,12 @@ final class FeedKeys
     /** Whether a string has the shape of a feed key (not whether it is one). */
     public static function looksLikeKey(string $value): bool
     {
-        return preg_match('/^wfk_[a-z2-7]{40}$/', $value) === 1;
+        return KeySecret::matches(self::PREFIX, $value);
     }
 
     public static function hash(string $secret): string
     {
-        return hash('sha256', $secret);
+        return KeySecret::hash($secret);
     }
 
     /**
@@ -57,16 +56,9 @@ final class FeedKeys
      */
     public function create(int $tenantId, int $profileId, string $name, ?array $datasets, string $expiry): array
     {
-        if (!in_array($expiry, self::EXPIRIES, true)) {
-            throw new \InvalidArgumentException('expiry is 90d, 1y or never');
-        }
-        $secret = self::PREFIX . self::randomBase32(40);
         $now = $this->now();
-        $expiresAt = match ($expiry) {
-            self::EXPIRY_90_DAYS => $now->modify('+90 days'),
-            self::EXPIRY_1_YEAR => $now->modify('+1 year'),
-            default => null,
-        };
+        $expiresAt = KeySecret::expiresAt($expiry, $now);
+        $secret = KeySecret::make(self::PREFIX);
         $stmt = $this->pdo->prepare(
             'INSERT INTO feed_keys (tenant_id, profile_id, name, key_hash, prefix, datasets, expires_at, created_at)
              VALUES (:tenant_id, :profile_id, :name, :key_hash, :prefix, :datasets, :expires_at, :created_at) RETURNING id'
@@ -76,7 +68,7 @@ final class FeedKeys
             ':profile_id' => $profileId,
             ':name' => $name,
             ':key_hash' => self::hash($secret),
-            ':prefix' => substr($secret, 0, 8),
+            ':prefix' => KeySecret::shown($secret),
             ':datasets' => $datasets === null ? self::ALL_DATASETS : (string) json_encode($datasets),
             ':expires_at' => $expiresAt?->format('Y-m-d H:i:s'),
             ':created_at' => $now->format('Y-m-d H:i:s'),
@@ -258,15 +250,5 @@ final class FeedKeys
     private function now(): \DateTimeImmutable
     {
         return $this->clock !== null ? ($this->clock)() : new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-    }
-
-    private static function randomBase32(int $length): string
-    {
-        $out = '';
-        for ($i = 0; $i < $length; $i++) {
-            $out .= self::ALPHABET[random_int(0, 31)];
-        }
-
-        return $out;
     }
 }

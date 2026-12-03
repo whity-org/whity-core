@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { backendUrl } from '@/lib/backend-url';
-import { setClientIpHeaders, stripClientIpHeaders, trustedClientIp, trustedForwardedHost } from '@/lib/trusted-client-ip';
+import { setClientIpHeaders, stripClientIpHeaders, trustedClientIp, trustedForwardedHost, trustedForwardedProto } from '@/lib/trusted-client-ip';
 
 /**
  * HTTP statuses that, per the Fetch spec, MUST NOT carry a response body.
@@ -81,7 +81,13 @@ async function proxyRequest(request: Request, method: string): Promise<Response>
     // for identity sidesteps the entire compressed-garbage-body class of bug.
     headers.set('Accept-Encoding', 'identity');
 
-    if (cookieHeader) {
+    // A call made with an API key (WHIT-1497) is the key's alone: never the
+    // browser's session beside it. Keys work over HTTPS only, and the backend
+    // only ever sees plain HTTP from here, so say what the client used.
+    if (/^bearer\s+wak_/i.test(request.headers.get('authorization') ?? '')) {
+      headers.delete('cookie');
+      headers.set('X-Forwarded-Proto', trustedForwardedProto(request));
+    } else if (cookieHeader) {
       headers.set('Cookie', cookieHeader);
     }
 

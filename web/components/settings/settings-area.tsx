@@ -80,6 +80,7 @@ const GROUP_OF: Readonly<Record<string, GroupId>> = {
   translations: 'data',
   fields: 'data',
   'public-forms': 'data',
+  connections: 'data',
   'data-feed': 'data',
   bookings: 'data',
   'feature-flags': 'advanced',
@@ -110,6 +111,10 @@ const DOCUMENT_STAMPS_HREF = '/admin/document-stamps';
 
 /** Booking rules stay in the calendar's own pages; Settings links there. */
 const BOOKINGS_HREF = '/calendar/settings';
+
+/** Settings › Connections, and the data feed's pages that open from it. */
+const CONNECTIONS_HREF = '/admin/settings/connections';
+const DATA_FEED_HREF = '/admin/settings/data-feed';
 
 /** Licensed devices keep their own route, `/licensing`, and their own permission. */
 const DEVICES_HREF = '/licensing';
@@ -175,6 +180,7 @@ const ROW_ICON: Readonly<Record<string, IconName>> = {
   'customer-signup': 'user',
   'customer-area': 'customer',
   'public-forms': 'form',
+  connections: 'key',
   'data-feed': 'chart',
   messages: 'comment',
   email: 'mail',
@@ -222,6 +228,9 @@ function isActive(pathname: string, href: string): boolean {
   // General is the area's root, so only an exact match selects it; every
   // other page owns its subtree (a language's own record page included).
   if (href === '/admin/settings') return pathname === href;
+  // Connect a tool opens from Connections when the person has both (WHIT-1497).
+  // Where it has a row of its own, that longer address wins.
+  if (href === CONNECTIONS_HREF && pathname.startsWith(DATA_FEED_HREF)) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -325,6 +334,8 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
     }));
     for (const tab of tabs ?? []) {
       if (tab.id in PLATFORM_SETTINGS_TABS) continue;
+      // Connections leads to Connect a tool (WHIT-1497), so one row is enough.
+      if (tab.id === 'data-feed' && tabs?.some((other) => other.id === 'connections')) continue;
       links.push({ id: tab.id, href: tab.href, label: tab.label, group: GROUP_OF[tab.id] ?? 'advanced' });
     }
     for (const id of SETTINGS_AREA_NAV_IDS) {

@@ -77,11 +77,19 @@ final class SeatConsumingSitesTest extends TestCase
         // auto-join both arrive here.
         'src/Core/Identity/MembershipRepository.php' => true,
 
+        // An API key's service account (WHIT-1497). Not a person: its membership
+        // has the status 'service', which SeatService does not count
+        // (ApiKeysRealEngineTest).
+        self::SERVICE_ACCOUNTS => false,
+
         // Setup and load-generation, not commerce.
         'src/Core/Document/Demo/DemoOrganisationSeeder.php' => false,
         'src/Database/ScaleSeeder/ScaleSeeder.php' => false,
         'src/Database/Seeder.php' => false,
     ];
+
+    /** The one exemption that is not a seeder. */
+    private const SERVICE_ACCOUNTS = 'src/Core/ApiKeys/ServiceAccounts.php';
 
     private const SCANNED_ROOTS = ['src'];
 
@@ -135,16 +143,16 @@ final class SeatConsumingSitesTest extends TestCase
      * what fails if somebody marks a real path `false` to make the scanner quiet
      * rather than wiring the check.
      */
-    public function testSeedersAreTheOnlyExemptions(): void
+    public function testSeedersAndServiceAccountsAreTheOnlyExemptions(): void
     {
         foreach (self::SEAT_CONSUMING_SITES as $path => $needsCheck) {
-            if ($needsCheck) {
+            if ($needsCheck || $path === self::SERVICE_ACCOUNTS) {
                 continue;
             }
             self::assertMatchesRegularExpression(
                 '/Seeder/i',
                 $path,
-                "Only seeders may be exempt from the seat check; {$path} is not one."
+                "Only seeders and service accounts may be exempt from the seat check; {$path} is not one."
             );
         }
     }

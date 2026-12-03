@@ -32,6 +32,14 @@ final class MembershipRepository
     public const STATUS_ACTIVE    = 'active';
     public const STATUS_INVITED   = 'invited';
     public const STATUS_SUSPENDED = 'suspended';
+    /**
+     * A service account's membership (WHIT-1497, design section 46 §3.1): the
+     * role its API keys act with. Not 'active' on purpose, so people lists,
+     * pickers, seats, notifications and routing, which all read 'active', never
+     * see it. Only {@see \Whity\Auth\RoleChecker} and
+     * {@see \Whity\Auth\ActiveTenantMembershipGuard} accept it.
+     */
+    public const STATUS_SERVICE   = 'service';
 
     /**
      * What a membership IS, beside what role it holds (WHIT-915, migration 222).
