@@ -10,9 +10,9 @@
 import { useState } from 'react';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { UserText } from '@/components/ui/user-text';
-import { useFetch } from '@/hooks/useFetch';
+import { TaskaatState, type ProposalWork } from '@/components/proposals/phase-work';
 import { hoursText, proposalsErrorText } from '@/lib/proposals/api';
-import { proposalDocumentsApi, type ProposalHours } from '@/lib/proposals/documents';
+import { proposalDocumentsApi } from '@/lib/proposals/documents';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
@@ -42,20 +42,18 @@ function Difference({ minutes }: { minutes: number }) {
   );
 }
 
-export function ProjectHours({ proposalId, canWrite }: { proposalId: number; canWrite: boolean }) {
+export function ProjectHours({ proposalId, work, canWrite }: { proposalId: number; work: ProposalWork; canWrite: boolean }) {
   const t = useTranslation('admin');
   const name = useLocalName();
-  const loaded = useFetch(() => proposalDocumentsApi.hours(proposalId), [proposalId]);
-  const [changed, setChanged] = useState<ProposalHours | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const hours = changed ?? loaded.data;
+  const hours = work.data;
 
   const finish = async (itemId: number, finished: boolean) => {
     setBusy(itemId);
     setProblem(null);
     try {
-      setChanged(await proposalDocumentsApi.finish(proposalId, itemId, finished));
+      work.replace(await proposalDocumentsApi.finish(proposalId, itemId, finished));
     } catch (e) {
       setProblem(proposalsErrorText(e));
     } finally {
@@ -71,14 +69,15 @@ export function ProjectHours({ proposalId, canWrite }: { proposalId: number; can
         <h2 className="text-lg font-semibold">{t('proposals.logged.title', 'Hours')}</h2>
         <p className="text-sm text-muted-foreground">{t('proposals.logged.hint', 'Log time to each option’s code. Mark an option as finished when its work is done, so its hours help the next estimate.')}</p>
       </div>
+      <TaskaatState proposalId={proposalId} work={work} canWrite={canWrite} />
       {problem && (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       )}
       {hours === null ? (
-        loaded.error ? (
-          <AreaError message={t('proposals.logged.error', 'The hours could not be loaded.')} retryLabel={t('proposals.tryAgain', 'Try again')} onRetry={loaded.refetch} />
+        work.error ? (
+          <AreaError message={t('proposals.logged.error', 'The hours could not be loaded.')} retryLabel={t('proposals.tryAgain', 'Try again')} onRetry={work.retry} />
         ) : (
           <div className="h-12 animate-pulse rounded-md bg-muted" aria-busy="true" />
         )

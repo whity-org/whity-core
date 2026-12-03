@@ -15,11 +15,12 @@
 import { useState } from 'react';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { OptionCost } from '@/components/proposals/bits';
+import { CostInputsEditor } from '@/components/proposals/cost-inputs';
 import { OptionScope, ProposalTotalsList, RunningCosts, useProposalProblems } from '@/components/proposals/proposal-bits';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { UserText } from '@/components/ui/user-text';
-import { ProposalsRequestError, hoursText, parseHours, proposalsErrorText, type ProposalCatalog, type ProposalOption } from '@/lib/proposals/api';
+import { ProposalsRequestError, hoursText, parseHours, percentText, proposalsErrorText, type ProposalCatalog, type ProposalOption } from '@/lib/proposals/api';
 import { listPriceMinor, proposalDocumentsApi, publishedOptions, type Picked, type Proposal, type ProposalItem } from '@/lib/proposals/documents';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
@@ -196,6 +197,8 @@ export function ProposalBuilder({ proposal, catalog, canWrite, onChange, onFillP
 
         <RunningCosts
           costs={proposal.running_costs}
+          plan={proposal.cost_plan}
+          inputs={canWrite && <CostInputsEditor proposal={proposal} busy={busy !== null} onSave={(cost_inputs) => void run(0, () => proposalDocumentsApi.update(proposal.id, { cost_inputs }))} />}
           busy={busy !== null}
           onFill={onFillPrice}
           onProviderQuoted={
@@ -227,6 +230,9 @@ export function ProposalBuilder({ proposal, catalog, canWrite, onChange, onFillP
             {t('proposals.builder.rate', 'An hour is')} <Money minor={proposal.rate_minor} currency={proposal.currency} />
           </p>
         )}
+        <p className="text-sm text-muted-foreground" data-testid="proposal-shares">
+          {t('proposals.builder.shares', '{now}% of a phase is paid when it is accepted, and {later}% when it is delivered.', { now: percentText(proposal.deposit_bp), later: percentText(10000 - proposal.deposit_bp) })}
+        </p>
         {problems.length > 0 && (
           <div className="border-t border-border pt-4 text-sm" data-testid="proposal-problems">
             <p className="font-medium">{t('proposals.builder.before', 'Before it can go out')}</p>

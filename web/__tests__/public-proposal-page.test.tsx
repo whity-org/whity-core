@@ -23,6 +23,8 @@ const GET = jest.fn();
 const POST = jest.fn();
 jest.mock('@/lib/api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => POST(...a) } }));
 
+jest.mock('@/components/lazy-heavy', () => ({ Chart: (p: { 'aria-label': string }) => <div role="img" aria-label={p['aria-label']} /> }));
+
 import PublicProposalPage from '@/app/proposal/[token]/page';
 import PublicProposalScopePage from '@/app/proposal-scope/[token]/page';
 
@@ -65,7 +67,8 @@ const proposal = (over: Record<string, unknown> = {}) => ({
   ask_signature: false,
   phases: [phase(70, 'Core platform'), phase(71, 'Ordering')],
   totals: total(464000),
-  running_costs: [{ provider: 'Hostinger', items: { en: 'Server' }, price: { en: '$12.99 a month', ar: '' }, source_url: 'https://example.com', checked_on: '2026-12-01' }],
+  running_costs: [{ provider: 'Hostinger', items: { en: 'Server' }, price: { en: '$12.99 a month', ar: '' }, source_url: 'https://example.com', checked_on: '2026-12-01', moves: [{ month: 7, items: { en: 'Larger server' } }] }],
+  cost_plan: [{ currency: 'USD', months: Array.from({ length: 24 }, (_, i) => (i < 6 ? 1299 : 2599)), first_24_minor: 54576, yearly_after_minor: 31188, complete: false }],
   terms: [{ en: 'Each phase is its own contract.', ar: '' }],
   has_pdf: true,
   workspace: { name: 'Example Studio', brand: null },
@@ -180,4 +183,15 @@ it('shows the whole scope, with no prices and nothing to answer', async () => {
   expect(screen.getByText('Writing your content')).toBeInTheDocument();
   expect(screen.queryByText(/JOD/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
+});
+
+it('shows what the providers charge over two years, and which prices are not in it', async () => {
+  GET.mockResolvedValue(ok({ data: proposal() }));
+  await open(PublicProposalPage);
+  expect(screen.getByTestId('plan-first-USD')).toHaveTextContent('545.76');
+  expect(screen.getByRole('img', { name: /each month, USD/ })).toBeInTheDocument();
+  expect(screen.getByTestId('cost-moves')).toHaveTextContent('Month 7: moves to a larger size, Larger server · Hostinger');
+  expect(screen.getByTestId('cost-plan')).toHaveTextContent('Without the prices that are not known yet');
+  await click(screen.getByRole('button', { name: 'Month by month' }));
+  expect(within(screen.getByTestId('plan-months-USD')).getAllByRole('listitem')).toHaveLength(24);
 });

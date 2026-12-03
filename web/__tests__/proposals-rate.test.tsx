@@ -32,6 +32,7 @@ jest.mock('@/lib/api/client', () => ({
 
 import HourlyRatePage from '@/app/(protected)/sales/settings/rates/[catalogId]/page';
 import CalibrationPage from '@/app/(protected)/sales/proposals/calibration/page';
+import { useProposalWork } from '@/components/proposals/phase-work';
 import { ProjectHours } from '@/components/proposals/project-hours';
 
 const ok = (data: unknown, status = 200) => ({ data: { data }, error: undefined, response: new Response(null, { status }) });
@@ -261,12 +262,14 @@ it('compares logged with estimated hours and marks an option as finished', async
     finished_at: null,
     ...over,
   });
-  GET.mockResolvedValue(ok({ items: [row()], estimated_minutes: 1800, logged_minutes: 2400, finished: false }));
-  await act(async () => void render(<ProjectHours proposalId={41} canWrite />));
+  const taskaat = { connected: true, project_id: null, working: false, problem: null, missing: 0, may_make: false };
+  GET.mockResolvedValue(ok({ items: [row()], phases: [], taskaat, estimated_minutes: 1800, logged_minutes: 2400, finished: false }));
+  const Hours = () => <ProjectHours proposalId={41} work={useProposalWork(41, true)} canWrite />;
+  await act(async () => void render(<Hours />));
   expect(screen.getByTestId('project-hours-3')).toHaveTextContent('prp-0001-android');
   expect(screen.getByTestId('project-hours-3')).not.toHaveTextContent('over');
 
-  PATCH.mockResolvedValueOnce(ok({ items: [row({ finished_at: '2026-12-03 10:00:00' })], estimated_minutes: 1800, logged_minutes: 2400, finished: true }));
+  PATCH.mockResolvedValueOnce(ok({ items: [row({ finished_at: '2026-12-03 10:00:00' })], phases: [], taskaat, estimated_minutes: 1800, logged_minutes: 2400, finished: true }));
   await click(screen.getByTestId('finish-3'));
   expect(PATCH).toHaveBeenCalledWith('/api/v1/proposals/{id}/hours/{itemId}', { params: { path: { id: 41, itemId: 3 } }, body: { finished: true } });
   expect(screen.getByTestId('project-hours-3')).toHaveTextContent('10 over');

@@ -14,6 +14,7 @@
         "account.withdrawn": "Withdrawn",
         "bill.kind.credit_note": "Credit note",
         "bill.kind.invoice": "Invoice",
+        "bill.kind.proposal": "Proposal",
         "bill.kind.quote": "Quote",
         "bill.kind.receipt": "Receipt",
         "bill.status.accepted": "Accepted",

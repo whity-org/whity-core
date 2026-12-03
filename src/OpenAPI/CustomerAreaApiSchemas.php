@@ -30,6 +30,8 @@ final class CustomerAreaApiSchemas
         ];
         $booking = self::data(SchemaBuilder::ref('CustomerAreaBooking'));
         $quote = self::data(SchemaBuilder::ref('CustomerAreaQuote'));
+        $proposal = self::data(SchemaBuilder::ref('PublicProposal'));
+        $phase = ['name' => 'phaseId'] + $id;
 
         return [
             $route('GET', '', [
@@ -105,6 +107,29 @@ final class CustomerAreaApiSchemas
                 'parameters' => [$handle, $id],
                 'request' => 'CustomerAreaQuoteAnswer',
                 'responses' => [200 => self::json('The quote, declined', $quote)] + $common + $refused,
+            ]),
+            $route('GET', '/bills/proposals/{id:\d+}', [
+                'summary' => 'One of the customer\'s proposals, as sent, with every phase',
+                'parameters' => [$handle, $id],
+                'responses' => [200 => self::json('The proposal', $proposal)] + $common,
+            ]),
+            $route('GET', '/bills/proposals/{id:\d+}/pdf', [
+                'summary' => 'The PDF the proposal went out as',
+                'parameters' => [$handle, $id],
+                'responses' => [200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]] + $common,
+            ]),
+            $route('POST', '/bills/proposals/{id:\d+}/phases/{phaseId:\d+}/accept', [
+                'summary' => 'Accept a phase of the proposal',
+                'description' => 'The same record is kept as on the page its link opens, with who was signed in.',
+                'parameters' => [$handle, $id, $phase],
+                'request' => 'PublicProposalAccept',
+                'responses' => [200 => self::json('The proposal', $proposal)] + $common + $refused,
+            ]),
+            $route('POST', '/bills/proposals/{id:\d+}/phases/{phaseId:\d+}/decline', [
+                'summary' => 'Decline a phase of the proposal',
+                'parameters' => [$handle, $id, $phase],
+                'request' => 'PublicProposalDecline',
+                'responses' => [200 => self::json('The proposal', $proposal)] + $common + $refused,
             ]),
             $route('GET', '/bills/invoices/{id:\d+}', [
                 'summary' => 'One of the customer\'s invoices or credit notes, with its lines',
@@ -226,6 +251,9 @@ final class CustomerAreaApiSchemas
             'id' => self::int(), 'number' => self::str(), 'revision' => self::int(), 'status' => self::str(),
             'date' => self::str(true), 'valid_until' => self::str(true), 'due_date' => self::str(true), 'overdue' => self::bool(),
             'currency' => self::str(), 'total_minor' => self::int(), 'due_minor' => self::int(), 'waiting' => self::bool(),
+            'proposal' => self::object([
+                'id' => self::int(), 'number' => self::str(), 'title' => self::str(), 'phase' => self::object(['en' => self::str(), 'ar' => self::str()], []),
+            ], ['id', 'number', 'title', 'phase']) + ['nullable' => true, 'description' => 'For a quote that is a phase of a proposal: read and answer it there.'],
         ], ['kind', 'id', 'number', 'status', 'currency', 'total_minor', 'waiting']);
 
         return [
@@ -284,7 +312,8 @@ final class CustomerAreaApiSchemas
                 'room_name' => self::str(true), 'can_change' => self::bool(), 'time_zone' => self::str(),
             ], ['id', 'status', 'starts_at', 'ends_at']),
             'CustomerAreaQuote' => self::object([
-                'id' => self::int(), 'number' => self::str(true), 'revision' => self::int(), 'status' => self::str(), 'customer' => self::str(),
+                'id' => self::int(), 'proposal_id' => self::int(true) + ['description' => 'The proposal it is a phase of; it is answered there.'],
+                'number' => self::str(true), 'revision' => self::int(), 'status' => self::str(), 'customer' => self::str(),
                 'issue_date' => self::str(true), 'valid_until' => self::str(), 'currency' => self::str(), 'prices_include_tax' => self::bool(),
                 'subtotal_minor' => self::int(), 'tax_minor' => self::int(), 'total_minor' => self::int(), 'terms' => self::str(),
                 'decided_by_name' => self::str(true), 'decided_at' => self::str(true),

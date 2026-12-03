@@ -490,6 +490,21 @@ function TimelineItem({ item, canWrite, onChanged, showDeal }: { item: Item; can
             : item.from_status !== 'open'
               ? t('deals.history.reopened', 'Opened again, in {stage}', { stage: to })
               : t('deals.history.moved', 'Moved from {from} to {to}', { from: name(item.from_stage_names as Record<string, string> | null, ''), to });
+  } else if (item.type === 'quote' && item.proposal_id != null) {
+    const values = { number: String(item.proposal_number ?? ''), phase: name(item.phase as Record<string, string> | null, '') };
+    title =
+      values.phase === ''
+        ? item.event === 'sent'
+          ? t('activity.proposalSent', 'Proposal {number} sent', values)
+          : item.event === 'declined'
+            ? t('activity.proposalDeclined', 'Proposal {number} declined', values)
+            : t('activity.proposalAccepted', 'Proposal {number} accepted', values)
+        : item.event === 'sent'
+          ? t('activity.phaseSent', 'Proposal {number} sent: {phase}', values)
+          : item.event === 'declined'
+            ? t('activity.phaseDeclined', 'Proposal {number} declined: {phase}', values)
+            : t('activity.phaseAccepted', 'Proposal {number} accepted: {phase}', values);
+    extra = <Money minor={Number(item.total_minor)} currency={String(item.currency)} />;
   } else if (item.type === 'quote') {
     title =
       item.event === 'sent'
@@ -511,7 +526,7 @@ function TimelineItem({ item, canWrite, onChanged, showDeal }: { item: Item; can
   }
 
   const href =
-    item.type === 'quote' ? `/sales/quotes/${String(item.quote_id)}` : item.type === 'invoice' ? `/money/invoices/${String(item.invoice_id)}` : null;
+    item.type === 'quote' ? (item.proposal_id != null ? `/sales/proposals/${String(item.proposal_id)}` : `/sales/quotes/${String(item.quote_id)}`) : item.type === 'invoice' ? `/money/invoices/${String(item.invoice_id)}` : null;
   const mine = activity && !activity.deleted_at && canWrite;
 
   return (

@@ -8,7 +8,8 @@
  *   it picks one of the customer's.
  * - Invoices: the deal's own and those made from its quotes, with what is
  *   paid; Put an invoice on it picks one of the customer's.
- * - The banner: when the customer accepted one of the deal's quotes and the
+ * - The banner: when the customer accepted one of the deal's quotes, or a
+ *   phase of its proposal, and the
  *   deal is still open, "Quote accepted: mark as won?" with Mark won and Not
  *   yet. Never automatic (Q4).
  *
@@ -51,10 +52,10 @@ export function AcceptedQuoteBanner({ deal, links, onWin }: { deal: CrmDeal; lin
     <Alert data-testid="accepted-quote-banner">
       <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
         <span>
-          {t('deals.accepted', 'Quote accepted: mark this deal as won?')}{' '}
-          {quote.number && (
+          {quote.proposal_id ? t('deals.acceptedProposal', 'Proposal accepted: mark this deal as won?') : t('deals.accepted', 'Quote accepted: mark this deal as won?')}{' '}
+          {(quote.proposal_number ?? quote.number) && (
             <bdi dir="ltr" className="font-mono">
-              {quote.number}
+              {quote.proposal_number ?? quote.number}
             </bdi>
           )}{' '}
           <Money minor={quote.total_minor ?? 0} currency={quote.currency ?? deal.currency} />

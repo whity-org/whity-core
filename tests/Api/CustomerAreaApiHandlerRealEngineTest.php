@@ -30,6 +30,9 @@ use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\Messaging\CoreMessaging;
 use Whity\Core\Messaging\MessageChannelRegistry;
+use Whity\Core\Proposals\Catalog;
+use Whity\Core\Proposals\ProposalAnswers;
+use Whity\Core\Proposals\ProposalsFactory;
 use Whity\Core\Request;
 use Whity\Core\Sales\QuoteConversions;
 use Whity\Core\Sales\Quotes;
@@ -166,6 +169,58 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         $invoice = array_values(array_filter($bills, static fn (array $b): bool => $b['kind'] === 'invoice'))[0];
         self::assertSame(20000, $invoice['due_minor']);
         self::assertTrue($invoice['overdue']);
+    }
+
+    public function testAProposalIsReadAndAnsweredPhaseByPhase(): void
+    {
+        $catalog = new Catalog(new InventoryDb($this->pdo), static fn (int $t): string => 'JOD');
+        $proposals = ProposalsFactory::reader($this->pdo, $this->settings);
+        $catalogId = $catalog->createCatalog(1, ['name' => ['en' => 'Apps', 'ar' => 'التطبيقات']], 11)['id'];
+        $draft = $proposals->create(1, 11, ['catalog_id' => $catalogId, 'title' => 'Ordering app', 'contact_id' => 61])['proposal']['id'];
+        foreach (['Ordering' => 'الطلب', 'Delivery' => 'التوصيل'] as $en => $ar) {
+            $group = $catalog->createGroup(1, $catalogId, ['key' => strtolower($en), 'name' => ['en' => $en, 'ar' => $ar], 'is_phase' => true])['id'];
+            $option = $catalog->createOption(1, $catalogId, [
+                'key' => strtolower($en) . '-app', 'group_id' => $group, 'name' => ['en' => $en . ' app', 'ar' => $ar], 'pricing' => 'fixed', 'fixed_price_minor' => 900000,
+                'includes' => ['en' => 'Menu', 'ar' => 'القائمة'], 'excludes' => ['en' => 'Cards', 'ar' => 'البطاقات'],
+            ], 11)['id'];
+            $catalog->publish(1, $option, '', 11);
+            $proposals->addItem(1, $draft, ['option_id' => $option]);
+        }
+        $this->as(31);
+        $id = ['id' => (string) $draft];
+        self::assertSame(404, $this->call('proposal', 'example-bakery', $id)['status'], 'not sent yet');
+        $sent = $proposals->send(1, $draft, 11)['proposal'];
+        [$ordering, $delivery] = array_column($sent['contracts'], 'phase_id');
+
+        $row = array_values(array_filter($this->call('bills', 'example-bakery')['body']['data']['bills'], static fn (array $b): bool => ($b['proposal']['phase']['en'] ?? '') === 'Ordering'))[0];
+        self::assertSame([$draft, $sent['number'], 'Ordering app', true], [$row['proposal']['id'], $row['proposal']['number'], $row['proposal']['title'], $row['waiting']]);
+        // Its quote points to it, and cannot be answered without the record.
+        $quote = ['id' => (string) $row['id']];
+        self::assertSame($draft, $this->call('quote', 'example-bakery', $quote)['body']['data']['proposal_id']);
+        self::assertSame(409, $this->call('acceptQuote', 'example-bakery', $quote, 'POST', [])['status']);
+        self::assertSame(409, $this->call('declineQuote', 'example-bakery', $quote, 'POST', [])['status']);
+
+        $page = $this->call('proposal', 'example-bakery', $id);
+        self::assertSame([200, ['sent', 'sent'], 'Example Bakery'], [$page['status'], array_column($page['body']['data']['phases'], 'status'), $page['body']['data']['workspace']['name']]);
+        self::assertSame(404, $this->call('proposalPdf', 'example-bakery', $id)['status'], 'no PDF was kept');
+        $phase = $id + ['phaseId' => (string) $ordering];
+        self::assertSame(422, $this->call('acceptPhase', 'example-bakery', $phase, 'POST', ['name' => 'Ahmad Khalil'])['status'], 'not ticked');
+        $answered = $this->call('acceptPhase', 'example-bakery', $phase, 'POST', ['name' => 'Ahmad Khalil', 'agreed' => true, 'language' => 'en']);
+        self::assertSame([200, ['accepted', 'sent']], [$answered['status'], array_column($answered['body']['data']['phases'], 'status')]);
+        $kept = json_decode((string) $this->scalar('SELECT evidence FROM prop_phase_quotes WHERE id = ' . $ordering), true);
+        self::assertSame(['Ahmad Khalil', 31, 'online'], [$kept['name'], $kept['signed_in_profile_id'], $kept['how']]);
+        self::assertSame(409, $this->call('acceptPhase', 'example-bakery', $phase, 'POST', ['name' => 'Ahmad Khalil', 'agreed' => true])['status']);
+        $declined = $this->call('declinePhase', 'example-bakery', $id + ['phaseId' => (string) $delivery], 'POST', ['reason' => 'Later']);
+        self::assertSame([200, ['accepted', 'declined']], [$declined['status'], array_column($declined['body']['data']['phases'], 'status')]);
+
+        // Nobody else's, and not through another workspace.
+        $missing = $this->call('proposal', 'example-bakery', ['id' => '999999']);
+        $this->as(32);
+        self::assertSame($missing, $this->call('proposal', 'example-bakery', $id));
+        self::assertSame(404, $this->call('acceptPhase', 'example-bakery', $phase, 'POST', ['name' => 'Ibrahim Mansour', 'agreed' => true])['status']);
+        self::assertSame(404, $this->call('declinePhase', 'example-bakery', $phase, 'POST', [])['status']);
+        $this->as(41);
+        self::assertSame(404, $this->call('proposal', 'other-bakery', $id)['status']);
     }
 
     public function testAnotherCustomersRecordsAnswerExactlyLikeMissingOnes(): void
@@ -417,6 +472,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             ],
             static fn (int $profileId, string $permission, int $tenantId): bool => $profileId === 31 && $tenantId === 1 && $permission === 'courses_course:read',
             new \Whity\Auth\JwtParser('customer-area-test-secret-at-least-32-bytes-long'),
+            new ProposalAnswers(ProposalsFactory::reader($pdo, $this->settings), $db, 'customer-area-test'),
         );
     }
 }

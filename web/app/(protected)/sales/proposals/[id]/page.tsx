@@ -12,15 +12,17 @@
 
 import { use, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
+import { PhaseWork, useProposalWork } from '@/components/proposals/phase-work';
 import { ProjectHours } from '@/components/proposals/project-hours';
 import { PriceSheet } from '@/components/proposals/price-sheet';
 import { ProposalStatusBadge, ProposalTotalsList, RunningCosts, OptionScope, useProposalStatusLabel } from '@/components/proposals/proposal-bits';
 import { ProposalBuilder } from '@/components/proposals/proposal-builder';
-import { EvidenceDialog, PhaseAnswerDialog, ProposalDetailsDialog, SendProposalDialog } from '@/components/proposals/proposal-dialogs';
+import { ChangeRequestDialog, EvidenceDialog, PhaseAnswerDialog, ProposalDetailsDialog, SendProposalDialog } from '@/components/proposals/proposal-dialogs';
 import { QuoteLinkDialog } from '@/components/sales/quote-dialogs';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
@@ -41,7 +43,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 
 type Open =
-  | { kind: 'details' | 'send' | 'withdraw' }
+  | { kind: 'details' | 'send' | 'withdraw' | 'change' }
   | { kind: 'answer' | 'evidence'; contract: ProposalContract }
   | { kind: 'price'; entry: ProposalPriceEntry }
   | { kind: 'link'; link: string; emailed: boolean | null }
@@ -84,6 +86,7 @@ function ProposalRecord({
   const name = useLocalName();
   const dates = useDateDisplay();
   const toast = useToast();
+  const router = useRouter();
   const statusLabel = useProposalStatusLabel();
   const { has } = useCapabilities();
   // Every change answers the proposal as it now stands; a reload replaces it.
@@ -94,6 +97,8 @@ function ProposalRecord({
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const draft = proposal.status === 'draft';
+  const anyAccepted = proposal.status === 'accepted' || proposal.status === 'partly_accepted';
+  const work = useProposalWork(proposal.id, anyAccepted);
   const customer = proposal.company_name ?? proposal.contact_name;
 
   const act = async (what: string, work: () => Promise<unknown>) => {
@@ -160,6 +165,12 @@ function ProposalRecord({
               >
                 <Icon name="link" />
                 {t('sales.newLink', 'New link')}
+              </Button>
+            )}
+            {canWrite && anyAccepted && (
+              <Button variant="outline" onClick={() => setOpen({ kind: 'change' })} data-testid="proposal-change">
+                <Icon name="plus" />
+                {t('proposals.change.action', 'Add a change')}
               </Button>
             )}
             {canWrite && !draft && (
@@ -295,10 +306,11 @@ function ProposalRecord({
                   {t('proposals.total.total', 'Total with tax')}
                   <Money minor={contract.totals.total_minor} currency={proposal.currency} />
                 </p>
+                {contract.status === 'accepted' && <PhaseWork proposal={proposal} contract={contract} work={work} canWrite={canWrite} />}
               </section>
             ))}
-            {(proposal.status === 'accepted' || proposal.status === 'partly_accepted') && <ProjectHours proposalId={proposal.id} canWrite={canWrite} />}
-            <RunningCosts costs={proposal.running_costs} />
+            {anyAccepted && <ProjectHours proposalId={proposal.id} work={work} canWrite={canWrite} />}
+            <RunningCosts costs={proposal.running_costs} plan={proposal.cost_plan} />
           </div>
           <aside className="space-y-4 rounded-lg border border-border p-5 lg:sticky lg:top-20">
             <h2 className="text-lg font-semibold">{t('proposals.builder.summary', 'The price')}</h2>
@@ -307,6 +319,16 @@ function ProposalRecord({
               <Fact label={t('sales.form.customer', 'Customer')}>
                 <UserText>{proposal.contact_name}</UserText>
               </Fact>
+              {proposal.change_of && (
+                <Fact label={t('proposals.change.of', 'A change to')}>
+                  <Link href={`/sales/proposals/${proposal.change_of.id}`} className="text-primary hover:underline" data-testid="proposal-change-of">
+                    <UserText>{proposal.change_of.title ?? ''}</UserText>{' '}
+                    <bdi dir="ltr" className="font-mono">
+                      {proposal.change_of.number}
+                    </bdi>
+                  </Link>
+                </Fact>
+              )}
               {proposal.deal_id !== null && (
                 <Fact label={t('proposals.deal', 'Deal')}>
                   <Link href={`/sales/deals/${proposal.deal_id}`} className="text-primary hover:underline">
@@ -359,6 +381,7 @@ function ProposalRecord({
           }}
         />
       )}
+      {open?.kind === 'change' && <ChangeRequestDialog proposal={proposal} onClose={() => setOpen(null)} onMade={(made) => router.push(`/sales/proposals/${made.id}`)} />}
       {open?.kind === 'answer' && (
         <PhaseAnswerDialog
           proposal={proposal}

@@ -7329,6 +7329,7 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     static fn (): array => $pluginLoader->getCustomerScreens(),
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
     $jwtParser,
+    $proposalAnswers,
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
@@ -7349,6 +7350,10 @@ $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/b
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/quotes/{id:\d+}',              [$customerAreaHandler, 'quote'],             null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/quotes/{id:\d+}/accept',       [$customerAreaHandler, 'acceptQuote'],       null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/quotes/{id:\d+}/decline',      [$customerAreaHandler, 'declineQuote'],      null);
+$router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/proposals/{id:\d+}', [$customerAreaHandler, 'proposal'], null);
+$router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/proposals/{id:\d+}/pdf', [$customerAreaHandler, 'proposalPdf'], null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/proposals/{id:\d+}/phases/{phaseId:\d+}/accept', [$customerAreaHandler, 'acceptPhase'], null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/proposals/{id:\d+}/phases/{phaseId:\d+}/decline', [$customerAreaHandler, 'declinePhase'], null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/invoices/{id:\d+}',            [$customerAreaHandler, 'invoice'],           null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/receipts/{id:\d+}',            [$customerAreaHandler, 'receipt'],           null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages',                           [$customerAreaHandler, 'conversations'],     null);

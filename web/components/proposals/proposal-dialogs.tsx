@@ -9,6 +9,7 @@
  *   once (Q6).
  * - The customer's answer about one phase, given in person: accepted, signed
  *   on paper with the scan, or declined.
+ * - A change to an accepted proposal: only what it is for; the rest is the same.
  * - What was kept when a phase was accepted, and whether it is unchanged.
  */
 
@@ -19,7 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { UserText } from '@/components/ui/user-text';
 import { useFetch } from '@/hooks/useFetch';
-import { ProposalsRequestError, filled, proposalsErrorText, type Bilingual } from '@/lib/proposals/api';
+import { ProposalsRequestError, filled, parsePercent, percentText, proposalsErrorText, type Bilingual } from '@/lib/proposals/api';
 import { proposalDocumentsApi, type Proposal, type ProposalContract, type ProposalLanguage, type Sent } from '@/lib/proposals/documents';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
@@ -49,12 +50,18 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
   const [validUntil, setValidUntil] = useState<string>(proposal.valid_until.slice(0, 10));
   const [payment, setPayment] = useState<Bilingual>({ ...proposal.payment_terms });
   const [terms, setTerms] = useState<Bilingual>({ ...proposal.terms });
+  const [deposit, setDeposit] = useState(percentText(proposal.deposit_bp));
   const [notes, setNotes] = useState(proposal.notes);
   const [signature, setSignature] = useState(proposal.ask_signature);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const save = async () => {
+    const share = parsePercent(deposit);
+    if (share === null || Number.isNaN(share)) {
+      setProblem(t('proposals.details.badDeposit', 'Write the share as a percentage from 0 to 100.'));
+      return;
+    }
     setBusy(true);
     setProblem(null);
     try {
@@ -64,6 +71,7 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
           language,
           valid_until: validUntil,
           ask_signature: signature,
+          deposit_bp: share,
           payment_terms: filled(payment) as never,
           terms: filled(terms) as never,
           notes: notes.trim(),
@@ -101,10 +109,19 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
           </div>
           <DatePicker label={t('sales.form.validUntil', 'Valid until')} value={validUntil} onChange={(d) => d && setValidUntil(dayOf(d))} />
         </div>
+        <Input
+          id="details-deposit"
+          dir="ltr"
+          inputMode="decimal"
+          label={t('proposals.details.deposit', 'Paid when a phase is accepted, %')}
+          helperText={t('proposals.details.depositHint', 'The rest is paid when it is delivered. Each part gets its own invoice.')}
+          value={deposit}
+          onChange={(e) => setDeposit(e.target.value)}
+        />
         <BilingualField
           id="details-payment"
           label={t('proposals.details.payment', 'How it is paid')}
-          hint={t('proposals.details.paymentHint', 'Left empty: half when a phase is accepted and half when it is delivered.')}
+          hint={t('proposals.details.paymentHint', 'Left empty, it is written from the share above.')}
           value={payment}
           onChange={setPayment}
           rows={2}
@@ -134,6 +151,57 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
             {t('sales.form.save', 'Save changes')}
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A change to a proposal the customer accepted: a new draft with their deal and no options yet (PQ.23). */
+export function ChangeRequestDialog({ proposal, onClose, onMade }: { proposal: Proposal; onClose: () => void; onMade: (draft: Proposal) => void }) {
+  const t = useTranslation('admin');
+  const [title, setTitle] = useState('');
+  const [key] = useState(() => `web-${crypto.randomUUID()}`);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const start = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      onMade((await proposalDocumentsApi.create({ from_proposal_id: proposal.id, change_request: true, title: title.trim(), idempotency_key: key })).proposal);
+    } catch (e) {
+      setProblem(proposalsErrorText(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent data-testid="proposal-change-dialog">
+        <DialogHeader>
+          <DialogTitle>{t('proposals.change.title', 'Add a change to this proposal')}</DialogTitle>
+          <DialogDescription>
+            {t('proposals.change.hint', 'What was accepted stays as it is. The change is a proposal of its own, for the same customer and deal, and they accept it separately.')}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void start();
+          }}
+        >
+          <Input id="change-title" dir="auto" maxLength={200} label={t('proposals.title', 'What it is for')} placeholder={t('proposals.change.example', 'Loyalty points')} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Problem text={problem} />
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+              {t('action.cancel', 'Cancel')}
+            </Button>
+            <Button type="submit" loading={busy} disabled={title.trim() === ''} data-testid="change-start">
+              {t('proposals.start.save', 'Start the proposal')}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

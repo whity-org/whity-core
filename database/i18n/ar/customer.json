@@ -15,6 +15,7 @@
         "account.withdrawn": "مسحوب",
         "bill.kind.credit_note": "إشعار دائن",
         "bill.kind.invoice": "فاتورة",
+        "bill.kind.proposal": "عرض مشروع",
         "bill.kind.quote": "عرض سعر",
         "bill.kind.receipt": "إيصال",
         "bill.status.accepted": "مقبول",
