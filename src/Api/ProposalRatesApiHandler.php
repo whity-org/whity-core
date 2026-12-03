@@ -132,25 +132,6 @@ final class ProposalRatesApiHandler
         });
     }
 
-    /** @param array<string, string> $params */
-    public function project(Request $request, array $params): Response
-    {
-        return $this->run($request, fn (int $tenantId): Response => Response::json(['data' => $this->calibration->project($tenantId, (int) $params['id'])]));
-    }
-
-    /** @param array<string, string> $params */
-    public function finishItem(Request $request, array $params): Response
-    {
-        return $this->run($request, function (int $tenantId) use ($request, $params): Response {
-            $finished = JsonBody::parsed($request)['finished'] ?? null;
-            if (!is_bool($finished)) {
-                throw ProposalsRejectedException::field('finished', 'finished is true or false');
-            }
-
-            return Response::json(['data' => $this->calibration->finish($tenantId, (int) $params['id'], (int) $params['itemId'], $finished)]);
-        });
-    }
-
     /**
      * For what shows or is made from the books' salary totals.
      *

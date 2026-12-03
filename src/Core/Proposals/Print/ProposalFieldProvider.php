@@ -273,10 +273,24 @@ final class ProposalFieldProvider extends InventoryPrintFields
         foreach ($p['running_costs'] as $cost) {
             $item = ProposalFacts::both($cost['items']);
             $price = ProposalFacts::runningCost($cost);
+            $years = ProposalFacts::overTime($cost);
+            if ($years !== null) {
+                $price = ['en' => $price['en'] . '. ' . $years['en'], 'ar' => $price['ar'] . '. ' . $years['ar']];
+            }
             $costs[] = [
                 'provider' => $cost['provider'], 'item' => $item['en'], 'item_ar' => $item['ar'], 'price' => $price['en'], 'price_ar' => $price['ar'],
                 'checked' => $cost['provider_quoted'] ? null : self::date($cost['checked_on']),
             ];
+        }
+        // The providers together, where there is more than one to add up.
+        foreach (count($costs) > 1 ? $p['cost_plan'] : [] as $total) {
+            $years = ProposalFacts::overTime($total);
+            if ($years !== null) {
+                $costs[] = [
+                    'provider' => null, 'item' => $total['complete'] ? 'All of them' : 'All that have a price', 'item_ar' => $total['complete'] ? 'جميعها' : 'كل ما له سعر',
+                    'price' => $years['en'], 'price_ar' => $years['ar'], 'checked' => null,
+                ];
+            }
         }
         if ($costs === []) {
             $costs[] = ['item' => 'No outside services are needed', 'item_ar' => 'لا حاجة إلى خدمات خارجية'];

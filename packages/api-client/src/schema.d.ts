@@ -14107,8 +14107,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Compare estimated with logged hours, for one proposal
-         * @description Its accepted options, each with its time code.
+         * See the work of an accepted proposal
+         * @description Its accepted options with estimated and logged hours, their tasks in Taskaat, and the phases delivered and invoiced.
          */
         get: operations["get_api_v1_proposals_id_hours"];
         put?: never;
@@ -14217,6 +14217,26 @@ export interface paths {
          * @description Accepted or declined, when they told you instead of answering on their page. Each phase is its own contract.
          */
         post: operations["post_api_v1_proposals_id_phases_phaseid_decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{id}/phases/{phaseId}/delivered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an accepted phase as delivered
+         * @description Dates the draft invoice of what is paid on delivery today. Can be taken back while that invoice is a draft.
+         */
+        post: operations["post_api_v1_proposals_id_phases_phaseid_delivered"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14354,6 +14374,26 @@ export interface paths {
          * @description Freezes it, makes one quote per phase and its PDF, and emails the customer their link. When quotes are approved here first, it waits (`sent` is false); send it again once they are. Answers the customer's link once. 409 `stale_prices` when provider prices were checked more than 90 days ago: check them, or send with `confirm_stale`.
          */
         post: operations["post_api_v1_proposals_id_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make the tasks of an accepted proposal
+         * @description In Taskaat: a project, a section for each accepted phase and a task for each option. Makes only what is missing. Also needs tasks:write.
+         */
+        post: operations["post_api_v1_proposals_id_tasks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -22694,6 +22734,9 @@ export interface components {
                 total_minor?: number;
                 currency?: string;
                 decided_at?: string | null;
+                /** @description The proposal the quote is a phase of. */
+                proposal_id?: number | null;
+                proposal_number?: string | null;
             } | null;
         };
         CrmDealLoseRequest: {
@@ -29409,6 +29452,36 @@ export interface components {
             };
             /** @description What the customer pays the providers; not in the total. */
             running_costs: components["schemas"]["ProposalRunningCost"][];
+            /** @description What the running costs are worked out from. */
+            cost_inputs: {
+                /** @description How much use grows each month, in basis points: 500 = 5%. */
+                growth_bp: number;
+                /** @description How much is expected at the start, by what the price book counts. */
+                sizes: {
+                    /** @description Such as users. */
+                    unit: string;
+                    amount: number;
+                }[];
+            };
+            /** @description The running costs together, for each currency. */
+            cost_plan: {
+                currency: string;
+                /** @description The first 24 months. */
+                months: number[];
+                first_24_minor: number;
+                /** @description A year's cost after that. */
+                yearly_after_minor: number;
+                /** @description False when a provider's price is not in it. */
+                complete: boolean;
+            }[];
+            /** @description The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered. */
+            deposit_bp: number;
+            /** @description The accepted proposal this is a change request to. */
+            change_of: {
+                id?: number;
+                number?: string;
+                title?: string;
+            } | null;
             /** @description For a draft: whether a newer rate is approved, and how many options have a newer version. */
             outdated: {
                 rate: boolean;
@@ -29559,12 +29632,17 @@ export interface components {
             decided_at: string | null;
             decided_online: boolean;
             decline_reason: string;
+            /** @description The PDF with its scope, as it was accepted. */
+            annex_document_id: number | null;
+            delivered_at: string | null;
         };
         ProposalCreateRequest: {
             /** @description Start from this template. */
             template_id?: number;
             /** @description Start from this earlier proposal. */
             from_proposal_id?: number;
+            /** @description A change to the accepted `from_proposal_id`: its customer and deal, and no options yet. */
+            change_request?: boolean;
             /** @description Start blank from this catalog. */
             catalog_id?: number;
             /** @description What it is for, such as "Ordering app". */
@@ -29595,6 +29673,10 @@ export interface components {
             name?: string;
             /** @description Why they declined, if they said. */
             reason?: string;
+        };
+        ProposalDeliveredRequest: {
+            /** @description True when the phase is delivered, false to take it back. */
+            delivered: boolean;
         };
         ProposalDraftRequest: {
             /** @description The option's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
@@ -29737,7 +29819,41 @@ export interface components {
                 logged_minutes: number;
                 difference_minutes: number;
                 finished_at: string | null;
+                /** @description Its task in Taskaat. */
+                taskaat_task_ref: string | null;
             }[];
+            /** @description The accepted phases. */
+            phases: {
+                phase_id: number;
+                delivered_at: string | null;
+                delivered_by_name: string | null;
+                /** @description Made from the phase; null without invoices:read. */
+                invoices: {
+                    id: number;
+                    number: string | null;
+                    status: string;
+                    total_minor: number;
+                    paid_minor: number;
+                    currency: string;
+                    issue_date: string;
+                    /** @description The part paid when the phase is delivered. */
+                    on_delivery: boolean;
+                }[] | null;
+            }[];
+            taskaat: {
+                /** @description The workspace is connected to Taskaat. */
+                connected: boolean;
+                /** @description Its project in Taskaat. */
+                project_id: string | null;
+                /** @description The tasks are being made now. */
+                working: boolean;
+                /** @description What stopped the last try. */
+                problem: string | null;
+                /** @description Accepted options without a task. */
+                missing: number;
+                /** @description Whether you may make tasks. */
+                may_make: boolean;
+            };
             estimated_minutes: number;
             logged_minutes: number;
             /** @description Every accepted option is finished. */
@@ -30307,6 +30423,29 @@ export interface components {
                 en?: string;
                 ar?: string;
             }[];
+            /** @description The product whose sizes it is picked from. */
+            tier_group: string | null;
+            /** @description What its size holds. */
+            capacity: number | null;
+            /** @description What is counted, such as users. */
+            capacity_unit: string;
+            /** @description What it costs in each of the first 24 months; null without a price. */
+            months: number[] | null;
+            first_24_minor: number | null;
+            /** @description A year's cost after that. */
+            yearly_after_minor: number | null;
+            /** @description The months it moves to a larger size as it grows. */
+            moves: {
+                month: number;
+                price_entry_id: number;
+                items: {
+                    en?: string;
+                    ar?: string;
+                };
+                capacity: number | null;
+            }[];
+            /** @description No size in the price book is large enough. */
+            too_small: boolean;
         };
         ProposalSendRequest: {
             /** @description Email the customer their link; true by default. */
@@ -30375,6 +30514,19 @@ export interface components {
                 ar?: string;
             };
             valid_days: number;
+            /** @description The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered. */
+            deposit_bp: number;
+            /** @description What the running costs are worked out from. */
+            cost_inputs: {
+                /** @description How much use grows each month, in basis points: 500 = 5%. */
+                growth_bp: number;
+                /** @description How much is expected at the start, by what the price book counts. */
+                sizes: {
+                    /** @description Such as users. */
+                    unit: string;
+                    amount: number;
+                }[];
+            };
             position?: number;
             archived_at: string | null;
         };
@@ -30406,6 +30558,19 @@ export interface components {
             };
             /** @description How many days a proposal from it is valid; 10 by default. */
             valid_days?: number;
+            /** @description The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered. */
+            deposit_bp?: number;
+            /** @description What the running costs are worked out from. */
+            cost_inputs?: {
+                /** @description How much use grows each month, in basis points: 500 = 5%. */
+                growth_bp: number;
+                /** @description How much is expected at the start, by what the price book counts. */
+                sizes: {
+                    /** @description Such as users. */
+                    unit: string;
+                    amount: number;
+                }[];
+            };
         };
         ProposalTemplateUpdateRequest: {
             /** @description The template's name. Text, or {"en": …, "ar": …}; text alone is English. Publishing needs both. */
@@ -30435,6 +30600,19 @@ export interface components {
             };
             /** @description How many days a proposal from it is valid; 10 by default. */
             valid_days?: number;
+            /** @description The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered. */
+            deposit_bp?: number;
+            /** @description What the running costs are worked out from. */
+            cost_inputs?: {
+                /** @description How much use grows each month, in basis points: 500 = 5%. */
+                growth_bp: number;
+                /** @description How much is expected at the start, by what the price book counts. */
+                sizes: {
+                    /** @description Such as users. */
+                    unit: string;
+                    amount: number;
+                }[];
+            };
             /** @description True to archive it, false to bring it back. */
             archived?: boolean;
         };
@@ -30473,6 +30651,19 @@ export interface components {
             tax_category?: string;
             /** @description Price book entries printed as "Quoted by the provider" instead of a price. */
             provider_quoted?: number[];
+            /** @description The share paid when a phase is accepted, in basis points: 5000 = 50%. The rest is paid when it is delivered. */
+            deposit_bp?: number;
+            /** @description What the running costs are worked out from. */
+            cost_inputs?: {
+                /** @description How much use grows each month, in basis points: 500 = 5%. */
+                growth_bp: number;
+                /** @description How much is expected at the start, by what the price book counts. */
+                sizes: {
+                    /** @description Such as users. */
+                    unit: string;
+                    amount: number;
+                }[];
+            };
         };
         PublicBooking: {
             id: number;
@@ -30927,6 +31118,25 @@ export interface components {
                 };
                 source_url: string;
                 checked_on: string | null;
+                /** @description The months it moves to a larger size. */
+                moves: {
+                    month: number;
+                    items: {
+                        en?: string;
+                        ar?: string;
+                    };
+                }[];
+            }[];
+            /** @description The running costs together, for each currency. */
+            cost_plan: {
+                currency: string;
+                /** @description The first 24 months. */
+                months: number[];
+                first_24_minor: number;
+                /** @description A year's cost after that. */
+                yearly_after_minor: number;
+                /** @description False when a provider's price is not in it. */
+                complete: boolean;
             }[];
             terms: {
                 en: string;
@@ -109623,6 +109833,107 @@ export interface operations {
             };
         };
     };
+    post_api_v1_proposals_id_phases_phaseid_delivered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                phaseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDeliveredRequest"];
+            };
+        };
+        responses: {
+            /** @description The hours */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalHours"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An input is not right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_proposals_id_phases_phaseid_evidence: {
         parameters: {
             query?: never;
@@ -110238,6 +110549,93 @@ export interface operations {
                 };
             };
             /** @description A value that doesn't look right, or something still missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_proposals_id_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hours */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProposalHours"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An input is not right */
             422: {
                 headers: {
                     [name: string]: unknown;

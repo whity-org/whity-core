@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.189
+
+THE WORK AFTER A CUSTOMER ACCEPTS (design section 44 §9.2, §11, PQ.17, PQ.22): new event `proposals.phase.delivered`, with its `.async` twin, when a person marks an accepted phase as delivered. `Proposals\Calibration::project()` also answers each option's Taskaat task (`taskaat_task_ref`). Core: the share of a phase paid on accepting and the rest on delivery, as two draft invoices; a Taskaat project with a section per accepted phase and a task per option; change requests to an accepted proposal; the running costs of the first 24 months, with the smallest size that fits what is expected (WHIT-1486).
+
+Purely additive: one new event and one new field in an answer.
+
 ## 1.188
 
 ESTIMATES THAT LEARN FROM FINISHED WORK (design section 44 §7, §8, PQ.11-PQ.14): `Proposals\Calibration`, a host service from the container, reads the options with enough finished work, each with its default hours, the median, lowest and highest logged hours and a suggested default (`options()`), and one proposal's accepted options with estimated and logged hours (`project()`). Reads only: a person makes suggested hours the default. New event `proposals.rate.proposed`, with its `.async` twin, when the monthly look finds the hourly rate has moved more than 5% and one waits for a person. Core: the rate worked out from the books' running costs and billable hours with its working kept, `prop_hour_suggestions`, a time code per accepted option, and report sources for logged time, proposals sent and estimated against logged hours (WHIT-1484).

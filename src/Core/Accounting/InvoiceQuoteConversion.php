@@ -17,6 +17,9 @@ use Whity\Sdk\Sales\QuoteSnapshot;
  * section 34 §3.3, register QT.6): core accounting's `invoice` target. The
  * draft keeps the quote's customer, prices, discounts and tax categories; a
  * person checks it and issues it.
+ *
+ * A quote paid in parts, such as a proposal's phase (WHIT-1486, design section
+ * 44 §11), becomes a draft for each part. The first is the quote's target.
  */
 final class InvoiceQuoteConversion implements WorkspaceQuoteConversion
 {
@@ -26,12 +29,16 @@ final class InvoiceQuoteConversion implements WorkspaceQuoteConversion
     /** @var \Closure(): ?int */
     private readonly \Closure $workspace;
 
-    /** @param (\Closure(): ?int)|null $workspace the call's workspace; {@see TenantContext} by default */
+    /**
+     * @param (\Closure(): ?int)|null $workspace the call's workspace; {@see TenantContext} by default
+     * @param (\Closure(int, int): ?list<array{key: string, share_bp: int, note: string}>)|null $parts workspace, quote: the parts it is paid in, or null for one invoice
+     */
     public function __construct(
         private readonly Invoices $invoices,
         private readonly UnitCatalog $units,
         ?\Closure $workspace = null,
         private readonly ?\Whity\Auth\RoleChecker $roles = null,
+        private readonly ?\Closure $parts = null,
     ) {
         $this->workspace = $workspace ?? static fn (): ?int => TenantContext::getTenantId();
     }
@@ -97,18 +104,51 @@ final class InvoiceQuoteConversion implements WorkspaceQuoteConversion
             }
             $lines[] = $line;
         }
+        $parts = $this->parts === null ? null : ($this->parts)($tenantId, $quote->id);
+        $parts = $parts === null || $parts === [] ? [['key' => 'accepted', 'share_bp' => 10000, 'note' => $quote->notes]] : $parts;
+        $ids = [];
         try {
-            $made = $this->invoices->create($tenantId, $actingProfileId, [
-                'contact_id' => $quote->contactId,
-                'prices_include_tax' => $quote->pricesIncludeTax,
-                'notes' => trim('Quote ' . $quote->number . "\n" . $quote->notes),
-                'lines' => $lines,
-            ], ['quote_id' => $quote->id, 'external_ref' => 'quote:' . $quote->id]);
+            foreach (self::split($lines, array_column($parts, 'share_bp')) as $i => $share) {
+                // Nothing to pay in this part; a quote for nothing still makes its one invoice.
+                if (count($parts) > 1 && array_sum(array_column($share, 'unit_price_minor')) === 0 && ($i > 0 || array_sum(array_column($lines, 'unit_price_minor')) > 0)) {
+                    continue;
+                }
+                $ids[] = (int) $this->invoices->create($tenantId, $actingProfileId, [
+                    'contact_id' => $quote->contactId,
+                    'prices_include_tax' => $quote->pricesIncludeTax,
+                    'notes' => trim('Quote ' . $quote->number . "\n" . $parts[$i]['note']),
+                    'lines' => $share,
+                ], ['quote_id' => $quote->id, 'external_ref' => 'quote:' . $quote->id . ($parts[$i]['key'] === 'accepted' ? '' : ':' . $parts[$i]['key'])])['invoice']['id'];
+            }
         } catch (AccountingRejectedException $e) {
             throw new HookVetoException(self::EVENT, $e->clientMessage);
         }
-        $id = (int) $made['invoice']['id'];
+        $id = $ids[0];
 
-        return new ConversionResult($id, 'Draft invoice for ' . $quote->contactName, '/money/invoices/' . $id);
+        return new ConversionResult($id, (count($ids) > 1 ? count($ids) . ' draft invoices for ' : 'Draft invoice for ') . $quote->contactName, '/money/invoices/' . $id);
+    }
+
+    /**
+     * The lines of each part; the last takes what rounding leaves, so together they are the quote.
+     *
+     * @param list<array<string, mixed>> $lines
+     * @param non-empty-list<int> $shares in basis points
+     * @return non-empty-list<list<array<string, mixed>>>
+     */
+    private static function split(array $lines, array $shares): array
+    {
+        $left = array_map(static fn (array $l): int => (int) $l['unit_price_minor'], $lines);
+        $out = [];
+        foreach ($shares as $n => $share) {
+            $part = [];
+            foreach ($lines as $i => $line) {
+                $price = $n === count($shares) - 1 ? $left[$i] : (int) round((int) $line['unit_price_minor'] * $share / 10000);
+                $left[$i] -= $price;
+                $part[] = ['unit_price_minor' => $price] + $line;
+            }
+            $out[] = $part;
+        }
+
+        return $out;
     }
 }

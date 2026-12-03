@@ -459,6 +459,8 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `proposals.phase.accepted.async` | `PROPOSALS_PHASE_ACCEPTED_ASYNC` | queued | 1.187 |  |  |
 | `proposals.phase.declined` | `PROPOSALS_PHASE_DECLINED` | observe | 1.187 | `tenant_id`, `proposal_id`, `number`, `phase_id`, `phase`, `quote_id`, `contact_id`, `deal_id`, `total_minor`, `currency`, `decided_by_name`, `acting_profile_id`, `reason` | A phase of a proposal was declined (SDK 1.187). |
 | `proposals.phase.declined.async` | `PROPOSALS_PHASE_DECLINED_ASYNC` | queued | 1.187 |  |  |
+| `proposals.phase.delivered` | `PROPOSALS_PHASE_DELIVERED` | observe | 1.189 | `tenant_id`, `proposal_id`, `number`, `phase_id`, `phase`, `quote_id`, `contact_id`, `deal_id`, `invoice_id`, `acting_profile_id` | A person marked an accepted phase of a proposal as delivered (SDK 1.189). |
+| `proposals.phase.delivered.async` | `PROPOSALS_PHASE_DELIVERED_ASYNC` | queued | 1.189 |  |  |
 | `proposals.rate.approved` | `PROPOSALS_RATE_APPROVED` | observe | 1.187 | `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`, `acting_profile_id` | A person approved a new hourly rate for a proposal catalog (SDK 1.187). |
 | `proposals.rate.approved.async` | `PROPOSALS_RATE_APPROVED_ASYNC` | queued | 1.187 |  |  |
 | `proposals.rate.proposed` | `PROPOSALS_RATE_PROPOSED` | observe | 1.188 | `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`, `current_rate_minor`, `period_from`, `period_to` | The monthly look found the hourly rate moved more than 5%, and a new one waits for a person (SDK 1.188). |
