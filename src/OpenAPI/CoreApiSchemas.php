@@ -2977,6 +2977,18 @@ final class CoreApiSchemas
                     ] + self::authErrors(),
                 ],
             ],
+            self::ungatedRoute('GET', '/api/me/quiet-hours', [
+                'summary' => 'When nothing is pushed to your devices, in every workspace',
+                'tags' => ['me'],
+                'responses' => [200 => self::jsonResponse('Your quiet hours', 'QuietHoursResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/me/quiet-hours', [
+                'summary' => 'Choose when nothing is pushed to your devices',
+                'description' => 'Your Inbox and Chat fill as usual, and security notifications always come.',
+                'tags' => ['me'],
+                'request' => 'QuietHours',
+                'responses' => [200 => self::jsonResponse('Your quiet hours', 'QuietHoursResponse'), 422 => self::errorResponse('Not a time, a day or a time zone')] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/delegations', 'delegation:manage', [
                 'summary' => 'List the tenant\'s permission delegations',
                 'tags' => ['delegations'],
@@ -7818,7 +7830,43 @@ final class CoreApiSchemas
             ], []),
             'ChatActiveResponse' => self::dataEnvelope(self::object([
                 'active' => ['type' => 'array', 'items' => self::int(), 'description' => 'User ids of the people who have Whity open now and show it.'],
-            ], ['active'])),
+                'statuses' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatStatus')],
+            ], ['active', 'statuses'])),
+            'ChatStatus' => self::object([
+                'profile_id' => self::int(),
+                'emoji' => self::str(true),
+                'text' => self::str(true),
+                'until' => self::str(true) + ['description' => 'When it ends (ISO 8601, UTC); null until cleared.'],
+                'paused' => self::bool() + ['description' => 'Nothing is pushed to their devices while it lasts.'],
+                'away' => ['oneOf' => [self::object([
+                    'back_on' => self::str(),
+                    'message' => self::str(true),
+                ], ['back_on', 'message']), ['type' => 'null']], 'description' => 'While "I\'m away" is in force.'],
+            ], ['profile_id', 'emoji', 'text', 'until', 'paused', 'away']),
+            'ChatStatusRequest' => self::object([
+                'emoji' => self::str() + ['description' => 'One emoji. An emoji, words, or both.'],
+                'text' => self::str() + ['description' => 'Up to 100 letters.'],
+                'until' => self::str(true) + ['description' => 'When it ends (ISO 8601); until you clear it when left out.'],
+                'paused' => self::bool() + ['description' => 'Push nothing to your devices while it lasts; false by default.'],
+            ], []),
+            'ChatStatusesResponse' => self::dataEnvelope(self::object([
+                'statuses' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatStatus')],
+            ], ['statuses'])),
+            'ChatKeywords' => self::object([
+                'keywords' => ['type' => 'array', 'items' => self::str(), 'description' => 'Up to 20 words or phrases.'],
+            ], ['keywords']),
+            'ChatKeywordsResponse' => self::dataEnvelope(SchemaBuilder::ref('ChatKeywords')),
+            'ChatNotifyRequest' => self::object([
+                'level' => ['type' => 'string', 'enum' => ['all', 'mentions', 'nothing']],
+            ], ['level']),
+            'QuietHours' => self::object([
+                'on' => self::bool(),
+                'from' => self::str() + ['description' => 'HH:MM, in the time zone.'],
+                'to' => self::str() + ['description' => 'HH:MM; earlier than from goes over midnight.'],
+                'days_off' => ['type' => 'array', 'items' => self::int(), 'description' => 'Quiet all day; 0 is Sunday, 6 is Saturday.'],
+                'time_zone' => self::str(true) + ['description' => 'Such as Asia/Amman. Needed to turn them on.'],
+            ], ['on', 'from', 'to', 'days_off', 'time_zone']),
+            'QuietHoursResponse' => self::dataEnvelope(SchemaBuilder::ref('QuietHours')),
             'ChatLiveResponse' => self::dataEnvelope(self::object([
                 'token' => self::str() + ['description' => 'Opens the Mercure hub at /.well-known/mercure, as a Bearer token.'],
                 'topics' => ['type' => 'array', 'items' => self::str(), 'description' => 'Pass each as `match`.'],
@@ -15357,6 +15405,39 @@ final class CoreApiSchemas
                 'tags' => ['chat'],
                 'request' => 'ChatMuteRequest',
                 'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/inbox/{id:\d+}/notify', [
+                'mcp' => $personOnly,
+                'summary' => 'Choose what you hear from a chat: all messages, only mentions and your keywords, or nothing',
+                'tags' => ['chat'],
+                'request' => 'ChatNotifyRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/status', [
+                'mcp' => $personOnly,
+                'summary' => 'Set your status: an emoji, words and when it ends',
+                'tags' => ['chat'],
+                'request' => 'ChatStatusRequest',
+                'responses' => [200 => self::jsonResponse('Everyone\'s status', 'ChatStatusesResponse'), 422 => self::errorResponse('Says nothing, or ends in the past')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/status', [
+                'mcp' => $personOnly,
+                'summary' => 'Clear your status',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Everyone\'s status', 'ChatStatusesResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/keywords', [
+                'mcp' => $personOnly,
+                'summary' => 'The words that notify you like a mention, in the chats you are in',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Your keywords', 'ChatKeywordsResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/keywords', [
+                'mcp' => $personOnly,
+                'summary' => 'Choose the words that notify you like a mention',
+                'tags' => ['chat'],
+                'request' => 'ChatKeywords',
+                'responses' => [200 => self::jsonResponse('Your keywords', 'ChatKeywordsResponse'), 422 => self::errorResponse('Too many, or one too long')] + self::authErrors(),
             ]),
             self::ungatedRoute('GET', '/api/chat/inbox/{id:\d+}/block', [
                 'mcp' => $personOnly,

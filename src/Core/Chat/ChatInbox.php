@@ -29,6 +29,8 @@ final class ChatInbox
     /** Closed customer conversations stay in the list this long after their last message. */
     private const CLOSED_DAYS = 30;
 
+    public const LEVELS = ['all', 'mentions', 'nothing'];
+
     private const CUSTOMER_LIMIT = 200;
 
     public function __construct(
@@ -50,14 +52,14 @@ final class ChatInbox
         }
 
         $pins = $this->pins($tenantId, $viewer->profileId, array_map(static fn (array $c): int => (int) $c['id'], $team));
-        $muted = $this->muted($tenantId, $viewer->profileId);
+        $levels = $this->levels($tenantId, $viewer->profileId);
         $items = [];
         foreach ($team as $c) {
-            $items[] = ['kind' => 'team', 'pinned' => isset($pins[(int) $c['id']]), 'muted' => isset($muted[(int) $c['id']])] + $c;
+            $items[] = ['kind' => 'team', 'pinned' => isset($pins[(int) $c['id']]), 'muted' => isset($levels[(int) $c['id']]), 'notify' => $levels[(int) $c['id']] ?? 'all'] + $c;
         }
         if ($customers) {
             foreach ($this->customerRows($tenantId, $viewer->profileId) as $row) {
-                $items[] = ['muted' => isset($muted[(int) $row['id']])] + self::presentCustomer($row);
+                $items[] = ['muted' => isset($levels[(int) $row['id']]), 'notify' => $levels[(int) $row['id']] ?? 'all'] + self::presentCustomer($row);
             }
         }
 
@@ -78,33 +80,37 @@ final class ChatInbox
     }
 
     /**
-     * Mute a chat for this person (UC.8): no pushes from it, except when they
-     * are mentioned.
+     * What this person hears from a chat (UC.8, WHIT-1499): everything, only
+     * mentions and their keywords, or nothing. Muting a chat is 'mentions'.
      *
      * @throws ChatException when the viewer can't see it
      */
-    public function mute(int $tenantId, ChatViewer $viewer, int $conversationId, bool $muted, bool $customers): void
+    public function setLevel(int $tenantId, ChatViewer $viewer, int $conversationId, string $level, bool $customers): void
     {
+        if (!in_array($level, self::LEVELS, true)) {
+            throw new ChatException('Choose all messages, mentions or nothing.');
+        }
         $this->assertVisible($tenantId, $viewer, $conversationId, $customers);
-        $stmt = $this->db->prepare('INSERT INTO chat_person_state (tenant_id, conversation_id, profile_id, muted, updated_at)
-             VALUES (:tid, :cid, :pid, :muted, :now)
-             ON CONFLICT (conversation_id, profile_id) DO UPDATE SET muted = excluded.muted, updated_at = excluded.updated_at');
+        $stmt = $this->db->prepare('INSERT INTO chat_person_state (tenant_id, conversation_id, profile_id, muted, silent, updated_at)
+             VALUES (:tid, :cid, :pid, :muted, :silent, :now)
+             ON CONFLICT (conversation_id, profile_id) DO UPDATE SET muted = excluded.muted, silent = excluded.silent, updated_at = excluded.updated_at');
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':cid', $conversationId, PDO::PARAM_INT);
         $stmt->bindValue(':pid', $viewer->profileId, PDO::PARAM_INT);
-        $stmt->bindValue(':muted', $muted, PDO::PARAM_BOOL);
+        $stmt->bindValue(':muted', $level !== 'all', PDO::PARAM_BOOL);
+        $stmt->bindValue(':silent', $level === 'nothing', PDO::PARAM_BOOL);
         $stmt->bindValue(':now', date('Y-m-d H:i:s'));
         $stmt->execute();
     }
 
-    /** @return array<int, true> conversation ids this person muted */
-    private function muted(int $tenantId, int $profileId): array
+    /** @return array<int, 'mentions'|'nothing'> the chats this person wants fewer notifications from, by conversation id */
+    private function levels(int $tenantId, int $profileId): array
     {
-        $stmt = $this->db->prepare('SELECT conversation_id FROM chat_person_state WHERE tenant_id = :tid AND profile_id = :pid AND muted = TRUE');
+        $stmt = $this->db->prepare('SELECT conversation_id, silent FROM chat_person_state WHERE tenant_id = :tid AND profile_id = :pid AND muted = TRUE');
         $stmt->execute([':tid' => $tenantId, ':pid' => $profileId]);
         $out = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
-            $out[(int) $id] = true;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[(int) $row['conversation_id']] = DbBool::of($row['silent']) ? 'nothing' : 'mentions';
         }
 
         return $out;

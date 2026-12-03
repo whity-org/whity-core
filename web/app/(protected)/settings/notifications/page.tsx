@@ -7,6 +7,8 @@
  */
 
 import { useTranslation } from '@whity/features/i18n';
+import { ChatKeywords } from '@/components/chat/chat-keywords';
+import { QuietHoursSettings } from '@/components/settings/quiet-hours-settings';
 import { PushSettings } from '@/components/settings/push-settings';
 import { MySettingsHeader } from '@/components/settings/scope';
 import { OtherWorkspacesNotifications } from '@/components/settings/other-workspaces-notifications';
@@ -21,6 +23,8 @@ export default function NotificationSettingsPage() {
         scope="workspace"
       />
       <PushSettings />
+      <ChatKeywords />
+      <QuietHoursSettings />
       <OtherWorkspacesNotifications />
     </div>
   );

@@ -25,13 +25,14 @@ import { Icon, type IconName } from '@whity/ui/icon';
 import { IconButton } from '@whity/ui/icon-button';
 import { Skeleton } from '@whity/ui/skeleton';
 import { Textarea } from '@whity/ui/textarea';
+import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { SearchField } from '@whity/ui/search-field';
 import { AreaError } from '@whity/ui/page-states';
 import { useLanguageDirection, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
-import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatDetail, ChatInboxItem, ChatLayout, ChatLayoutChoice, ChatMember, ChatMention, ChatMessage, ChatMode, ChatReadMark, ChatSections, ChatSummary } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatDetail, ChatInboxItem, ChatLayout, ChatLayoutChoice, ChatMember, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReadMark, ChatSections, ChatSummary } from '@/lib/chat-wire';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { PollDialog, RecordDialog } from './blocks';
 import { LinkedRecord } from './discuss-in-chat';
@@ -39,7 +40,7 @@ import { ConfirmAction } from '@whity/ui/confirm-action';
 import { PendingFiles, VoiceRecorder, attachmentsLine, fileSize, type PendingFile } from './attachments';
 import { chatDraftKey, readChatDraft, saveChatDraft } from '@/lib/chat-drafts';
 import { channelLabel, plainChatText } from '@/lib/chat-format';
-import { useIsActive, useLivePoll } from '@/lib/live-updates';
+import { useIsActive, useLivePoll, useStatusOf } from '@/lib/live-updates';
 import { onDelivered, outboxMessage, removeFromOutbox, resumeOutbox, retryFromOutbox, sendFromOutbox, useOutbox, type OutboxItem, type OutboxSend } from '@/lib/chat-outbox';
 import { ComposerBanner, DayLine, MessageBody, MessageItem, NewLine, PinnedBar, TypingLine, type MessageActions } from './message-parts';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -49,6 +50,7 @@ import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi, type Sea
 import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
 import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './keeping-up';
 import { ChatSectionList, isAgentChat } from './chat-sections';
+import { MyStatus, StatusMark, StatusNotice, statusEmoji, useStatusLine } from './chat-status';
 import { AddMemberDialog } from './add-member-dialog';
 import { NewChatDialog, type NewChatKind } from './new-chat-dialog';
 import { useNewIntent } from '@/lib/commands/new-intent';
@@ -358,12 +360,12 @@ export function ChatScreen() {
     [api, loadList]
   );
 
-  // UC.8: mute a chat for yourself; mentions still reach you.
-  const mute = useCallback(
-    async (id: number, muted: boolean) => {
-      setItems((prev) => prev?.map((i) => (i.id === id ? { ...i, muted } : i)) ?? prev);
+  // UC.8, WHIT-1499: what you hear from a chat. Muting a customer chat is 'mentions'.
+  const notify = useCallback(
+    async (id: number, level: ChatNotify) => {
+      setItems((prev) => prev?.map((i) => (i.id === id ? { ...i, notify: level, muted: level !== 'all' } : i)) ?? prev);
       try {
-        await api.mute(id, muted);
+        await api.notify(id, level);
       } catch (e) {
         setListError(chatErrorText(e, ''));
         void loadList();
@@ -416,6 +418,8 @@ export function ChatScreen() {
     <div className="relative flex h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-card border border-border bg-card max-sm:min-h-0 max-sm:rounded-none max-sm:border-0">
       <ChatList
         t={t}
+        api={api}
+        myId={myId}
         items={items}
         visible={visible}
         selected={selected}
@@ -452,7 +456,7 @@ export function ChatScreen() {
             pinned={current?.pinned ?? false}
             onPin={(pinned) => void pin(selected, pinned)}
             muted={current?.muted ?? false}
-            onMute={(muted) => void mute(selected, muted)}
+            onMute={(muted) => void notify(selected, muted ? 'mentions' : 'all')}
             onToggleDetails={toggleDetails}
             onBack={back}
             onChanged={() => void loadList()}
@@ -469,8 +473,8 @@ export function ChatScreen() {
             unreadAtOpen={unreadAtOpen?.id === selected ? unreadAtOpen.n : 0}
             pinned={current?.pinned ?? false}
             onPin={(pinned) => void pin(selected, pinned)}
-            muted={current?.muted ?? false}
-            onMute={(muted) => void mute(selected, muted)}
+            level={current?.notify ?? 'all'}
+            onNotify={(level) => void notify(selected, level)}
             detailsOpen={detailsOpen}
             onToggleDetails={toggleDetails}
             initialDraft={askDraft?.chatId === selected ? askDraft.text : undefined}
@@ -581,6 +585,8 @@ const LIST_LINK =
 
 function ChatList({
   t,
+  api,
+  myId,
   items,
   visible,
   selected,
@@ -602,6 +608,8 @@ function ChatList({
   hidden,
 }: {
   t: TranslateFn;
+  api: ChatApi;
+  myId: number;
   items: ChatInboxItem[] | null;
   visible: ChatInboxItem[];
   selected: number | null;
@@ -645,6 +653,7 @@ function ChatList({
           <h1 className="flex-1 text-xl font-semibold">{t('title', 'Chat')}</h1>
           <IconButton tooltip="bottom" icon="edit" label={t('new.action', 'New chat')} onClick={onNew} />
         </div>
+        <MyStatus api={api} myId={myId} />
         <SearchField
           value={query}
           onValueChange={onQuery}
@@ -752,6 +761,7 @@ function ListRow({ item, active, onOpen, t }: { item: ChatInboxItem; active: boo
         <span className="flex min-w-0 items-center gap-1.5">
           <span className={cn('truncate', item.unread > 0 ? 'font-semibold' : 'font-medium')}>{title}</span>
           {activeNow && <span className="sr-only">{t('active.now', 'Active now')}</span>}
+          <StatusMark profileId={otherPerson(item)} />
           {agent && <AgentTag t={t} />}
           {item.kind === 'customer' && item.waiting_since && (
             <Badge variant="warning" className="shrink-0">
@@ -861,8 +871,8 @@ function OpenChat({
   unreadAtOpen,
   pinned,
   onPin,
-  muted,
-  onMute,
+  level,
+  onNotify,
   detailsOpen,
   onToggleDetails,
   initialDraft,
@@ -876,8 +886,8 @@ function OpenChat({
   api: ChatApi;
   chatId: number;
   myId: number;
-  muted: boolean;
-  onMute: (muted: boolean) => void;
+  level: ChatNotify;
+  onNotify: (level: ChatNotify) => void;
   layout: ChatLayoutChoice;
   /** Unread lines when the chat opened: the "n new" line goes above them. */
   unreadAtOpen: number;
@@ -921,6 +931,8 @@ function OpenChat({
   const [earlier, setEarlier] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const isActive = useIsActive();
+  const statusOf = useStatusOf();
+  const statusLine = useStatusLine();
   const lastId = useRef(0);
   const readMark = useRef(0);
   // Marked unread: what is on screen isn't read again until the chat is opened again.
@@ -1185,6 +1197,7 @@ function OpenChat({
       setNotice(chatErrorText(e, ''));
     }
   };
+  const otherStatus = statusOf(otherPerson(chat));
   const leave = () => {
     if (chat.my_member_id !== null) void removeMember(chat.my_member_id);
   };
@@ -1201,8 +1214,12 @@ function OpenChat({
           <ChatIcon chat={chat} size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold">{chat.title}</h1>
-            <p dir={chat.type === 'channel' ? 'auto' : undefined} className="truncate text-start text-sm text-muted-foreground">
-              {isActive(otherPerson(chat)) && !chat.link ? t('active.now', 'Active now') : subtitle(chat, t)}
+            <p dir={chat.type === 'channel' || otherStatus ? 'auto' : undefined} className="truncate text-start text-sm text-muted-foreground">
+              {otherStatus && !chat.link
+                ? `${statusEmoji(otherStatus)} ${statusLine(otherStatus)}`.trim()
+                : isActive(otherPerson(chat)) && !chat.link
+                  ? t('active.now', 'Active now')
+                  : subtitle(chat, t)}
             </p>
           </div>
           {/* On a phone the header keeps Back, the chat and its details (UC.13); search and pin stay on the computer. */}
@@ -1251,6 +1268,7 @@ function OpenChat({
           </p>
         )}
         {info !== null && !canPost && <ChannelNotice chat={chat} info={info} api={api} onChanged={changed} />}
+        {canPost && chat.type === 'direct' && <StatusNotice profileId={otherPerson(chat)} name={chat.title} />}
         {canPost && (
           <Composer
             t={t}
@@ -1283,8 +1301,8 @@ function OpenChat({
         <SidePanel
           t={t}
           api={api}
-          muted={muted}
-          onMute={onMute}
+          level={level}
+          onNotify={onNotify}
           onClose={() => toggleSide('details')}
           chat={chat}
           people={people}
@@ -2763,8 +2781,8 @@ function SearchPane({
 function SidePanel({
   t,
   api,
-  muted,
-  onMute,
+  level,
+  onNotify,
   onClose,
   chat,
   people,
@@ -2779,8 +2797,8 @@ function SidePanel({
 }: {
   t: TranslateFn;
   api: ChatApi;
-  muted: boolean;
-  onMute: (muted: boolean) => void;
+  level: ChatNotify;
+  onNotify: (level: ChatNotify) => void;
   onClose: () => void;
   chat: ChatDetail;
   people: ChatMember[];
@@ -2818,6 +2836,7 @@ function SidePanel({
                 <Member
                   name={p.name}
                   active={isActive(p.profile_id) ? t('active.now', 'Active now') : undefined}
+                  tag={<StatusMark profileId={p.profile_id} />}
                   sub={
                     p.profile_id === myId
                       ? t('side.you', 'You')
@@ -2881,16 +2900,12 @@ function SidePanel({
         </>
       )}
       {shown && <MayDo t={t} agent={shown} name={agentName(shown)} onRemove={() => void onRemove(shown.member_id)} />}
+      {inIt && <NotifyChoice t={t} level={level} onNotify={onNotify} />}
       <PhotosAndFiles t={t} api={api} chatId={chat.id} />
       <div className="grid gap-2">
         {inIt && info?.archived !== true && (
           <Button variant="outline" size="sm" icon="plus" onClick={() => onAdd(info !== null ? 'person' : 'agent')}>
             {t('side.add', 'Add a person or an agent')}
-          </Button>
-        )}
-        {inIt && (
-          <Button variant="ghost" size="sm" icon="notification" aria-pressed={muted} onClick={() => onMute(!muted)}>
-            {muted ? t('mute.off', 'Unmute') : t('mute.on', 'Mute')}
           </Button>
         )}
         {inIt && (chat.type === 'group' ? people.length > 1 : info !== null && !info.general) && (
@@ -2900,6 +2915,35 @@ function SidePanel({
         )}
       </div>
     </ChatSidePane>
+  );
+}
+
+/** What the reader hears from this chat (WHIT-1499). */
+function NotifyChoice({ t, level, onNotify }: { t: TranslateFn; level: ChatNotify; onNotify: (level: ChatNotify) => void }) {
+  const id = useId();
+  const dir = useLanguageDirection();
+  const choices: { value: ChatNotify; label: string; hint: string }[] = [
+    { value: 'all', label: t('notify.all', 'All messages'), hint: '' },
+    { value: 'mentions', label: t('notify.mentions', 'Mentions'), hint: t('notify.mentionsHint', 'And the words you chose in your settings') },
+    { value: 'nothing', label: t('notify.nothing', 'Nothing'), hint: t('notify.nothingHint', 'Mentions still go to your Inbox') },
+  ];
+  return (
+    <div className="grid gap-2">
+      <h2 id={id} className="text-xs font-semibold text-muted-foreground">
+        {t('notify.title', 'Notify me about')}
+      </h2>
+      <RadioGroup dir={dir} aria-labelledby={id} value={level} onValueChange={(v) => onNotify(v as ChatNotify)} className="gap-0">
+        {choices.map(({ value, label, hint }) => (
+          <label key={value} className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm max-sm:min-h-12 max-sm:text-base">
+            <RadioGroupItem value={value} aria-label={label} />
+            <span className="min-w-0">
+              {label}
+              {hint !== '' && <span className="block text-xs text-muted-foreground">{hint}</span>}
+            </span>
+          </label>
+        ))}
+      </RadioGroup>
+    </div>
   );
 }
 

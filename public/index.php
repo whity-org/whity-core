@@ -2910,6 +2910,9 @@ $awayHandler = new \Whity\Api\AwayApiHandler(new \Whity\Core\Delegation\AwayServ
 $router->register('GET', '/api/me/away', [$awayHandler, 'show'], null);
 $router->register('PUT', '/api/me/away', [$awayHandler, 'set'], null);
 $router->register('DELETE', '/api/me/away', [$awayHandler, 'end'], null);
+$quietHoursHandler = new \Whity\Api\QuietHoursApiHandler(new \Whity\Core\Notification\QuietHours($db->getPdo()));
+$router->register('GET', '/api/me/quiet-hours', [$quietHoursHandler, 'show'], null);
+$router->register('PUT', '/api/me/quiet-hours', [$quietHoursHandler, 'save'], null);
 $router->register('GET', '/api/away-periods', [$awayHandler, 'list'], null, null, CorePermissions::DELEGATION_MANAGE);
 $router->register('POST', '/api/delegations', [$delegationsHandler, 'create'], null, null, CorePermissions::DELEGATION_MANAGE);
 $router->register('DELETE', '/api/delegations/{id:\d+}', [$delegationsHandler, 'revoke'], null, null, CorePermissions::DELEGATION_MANAGE);
@@ -7304,12 +7307,16 @@ $realtimeHub = new \Whity\Core\Realtime\RealtimeHub((string) $jwtSecret);
 $messagingService->useChangeNotice(static function (int $tenantId, int $conversationId) use ($realtimeHub): void {
     $realtimeHub->toCustomerReaders($tenantId, ['chat' => $conversationId, 'kind' => 'message']);
 });
+// Each person's status and keywords (WHIT-1499).
+$chatPersonal = new \Whity\Core\Chat\ChatPersonal($db->getPdo(), new \Whity\Core\Delegation\AwayService($db->getPdo()));
 $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core\Chat\ChatPushNotifier(
     $notificationDispatcher,
     $chatRepository,
     new \Whity\Core\Notification\Push\PushSubscriptionRepository($db->getPdo()),
     $chatStore,
     $logger,
+    null,
+    $chatPersonal,
 ), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess, $realtimeHub,
     // Whoever may change the workspace's settings looks after its channels (WC.3).
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE));
@@ -7341,6 +7348,7 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
     ),
     $chatSearch,
     $chatThreads,
+    $chatPersonal,
 );
 $router->register('GET',    '/api/chat/search',                                 [$chatHandler, 'searchEverywhere'], null);
 $router->register('GET',    '/api/chat/threads',                                [$chatHandler, 'threads'],       null);
@@ -7356,6 +7364,11 @@ $router->register('GET',    '/api/chat/inbox/{id:\d+}/block-options',           
 $router->register('POST',   '/api/chat/inbox/{id:\d+}/send-block',              [$chatHandler, 'sendCustomerBlock'],    null);
 $router->register('POST',   '/api/chat/messages/{id:\d+}/forward',              [$chatHandler, 'forward'],       null);
 $router->register('POST',   '/api/chat/inbox/{id:\d+}/mute',                    [$chatHandler, 'mute'],          null);
+$router->register('PUT',    '/api/chat/inbox/{id:\d+}/notify',                  [$chatHandler, 'notify'],        null);
+$router->register('PUT',    '/api/chat/status',                                 [$chatHandler, 'status'],        null);
+$router->register('DELETE', '/api/chat/status',                                 [$chatHandler, 'status'],        null);
+$router->register('GET',    '/api/chat/keywords',                               [$chatHandler, 'keywords'],      null);
+$router->register('PUT',    '/api/chat/keywords',                               [$chatHandler, 'keywords'],      null);
 $router->register('GET',    '/api/chat/inbox/{id:\d+}/block',                   [$chatHandler, 'blockStatus'],   null);
 $router->register('POST',   '/api/chat/inbox/{id:\d+}/block',                   [$chatHandler, 'block'],         null);
 $router->register('GET',    '/api/chat/blocked',                                [$chatHandler, 'blocked'],       null);

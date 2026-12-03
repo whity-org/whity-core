@@ -10,7 +10,7 @@ import { useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { apiFetch } from '@/lib/api/client';
 import { chatApi, ChatError } from '@/components/chat/chat-api';
-import { grouped, onNudge, receiveNudge, setActivePeople, setLiveConnected } from '@/lib/live-updates';
+import { grouped, onNudge, receiveNudge, setActivePeople, setLiveConnected, setStatuses } from '@/lib/live-updates';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 
 /** "I have Whity open", each minute; ChatService::ACTIVE_SECONDS outlasts two. */
@@ -47,8 +47,11 @@ export function LiveUpdates() {
     // asks for its own. False: this person has no team chat, so no line either.
     const here = async (): Promise<boolean> => {
       try {
-        const { active } = await api.here();
-        if (!stopped) setActivePeople(active);
+        const { active, statuses } = await api.here();
+        if (!stopped) {
+          setActivePeople(active);
+          setStatuses(statuses ?? []);
+        }
         return true;
       } catch (e) {
         if (e instanceof ChatError && e.status === 403) stopped = true;
@@ -127,6 +130,7 @@ export function LiveUpdates() {
       counts.cancel();
       close();
       setActivePeople([]);
+      setStatuses([]);
     };
   }, [who]);
 

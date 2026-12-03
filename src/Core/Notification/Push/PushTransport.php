@@ -7,6 +7,7 @@ namespace Whity\Core\Notification\Push;
 use PDO;
 use Psr\Log\LoggerInterface;
 use Whity\Core\Mail\EmailGate;
+use Whity\Core\Notification\QuietHours;
 use Whity\Core\Queue\QueueService;
 use Whity\Core\Store\SharedStoreInterface;
 use Whity\Sdk\Notification\NotificationMessage;
@@ -28,6 +29,10 @@ use Whity\Sdk\Notification\SendResult;
  * one {@see PushDigestJob} sends a single "N more things are waiting" once the
  * minute (or hour) is over. Security notifications are never held or grouped
  * (TmPush: sign-in approvals come first).
+ *
+ * QUIET HOURS. While a person's quiet hours or their status say so (WHIT-1499),
+ * nothing is pushed to them and nothing is held for later: what it was about
+ * is in their Inbox or Chat. Security notifications come all the same.
  *
  * GONE DEVICES GO. A push service answering 404 or 410 means the browser
  * unsubscribed or the subscription expired: the row is deleted at once. Other
@@ -56,6 +61,7 @@ final class PushTransport implements NotificationTransport
 
     public const PROVIDER_SENT = 'push:sent';
     public const PROVIDER_HELD = 'push:held';
+    public const PROVIDER_QUIET = 'push:quiet';
     public const PROVIDER_NO_DEVICE = 'push:no-device';
 
     /**
@@ -124,6 +130,9 @@ final class PushTransport implements NotificationTransport
         }
 
         $security = EmailGate::isSecurityType($message->type);
+        if (!$security && $this->isQuiet($tenantId, $profileId)) {
+            return SendResult::sent(self::PROVIDER_QUIET);
+        }
         if (!$security && !$this->withinLimits($tenantId, $profileId)) {
             return SendResult::sent(self::PROVIDER_HELD);
         }
@@ -153,6 +162,9 @@ final class PushTransport implements NotificationTransport
         $devices = $this->subscriptions->listForProfile($tenantId, $profileId);
         if ($devices === []) {
             return SendResult::sent(self::PROVIDER_NO_DEVICE);
+        }
+        if ($this->isQuiet($tenantId, $profileId)) {
+            return SendResult::sent(self::PROVIDER_QUIET);
         }
         $brand = $this->brand($tenantId);
         $payload = PushPayload::digest($held, $this->language(null, $profileId, $tenantId), $brand['name'], $tenantId, $brand);
@@ -223,6 +235,11 @@ final class PushTransport implements NotificationTransport
         }
 
         return SendResult::failed('no device took the push');
+    }
+
+    private function isQuiet(int $tenantId, int $profileId): bool
+    {
+        return (new QuietHours($this->db))->isQuiet($tenantId, $profileId, $this->now());
     }
 
     /**
