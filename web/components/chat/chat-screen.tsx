@@ -14,7 +14,7 @@
  */
 
 import { apiFetch } from '@/lib/api/client';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Avatar } from '@whity/ui/avatar';
 import { Badge } from '@whity/ui/badge';
@@ -30,12 +30,14 @@ import { useLanguageDirection, useTranslation, type TranslateFn } from '@whity/f
 import { useDateDisplay } from '@whity/features/datetime';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
-import type { ChatAttachment, ChatAgentMember, ChatDetail, ChatInboxItem, ChatLayout, ChatMember, ChatMention, ChatMessage, ChatMode, ChatReadMark, ChatSummary } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatDetail, ChatInboxItem, ChatLayout, ChatMember, ChatMention, ChatMessage, ChatMode, ChatReadMark, ChatSummary } from '@/lib/chat-wire';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { PollDialog, RecordDialog } from './blocks';
 import { LinkedRecord } from './discuss-in-chat';
 import { PendingFiles, VoiceRecorder, attachmentsLine, fileSize, type PendingFile } from './attachments';
-import { ComposerBanner, MessageBody, MessageItem, NewLine, PinnedBar, TypingLine, type MessageActions } from './message-parts';
+import { chatDraftKey, readChatDraft, saveChatDraft } from '@/lib/chat-drafts';
+import { plainChatText } from '@/lib/chat-format';
+import { ComposerBanner, DayLine, MessageBody, MessageItem, NewLine, PinnedBar, TypingLine, type MessageActions } from './message-parts';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } from './customer-chat';
@@ -644,8 +646,9 @@ function preview(c: ChatSummary, t: TranslateFn): string {
   }
   if (m.kind === 'line') return `${m.author?.name ?? ''} ${m.body}`.trim();
   if (m.kind === 'system') return systemText(m, t);
-  if (!m.author || c.type === 'direct') return m.body;
-  return `${m.author.name.split(' ')[0]}: ${m.body}`;
+  const words = plainChatText(m.body);
+  if (!m.author || c.type === 'direct') return words;
+  return `${m.author.name.split(' ')[0]}: ${words}`;
 }
 
 function linkIcon(type: string | undefined): IconName {
@@ -723,6 +726,9 @@ function OpenChat({
   const { addToast } = useToast();
   // The first unread line when the chat opened; it stays put while the chat is open.
   const [newFrom, setNewFrom] = useState<number | null>(null);
+  // Older messages load as the reader scrolls up.
+  const [earlier, setEarlier] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const lastId = useRef(0);
   const readMark = useRef(0);
   const since = useRef<string | null>(null);
@@ -741,6 +747,7 @@ function OpenChat({
   const apply = useCallback((detail: ChatDetail) => {
     setChat(detail);
     setMessages(detail.messages);
+    setEarlier(detail.has_earlier);
     lastId.current = detail.messages.reduce((max, m) => Math.max(max, m.id), 0);
   }, []);
 
@@ -815,6 +822,22 @@ function OpenChat({
     setPins((prev) => (m.pinned ? [m, ...prev.filter((p) => p.id !== m.id)] : prev.filter((p) => p.id !== m.id)));
   }, []);
 
+  const oldest = messages[0]?.id;
+  const loadEarlier = useCallback(async () => {
+    if (oldest === undefined) return;
+    setLoadingEarlier(true);
+    try {
+      const page = await api.before(chatId, oldest);
+      setEarlier(page.length > 0);
+      merge(page);
+    } catch (e) {
+      // The button above the messages stays, to try again.
+      setNotice(chatErrorText(e, ''));
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }, [api, chatId, merge, oldest]);
+
   // Scroll to a message in place (a quote, a pin, a search result), loading earlier pages when it is further back.
   const goTo = useCallback(
     async (id: number, words = '') => {
@@ -822,10 +845,13 @@ function OpenChat({
       let have = messages;
       for (let i = 0; i < 10 && !have.some((m) => m.id === id) && have.length > 0; i++) {
         try {
-          const earlier = await api.before(chatId, have[0].id);
-          if (earlier.length === 0) break;
-          have = [...earlier, ...have];
-          merge(earlier);
+          const page = await api.before(chatId, have[0].id);
+          if (page.length === 0) {
+            setEarlier(false);
+            break;
+          }
+          have = [...page, ...have];
+          merge(page);
         } catch {
           break;
         }
@@ -935,6 +961,9 @@ function OpenChat({
           newFrom={newFrom}
           highlight={highlight}
           actions={actions}
+          earlier={earlier}
+          loadingEarlier={loadingEarlier}
+          onEarlier={() => void loadEarlier()}
           onMessage={(m) => merge([m])}
           onNotice={setNotice}
           api={api}
@@ -948,7 +977,12 @@ function OpenChat({
           t={t}
           api={api}
           chat={chat}
+          draftKey={chatDraftKey(myId, chat.id)}
           initialDraft={initialDraft}
+          onEditLast={() => {
+            const last = [...messages].reverse().find((m) => m.can_edit && m.author?.type === 'person' && m.author.profile_id === myId);
+            if (last) actions.onEdit(last);
+          }}
           replyTo={replyTo}
           editing={editing}
           onCancelReply={() => setReplyTo(null)}
@@ -1159,6 +1193,17 @@ function subtitle(chat: ChatDetail, t: TranslateFn): string {
 
 // ── Messages ─────────────────────────────────────────────────────────────────
 
+/** Lines by one writer this close together sit under one name. */
+const GROUP_MS = 5 * 60 * 1000;
+
+/** Whether a line carries on from the one above it: same writer, a few minutes apart. */
+function carriesOn(above: ChatMessage | undefined, m: ChatMessage): boolean {
+  if (!above || above.kind !== 'message' || m.kind !== 'message' || !above.author || !m.author) return false;
+  const who = (a: ChatAuthor) => `${a.type}:${a.profile_id ?? ''}:${a.agent_id ?? ''}:${a.works_for?.id ?? ''}`;
+  const apart = Date.parse(m.created_at ?? '') - Date.parse(above.created_at ?? '');
+  return who(above.author) === who(m.author) && apart >= 0 && apart <= GROUP_MS;
+}
+
 function Thread({
   t,
   api,
@@ -1171,6 +1216,9 @@ function Thread({
   newFrom,
   highlight,
   actions,
+  earlier,
+  loadingEarlier,
+  onEarlier,
   onMessage,
   onNotice,
 }: {
@@ -1185,14 +1233,53 @@ function Thread({
   newFrom: number | null;
   highlight: { id: number; words: string } | null;
   actions: MessageActions;
+  /** There are older messages to load. */
+  earlier: boolean;
+  loadingEarlier: boolean;
+  onEarlier: () => void;
   onMessage: (m: ChatMessage) => void;
   onNotice: (s: string | null) => void;
 }) {
+  const { date } = useDateDisplay();
   const scroller = useRef<HTMLDivElement>(null);
-  const bottom = useRef<HTMLDivElement>(null);
   // Stays at the newest line while the reader is there; reading further up, nothing jumps.
   const atBottom = useRef(true);
-  const newCount = newFrom ? messages.filter((m) => m.id >= newFrom && m.kind === 'message' && !(m.author?.type === 'person' && m.author.profile_id === myId)).length : 0;
+  // The newest line when the reader left the bottom: what came after it is new to them.
+  const [leftAt, setLeftAt] = useState<number | null>(null);
+  const isMine = (m: ChatMessage) => m.author?.type === 'person' && m.author.profile_id === myId;
+  const newCount = newFrom ? messages.filter((m) => m.id >= newFrom && m.kind === 'message' && !isMine(m)).length : 0;
+  const missed = leftAt === null ? 0 : messages.filter((m) => m.id > leftAt && m.kind === 'message' && !isMine(m)).length;
+  const firstId = messages[0]?.id ?? 0;
+  const newest = messages[messages.length - 1];
+  const newestId = newest?.id ?? 0;
+  const newestMine = newest !== undefined && isMine(newest);
+
+  // Older messages arrive above: the line being read stays where it is, the
+  // same distance from the bottom.
+  const fromBottom = useRef(0);
+  const shownFirst = useRef(firstId);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (firstId < shownFirst.current && !atBottom.current) el.scrollTop = el.scrollHeight - fromBottom.current;
+    shownFirst.current = firstId;
+    fromBottom.current = el.scrollHeight - el.scrollTop;
+  });
+
+  const toLatest = useCallback(() => {
+    atBottom.current = true;
+    setLeftAt(null);
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
+
+  // What you send, you see, wherever you were reading.
+  const shownNewest = useRef(newestId);
+  useEffect(() => {
+    if (newestId > shownNewest.current && newestMine) toLatest();
+    shownNewest.current = newestId;
+  }, [newestId, newestMine, toLatest]);
+
   useEffect(() => {
     const el = scroller.current;
     if (!el) return undefined;
@@ -1208,44 +1295,85 @@ function Thread({
     return () => observer.disconnect();
   }, [messages, typing.length]);
 
+  const loadOlder = () => {
+    if (earlier && !loadingEarlier) onEarlier();
+  };
+
+  const now = new Date();
+  const today = date(now.toISOString());
+  const yesterday = date(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12).toISOString());
+  const dayName = (day: string) => (day === today ? t('thread.today', 'Today') : day === yesterday ? t('thread.yesterday', 'Yesterday') : day);
+
+  // Where each line sits among its neighbours: a new day, the "n new" line, or carrying on from the one above.
+  const lines = messages.map((m, i) => {
+    const day = date(m.created_at);
+    const newDay = day !== null && day !== date(messages[i - 1]?.created_at ?? null);
+    const isNew = newFrom !== null && newFrom > 0 && m.id === newFrom && newCount > 0;
+    return { m, day: newDay ? day : null, isNew, continued: !newDay && !isNew && carriesOn(messages[i - 1], m) };
+  });
+
   return (
-    <div
-      ref={scroller}
-      className="min-h-0 flex-1 overflow-y-auto bg-muted/40 px-4 py-3.5"
-      aria-live="polite"
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      }}
-    >
-      <div className={cn('flex min-h-full flex-col justify-end', layout === 'bubbles' ? 'gap-3' : 'gap-1.5')}>
-        {chat.link && <LinkedRecord link={chat.link} className="mb-1" />}
-        {messages.length === 0 && <p className="self-center text-sm text-muted-foreground">{t('thread.empty', 'No messages yet. Say hello.')}</p>}
-        {messages.map((m) => (
-          <Fragment key={m.id}>
-            {newFrom !== null && newFrom > 0 && m.id === newFrom && newCount > 0 && <NewLine t={t} count={newCount} />}
-            {m.kind === 'system' || m.kind === 'line' ? (
-              <SystemLine t={t} message={m} />
-            ) : (
-              <MessageRow
-                t={t}
-                api={api}
-                message={m}
-                chat={chat}
-                myId={myId}
-                layout={layout}
-                readMarks={readMarks}
-                actions={actions}
-                highlight={highlight?.id === m.id ? highlight.words : undefined}
-                onMessage={onMessage}
-                onNotice={onNotice}
-              />
-            )}
-          </Fragment>
-        ))}
-        <TypingLine t={t} names={typing} />
-        <div ref={bottom} />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scroller}
+        className="min-h-0 flex-1 overflow-y-auto bg-muted/40 px-4 py-3.5"
+        aria-live="polite"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          fromBottom.current = el.scrollHeight - el.scrollTop;
+          atBottom.current = fromBottom.current - el.clientHeight < 80;
+          setLeftAt((was) => (atBottom.current ? null : (was ?? newestId)));
+          if (el.scrollTop < 240) loadOlder();
+        }}
+      >
+        <div className={cn('flex min-h-full flex-col justify-end', layout === 'bubbles' ? 'gap-3' : 'gap-1.5')}>
+          {earlier && (
+            <Button variant="ghost" size="sm" className="self-center" loading={loadingEarlier} onClick={loadOlder}>
+              {t('thread.older', 'Show older messages')}
+            </Button>
+          )}
+          {chat.link && <LinkedRecord link={chat.link} className="mb-1" />}
+          {messages.length === 0 && <p className="self-center text-sm text-muted-foreground">{t('thread.empty', 'No messages yet. Say hello.')}</p>}
+          {lines.map(({ m, day, isNew, continued }, i) => (
+            <Fragment key={m.id}>
+              {day !== null && <DayLine label={dayName(day)} />}
+              {isNew && <NewLine t={t} count={newCount} />}
+              {m.kind === 'system' || m.kind === 'line' ? (
+                <SystemLine t={t} message={m} />
+              ) : (
+                <MessageRow
+                  t={t}
+                  api={api}
+                  message={m}
+                  chat={chat}
+                  myId={myId}
+                  layout={layout}
+                  readMarks={readMarks}
+                  actions={actions}
+                  highlight={highlight?.id === m.id ? highlight.words : undefined}
+                  continued={continued}
+                  continues={lines[i + 1]?.continued ?? false}
+                  onMessage={onMessage}
+                  onNotice={onNotice}
+                />
+              )}
+            </Fragment>
+          ))}
+          <TypingLine t={t} names={typing} />
+        </div>
       </div>
+      {leftAt !== null && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+          <Button variant="outline" size="sm" className="pointer-events-auto bg-card shadow-md" onClick={toLatest}>
+            <Icon name="chevron-down" size={16} />
+            {missed === 0
+              ? t('thread.latest', 'Jump to latest')
+              : missed === 1
+                ? t('thread.missedOne', '1 new message')
+                : t('thread.missed', '{count} new messages', { count: String(missed) })}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -1340,6 +1468,8 @@ function MessageRow({
   actions,
   inThread = false,
   highlight,
+  continued = false,
+  continues = false,
   onMessage,
   onNotice,
 }: {
@@ -1353,6 +1483,8 @@ function MessageRow({
   actions: MessageActions;
   inThread?: boolean;
   highlight?: string;
+  continued?: boolean;
+  continues?: boolean;
   onMessage: (m: ChatMessage) => void;
   onNotice: (s: string | null) => void;
 }) {
@@ -1454,6 +1586,8 @@ function MessageRow({
       actions={actions}
       inThread={inThread}
       highlight={highlight}
+      continued={continued}
+      continues={continues}
       agentTag={isAgent ? <AgentTag t={t} /> : undefined}
       forLine={
         isAgent && author?.works_for
@@ -1501,7 +1635,9 @@ function Composer({
   t,
   api,
   chat,
+  draftKey,
   initialDraft,
+  onEditLast,
   replyTo = null,
   editing = null,
   threadRoot,
@@ -1516,7 +1652,11 @@ function Composer({
   t: TranslateFn;
   api: ChatApi;
   chat: ChatDetail;
+  /** Where what is being written is kept until it is sent. */
+  draftKey: string;
   initialDraft?: string;
+  /** Up in an empty box: edit your last message. */
+  onEditLast?: () => void;
   replyTo?: ChatMessage | null;
   editing?: ChatMessage | null;
   /** In the thread pane: replies go under this message. */
@@ -1530,10 +1670,12 @@ function Composer({
   onEdited?: (m: ChatMessage) => void;
   onError: (s: string | null) => void;
 }) {
-  const [draft, setDraft] = useState(initialDraft ?? '');
+  const [draft, setDraft] = useState(() => initialDraft ?? readChatDraft(draftKey).text);
   const [sending, setSending] = useState(false);
-  const [picked, setPicked] = useState<ChatMention[]>([]);
+  const [picked, setPicked] = useState<ChatMention[]>(() => readChatDraft(draftKey).mentions);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionAt, setMentionAt] = useState(0);
+  const listId = useId();
   const [alsoToChat, setAlsoToChat] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const lastBeat = useRef(0);
@@ -1644,11 +1786,16 @@ function Composer({
     }
   };
 
-  // Editing puts the message's words in the box; leaving edit clears it.
+  // Editing puts the message's words in the box; leaving edit brings back what was being written.
   if ((editing?.id ?? null) !== editingId) {
+    const kept = editing ? { text: editing.body, mentions: [] } : readChatDraft(draftKey);
     setEditingId(editing?.id ?? null);
-    setDraft(editing ? editing.body : '');
+    setDraft(kept.text);
+    setPicked(kept.mentions);
   }
+  useEffect(() => {
+    if (!editing) saveChatDraft(draftKey, { text: draft, mentions: picked });
+  }, [draftKey, draft, picked, editing]);
   useEffect(() => {
     if (editing || replyTo) box.current?.focus();
   }, [editing, replyTo]);
@@ -1678,6 +1825,7 @@ function Composer({
     const before = value.slice(0, caret);
     const at = /(^|\s)@([^\s@]{0,30})$/.exec(before);
     setMentionQuery(at ? at[2] : null);
+    setMentionAt(0);
   };
 
   const pick = (m: ChatMention) => {
@@ -1712,6 +1860,8 @@ function Composer({
           })
         );
         ready.forEach((f) => removePending(f.key));
+        // Also when the reader has moved to another chat meanwhile.
+        saveChatDraft(draftKey, { text: '', mentions: [] });
       }
       // Sent: the box empties. Not sent: the words stay, so nothing is lost.
       setDraft('');
@@ -1810,18 +1960,21 @@ function Composer({
         )}
         {candidates.length > 0 && (
           <ul
+            id={listId}
             role="listbox"
             aria-label={t('compose.mentionList', 'People and agents in this chat')}
             className="absolute bottom-full start-0 mb-1 w-72 overflow-hidden rounded-card border border-border bg-popover py-1 shadow-md"
           >
             <li className="px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground">{t('compose.inThisChat', 'In this chat')}</li>
-            {candidates.map((c) => (
+            {candidates.map((c, i) => (
               <li key={`${c.type}${c.id}`}>
                 <button
                   type="button"
                   role="option"
-                  aria-selected="false"
-                  className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted"
+                  id={`${listId}-${i}`}
+                  aria-selected={i === mentionAt}
+                  tabIndex={-1}
+                  className={cn('flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted', i === mentionAt && 'bg-muted')}
                   onClick={() => pick(c)}
                 >
                   {c.type === 'everyone' ? (
@@ -1866,6 +2019,25 @@ function Composer({
             }
           }}
           onKeyDown={(e) => {
+            // A key that finishes a word in an input method is not for us.
+            if (e.nativeEvent.isComposing) return;
+            if (candidates.length > 0) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                setMentionAt((mentionAt + (e.key === 'ArrowDown' ? 1 : candidates.length - 1)) % candidates.length);
+                return;
+              }
+              if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+                e.preventDefault();
+                pick(candidates[mentionAt]);
+                return;
+              }
+            }
+            if (e.key === 'ArrowUp' && draft === '' && !editing && onEditLast) {
+              e.preventDefault();
+              onEditLast();
+              return;
+            }
             if (e.key === 'Enter' && !e.shiftKey && candidates.length === 0) {
               e.preventDefault();
               void send();
@@ -1877,6 +2049,9 @@ function Composer({
             }
           }}
           aria-label={t('compose.label', 'Message')}
+          aria-autocomplete="list"
+          aria-controls={candidates.length > 0 ? listId : undefined}
+          aria-activedescendant={candidates.length > 0 ? `${listId}-${mentionAt}` : undefined}
           placeholder={placeholder ?? t('compose.placeholderShort', 'Message {name}', { name: chat.title })}
           className="max-h-36 min-h-10 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-2 text-base shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none max-sm:text-lg md:text-base"
         />
@@ -2021,6 +2196,7 @@ function ThreadPane({
               t={t}
               api={api}
               chat={chat}
+              draftKey={chatDraftKey(myId, chat.id, root.id)}
               threadRoot={root.id}
               placeholder={t('thread.placeholder', 'Reply in thread')}
               alsoLabel={t('thread.also', 'Also send to {chat}', { chat: chat.title })}

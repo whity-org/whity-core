@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetChatDrafts } from '@/lib/chat-drafts';
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { WorkspaceSwitchRefused } from '@/lib/workspace-switch';
 import { api, SESSION_EXPIRED_EVENT } from './api/client';
@@ -358,6 +359,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } catch (error) {
       console.error('Logout request failed:', error);
     } finally {
+      forgetChatDrafts();
       // Every tab of the app signs out with this one.
       commit(null, [], { announce: 'signed-out', announceAlways: true });
       setError(null);
