@@ -31,22 +31,25 @@ import { useLanguageDirection, useTranslation, type TranslateFn } from '@whity/f
 import { useDateDisplay } from '@whity/features/datetime';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
-import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatDetail, ChatInboxItem, ChatLayout, ChatMember, ChatMention, ChatMessage, ChatMode, ChatReadMark, ChatSummary } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatDetail, ChatInboxItem, ChatLayout, ChatLayoutChoice, ChatMember, ChatMention, ChatMessage, ChatMode, ChatReadMark, ChatSections, ChatSummary } from '@/lib/chat-wire';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { PollDialog, RecordDialog } from './blocks';
 import { LinkedRecord } from './discuss-in-chat';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { PendingFiles, VoiceRecorder, attachmentsLine, fileSize, type PendingFile } from './attachments';
 import { chatDraftKey, readChatDraft, saveChatDraft } from '@/lib/chat-drafts';
-import { plainChatText } from '@/lib/chat-format';
+import { channelLabel, plainChatText } from '@/lib/chat-format';
 import { useIsActive, useLivePoll } from '@/lib/live-updates';
 import { onDelivered, outboxMessage, removeFromOutbox, resumeOutbox, retryFromOutbox, sendFromOutbox, useOutbox, type OutboxItem, type OutboxSend } from '@/lib/chat-outbox';
 import { ComposerBanner, DayLine, MessageBody, MessageItem, NewLine, PinnedBar, TypingLine, type MessageActions } from './message-parts';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } from './customer-chat';
-import { chatApi, chatErrorText, uploadToChat, type ChatApi } from './chat-api';
+import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi } from './chat-api';
+import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
+import { ChatSectionList, isAgentChat } from './chat-sections';
 import { AddMemberDialog } from './add-member-dialog';
-import { NewChatDialog } from './new-chat-dialog';
+import { NewChatDialog, type NewChatKind } from './new-chat-dialog';
 import { useNewIntent } from '@/lib/commands/new-intent';
 import { useActionPermission } from '@/hooks/useActionPermission';
 import { useToast } from '@/lib/toast-context';
@@ -168,15 +171,21 @@ export function ChatScreen() {
   const [listError, setListError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
-  const [newOpen, setNewOpen] = useState(false);
+  const [starting, setStarting] = useState<NewChatKind | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   // The chat screen renders only in the browser (useSearchParams under Suspense), so the preference is read at once.
   const [detailsOpen, setDetailsOpen] = useState(readDetailsPref);
-  // UC.7: bubbles or compact rows, the person's own choice (My settings › Language and display).
-  const [layout, setLayout] = useState<ChatLayout>('bubbles');
+  // UC.7, WC.4: bubbles, compact rows or each where it fits, the person's own choice (My settings › Language and display).
+  const [layout, setLayout] = useState<ChatLayoutChoice>('auto');
+  const [sections, setSections] = useState<ChatSections>({ order: [], folded: [] });
   useEffect(() => {
     let live = true;
     api.layout().then(
-      (pref) => live && setLayout(pref.layout),
+      (pref) => {
+        if (!live) return;
+        setLayout(pref.layout);
+        if (pref.sections) setSections(pref.sections);
+      },
       () => undefined
     );
     return () => {
@@ -190,7 +199,7 @@ export function ChatScreen() {
     });
   }, []);
   // ⌘K `/new message` (WHIT-1069) opens New chat.
-  useNewIntent('message', () => setNewOpen(true));
+  useNewIntent('message', () => setStarting('direct'));
   // ⌘K `/ask` (WHIT-1070): the direct chat with that agent, the words in the
   // message box and not sent. The agent answers here, proposing; you approve.
   const [askDraft, setAskDraft] = useState<{ chatId: number; text: string } | null>(null);
@@ -229,7 +238,8 @@ export function ChatScreen() {
   const current = items?.find((i) => i.id === selected) ?? null;
   const currentKind: 'team' | 'customer' | null =
     selected === null ? null : current ? current.kind : items === null ? null : (kindHint ?? 'team');
-  useChatFocus(currentKind === 'team' ? selected : null, api.focus);
+  // Not for a channel being read without joining: it sends nothing to this person's devices.
+  useChatFocus(current?.kind === 'team' ? selected : null, api.focus);
 
   // The unread count when a chat opened, for its "n new" line; it stays put while the chat is open.
   const [unreadAtOpen, setUnreadAtOpen] = useState<{ id: number; n: number } | null>(null);
@@ -260,6 +270,33 @@ export function ChatScreen() {
       }
     })();
   });
+
+  // ⌘K picked a person: open the direct chat with them, or start it.
+  const withPerson = Number(params.get('with') ?? '') || null;
+  useEffect(() => {
+    if (withPerson === null) return;
+    let live = true;
+    api.direct({ profile_id: withPerson }).then(
+      (started) => {
+        if (!live) return;
+        void loadList();
+        open(started.id);
+      },
+      (e: unknown) => live && setListError(chatErrorText(e, ''))
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, withPerson, loadList, open]);
+
+  const saveSections = useCallback(
+    (next: ChatSections) => {
+      setSections(next);
+      // The list already shows it; a choice that wasn't saved is made again next time.
+      void api.setSections(next).catch(() => undefined);
+    },
+    [api]
+  );
 
   const pin = useCallback(
     async (id: number, pinned: boolean) => {
@@ -342,7 +379,10 @@ export function ChatScreen() {
         onTab={setTab}
         onQuery={setQuery}
         onOpen={open}
-        onNew={() => setNewOpen(true)}
+        onNew={() => setStarting('direct')}
+        sections={sections}
+        onSections={saveSections}
+        onBrowse={() => setBrowsing(true)}
         hidden={selected !== null}
       />
       <div className={cn('relative min-w-0 flex-1', selected === null ? 'hidden md:flex' : 'flex')}>
@@ -398,7 +438,7 @@ export function ChatScreen() {
                   : t('empty.description', 'Chats with people and agents appear on the left. Start one to talk to your team.')
               }
               action={
-                <Button variant="outline" icon="plus" onClick={() => setNewOpen(true)}>
+                <Button variant="outline" icon="plus" onClick={() => setStarting('direct')}>
                   {t('new.action', 'New chat')}
                 </Button>
               }
@@ -406,15 +446,31 @@ export function ChatScreen() {
           </div>
         )}
       </div>
-      {newOpen && (
+      {browsing && (
+        <ChannelBrowser
+          api={api}
+          onOpen={(id) => {
+            setBrowsing(false);
+            open(id);
+          }}
+          onJoined={() => void loadList()}
+          onNew={() => {
+            setBrowsing(false);
+            setStarting('channel');
+          }}
+          onClose={() => setBrowsing(false)}
+        />
+      )}
+      {starting !== null && (
         <NewChatDialog
-          open={newOpen}
-          onOpenChange={setNewOpen}
+          open
+          initialKind={starting}
+          onOpenChange={(o) => !o && setStarting(null)}
           api={api}
           myId={myId}
           customers={customersOn && has('messages:reply')}
           onStarted={(id) => {
-            setNewOpen(false);
+            setStarting(null);
             void loadList();
             open(id);
           }}
@@ -428,10 +484,6 @@ export function ChatScreen() {
 
 /** The list's tabs (UC.1). Customers shows only to people who may read customer conversations. */
 type Tab = 'all' | 'unread' | 'customers' | 'team' | 'groups' | 'agents';
-
-function isAgentChat(i: ChatInboxItem): boolean {
-  return i.kind === 'team' && i.type === 'direct' && i.with?.type === 'agent';
-}
 
 function inTab(i: ChatInboxItem, tab: Tab): boolean {
   switch (tab) {
@@ -476,6 +528,9 @@ function ChatList({
   onQuery,
   onOpen,
   onNew,
+  sections,
+  onSections,
+  onBrowse,
   hidden,
 }: {
   t: TranslateFn;
@@ -490,10 +545,14 @@ function ChatList({
   onQuery: (q: string) => void;
   onOpen: (id: number) => void;
   onNew: () => void;
+  sections: ChatSections;
+  onSections: (next: ChatSections) => void;
+  onBrowse: () => void;
   hidden: boolean;
 }) {
-  const pinned = visible.filter((i) => i.pinned);
-  const rest = visible.filter((i) => !i.pinned);
+  // Looking for something, or at one kind of chat: one list, so nothing hides in a folded section.
+  const inSections = tab === 'all' && query.trim() === '';
+  const row = (i: ChatInboxItem) => <ListRow item={i} active={i.id === selected} onOpen={() => onOpen(i.id)} t={t} />;
   const tabs: { value: Tab; label: string; count?: number }[] = [
     { value: 'all', label: t('tab.all', 'All') },
     { value: 'unread', label: t('tab.unread', 'Unread'), count: counts.unread },
@@ -547,45 +606,19 @@ function ChatList({
               <Skeleton key={i} className="h-12 w-full" />
             ))}
           </div>
+        ) : inSections ? (
+          <ChatSectionList items={visible} selected={selected} sections={sections} onSections={onSections} onBrowse={onBrowse} row={row} />
         ) : visible.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">
-            {items.length === 0 ? t('list.none', 'No chats yet. Start one with New chat.') : t('list.noMatch', 'No chats match.')}
-          </p>
+          <p className="p-4 text-sm text-muted-foreground">{t('list.noMatch', 'No chats match.')}</p>
         ) : (
-          <>
-            {pinned.length > 0 && <ListSection title={t('list.pinned', 'Pinned')} items={pinned} selected={selected} onOpen={onOpen} t={t} />}
-            {rest.length > 0 && <ListSection title={pinned.length > 0 ? t('list.all', 'All') : null} items={rest} selected={selected} onOpen={onOpen} t={t} />}
-          </>
+          <ul>
+            {[...visible.filter((i) => i.pinned), ...visible.filter((i) => !i.pinned)].map((i) => (
+              <li key={i.id}>{row(i)}</li>
+            ))}
+          </ul>
         )}
       </div>
     </nav>
-  );
-}
-
-function ListSection({
-  title,
-  items,
-  selected,
-  onOpen,
-  t,
-}: {
-  title: string | null;
-  items: ChatInboxItem[];
-  selected: number | null;
-  onOpen: (id: number) => void;
-  t: TranslateFn;
-}) {
-  return (
-    <section>
-      {title !== null && <h2 className="px-4 pt-3 pb-1 text-sm font-medium text-muted-foreground">{title}</h2>}
-      <ul>
-        {items.map((i) => (
-          <li key={i.id}>
-            <ListRow item={i} active={i.id === selected} onOpen={() => onOpen(i.id)} t={t} />
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -696,8 +729,9 @@ function otherPerson(chat: { type?: string; with?: ChatMember | null }): number 
   return chat.type === 'direct' && chat.with?.type === 'person' ? chat.with.profile_id : null;
 }
 
-function ChatIcon({ chat, size }: { chat: Pick<ChatSummary, 'type' | 'with' | 'link' | 'title'>; size: number }) {
+function ChatIcon({ chat, size }: { chat: Pick<ChatSummary, 'type' | 'with' | 'link' | 'title' | 'channel_info'>; size: number }) {
   const isActive = useIsActive();
+  if (chat.type === 'channel') return <ChannelGlyph visibility={chat.channel_info?.visibility ?? 'public'} size={size} />;
   if (chat.type === 'direct' && chat.with) {
     return <Avatar name={chat.with.name} kind={chat.with.type === 'agent' ? 'agent' : 'person'} size={size} status={isActive(otherPerson(chat)) ? 'online' : undefined} />;
   }
@@ -710,6 +744,17 @@ function ChatIcon({ chat, size }: { chat: Pick<ChatSummary, 'type' | 'with' | 'l
 
 // ── The open chat ────────────────────────────────────────────────────────────
 
+/** Whether the reader writes in this chat; always, outside channels. */
+function canPostIn(chat: ChatDetail): boolean {
+  return chat.channel_info?.can_post ?? true;
+}
+
+/** In a channel for announcements others still reply in threads; nobody writes in an archived one. */
+function canReplyIn(chat: ChatDetail): boolean {
+  const info = chat.channel_info ?? null;
+  return info === null || (info.joined && !info.archived);
+}
+
 /** What the right pane shows for a team chat (UC.2): its people and agents, a thread, or search. */
 type Side = { kind: 'details' } | { kind: 'thread'; rootId: number } | { kind: 'search' } | null;
 
@@ -718,7 +763,7 @@ function OpenChat({
   api,
   chatId,
   myId,
-  layout,
+  layout: chosenLayout,
   unreadAtOpen,
   pinned,
   onPin,
@@ -736,7 +781,7 @@ function OpenChat({
   myId: number;
   muted: boolean;
   onMute: (muted: boolean) => void;
-  layout: ChatLayout;
+  layout: ChatLayoutChoice;
   /** Unread lines when the chat opened: the "n new" line goes above them. */
   unreadAtOpen: number;
   pinned: boolean;
@@ -753,6 +798,8 @@ function OpenChat({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [adding, setAdding] = useState<'person' | 'agent' | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [focusAgent, setFocusAgent] = useState<number | null>(null);
   const [readMarks, setReadMarks] = useState<ChatReadMark[]>([]);
   const [typing, setTyping] = useState<string[]>([]);
@@ -820,6 +867,21 @@ function OpenChat({
     setNewFrom(first ? first.id : 0);
   }
 
+  const refreshMembers = useCallback(async () => {
+    try {
+      const detail = await api.show(chatId);
+      setChat(detail);
+      merge(detail.messages);
+    } catch (e) {
+      setNotice(chatErrorText(e, ''));
+    }
+  }, [api, chatId, merge]);
+
+  const known = useRef(new Set<number>());
+  useEffect(() => {
+    known.current = new Set(chat?.members.flatMap((m) => (m.type === 'person' ? [m.profile_id] : [])));
+  }, [chat]);
+
   // One poll brings new lines, changed ones (edits, deletes, reactions, pins,
   // thread replies), read marks for Seen, who is typing and the pins.
   const poll = useCallback(async () => {
@@ -833,15 +895,21 @@ function OpenChat({
       setTyping(state.typing);
       setPins(state.pinned);
       since.current = state.now;
-    } catch {
-      // A missed poll is retried by the next one.
+      // Someone changed the chat, or someone new wrote in it: who is in it and what may be done here changed too.
+      if (state.messages.some((m) => m.kind === 'system' || (m.author?.profile_id !== undefined && !known.current.has(m.author.profile_id)))) {
+        void refreshMembers();
+      }
+    } catch (e) {
+      // No longer in this chat: what is on screen isn't theirs to read on.
+      if (e instanceof ChatError && e.status === 404) setError(e.message);
+      // Any other missed poll is retried by the next one.
     }
-  }, [api, chatId, merge]);
+  }, [api, chatId, merge, refreshMembers]);
   useEffect(() => {
     if (chat !== null) void poll();
   }, [chat, poll]);
   // Someone typing shows for a few seconds, so while anyone is, it is asked about as often as without live updates.
-  useLivePoll(() => void poll(), { every: THREAD_MS, everyLive: typing.length > 0 ? THREAD_MS : LIVE_MS, gap: 300, wants: (n) => n.chat === chatId, on: chat !== null });
+  useLivePoll(() => void poll(), { every: THREAD_MS, everyLive: typing.length > 0 ? THREAD_MS : LIVE_MS, gap: 300, wants: (n) => n.chat === chatId, on: chat !== null && error === null });
 
   // Delivered from the outbox: the real line takes the place of the one drawn here.
   useEffect(
@@ -858,21 +926,11 @@ function OpenChat({
 
   // Mark what is on screen as read.
   useEffect(() => {
-    if (lastId.current > readMark.current && chat) {
+    if (lastId.current > readMark.current && chat && chat.my_member_id !== null) {
       readMark.current = lastId.current;
       void api.read(chatId, lastId.current).then(onChanged, () => undefined);
     }
   }, [messages, chat, api, chatId, onChanged]);
-
-  const refreshMembers = useCallback(async () => {
-    try {
-      const detail = await api.show(chatId);
-      setChat(detail);
-      merge(detail.messages);
-    } catch (e) {
-      setNotice(chatErrorText(e, ''));
-    }
-  }, [api, chatId, merge]);
 
   const replace = useCallback((m: ChatMessage) => {
     setMessages((prev) => prev.map((x) => (x.id === m.id ? m : x)));
@@ -918,9 +976,19 @@ function OpenChat({
     [api, chatId, merge, messages]
   );
 
+  const info = chat?.channel_info ?? null;
+  const canPost = chat === null || canPostIn(chat);
+  const canReply = chat === null || canReplyIn(chat);
+  const layout: ChatLayout = chosenLayout === 'auto' ? (info !== null ? 'rows' : 'bubbles') : chosenLayout;
+
   const actions: MessageActions = useMemo(
     () => ({
+      readOnly: !canReply,
       onReply: (m) => {
+        if (!canPost) {
+          setSide({ kind: 'thread', rootId: m.thread_root_id ?? m.id });
+          return;
+        }
         setEditing(null);
         setReplyTo(m);
       },
@@ -941,14 +1009,16 @@ function OpenChat({
       onDelete: (m) => {
         api.deleteMessage(m.id).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
       },
-      onVote: (m, choices) => {
-        api.vote(m.id, choices).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
-      },
+      onVote: canReply
+        ? (m, choices) => {
+            api.vote(m.id, choices).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
+          }
+        : undefined,
       onQuote: (id) => void goTo(id),
       onForward: (m) => setForwarding(m),
       onTask: canTask ? (m) => setTasking(m) : undefined,
     }),
-    [api, replace, goTo, canTask]
+    [api, replace, goTo, canTask, canPost, canReply]
   );
 
   if (error !== null) {
@@ -973,6 +1043,25 @@ function OpenChat({
 
   const agents = chat.members.filter((m): m is ChatAgentMember => m.type === 'agent');
   const people = chat.members.filter((m) => m.type === 'person');
+  const changed = (detail: ChatDetail) => {
+    setChat(detail);
+    merge(detail.messages);
+    onChanged();
+  };
+  const removeMember = async (memberId: number) => {
+    try {
+      await api.remove(chat.id, memberId);
+      onChanged();
+      // Only a public channel can still be read after leaving it.
+      if (memberId === chat.my_member_id && info?.visibility !== 'public') onBack();
+      else await refreshMembers();
+    } catch (e) {
+      setNotice(chatErrorText(e, ''));
+    }
+  };
+  const leave = () => {
+    if (chat.my_member_id !== null) void removeMember(chat.my_member_id);
+  };
   const toggleSide = (kind: 'details' | 'search') => {
     if (kind === 'details') onToggleDetails();
     setSide((s) => (s?.kind === kind ? null : { kind }));
@@ -980,26 +1069,28 @@ function OpenChat({
 
   return (
     <>
-      <section aria-label={chat.title} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <section aria-label={chatTitle(chat)} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-2.5 border-b border-border px-4 py-2.5">
           <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden rtl:rotate-180" onClick={onBack} />
           <ChatIcon chat={chat} size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold">{chat.title}</h1>
-            <p className="truncate text-sm text-muted-foreground">
+            <p dir={chat.type === 'channel' ? 'auto' : undefined} className="truncate text-start text-sm text-muted-foreground">
               {isActive(otherPerson(chat)) && !chat.link ? t('active.now', 'Active now') : subtitle(chat, t)}
             </p>
           </div>
           {/* On a phone the header keeps Back, the chat and its details (UC.13); search and pin stay on the computer. */}
           <IconButton tooltip="bottom" icon="search" label={t('search.open', 'Search in this chat')} className="max-sm:hidden" pressed={side?.kind === 'search'} onClick={() => toggleSide('search')} />
-          <IconButton
-            tooltip="bottom"
-            className="max-sm:hidden"
-            icon="star"
-            label={pinned ? t('pin.off', 'Unpin this chat') : t('pin.on', 'Pin this chat to the top')}
-            pressed={pinned}
-            onClick={() => onPin(!pinned)}
-          />
+          {chat.my_member_id !== null && (
+            <IconButton
+              tooltip="bottom"
+              className="max-sm:hidden"
+              icon="star"
+              label={pinned ? t('pin.off', 'Remove the star') : t('pin.on', 'Star this chat to keep it on top')}
+              pressed={pinned}
+              onClick={() => onPin(!pinned)}
+            />
+          )}
           <IconButton
             tooltip="bottom"
             icon="users"
@@ -1033,31 +1124,34 @@ function OpenChat({
             {notice || t('error.generic', 'Something went wrong with Chat. Please try again.')}
           </p>
         )}
-        <Composer
-          t={t}
-          api={api}
-          chat={chat}
-          myId={myId}
-          draftKey={chatDraftKey(myId, chat.id)}
-          initialDraft={initialDraft}
-          onEditLast={() => {
-            const last = [...messages].reverse().find((m) => m.can_edit && m.author?.type === 'person' && m.author.profile_id === myId);
-            if (last) actions.onEdit(last);
-          }}
-          replyTo={replyTo}
-          editing={editing}
-          onCancelReply={() => setReplyTo(null)}
-          onCancelEdit={() => setEditing(null)}
-          onSent={(m) => {
-            merge([m]);
-            setReplyTo(null);
-          }}
-          onEdited={(m) => {
-            replace(m);
-            setEditing(null);
-          }}
-          onError={setNotice}
-        />
+        {info !== null && !canPost && <ChannelNotice chat={chat} info={info} api={api} onChanged={changed} />}
+        {canPost && (
+          <Composer
+            t={t}
+            api={api}
+            chat={chat}
+            myId={myId}
+            draftKey={chatDraftKey(myId, chat.id)}
+            initialDraft={initialDraft}
+            onEditLast={() => {
+              const last = [...messages].reverse().find((m) => m.can_edit && m.author?.type === 'person' && m.author.profile_id === myId);
+              if (last) actions.onEdit(last);
+            }}
+            replyTo={replyTo}
+            editing={editing}
+            onCancelReply={() => setReplyTo(null)}
+            onCancelEdit={() => setEditing(null)}
+            onSent={(m) => {
+              merge([m]);
+              setReplyTo(null);
+            }}
+            onEdited={(m) => {
+              replace(m);
+              setEditing(null);
+            }}
+            onError={setNotice}
+          />
+        )}
       </section>
       {side?.kind === 'details' && (
         <SidePanel
@@ -1073,17 +1167,36 @@ function OpenChat({
           focusAgent={focusAgent}
           onFocusAgent={setFocusAgent}
           onAdd={(kind) => setAdding(kind)}
-          onRemove={async (memberId) => {
-            try {
-              await api.remove(chat.id, memberId);
-              await refreshMembers();
-              onChanged();
-            } catch (e) {
-              setNotice(chatErrorText(e, ''));
-            }
-          }}
+          onManage={() => setManaging(true)}
+          onRemove={removeMember}
+          onLeave={() => (info?.visibility === 'private' ? setLeaving(true) : leave())}
         />
       )}
+      {managing && info !== null && (
+        <ChannelSettingsDialog
+          chat={chat}
+          info={info}
+          api={api}
+          onSaved={(detail) => {
+            setManaging(false);
+            changed(detail);
+          }}
+          onClose={() => setManaging(false)}
+        />
+      )}
+      <ConfirmAction
+        open={leaving}
+        onOpenChange={setLeaving}
+        title={t('channel.leaveTitle', 'Leave {name}?', { name: chatTitle(chat) })}
+        description={t('channel.leaveBody', 'It is private, so you won’t see it any more. Someone in it can add you again.')}
+        confirmLabel={t('channel.leave', 'Leave this channel')}
+        cancelLabel={t('action.cancel', 'Cancel')}
+        variant="default"
+        onConfirm={() => {
+          setLeaving(false);
+          leave();
+        }}
+      />
       {side?.kind === 'thread' && (
         <ThreadPane
           key={side.rootId}
@@ -1185,7 +1298,7 @@ function ForwardDialog({
   useEffect(() => {
     let live = true;
     api.inbox().then(
-      (inbox) => live && setChats(inbox.data.filter((i): i is Extract<ChatInboxItem, { kind: 'team' }> => i.kind === 'team' && i.id !== fromChatId)),
+      (inbox) => live && setChats(inbox.data.filter((i): i is Extract<ChatInboxItem, { kind: 'team' }> => i.kind === 'team' && i.id !== fromChatId && i.channel_info?.can_post !== false)),
       () => live && setChats([])
     );
     return () => {
@@ -1230,6 +1343,8 @@ function ForwardDialog({
 }
 
 function subtitle(chat: ChatDetail, t: TranslateFn): string {
+  const topic = chat.channel_info?.topic ?? '';
+  if (topic !== '') return topic;
   const agents = chat.members.filter((m) => m.type === 'agent').length;
   const people = chat.members.length - agents;
   const who =
@@ -1468,11 +1583,25 @@ function systemText(m: ChatMessage, t: TranslateFn): string {
   const by = e.by?.name ?? '';
   switch (e.event) {
     case 'created':
+      if (e.channel) return t('sys.channelCreated', '{by} made this channel.', { by });
       return t('sys.created', '{by} started {title}.', {
         by,
         title: e.title ?? '',
       });
+    case 'topic':
+      return e.topic ? t('sys.topic', '{by} set the topic: {topic}', { by, topic: e.topic }) : t('sys.topicRemoved', '{by} removed the topic.', { by });
+    case 'made_private':
+      return t('sys.madePrivate', '{by} made this channel private.', { by });
+    case 'posting':
+      return e.posting === 'managers'
+        ? t('sys.postingManagers', '{by} limited writing here to the people who look after this channel.', { by })
+        : t('sys.postingAll', '{by} let everyone write here.', { by });
+    case 'archived':
+      return t('sys.archived', '{by} archived this channel.', { by });
+    case 'unarchived':
+      return t('sys.unarchived', '{by} brought this channel back.', { by });
     case 'renamed':
+      if (e.channel) return t('sys.channelRenamed', '{by} named the channel {title}.', { by, title: channelLabel(e.title ?? '') });
       return t('sys.renamed', '{by} named the chat {title}.', {
         by,
         title: e.title ?? '',
@@ -1707,6 +1836,11 @@ function AgentTag({ t }: { t: TranslateFn }) {
 /** Seconds between "I'm typing" beats while the person types; the server keeps each for 6. */
 const TYPING_BEAT_MS = 3000;
 
+/** A mention as it stands in the text: @ for people and agents, # for a channel. */
+function mentionText(m: ChatMention): string {
+  return `${m.type === 'channel' ? '#' : '@'}${m.name}`;
+}
+
 function Composer({
   t,
   api,
@@ -1751,7 +1885,9 @@ function Composer({
   const [draft, setDraft] = useState(() => initialDraft ?? readChatDraft(draftKey).text);
   const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<ChatMention[]>(() => readChatDraft(draftKey).mentions);
-  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  // What is being looked up: @ finds people and agents here, # finds channels.
+  const [mention, setMention] = useState<{ mark: '@' | '#'; query: string } | null>(null);
+  const [channels, setChannels] = useState<ChatMention[] | null>(null);
   const [mentionAt, setMentionAt] = useState(0);
   const listId = useId();
   const [alsoToChat, setAlsoToChat] = useState(false);
@@ -1879,15 +2015,26 @@ function Composer({
   }, [editing, replyTo]);
 
   const candidates = useMemo(() => {
-    if (mentionQuery === null) return [];
-    const q = mentionQuery.toLowerCase();
+    if (mention === null) return [];
+    const q = mention.query.toLowerCase();
+    if (mention.mark === '#') return (channels ?? []).filter((c) => c.name.includes(q)).slice(0, 8);
     const members = chat.members.map(
       (m): ChatMention => (m.type === 'agent' ? { type: 'agent', id: m.agent_id, name: m.name } : { type: 'person', id: m.profile_id, name: m.name })
     );
-    // UC.10: @everyone in a group tells every person in it.
-    const everyone: ChatMention[] = chat.type === 'group' ? [{ type: 'everyone', id: 0, name: 'everyone' }] : [];
+    // UC.10: @everyone in a group or a channel tells every person in it.
+    const everyone: ChatMention[] = chat.type !== 'direct' ? [{ type: 'everyone', id: 0, name: 'everyone' }] : [];
     return [...members, ...everyone].filter((m) => m.name.toLowerCase().includes(q)).slice(0, 8);
-  }, [chat.members, chat.type, mentionQuery]);
+  }, [chat.members, chat.type, channels, mention]);
+
+  const lookUpChannels = () => {
+    if (channels !== null) return;
+    setChannels([]);
+    api.channels('').then(
+      (found) => setChannels(found.data.map((c) => ({ type: 'channel', id: c.id, name: c.name }))),
+      // The next # asks again.
+      () => setChannels(null)
+    );
+  };
 
   const beat = () => {
     const now = Date.now();
@@ -1901,18 +2048,19 @@ function Composer({
     if (value !== '' && !editing) beat();
     const caret = box.current?.selectionStart ?? value.length;
     const before = value.slice(0, caret);
-    const at = /(^|\s)@([^\s@]{0,30})$/.exec(before);
-    setMentionQuery(at ? at[2] : null);
+    const at = /(^|\s)([@#])([^\s@#]{0,80})$/.exec(before);
+    setMention(at ? { mark: at[2] as '@' | '#', query: at[3] } : null);
+    if (at?.[2] === '#') lookUpChannels();
     setMentionAt(0);
   };
 
   const pick = (m: ChatMention) => {
     const caret = box.current?.selectionStart ?? draft.length;
-    const before = draft.slice(0, caret).replace(/@([^\s@]{0,30})$/, `@${m.name} `);
+    const before = draft.slice(0, caret).replace(/[@#][^\s@#]{0,80}$/, `${mentionText(m)} `);
     const next = before + draft.slice(caret);
     setDraft(next);
     setPicked((prev) => (prev.some((p) => p.type === m.type && p.id === m.id) ? prev : [...prev, m]));
-    setMentionQuery(null);
+    setMention(null);
     box.current?.focus();
   };
 
@@ -1933,7 +2081,7 @@ function Composer({
         threadRoot: threadRoot ?? null,
         alsoToChat,
         text,
-        mentions: picked.filter((m) => text.includes(`@${m.name}`)),
+        mentions: picked.filter((m) => text.includes(mentionText(m))),
         replyTo: replyTo ? { id: replyTo.id, author_name: replyTo.author?.name ?? '', body: replyTo.body.slice(0, 160), deleted: replyTo.deleted } : null,
         attachments: ready.map((f) => f.attachment!),
       };
@@ -2046,10 +2194,10 @@ function Composer({
           <ul
             id={listId}
             role="listbox"
-            aria-label={t('compose.mentionList', 'People and agents in this chat')}
+            aria-label={mention?.mark === '#' ? t('channels.title', 'Channels') : t('compose.mentionList', 'People and agents in this chat')}
             className="absolute bottom-full start-0 mb-1 w-72 overflow-hidden rounded-card border border-border bg-popover py-1 shadow-md"
           >
-            <li className="px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground">{t('compose.inThisChat', 'In this chat')}</li>
+            <li className="px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground">{mention?.mark === '#' ? t('channels.title', 'Channels') : t('compose.inThisChat', 'In this chat')}</li>
             {candidates.map((c, i) => (
               <li key={`${c.type}${c.id}`}>
                 <button
@@ -2061,7 +2209,11 @@ function Composer({
                   className={cn('flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted', i === mentionAt && 'bg-muted')}
                   onClick={() => pick(c)}
                 >
-                  {c.type === 'everyone' ? (
+                  {c.type === 'channel' ? (
+                    <span aria-hidden="true" className="grid size-6 place-items-center rounded-control-sm bg-muted">
+                      #
+                    </span>
+                  ) : c.type === 'everyone' ? (
                     <span className="grid size-6 place-items-center rounded-full bg-muted">
                       <Icon name="users" size={14} />
                     </span>
@@ -2127,7 +2279,7 @@ function Composer({
               void send();
             }
             if (e.key === 'Escape') {
-              if (mentionQuery !== null) setMentionQuery(null);
+              if (mention !== null) setMention(null);
               else if (editing) onCancelEdit?.();
               else if (replyTo) onCancelReply?.();
             }
@@ -2136,7 +2288,7 @@ function Composer({
           aria-autocomplete="list"
           aria-controls={candidates.length > 0 ? listId : undefined}
           aria-activedescendant={candidates.length > 0 ? `${listId}-${mentionAt}` : undefined}
-          placeholder={placeholder ?? t('compose.placeholderShort', 'Message {name}', { name: chat.title })}
+          placeholder={placeholder ?? t('compose.placeholderShort', 'Message {name}', { name: chatTitle(chat) })}
           className="max-h-36 min-h-10 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-2 text-base shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none max-sm:text-lg md:text-base"
         />
         {!editing && draft.trim() === '' && ready.length === 0 && (
@@ -2170,6 +2322,9 @@ function Composer({
     </div>
   );
 }
+
+/** People listed at once in a pane. */
+const PEOPLE_SHOWN = 20;
 
 // ── Threads and search (UC.6, UC.8) ──────────────────────────────────────────
 
@@ -2250,7 +2405,7 @@ function ThreadPane({
   };
 
   return (
-    <ChatSidePane title={t('thread.title', 'Thread')} subtitle={chat.title} onClose={onClose} closeLabel={t('thread.close', 'Close the thread')}>
+    <ChatSidePane title={t('thread.title', 'Thread')} subtitle={chatTitle(chat)} onClose={onClose} closeLabel={t('thread.close', 'Close the thread')}>
       {root === null ? (
         <Skeleton className="h-24 w-full" />
       ) : (
@@ -2301,23 +2456,25 @@ function ThreadPane({
               {notice || t('error.generic', 'Something went wrong with Chat. Please try again.')}
             </p>
           )}
-          <div className="sticky bottom-0 mt-auto bg-card pt-3">
-            <Composer
-              t={t}
-              api={api}
-              chat={chat}
-              myId={myId}
-              draftKey={chatDraftKey(myId, chat.id, root.id)}
-              threadRoot={root.id}
-              placeholder={t('thread.placeholder', 'Reply in thread')}
-              alsoLabel={t('thread.also', 'Also send to {chat}', { chat: chat.title })}
-              onSent={(m) => {
-                setReplies((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-                onPosted(m);
-              }}
-              onError={setNotice}
-            />
-          </div>
+          {canReplyIn(chat) && (
+            <div className="sticky bottom-0 mt-auto bg-card pt-3">
+              <Composer
+                t={t}
+                api={api}
+                chat={chat}
+                myId={myId}
+                draftKey={chatDraftKey(myId, chat.id, root.id)}
+                threadRoot={root.id}
+                placeholder={t('thread.placeholder', 'Reply in thread')}
+                alsoLabel={canPostIn(chat) ? t('thread.also', 'Also send to {chat}', { chat: chatTitle(chat) }) : undefined}
+                onSent={(m) => {
+                  setReplies((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+                  onPosted(m);
+                }}
+                onError={setNotice}
+              />
+            </div>
+          )}
         </div>
       )}
     </ChatSidePane>
@@ -2358,9 +2515,12 @@ function SearchPane({
   }, [api, chat.id, words, from]);
 
   const shown = words === '' && from === null ? null : results;
+  // A channel can hold hundreds: the people whose name is being typed, then the first few.
+  const typed = query.trim().toLowerCase();
+  const likely = [...people].sort((a, b) => Number(b.name.toLowerCase().includes(typed)) - Number(a.name.toLowerCase().includes(typed))).slice(0, PEOPLE_SHOWN);
 
   return (
-    <ChatSidePane title={t('search.title', 'Search in this chat')} subtitle={chat.title} onClose={onClose} closeLabel={t('search.close', 'Close search')}>
+    <ChatSidePane title={t('search.title', 'Search in this chat')} subtitle={chatTitle(chat)} onClose={onClose} closeLabel={t('search.close', 'Close search')}>
       <SearchField
         value={query}
         onValueChange={(v) => {
@@ -2373,7 +2533,7 @@ function SearchPane({
         placeholder={t('search.placeholder', 'Find words in this chat')}
       />
       <div role="group" aria-label={t('search.from', 'From')} className="flex flex-wrap gap-1.5">
-        {people.map((p) =>
+        {likely.map((p) =>
           p.type === 'person' ? (
             <button
               key={p.member_id}
@@ -2433,7 +2593,9 @@ function SidePanel({
   focusAgent,
   onFocusAgent,
   onAdd,
+  onManage,
   onRemove,
+  onLeave,
 }: {
   t: TranslateFn;
   api: ChatApi;
@@ -2447,8 +2609,13 @@ function SidePanel({
   focusAgent: number | null;
   onFocusAgent: (id: number | null) => void;
   onAdd: (kind: 'person' | 'agent') => void;
+  onManage: () => void;
   onRemove: (memberId: number) => Promise<void>;
+  onLeave: () => void;
 }) {
+  const [everyone, setEveryone] = useState(false);
+  const info = chat.channel_info ?? null;
+  const inIt = chat.my_member_id !== null;
   const dir = useLanguageDirection();
   const isActive = useIsActive();
   const shown = agents.find((a) => a.member_id === focusAgent) ?? agents[0] ?? null;
@@ -2456,32 +2623,46 @@ function SidePanel({
 
   return (
     <ChatSidePane
-      title={chat.title}
+      title={chatTitle(chat)}
       subtitle={t('side.label', 'People and agents in this chat')}
       onClose={onClose}
       closeLabel={t('details.close', 'Close details')}
     >
+      {info !== null && <ChannelAbout info={info} onEdit={onManage} />}
       <h2 className="text-xs font-semibold text-muted-foreground">{t('side.people', 'People · {count}', { count: String(people.length) })}</h2>
       <ul className="grid gap-3">
-        {people.map((p) =>
+        {(everyone ? people : people.slice(0, PEOPLE_SHOWN)).map((p) =>
           p.type === 'person' ? (
-            <Member
-              key={p.member_id}
-              name={p.name}
-              active={isActive(p.profile_id) ? t('active.now', 'Active now') : undefined}
-              sub={
-                p.profile_id === myId
-                  ? t('side.you', 'You')
-                  : p.added_by
-                    ? t('side.addedBy', 'Added by {name}', {
-                        name: p.added_by.name,
-                      })
-                    : t('side.started', 'Started the chat')
-              }
-            />
+            <li key={p.member_id} className="flex items-center gap-1">
+              <div className="min-w-0 flex-1">
+                <Member
+                  name={p.name}
+                  active={isActive(p.profile_id) ? t('active.now', 'Active now') : undefined}
+                  sub={
+                    p.profile_id === myId
+                      ? t('side.you', 'You')
+                      : p.added_by
+                        ? t('side.addedBy', 'Added by {name}', {
+                            name: p.added_by.name,
+                          })
+                        : info !== null
+                          ? t('side.joined', 'Joined')
+                          : t('side.started', 'Started the chat')
+                  }
+                />
+              </div>
+              {info?.can_manage && !info.general && !info.archived && p.profile_id !== myId && (
+                <IconButton icon="close" label={t('side.removePerson', 'Remove {name}', { name: p.name })} onClick={() => void onRemove(p.member_id)} />
+              )}
+            </li>
           ) : null
         )}
       </ul>
+      {!everyone && people.length > PEOPLE_SHOWN && (
+        <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setEveryone(true)}>
+          {t('side.everyone', 'Show all {count} people', { count: String(people.length) })}
+        </Button>
+      )}
       {agents.length > 0 && (
         <>
           <h2 className="text-xs font-semibold text-muted-foreground">
@@ -2522,22 +2703,19 @@ function SidePanel({
       {shown && <MayDo t={t} agent={shown} name={agentName(shown)} onRemove={() => void onRemove(shown.member_id)} />}
       <PhotosAndFiles t={t} api={api} chatId={chat.id} />
       <div className="grid gap-2">
-        <Button variant="outline" size="sm" icon="plus" onClick={() => onAdd('agent')}>
-          {t('side.add', 'Add a person or an agent')}
-        </Button>
-        <Button variant="ghost" size="sm" icon="notification" aria-pressed={muted} onClick={() => onMute(!muted)}>
-          {muted ? t('mute.off', 'Unmute') : t('mute.on', 'Mute')}
-        </Button>
-        {chat.type === 'group' && people.length > 1 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              const mine = people.find((p) => p.type === 'person' && p.profile_id === myId);
-              if (mine) void onRemove(mine.member_id);
-            }}
-          >
-            {t('side.leave', 'Leave this chat')}
+        {inIt && info?.archived !== true && (
+          <Button variant="outline" size="sm" icon="plus" onClick={() => onAdd(info !== null ? 'person' : 'agent')}>
+            {t('side.add', 'Add a person or an agent')}
+          </Button>
+        )}
+        {inIt && (
+          <Button variant="ghost" size="sm" icon="notification" aria-pressed={muted} onClick={() => onMute(!muted)}>
+            {muted ? t('mute.off', 'Unmute') : t('mute.on', 'Mute')}
+          </Button>
+        )}
+        {inIt && (chat.type === 'group' ? people.length > 1 : info !== null && !info.general) && (
+          <Button variant="ghost" size="sm" onClick={onLeave}>
+            {info !== null ? t('channel.leave', 'Leave this channel') : t('side.leave', 'Leave this chat')}
           </Button>
         )}
       </div>

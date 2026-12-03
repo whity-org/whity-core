@@ -105,6 +105,8 @@ final class ChatPushNotifier
         $group = (string) $chat['type'] !== 'direct';
         $title = trim((string) ($chat['subject'] ?? ''));
         $preview = self::preview($body);
+        // Asked once: a channel can hold the whole workspace.
+        $withDevice = array_flip($this->devices->profilesWithDevice($tenantId));
 
         foreach ($members as $member) {
             $profileId = $member['profile_id'] !== null ? (int) $member['profile_id'] : 0;
@@ -113,12 +115,12 @@ final class ChatPushNotifier
             }
             try {
                 $isMention = $everyone || isset($mentioned[$profileId]);
-                if ($this->isLooking($tenantId, $profileId, $chatId)) {
-                    continue;
-                }
                 // N4: a mention is a notice in the Inbox's Mentions tab, with or
                 // without a device; push follows it to any device they have.
-                if (!$isMention && $this->devices->listForProfile($tenantId, $profileId) === []) {
+                if (!$isMention && !isset($withDevice[$profileId])) {
+                    continue;
+                }
+                if ($this->isLooking($tenantId, $profileId, $chatId)) {
                     continue;
                 }
                 $mark = max((int) $member['last_read_message_id'], (int) $member['reads_after_message_id']);

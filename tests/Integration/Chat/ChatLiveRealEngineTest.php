@@ -204,7 +204,7 @@ final class ChatLiveRealEngineTest extends TestCase
 
         // Turned off: gone at once, and later beats do not bring them back.
         $off = $this->ok($this->handler->preferences($this->as(self::AWSS, ['show_active' => false], 'PUT')));
-        self::assertSame(['layout' => 'bubbles', 'show_active' => false], $off);
+        self::assertSame(['auto', false], [$off['layout'], $off['show_active']]);
         self::assertSame([self::AMRO], $this->active(self::AMRO));
         self::assertSame([self::AMRO], $this->active(self::AWSS));
         $this->ok($this->handler->preferences($this->as(self::AWSS, ['show_active' => true], 'PUT')));

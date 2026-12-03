@@ -20,7 +20,8 @@ final class ChatRepository
     public const CHANNEL = 'team';
 
     private const CHAT_COLUMNS = 'c.id, c.tenant_id, c.subject, c.last_message_at, c.created_at,
-        h.type, h.direct_key, h.link_type, h.link_id, h.link_label, h.created_by_profile_id';
+        h.type, h.direct_key, h.link_type, h.link_id, h.link_label, h.created_by_profile_id,
+        h.topic, h.visibility, h.posting, h.is_general, h.is_default, h.archived_at';
 
     private const MEMBER_COLUMNS = 'm.id, m.conversation_id, m.profile_id, m.agent_id, m.works_for_profile_id, m.reads,
         m.reads_after_message_id, m.actions, m.added_by_profile_id, m.last_read_message_id, m.joined_at, m.removed_at,
@@ -41,7 +42,7 @@ final class ChatRepository
     // ── Chats ────────────────────────────────────────────────────────────────
 
     /** @param array{type: string, id: string, label: string}|null $link */
-    public function createChat(int $tenantId, string $type, string $title, ?string $directKey, ?array $link, int $createdBy): int
+    public function createChat(int $tenantId, string $type, string $title, ?string $directKey, ?array $link, ?int $createdBy): int
     {
         $stmt = $this->db->prepare(
             "INSERT INTO conversations (tenant_id, channel, subject, status, contact_address, kind, last_message_at, created_at, updated_at)
@@ -134,7 +135,7 @@ final class ChatRepository
               FROM chat_members m
               JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id
               JOIN chats h ON h.conversation_id = c.id AND h.tenant_id = c.tenant_id
-             WHERE m.tenant_id = :tid AND m.profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\'
+             WHERE m.tenant_id = :tid AND m.profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\' AND h.archived_at IS NULL
              ORDER BY c.last_message_at DESC, c.id DESC LIMIT :limit');
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':pid', $profileId, PDO::PARAM_INT);
@@ -155,7 +156,7 @@ final class ChatRepository
               FROM chat_members m
               JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id
               JOIN chats h ON h.conversation_id = c.id AND h.tenant_id = c.tenant_id
-             WHERE m.tenant_id = :tid AND m.agent_id = :aid AND m.works_for_profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\'
+             WHERE m.tenant_id = :tid AND m.agent_id = :aid AND m.works_for_profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\' AND h.archived_at IS NULL
              ORDER BY c.last_message_at DESC, c.id DESC LIMIT :limit');
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':aid', $agentId, PDO::PARAM_INT);
@@ -815,19 +816,25 @@ final class ChatRepository
         return $stmt->fetchColumn() !== false;
     }
 
-    /** Bubbles (the default) or compact rows, the person's own choice (UC.7). */
-    public function chatLayout(int $profileId): string
+    /**
+     * What a person chose for their chat (UC.7, WHIT-1496): the layout, the
+     * order of the list's sections and which are folded. Empty for no choice.
+     *
+     * @return array<string, mixed>
+     */
+    public function prefs(int $profileId): array
     {
-        $stmt = $this->db->prepare('SELECT chat_layout FROM profiles WHERE id = :id');
+        $stmt = $this->db->prepare('SELECT chat_prefs FROM profiles WHERE id = :id');
         $stmt->execute([':id' => $profileId]);
 
-        return $stmt->fetchColumn() === 'rows' ? 'rows' : 'bubbles';
+        return self::decode($stmt->fetchColumn());
     }
 
-    public function setChatLayout(int $profileId, string $layout): void
+    /** @param array<string, mixed> $prefs */
+    public function setPrefs(int $profileId, array $prefs): void
     {
-        $this->db->prepare('UPDATE profiles SET chat_layout = :layout WHERE id = :id')
-            ->execute([':layout' => $layout === 'rows' ? 'rows' : 'bubbles', ':id' => $profileId]);
+        $this->db->prepare('UPDATE profiles SET chat_prefs = :prefs WHERE id = :id')
+            ->execute([':prefs' => self::encode($prefs === [] ? new \stdClass() : $prefs), ':id' => $profileId]);
     }
 
     // ── Who is active (section 47 §4, WHIT-1495) ─────────────────────────────

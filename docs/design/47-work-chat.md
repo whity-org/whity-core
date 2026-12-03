@@ -62,6 +62,14 @@ Section 45 chose Mercure, which ships inside FrankenPHP, with polling as the fal
 - **The sidebar inside Chat** has Starred, Channels, Direct messages, Customers, and Agents and bots. Each folds, and each person orders the sections. The All and Unread tabs stay.
 - **⌘K** finds channels and people; `#` in a message links a channel.
 
+**Built in WHIT-1496.** What the points above left open:
+
+- Nobody leaves #general; they can mute it. It is made, and people added to it, the first time someone opens Chat. A person who left or was removed from another channel isn't put back by "Add everyone".
+- Where only a channel's maker and the admins write, everyone in it still replies in threads.
+- An archived channel leaves every list and can be read under All channels › Archived.
+- Channels have no "seen by", and who is typing isn't sent out when more than 25 people are in the chat.
+- Sections are moved with Move up and Move down in each section's menu, so it works by keyboard and on a phone. There is no dragging. Other tabs and search show one list, so a folded section never hides a match.
+
 ## 6. Keeping up (W4) and connections (W5)
 
 - **Search everywhere:** Postgres full-text search over the chats a person can read, with `from:`, `in:`, `before:`, `after:` and `has:file`, and the same as buttons. Arabic matches with and without vowel marks and the common letter forms.

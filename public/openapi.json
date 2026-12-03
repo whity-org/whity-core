@@ -29095,6 +29095,198 @@
                 }
             }
         },
+        "/api/v1/chat/channels": {
+            "get": {
+                "operationId": "get_api_v1_chat_channels",
+                "summary": "Find channels: the public ones, and the private ones you are in",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "description": "Words in the name or the topic",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "archived",
+                        "in": "query",
+                        "required": false,
+                        "description": "1 for the archived ones",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Channels, by name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChatChannelListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/chat/channels/settings": {
+            "put": {
+                "operationId": "put_api_v1_chat_channels_settings",
+                "summary": "Choose who makes channels (admins)",
+                "tags": [
+                    "chat"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChatChannelSettingsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChatDoneResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only admins choose who makes channels",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "admins_only is true or false",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/chat/chats": {
             "get": {
                 "operationId": "get_api_v1_chat_chats",
@@ -29168,7 +29360,7 @@
             },
             "post": {
                 "operationId": "post_api_v1_chat_chats",
-                "summary": "Start a group chat, or open a direct chat with a person or one of your agents",
+                "summary": "Make a channel, start a group chat, or open a direct chat with a person or one of your agents",
                 "tags": [
                     "chat"
                 ],
@@ -29214,7 +29406,7 @@
                         }
                     },
                     "403": {
-                        "description": "Insufficient permissions",
+                        "description": "Only admins make channels in this workspace",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29235,6 +29427,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "There is already a channel with that name",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29461,7 +29663,7 @@
             },
             "patch": {
                 "operationId": "patch_api_v1_chat_chats_id",
-                "summary": "Rename a group chat or link the chat to a board, a meeting or a record",
+                "summary": "Rename a group chat, link a chat to a board, a meeting or a record, or change a channel",
                 "tags": [
                     "chat"
                 ],
@@ -29517,7 +29719,7 @@
                         }
                     },
                     "403": {
-                        "description": "Insufficient permissions",
+                        "description": "Not a channel you look after, or only admins do that",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29538,6 +29740,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The name is taken, or the channel is archived",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29769,6 +29981,97 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/chat/chats/{id}/join": {
+            "post": {
+                "operationId": "post_api_v1_chat_chats_id_join",
+                "summary": "Join a public channel",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The channel",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChatDetailResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Chat not found, or you are not in it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The channel is archived",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -32554,7 +32857,7 @@
         "/api/v1/chat/preferences": {
             "get": {
                 "operationId": "get_api_v1_chat_preferences",
-                "summary": "Your chat layout, and whether your team sees when you are active",
+                "summary": "Your chat layout, the sections of your list, and whether your team sees when you are active",
                 "tags": [
                     "chat"
                 ],
@@ -32623,7 +32926,7 @@
             },
             "put": {
                 "operationId": "put_api_v1_chat_preferences",
-                "summary": "Choose bubbles or compact rows, and whether your team sees when you are active",
+                "summary": "Choose your chat layout, the sections of your list, and whether your team sees when you are active",
                 "tags": [
                     "chat"
                 ],
@@ -140550,11 +140853,24 @@
                         "type": "string",
                         "enum": [
                             "group",
-                            "direct"
+                            "direct",
+                            "channel"
                         ]
                     },
                     "title": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "A channel's name, without the #."
+                    },
+                    "channel_info": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ChatChannelInfo"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Channels only."
                     },
                     "with": {
                         "oneOf": [
@@ -140961,6 +141277,155 @@
                     "data"
                 ]
             },
+            "ChatChannel": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "topic": {
+                        "type": "string"
+                    },
+                    "visibility": {
+                        "type": "string",
+                        "enum": [
+                            "public",
+                            "private"
+                        ]
+                    },
+                    "general": {
+                        "type": "boolean"
+                    },
+                    "default": {
+                        "type": "boolean"
+                    },
+                    "archived": {
+                        "type": "boolean"
+                    },
+                    "joined": {
+                        "type": "boolean"
+                    },
+                    "people_count": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "topic",
+                    "visibility",
+                    "general",
+                    "default",
+                    "archived",
+                    "joined",
+                    "people_count"
+                ]
+            },
+            "ChatChannelInfo": {
+                "type": "object",
+                "properties": {
+                    "topic": {
+                        "type": "string"
+                    },
+                    "visibility": {
+                        "type": "string",
+                        "enum": [
+                            "public",
+                            "private"
+                        ],
+                        "description": "public: any staff member finds, reads and joins it."
+                    },
+                    "posting": {
+                        "type": "string",
+                        "enum": [
+                            "all",
+                            "managers"
+                        ],
+                        "description": "managers: only the person who made it and the admins start messages; everyone answers in threads."
+                    },
+                    "general": {
+                        "type": "boolean",
+                        "description": "The channel that holds everyone who works here."
+                    },
+                    "default": {
+                        "type": "boolean",
+                        "description": "Everyone is added to it, and new people join it by themselves."
+                    },
+                    "archived": {
+                        "type": "boolean",
+                        "description": "Read only."
+                    },
+                    "joined": {
+                        "type": "boolean"
+                    },
+                    "can_post": {
+                        "type": "boolean"
+                    },
+                    "can_manage": {
+                        "type": "boolean",
+                        "description": "Rename it, set its topic and who writes, remove people, archive it."
+                    },
+                    "can_administer": {
+                        "type": "boolean",
+                        "description": "Make it private, and choose whether everyone joins it."
+                    }
+                },
+                "required": [
+                    "topic",
+                    "visibility",
+                    "posting",
+                    "general",
+                    "default",
+                    "archived",
+                    "joined",
+                    "can_post",
+                    "can_manage",
+                    "can_administer"
+                ]
+            },
+            "ChatChannelListResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChatChannel"
+                        }
+                    },
+                    "can_create": {
+                        "type": "boolean",
+                        "description": "Whether you may make a channel."
+                    },
+                    "can_administer": {
+                        "type": "boolean"
+                    },
+                    "admins_only": {
+                        "type": "boolean",
+                        "description": "Only admins make channels in this workspace."
+                    }
+                },
+                "required": [
+                    "data",
+                    "can_create",
+                    "can_administer",
+                    "admins_only"
+                ]
+            },
+            "ChatChannelSettingsRequest": {
+                "type": "object",
+                "properties": {
+                    "admins_only": {
+                        "type": "boolean",
+                        "description": "True: only admins make channels. False: everyone does."
+                    }
+                },
+                "required": [
+                    "admins_only"
+                ]
+            },
             "ChatCreateRequest": {
                 "type": "object",
                 "properties": {
@@ -140968,20 +141433,33 @@
                         "type": "string",
                         "enum": [
                             "group",
-                            "direct"
+                            "direct",
+                            "channel"
                         ],
-                        "description": "group (the default) or direct."
+                        "description": "group (the default), direct or channel."
                     },
                     "title": {
                         "type": "string",
-                        "description": "The group's name, at most 120 characters."
+                        "description": "The group's name, at most 120 characters. A channel's: at most 80 letters, numbers, - and _; spaces become -."
+                    },
+                    "topic": {
+                        "type": "string",
+                        "description": "For a channel: what it is for, at most 250 characters."
+                    },
+                    "visibility": {
+                        "type": "string",
+                        "enum": [
+                            "public",
+                            "private"
+                        ],
+                        "description": "For a channel: public (the default) or private."
                     },
                     "people": {
                         "type": "array",
                         "items": {
                             "type": "integer"
                         },
-                        "description": "For a group: the people to add (user ids), besides you."
+                        "description": "For a group or a channel: the people to add (user ids), besides you."
                     },
                     "profile_id": {
                         "type": "integer",
@@ -141221,7 +141699,15 @@
                                         "type": "boolean"
                                     },
                                     "my_member_id": {
-                                        "type": "integer"
+                                        "oneOf": [
+                                            {
+                                                "type": "integer"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ],
+                                        "description": "Null while reading a public channel you have not joined."
                                     },
                                     "last_read_message_id": {
                                         "type": "integer"
@@ -141347,7 +141833,15 @@
                                         "type": "boolean"
                                     },
                                     "my_member_id": {
-                                        "type": "integer"
+                                        "oneOf": [
+                                            {
+                                                "type": "integer"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ],
+                                        "description": "Null while reading a public channel you have not joined."
                                     },
                                     "last_read_message_id": {
                                         "type": "integer"
@@ -141436,8 +141930,20 @@
                         "enum": [
                             "group",
                             "direct",
+                            "channel",
                             "customer"
                         ]
+                    },
+                    "channel_info": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ChatChannelInfo"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Team channels only."
                     },
                     "title": {
                         "type": "string",
@@ -141773,7 +142279,8 @@
                                     "enum": [
                                         "person",
                                         "agent",
-                                        "everyone"
+                                        "everyone",
+                                        "channel"
                                     ]
                                 },
                                 "id": {
@@ -142119,7 +142626,8 @@
                                     "enum": [
                                         "person",
                                         "agent",
-                                        "everyone"
+                                        "everyone",
+                                        "channel"
                                     ]
                                 },
                                 "id": {
@@ -142131,7 +142639,7 @@
                                 "id"
                             ]
                         },
-                        "description": "People (user id) and agents (agent id) in the chat this message mentions; everyone in a group."
+                        "description": "People (user id) and agents (agent id) in the chat this message mentions; everyone in a group or a channel; and the channels it links with #."
                     },
                     "style": {
                         "type": "string",
@@ -142180,9 +142688,14 @@
                     "layout": {
                         "type": "string",
                         "enum": [
+                            "auto",
                             "bubbles",
                             "rows"
-                        ]
+                        ],
+                        "description": "auto: rows in channels, bubbles elsewhere."
+                    },
+                    "sections": {
+                        "$ref": "#/components/schemas/ChatSections"
                     },
                     "show_active": {
                         "type": "boolean",
@@ -142199,17 +142712,22 @@
                             "layout": {
                                 "type": "string",
                                 "enum": [
+                                    "auto",
                                     "bubbles",
                                     "rows"
                                 ]
                             },
                             "show_active": {
                                 "type": "boolean"
+                            },
+                            "sections": {
+                                "$ref": "#/components/schemas/ChatSections"
                             }
                         },
                         "required": [
                             "layout",
-                            "show_active"
+                            "show_active",
+                            "sections"
                         ]
                     }
                 },
@@ -142253,6 +142771,41 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "ChatSections": {
+                "type": "object",
+                "properties": {
+                    "order": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "starred",
+                                "channels",
+                                "direct",
+                                "customers",
+                                "agents"
+                            ]
+                        }
+                    },
+                    "folded": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "starred",
+                                "channels",
+                                "direct",
+                                "customers",
+                                "agents"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "order",
+                    "folded"
                 ]
             },
             "ChatShareProposalRequest": {
@@ -142415,7 +142968,35 @@
                 "properties": {
                     "title": {
                         "type": "string",
-                        "description": "A group's new name."
+                        "description": "A group's or a channel's new name."
+                    },
+                    "topic": {
+                        "type": "string",
+                        "description": "Channels."
+                    },
+                    "visibility": {
+                        "type": "string",
+                        "enum": [
+                            "public",
+                            "private"
+                        ],
+                        "description": "Channels: admins make a public one private. A private one stays private."
+                    },
+                    "posting": {
+                        "type": "string",
+                        "enum": [
+                            "all",
+                            "managers"
+                        ],
+                        "description": "Channels: who starts messages."
+                    },
+                    "default": {
+                        "type": "boolean",
+                        "description": "Channels, admins only: add everyone now, and new people as they come."
+                    },
+                    "archived": {
+                        "type": "boolean",
+                        "description": "Channels: true makes it read only, false brings it back."
                     },
                     "link": {
                         "oneOf": [

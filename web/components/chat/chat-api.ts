@@ -3,7 +3,17 @@
  * messages: the server's own sentence for a refusal, ours otherwise.
  */
 
-import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatDirectory, ChatInbox, ChatLayout, ChatMessage, ChatMode, ChatReads, ChatState, ChatSummary, ChatLink } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatBlockedSender, ChatBot, ChatDetail, ChatRecordBlock, CustomerBlockOptions, ChatChannelList, ChatDirectory, ChatInbox, ChatLayoutChoice, ChatMention, ChatMessage, ChatMode, ChatReads, ChatState, ChatSections, ChatSummary, ChatLink } from '@/lib/chat-wire';
+
+/** What can be changed about a channel; the server decides who may change what. */
+export interface ChannelChanges {
+  title?: string;
+  topic?: string;
+  posting?: 'all' | 'managers';
+  default?: boolean;
+  visibility?: 'private';
+  archived?: boolean;
+}
 
 type ApiClient = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -52,7 +62,7 @@ export function chatApi(api: ApiClient) {
     post: (
       id: number,
       body: string,
-      mentions: { type: 'person' | 'agent' | 'everyone'; id: number }[],
+      mentions: Pick<ChatMention, 'type' | 'id'>[],
       extra: { reply_to?: number; thread_root?: number; also_to_chat?: boolean; attachments?: number[]; block?: Record<string, unknown>; client_id?: string } = {}
     ) => call<ChatMessage>(api, `/api/v1/chat/chats/${id}/messages`, json('POST', { body, mentions, ...extra })),
     // The parts of a message (UC.6–UC.12).
@@ -108,9 +118,17 @@ export function chatApi(api: ApiClient) {
     typing: (id: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/typing`, { method: 'POST' }),
     // Live chat (WHIT-1495): say you have Whity open, and see who else does.
     here: () => call<{ active: number[] }>(api, '/api/v1/chat/active', { method: 'POST' }),
-    layout: () => call<{ layout: ChatLayout; show_active?: boolean }>(api, '/api/v1/chat/preferences'),
+    layout: () => call<{ layout: ChatLayoutChoice; show_active?: boolean; sections?: ChatSections }>(api, '/api/v1/chat/preferences'),
     showActive: (shows: boolean) => call<unknown>(api, '/api/v1/chat/preferences', json('PUT', { show_active: shows })),
-    setLayout: (layout: ChatLayout) => call<{ layout: ChatLayout }>(api, '/api/v1/chat/preferences', json('PUT', { layout })),
+    setLayout: (layout: ChatLayoutChoice) => call<{ layout: ChatLayoutChoice }>(api, '/api/v1/chat/preferences', json('PUT', { layout })),
+    setSections: (sections: ChatSections) => call<unknown>(api, '/api/v1/chat/preferences', json('PUT', { sections })),
+    // Channels (WHIT-1496).
+    channels: (q: string, archived = false) => whole<ChatChannelList>(api, `/api/v1/chat/channels?q=${encodeURIComponent(q.trim())}${archived ? '&archived=1' : ''}`),
+    createChannel: (title: string, topic: string, visibility: 'public' | 'private', people: number[]) =>
+      call<ChatDetail>(api, '/api/v1/chat/chats', json('POST', { type: 'channel', title, topic, visibility, people })),
+    joinChannel: (id: number) => call<ChatDetail>(api, `/api/v1/chat/chats/${id}/join`, { method: 'POST' }),
+    changeChannel: (id: number, changes: ChannelChanges) => call<ChatDetail>(api, `/api/v1/chat/chats/${id}`, json('PATCH', changes)),
+    setChannelsAdminsOnly: (adminsOnly: boolean) => call<unknown>(api, '/api/v1/chat/channels/settings', json('PUT', { admins_only: adminsOnly })),
     read: (id: number, messageId: number) => call<unknown>(api, `/api/v1/chat/chats/${id}/read`, json('POST', { message_id: messageId })),
     // WHIT-1077: no push for this chat while it is open in a focused window.
     focus: (id: number, focused: boolean) => call<unknown>(api, `/api/v1/chat/chats/${id}/focus`, json('POST', { focused })),

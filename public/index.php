@@ -7310,7 +7310,9 @@ $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core
     new \Whity\Core\Notification\Push\PushSubscriptionRepository($db->getPdo()),
     $chatStore,
     $logger,
-), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess, $realtimeHub);
+), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess, $realtimeHub,
+    // Whoever may change the workspace's settings looks after its channels (WC.3).
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE));
 // One chat (UC.1, WHIT-1093): team chats and, for people with messages.read,
 // the customer conversations, in one list with each person's pins.
 $chatHandler = new \Whity\Api\ChatApiHandler(
@@ -7328,6 +7330,12 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
     ),
     $messagingService,
     $realtimeHub,
+    new \Whity\Core\Chat\ChatChannels(
+        $chatService,
+        new \Whity\Core\Chat\ChannelRepository($db->getPdo(), $chatRepository),
+        new \Whity\Core\Settings\TenantSettingsRepository($db->getPdo()),
+        static fn (int $tenantId): string => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::LOCALE] ?? 'en'),
+    ),
 );
 $router->register('GET',    '/api/chat/inbox',                                  [$chatHandler, 'inbox'],         null);
 $router->register('POST',   '/api/chat/inbox/{id:\d+}/pin',                     [$chatHandler, 'pin'],           null);
@@ -7346,6 +7354,11 @@ $router->register('GET',    '/api/chat/bots',                                   
 $router->register('PUT',    '/api/chat/bots/{kind:[a-z]+}',                     [$chatHandler, 'bots'],          null);
 $router->register('GET',    '/api/chat/chats',                                  [$chatHandler, 'list'],          null);
 $router->register('POST',   '/api/chat/chats',                                  [$chatHandler, 'create'],        null);
+// Channels (design section 47 §5, WHIT-1496): staff find, read and join public
+// ones; looking after one is checked in ChatChannels.
+$router->register('GET',    '/api/chat/channels',                               [$chatHandler, 'browseChannels'], null);
+$router->register('PUT',    '/api/chat/channels/settings',                      [$chatHandler, 'channelSettings'], null);
+$router->register('POST',   '/api/chat/chats/{id:\d+}/join',                    [$chatHandler, 'joinChannel'],   null);
 // Merge map C2: "Discuss in chat" opens the record's one chat, or starts it.
 $router->register('POST',   '/api/chat/chats/discuss',                          [$chatHandler, 'discuss'],       null);
 $router->register('GET',    '/api/chat/chats/{id:\d+}',                         [$chatHandler, 'show'],          null);

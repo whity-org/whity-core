@@ -18,6 +18,8 @@ use Whity\Core\Store\SharedStoreInterface;
  * tool):
  *
  * - Only members see a chat. A chat the caller is not in answers "not found".
+ *   A public channel is the exception (WHIT-1496): any staff member reads it,
+ *   and writes once they joined. {@see ChatChannels} has the rest of channels.
  * - An agent is a member for one person ("works for") and sees only the chats
  *   it is a member of for that person, and in each only the messages after its
  *   read-from mark: from when it joined unless the person who added it chose
@@ -47,6 +49,20 @@ final class ChatService
     /** What an agent may do when the person adding it says nothing: post and reply. */
     public const DEFAULT_ACTIONS = ['post' => 'allowed'];
 
+    /** What the viewer needs the chat for: {@see open()}. */
+    private const TO_READ = 0;
+    private const AS_MEMBER = 1;
+    private const TO_WRITE = 2;
+
+    /** From this many people on, who is typing is seen by asking, not told to each of them. */
+    private const TYPING_TOLD_TO = 25;
+
+    /** The sections of the chat list a person can order and fold (WHIT-1496). */
+    public const SECTIONS = ['starred', 'channels', 'direct', 'customers', 'agents'];
+
+    /**
+     * @param (\Closure(int, int): bool)|null $isAdmin whether a person is an admin of the workspace. Null: nobody is
+     */
     public function __construct(
         private readonly ChatRepository $repo,
         // WHIT-1077: chat lines as web push. Null: no pushes (tests, MCP-only).
@@ -63,6 +79,7 @@ final class ChatService
         private readonly ?ChatRecordAccess $records = null,
         // WC.1 (WHIT-1495): tells the members' open browsers. Null: they poll.
         private readonly ?RealtimeHub $live = null,
+        private readonly ?\Closure $isAdmin = null,
     ) {
     }
 
@@ -115,12 +132,16 @@ final class ChatService
             $floors[(int) $r['id']] = (int) $r['reads_after_message_id'];
         }
         $last = $this->repo->lastMessages($tenantId, $floors);
+        $admin = null;
 
         $out = [];
         foreach ($rows as $r) {
             $id = (int) $r['id'];
             $mark = max((int) $r['last_read_message_id'], (int) $r['reads_after_message_id']);
-            $chat = $this->presentChat($r, $members[$id] ?? [], $viewer);
+            if ((string) $r['type'] === 'channel') {
+                $admin ??= $this->isAdmin($tenantId, $viewer);
+            }
+            $chat = $this->presentChat($r, $members[$id] ?? [], $viewer, $admin ?? false);
             $chat['unread'] = $this->repo->unreadCount($tenantId, $id, $mark, $viewer->profileId, $viewer->isAgent());
             $chat['last_message'] = isset($last[$id]) ? $this->presentMessages($tenantId, [$last[$id]], $viewer, (int) $r['reads_after_message_id'])[0] : null;
             if ($viewer->isAgent()) {
@@ -139,15 +160,16 @@ final class ChatService
      */
     public function show(int $tenantId, ChatViewer $viewer, int $chatId): array
     {
-        [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId);
+        [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId, self::TO_READ);
         $floor = (int) $me['reads_after_message_id'];
         $messages = $this->repo->messages($tenantId, $chatId, $floor, null, null, self::PAGE);
 
-        return $this->presentChat($chat, $members, $viewer) + [
+        return $this->presentChat($chat, $members, $viewer, (string) $chat['type'] === 'channel' && $this->isAdmin($tenantId, $viewer)) + [
             'members' => array_map(fn (array $m): array => $this->presentMember($m), $members),
             'messages' => $this->presentMessages($tenantId, $messages, $viewer, $floor),
             'has_earlier' => $messages !== [] && count($messages) === self::PAGE,
-            'my_member_id' => (int) $me['id'],
+            // Null while reading a public channel without having joined it.
+            'my_member_id' => $me['id'] === null ? null : (int) $me['id'],
             'last_read_message_id' => (int) $me['last_read_message_id'],
         ];
     }
@@ -159,7 +181,7 @@ final class ChatService
      */
     public function messages(int $tenantId, ChatViewer $viewer, int $chatId, ?int $after, ?int $before, int $limit): array
     {
-        [, , $me] = $this->open($tenantId, $viewer, $chatId);
+        [, , $me] = $this->open($tenantId, $viewer, $chatId, self::TO_READ);
         $floor = (int) $me['reads_after_message_id'];
         $rows = $this->repo->messages($tenantId, $chatId, $floor, $after, $before, max(1, min($limit, 100)));
 
@@ -339,7 +361,7 @@ final class ChatService
     public function update(int $tenantId, ChatViewer $viewer, int $chatId, ?string $title, bool $setLink, ?array $link): void
     {
         $this->personOnly($viewer);
-        [$chat] = $this->open($tenantId, $viewer, $chatId);
+        [$chat] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
         $by = $this->who($viewer->profileId);
         if ($title !== null) {
             if ((string) $chat['type'] !== 'group') {
@@ -367,7 +389,7 @@ final class ChatService
     public function addPerson(int $tenantId, ChatViewer $viewer, int $chatId, int $profileId): int
     {
         $this->personOnly($viewer);
-        [$chat, $members] = $this->open($tenantId, $viewer, $chatId);
+        [$chat, $members] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
         $this->staffOrFail($tenantId, $profileId);
         foreach ($members as $m) {
             if ($m['profile_id'] !== null && (int) $m['profile_id'] === $profileId) {
@@ -386,6 +408,10 @@ final class ChatService
             $readsAfter = $this->repo->personHistoryFloor($tenantId, $chatId);
         }
         $memberId = $this->repo->addPerson($tenantId, $chatId, $profileId, $viewer->profileId, $readsAfter);
+        if ((string) $chat['type'] === 'channel') {
+            // A channel's history is there to read, not to catch up on.
+            $this->repo->markRead($tenantId, $memberId, $this->repo->maxMessageId($tenantId, $chatId));
+        }
         $by = $this->who($viewer->profileId);
         $person = $this->who($profileId);
         $this->system($tenantId, $chatId, $viewer->profileId, ['event' => 'person_added', 'by' => $by, 'person' => $person], "{$by['name']} added {$person['name']}.");
@@ -401,7 +427,7 @@ final class ChatService
     public function addAgent(int $tenantId, ChatViewer $viewer, int $chatId, int $agentId, int $worksFor, string $reads, array $actions): int
     {
         $this->personOnly($viewer);
-        [, $members] = $this->open($tenantId, $viewer, $chatId);
+        [, $members] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
         // #2252: an agent is its person's delegate, so only that person decides
         // where it goes, what it reads and whether its posts wait for them.
         if ($worksFor !== $viewer->profileId) {
@@ -469,6 +495,10 @@ final class ChatService
             throw new ChatException('They are not in this chat.', 404);
         }
         $by = $this->who($viewer->profileId);
+        $channel = (string) $chat['type'] === 'channel';
+        if ($channel && $target['agent_id'] === null && DbBool::of($chat['is_general'])) {
+            throw new ChatException('Everyone who works here is in this channel. You can mute it instead.');
+        }
         if ($target['agent_id'] !== null) {
             $this->repo->removeMember($tenantId, $memberId);
             $this->system($tenantId, $chatId, $viewer->profileId, [
@@ -481,11 +511,20 @@ final class ChatService
         $pid = (int) $target['profile_id'];
         if ($pid === $viewer->profileId) {
             $this->repo->removeMember($tenantId, $memberId, $viewer->profileId);
+            if ($channel && (string) $chat['visibility'] === 'public') {
+                // People come and go in a public channel: no line about each.
+                $this->nudge($tenantId, $chatId, [$target], 'message');
+
+                return;
+            }
             $this->system($tenantId, $chatId, $viewer->profileId, ['event' => 'left', 'by' => $by], "{$by['name']} left.");
 
             return;
         }
-        if ((string) $chat['type'] !== 'group' || (int) ($chat['created_by_profile_id'] ?? 0) !== $viewer->profileId) {
+        if ($channel && !$this->managesChannel($tenantId, $viewer, $chat)) {
+            throw new ChatException('Only the person who made this channel and the admins can remove people.', 403);
+        }
+        if (!$channel && ((string) $chat['type'] !== 'group' || (int) ($chat['created_by_profile_id'] ?? 0) !== $viewer->profileId)) {
             throw new ChatException('Only the person who started this chat can remove people.', 403);
         }
         $this->repo->removeMember($tenantId, $memberId, $viewer->profileId);
@@ -521,11 +560,14 @@ final class ChatService
         mixed $block = null,
         ?string $clientId = null,
     ): array {
-        [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId);
+        [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
         $clientId = $viewer->isAgent() ? null : self::clientId($clientId);
         $before = $clientId !== null ? $this->repo->sentBefore($tenantId, $chatId, $viewer->profileId, $clientId) : null;
         if ($before !== null) {
             return $this->presented($tenantId, $before, $viewer);
+        }
+        if ($threadRoot === null || $alsoToChat) {
+            $this->assertMayPost($tenantId, $viewer, $chat);
         }
         $attachmentIds = array_values(array_unique(array_filter(array_map('intval', $attachmentIds), static fn (int $id): bool => $id > 0)));
         if ($attachmentIds !== []) {
@@ -559,7 +601,7 @@ final class ChatService
         }
 
         $meta = $stored !== null ? ['block' => $stored] : [];
-        $kept = self::mentions($mentions, $members, (string) $chat['type'] === 'group');
+        $kept = [...self::mentions($mentions, $members, (string) $chat['type'] !== 'direct'), ...$this->channelLinks($tenantId, $viewer, $mentions)];
         if ($kept !== []) {
             $meta['mentions'] = $kept;
         }
@@ -605,6 +647,11 @@ final class ChatService
         }
         if (!$viewer->isAgent()) {
             $this->repo->markRead($tenantId, (int) $me['id'], $id);
+            try {
+                $this->store?->delete(self::typingKey($tenantId, $chatId, $viewer->profileId));
+            } catch (\Throwable) {
+                // It ends by itself a few seconds later.
+            }
         }
         $this->nudge($tenantId, $chatId, $members, 'message');
         // A held line reaches people only once it is approved (decideHeld).
@@ -626,7 +673,8 @@ final class ChatService
         if (!$viewer->isAgent()) {
             throw new ChatException('Only an agent shares its proposals in a chat.', 403);
         }
-        [, $members, $me] = $this->open($tenantId, $viewer, $chatId);
+        [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
+        $this->assertMayPost($tenantId, $viewer, $chat);
         if (self::mode($me, 'post') === 'off') {
             throw new ChatException("{$viewer->agentName} may not post in this chat.", 403);
         }
@@ -659,7 +707,7 @@ final class ChatService
         if ($message === null) {
             throw new ChatException('Message not found', 404);
         }
-        $this->open($tenantId, $viewer, (int) $message['conversation_id']);
+        $this->open($tenantId, $viewer, (int) $message['conversation_id'], self::TO_WRITE);
         $meta = $message['chat_meta'];
         $held = $meta['held'] ?? null;
         if (!is_array($held) || (string) $message['status'] !== 'noted') {
@@ -723,12 +771,14 @@ final class ChatService
     /**
      * @param array<string, mixed>       $chat
      * @param list<array<string, mixed>> $members
+     * @param bool                       $admin   whether the viewer is an admin (asked for channels only)
      * @return array<string, mixed>
      */
-    private function presentChat(array $chat, array $members, ChatViewer $viewer): array
+    private function presentChat(array $chat, array $members, ChatViewer $viewer, bool $admin = false): array
     {
         $people = 0;
         $agents = 0;
+        $joined = false;
         $others = [];
         foreach ($members as $m) {
             if ($m['agent_id'] !== null) {
@@ -742,6 +792,7 @@ final class ChatService
             if (!$self) {
                 $others[] = $m;
             }
+            $joined = $joined || $self;
         }
         $type = (string) $chat['type'];
         $title = (string) ($chat['subject'] ?? '');
@@ -761,8 +812,34 @@ final class ChatService
             'link' => $chat['link_type'] !== null
                 ? ['type' => (string) $chat['link_type'], 'id' => (string) $chat['link_id'], 'label' => (string) $chat['link_label']]
                 : null,
+            'channel_info' => $type === 'channel' ? $this->presentChannel($chat, $viewer, $admin, $joined) : null,
             'last_message_at' => self::iso($chat['last_message_at']),
             'created_at' => self::iso($chat['created_at']),
+        ];
+    }
+
+    /**
+     * What a channel has beyond a chat, and what the viewer may do with it.
+     *
+     * @param array<string, mixed> $chat
+     * @return array<string, mixed>
+     */
+    private function presentChannel(array $chat, ChatViewer $viewer, bool $admin, bool $joined): array
+    {
+        $manages = !$viewer->isAgent() && ($admin || (int) ($chat['created_by_profile_id'] ?? 0) === $viewer->profileId);
+        $archived = $chat['archived_at'] !== null;
+
+        return [
+            'topic' => (string) ($chat['topic'] ?? ''),
+            'visibility' => (string) $chat['visibility'],
+            'posting' => (string) $chat['posting'],
+            'general' => DbBool::of($chat['is_general']),
+            'default' => DbBool::of($chat['is_default']),
+            'archived' => $archived,
+            'joined' => $joined,
+            'can_post' => $joined && !$archived && ((string) $chat['posting'] !== 'managers' || $this->managesAs($chat, $viewer, $admin)),
+            'can_manage' => $manages,
+            'can_administer' => !$viewer->isAgent() && $admin,
         ];
     }
 
@@ -959,9 +1036,13 @@ final class ChatService
      * The chat, its members and the viewer's own member row, or "not found"
      * when the viewer is not in it.
      *
+     * To read, a person who is not in a public channel gets a row without an id
+     * that reads everything: the handler let only staff in. Agents read only
+     * what they were added to. To write, the chat must not be archived.
+     *
      * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>, 2: array<string, mixed>}
      */
-    private function open(int $tenantId, ChatViewer $viewer, int $chatId): array
+    private function open(int $tenantId, ChatViewer $viewer, int $chatId, int $for = self::AS_MEMBER): array
     {
         $chat = $this->repo->findChat($tenantId, $chatId);
         if ($chat === null) {
@@ -973,11 +1054,101 @@ final class ChatService
                 ? $m['agent_id'] !== null && (int) $m['agent_id'] === $viewer->agentId && (int) $m['works_for_profile_id'] === $viewer->profileId
                 : $m['profile_id'] !== null && (int) $m['profile_id'] === $viewer->profileId;
             if ($mine) {
+                if ($for === self::TO_WRITE && $chat['archived_at'] !== null) {
+                    throw new ChatException('This channel is archived. Bring it back to write in it.', 409);
+                }
+
                 return [$chat, $members, $m];
             }
         }
+        if ((string) $chat['type'] === 'channel' && (string) $chat['visibility'] === 'public' && !$viewer->isAgent()) {
+            if ($for === self::TO_READ) {
+                return [$chat, $members, ['id' => null, 'reads_after_message_id' => 0, 'last_read_message_id' => $this->repo->maxMessageId($tenantId, $chatId)]];
+            }
+
+            throw new ChatException('Join this channel first.', 403);
+        }
 
         throw ChatException::notFound();
+    }
+
+    /**
+     * A channel for someone who manages it or wants to join it: the chat and
+     * whether they are in it.
+     *
+     * @return array{0: array<string, mixed>, 1: bool}
+     */
+    public function channel(int $tenantId, ChatViewer $viewer, int $chatId): array
+    {
+        $this->personOnly($viewer);
+        [$chat, , $me] = $this->open($tenantId, $viewer, $chatId, self::TO_READ);
+        if ((string) $chat['type'] !== 'channel') {
+            throw ChatException::notFound();
+        }
+
+        return [$chat, $me['id'] !== null];
+    }
+
+    public function isAdmin(int $tenantId, ChatViewer $viewer): bool
+    {
+        return $this->isAdmin !== null && ($this->isAdmin)($tenantId, $viewer->profileId);
+    }
+
+    /**
+     * Whoever made a channel and the admins look after it. Never an agent.
+     *
+     * @param array<string, mixed> $chat
+     */
+    public function managesChannel(int $tenantId, ChatViewer $viewer, array $chat): bool
+    {
+        return !$viewer->isAgent() && $this->managesAs($chat, $viewer, $this->isAdmin($tenantId, $viewer));
+    }
+
+    /** @param array<string, mixed> $chat */
+    private function managesAs(array $chat, ChatViewer $viewer, bool $admin): bool
+    {
+        return $admin || (int) ($chat['created_by_profile_id'] ?? 0) === $viewer->profileId;
+    }
+
+    /**
+     * In a channel for announcements only those who look after it start a
+     * message, an agent by its person's right. Anyone in it answers in threads.
+     *
+     * @param array<string, mixed> $chat
+     */
+    private function assertMayPost(int $tenantId, ChatViewer $viewer, array $chat): void
+    {
+        if ((string) $chat['type'] === 'channel' && (string) $chat['posting'] === 'managers'
+            && !$this->managesAs($chat, $viewer, $this->isAdmin($tenantId, $viewer))) {
+            throw new ChatException('Only the people who look after this channel write here. You can reply in a thread.', 403);
+        }
+    }
+
+    /**
+     * The channels a message links with `#`: those its author can see.
+     *
+     * @param list<mixed> $mentions
+     * @return list<array{type: string, id: int, name: string}>
+     */
+    private function channelLinks(int $tenantId, ChatViewer $viewer, array $mentions): array
+    {
+        $kept = [];
+        foreach (array_slice($mentions, 0, 20) as $raw) {
+            $id = is_array($raw) && ($raw['type'] ?? null) === 'channel' && is_int($raw['id'] ?? null) ? $raw['id'] : 0;
+            if ($id <= 0) {
+                continue;
+            }
+            try {
+                [$chat] = $this->open($tenantId, $viewer, $id, self::TO_READ);
+            } catch (ChatException) {
+                continue;
+            }
+            if ((string) $chat['type'] === 'channel') {
+                $kept[$id] = ['type' => 'channel', 'id' => $id, 'name' => (string) $chat['subject']];
+            }
+        }
+
+        return array_values($kept);
     }
 
     private function rejoin(int $tenantId, int $chatId, int $profileId): void
@@ -1030,8 +1201,12 @@ final class ChatService
         return $count;
     }
 
-    /** @param array<string, mixed> $meta */
-    private function system(int $tenantId, int $chatId, int $actor, array $meta, string $text): void
+    /**
+     * A line about the chat itself, and everyone in it told.
+     *
+     * @param array<string, mixed> $meta
+     */
+    public function system(int $tenantId, int $chatId, int $actor, array $meta, string $text): void
     {
         $this->repo->insertMessage($tenantId, $chatId, $actor, false, 'chat.system', $text, $meta);
         $this->nudge($tenantId, $chatId, null, 'message');
@@ -1044,7 +1219,7 @@ final class ChatService
      *
      * @param list<array<string, mixed>>|null $members
      */
-    private function nudge(int $tenantId, int $chatId, ?array $members, string $kind, ?int $except = null): void
+    public function nudge(int $tenantId, int $chatId, ?array $members, string $kind, ?int $except = null): void
     {
         if ($this->live === null) {
             return;
@@ -1072,7 +1247,7 @@ final class ChatService
     }
 
     /** @return array{id: int, name: string} */
-    private function who(int $profileId): array
+    public function who(int $profileId): array
     {
         return ['id' => $profileId, 'name' => $this->repo->personName($profileId)];
     }
@@ -1084,7 +1259,7 @@ final class ChatService
         }
     }
 
-    private function staffOrFail(int $tenantId, int $profileId): void
+    public function staffOrFail(int $tenantId, int $profileId): void
     {
         if ($profileId <= 0 || !$this->repo->isStaff($tenantId, $profileId)) {
             throw new ChatException('That person is not in this workspace.');
@@ -1227,7 +1402,7 @@ final class ChatService
         if (is_array($meta['mentions'] ?? null)) {
             $meta['mentions'] = array_values(array_filter(
                 $meta['mentions'],
-                static fn (mixed $m): bool => is_array($m) && str_contains($body, '@' . (string) ($m['name'] ?? '')),
+                static fn (mixed $m): bool => is_array($m) && str_contains($body, (($m['type'] ?? null) === 'channel' ? '#' : '@') . (string) ($m['name'] ?? '')),
             ));
             if ($meta['mentions'] === []) {
                 unset($meta['mentions']);
@@ -1273,7 +1448,7 @@ final class ChatService
         if ($emoji === '' || mb_strlen($emoji) > 8 || strlen($emoji) > 32 || preg_match('/[\p{L}\p{N}<>&"\x27\s]/u', $emoji) === 1) {
             throw new ChatException('Pick an emoji to react with.');
         }
-        $message = $this->messageInChat($tenantId, $viewer, $messageId);
+        $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
         if ($message['deleted_at'] !== null) {
             throw new ChatException('This message was deleted.');
         }
@@ -1291,7 +1466,7 @@ final class ChatService
     public function pinMessage(int $tenantId, ChatViewer $viewer, int $messageId, bool $pinned): array
     {
         $this->personOnly($viewer);
-        $message = $this->messageInChat($tenantId, $viewer, $messageId);
+        $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
         if ($pinned && $message['deleted_at'] !== null) {
             throw new ChatException('This message was deleted.');
         }
@@ -1312,7 +1487,7 @@ final class ChatService
         if ($root['thread_root_id'] !== null) {
             $root = $this->messageInChat($tenantId, $viewer, (int) $root['thread_root_id']);
         }
-        [, , $me] = $this->open($tenantId, $viewer, (int) $root['conversation_id']);
+        [, , $me] = $this->open($tenantId, $viewer, (int) $root['conversation_id'], self::TO_READ);
         $floor = (int) $me['reads_after_message_id'];
         $replies = $this->repo->threadMessages($tenantId, (int) $root['conversation_id'], (int) $root['id'], $floor);
 
@@ -1329,7 +1504,7 @@ final class ChatService
      */
     public function search(int $tenantId, ChatViewer $viewer, int $chatId, string $q, ?int $authorProfileId): array
     {
-        [, , $me] = $this->open($tenantId, $viewer, $chatId);
+        [, , $me] = $this->open($tenantId, $viewer, $chatId, self::TO_READ);
         $floor = (int) $me['reads_after_message_id'];
         $q = trim(mb_substr($q, 0, 100));
         if ($q === '' && $authorProfileId === null) {
@@ -1344,9 +1519,11 @@ final class ChatService
     public function typing(int $tenantId, ChatViewer $viewer, int $chatId): void
     {
         $this->personOnly($viewer);
-        [, $members] = $this->open($tenantId, $viewer, $chatId);
+        [, $members] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
         $this->store?->increment(self::typingKey($tenantId, $chatId, $viewer->profileId), self::TYPING_SECONDS);
-        $this->nudge($tenantId, $chatId, $members, 'typing', $viewer->profileId);
+        if (count($members) <= self::TYPING_TOLD_TO) {
+            $this->nudge($tenantId, $chatId, $members, 'typing', $viewer->profileId);
+        }
     }
 
     /**
@@ -1358,7 +1535,7 @@ final class ChatService
      */
     public function state(int $tenantId, ChatViewer $viewer, int $chatId, int $after, ?string $since): array
     {
-        [, $members, $me] = $this->open($tenantId, $viewer, $chatId);
+        [$chat, $members, $me] = $this->open($tenantId, $viewer, $chatId, self::TO_READ);
         $floor = (int) $me['reads_after_message_id'];
         $now = gmdate('Y-m-d H:i:s');
         $new = $this->repo->messages($tenantId, $chatId, $floor, $after, null, 100);
@@ -1371,7 +1548,8 @@ final class ChatService
         return [
             'messages' => $this->presentMessages($tenantId, $new, $viewer, $floor),
             'changed' => $this->presentMessages($tenantId, $changed, $viewer, $floor),
-            'read_marks' => $this->repo->readMarks($tenantId, $chatId),
+            // "Seen" is for chats among named people: a channel has no such list.
+            'read_marks' => (string) $chat['type'] === 'channel' ? [] : $this->repo->readMarks($tenantId, $chatId),
             'typing' => $this->typingNames($tenantId, $chatId, $members, $viewer),
             'pinned' => $this->presentMessages($tenantId, $this->repo->pinnedMessages($tenantId, $chatId, $floor), $viewer, $floor),
             'now' => self::iso($now),
@@ -1393,7 +1571,8 @@ final class ChatService
         if ($message['deleted_at'] !== null || !in_array((string) $message['source'], ['chat.person', 'chat.agent'], true)) {
             throw new ChatException('Only messages people and agents wrote can be forwarded.');
         }
-        $this->open($tenantId, $viewer, $toChatId);
+        [$to] = $this->open($tenantId, $viewer, $toChatId, self::TO_WRITE);
+        $this->assertMayPost($tenantId, $viewer, $to);
         $from = $message['by_agent'] ? (string) ($message['chat_meta']['agent']['name'] ?? '') : (string) ($message['author_name'] ?? '');
         $meta = ['forwarded' => ['from' => $from]];
         if (is_array($message['chat_meta']['block'] ?? null)) {
@@ -1428,7 +1607,7 @@ final class ChatService
     public function vote(int $tenantId, ChatViewer $viewer, int $messageId, array $choices): array
     {
         $this->personOnly($viewer);
-        $message = $this->messageInChat($tenantId, $viewer, $messageId);
+        $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
         if ($message['deleted_at'] !== null || $this->blocks === null) {
             throw new ChatException('This message was deleted.');
         }
@@ -1472,7 +1651,7 @@ final class ChatService
     public function upload(int $tenantId, ChatViewer $viewer, int $chatId, string $bytes, ?string $type, ?string $filename, array $about): array
     {
         $this->personOnly($viewer);
-        $this->open($tenantId, $viewer, $chatId);
+        $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
 
         return $this->files()->upload($tenantId, $chatId, $viewer->profileId, $bytes, $type, $filename, $about);
     }
@@ -1536,7 +1715,7 @@ final class ChatService
      */
     public function media(int $tenantId, ChatViewer $viewer, int $chatId, ?string $kind): array
     {
-        [, , $me] = $this->open($tenantId, $viewer, $chatId);
+        [, , $me] = $this->open($tenantId, $viewer, $chatId, self::TO_READ);
 
         return $this->files()->media($tenantId, $chatId, (int) $me['reads_after_message_id'], $kind);
     }
@@ -1566,20 +1745,54 @@ final class ChatService
         return count($files) === 1 ? 'File: ' . (string) ($files[0]['filename'] ?? '') : count($files) . ' files';
     }
 
-    /** Bubbles or compact rows (UC.7). */
+    /** Bubbles, compact rows, or `auto`: rows in channels and bubbles elsewhere (UC.7, WC.4). */
     public function layout(int $profileId): string
     {
-        return $this->repo->chatLayout($profileId);
+        $layout = $this->repo->prefs($profileId)['layout'] ?? null;
+
+        return in_array($layout, ['bubbles', 'rows'], true) ? $layout : 'auto';
     }
 
     public function setLayout(int $profileId, string $layout): string
     {
-        if (!in_array($layout, ['bubbles', 'rows'], true)) {
-            throw new ChatException('Choose bubbles or rows.');
+        if (!in_array($layout, ['auto', 'bubbles', 'rows'], true)) {
+            throw new ChatException('Choose bubbles, rows or auto.');
         }
-        $this->repo->setChatLayout($profileId, $layout);
+        $this->repo->setPrefs($profileId, ['layout' => $layout] + $this->repo->prefs($profileId));
 
         return $layout;
+    }
+
+    /**
+     * The list's sections in the person's order, and those they folded.
+     *
+     * @return array{order: list<string>, folded: list<string>}
+     */
+    public function sections(int $profileId): array
+    {
+        $stored = $this->repo->prefs($profileId)['sections'] ?? null;
+
+        return self::cleanSections(is_array($stored) ? $stored : []);
+    }
+
+    /** @param array<mixed> $sections `order` and `folded`, lists of section names */
+    public function setSections(int $profileId, array $sections): void
+    {
+        $this->repo->setPrefs($profileId, ['sections' => self::cleanSections($sections)] + $this->repo->prefs($profileId));
+    }
+
+    /**
+     * Known sections only, each once; one the list leaves out keeps its usual place at the end.
+     *
+     * @param array<mixed> $sections
+     * @return array{order: list<string>, folded: list<string>}
+     */
+    private static function cleanSections(array $sections): array
+    {
+        $known = static fn (mixed $list): array => array_values(array_intersect(array_unique(array_filter(is_array($list) ? $list : [], 'is_string')), self::SECTIONS));
+        $order = $known($sections['order'] ?? null);
+
+        return ['order' => [...$order, ...array_values(array_diff(self::SECTIONS, $order))], 'folded' => $known($sections['folded'] ?? null)];
     }
 
     // ── Who is active (section 47 §4, WHIT-1495) ─────────────────────────────
@@ -1649,13 +1862,13 @@ final class ChatService
      *
      * @return array<string, mixed>
      */
-    private function messageInChat(int $tenantId, ChatViewer $viewer, int $messageId): array
+    private function messageInChat(int $tenantId, ChatViewer $viewer, int $messageId, int $for = self::TO_READ): array
     {
         $message = $this->repo->message($tenantId, $messageId);
         if ($message === null) {
             throw new ChatException('Message not found', 404);
         }
-        [, , $me] = $this->open($tenantId, $viewer, (int) $message['conversation_id']);
+        [, , $me] = $this->open($tenantId, $viewer, (int) $message['conversation_id'], $for);
         if ((int) $message['id'] <= (int) $me['reads_after_message_id']) {
             throw new ChatException('Message not found', 404);
         }
@@ -1670,7 +1883,7 @@ final class ChatService
      */
     private function ownMessage(int $tenantId, ChatViewer $viewer, int $messageId): array
     {
-        $message = $this->messageInChat($tenantId, $viewer, $messageId);
+        $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
         $mine = $message['author_profile_id'] !== null && (int) $message['author_profile_id'] === $viewer->profileId
             && !$message['by_agent'] && (string) $message['source'] === 'chat.person';
         if (!$mine) {

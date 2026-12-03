@@ -27,6 +27,55 @@ import { chatApi, chatErrorText } from './chat-api';
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7];
 
+/** Who makes channels (WC.3); only admins see it, as only they can change it. */
+export function ChatChannelsCard() {
+  const t = useTranslation('chat');
+  const { addToast } = useToast();
+  const api = useMemo(() => chatApi(apiFetch), []);
+  const [adminsOnly, setAdminsOnly] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    api.channels('').then(
+      (found) => live && found.can_administer && setAdminsOnly(found.admins_only),
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
+  if (adminsOnly === null) return null;
+  const choose = async (next: boolean) => {
+    setAdminsOnly(next);
+    try {
+      await api.setChannelsAdminsOnly(next);
+      addToast(t('bots.saved', 'Saved'), 'success');
+    } catch (e) {
+      setAdminsOnly(!next);
+      addToast(chatErrorText(e, t('bots.error', 'That change was not saved.')), 'error');
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('channels.title', 'Channels')}</CardTitle>
+        <CardDescription>{t('channels.settingDescription', 'Where your team talks about one thing, open to everyone or only to the people added.')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <label className="flex items-center justify-between gap-4">
+          <span className="grid gap-0.5">
+            <span className="font-medium">{t('channels.adminsOnly', 'Only admins make channels')}</span>
+            <span className="text-sm text-muted-foreground">{t('channels.adminsOnlyHint', 'When this is off, anyone on your team can make one.')}</span>
+          </span>
+          <Switch checked={adminsOnly} onCheckedChange={(next) => void choose(next)} />
+        </label>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function ChatBotsCard() {
   const t = useTranslation('chat');
   const { addToast } = useToast();

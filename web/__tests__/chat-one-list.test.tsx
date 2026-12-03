@@ -90,17 +90,18 @@ beforeEach(() => {
   mockApiFetch.mockReset();
 });
 
-test('pinned chats sit on top, then everything else, team and customers together', async () => {
+test('starred chats sit on top, then each kind in its section', async () => {
   inbox([team({ id: 4, pinned: true }), customer({ id: 1, unread: 2, waiting_since: new Date(Date.now() - 12 * 60000).toISOString() }), team({ id: 5, type: 'direct', title: 'Awss Haddad' })]);
   render(<ChatScreen />);
 
-  const pinned = (await screen.findByRole('heading', { name: 'Pinned' })).closest('section') as HTMLElement;
-  expect(within(pinned).getByText('Abdali team')).toBeInTheDocument();
-  const all = screen.getByRole('heading', { name: 'All' }).closest('section') as HTMLElement;
-  expect(within(all).getByText('Ahmad Khalil')).toBeInTheDocument();
-  expect(within(all).getByText('Awss Haddad')).toBeInTheDocument();
-  expect(within(all).getByText('Waiting 12 min')).toBeInTheDocument();
-  expect(within(all).getByLabelText('2 unread')).toBeInTheDocument();
+  const section = (name: string) => screen.getByRole('heading', { name }).closest('section') as HTMLElement;
+  await screen.findByRole('heading', { name: 'Starred' });
+  expect(within(section('Starred')).getByText('Abdali team')).toBeInTheDocument();
+  expect(within(section('Direct messages')).getByText('Awss Haddad')).toBeInTheDocument();
+  expect(within(section('Customers')).getByText('Ahmad Khalil')).toBeInTheDocument();
+  expect(within(section('Customers')).getByText('Waiting 12 min')).toBeInTheDocument();
+  expect(within(section('Customers')).getByLabelText('2 unread')).toBeInTheDocument();
+  expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Starred');
 });
 
 test('the tabs keep their kind: Customers, Team, Unread', async () => {

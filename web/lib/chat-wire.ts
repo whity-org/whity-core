@@ -52,7 +52,8 @@ export interface ChatAuthor {
 }
 
 export interface ChatMention {
-  type: 'person' | 'agent' | 'everyone';
+  /** `channel`: a link to a channel, written with #. */
+  type: 'person' | 'agent' | 'everyone' | 'channel';
   id: number;
   name: string;
 }
@@ -68,7 +69,26 @@ export interface ChatProposal {
 }
 
 export interface ChatEvent {
-  event: 'created' | 'renamed' | 'linked' | 'unlinked' | 'person_added' | 'person_removed' | 'left' | 'joined' | 'agent_added' | 'agent_removed';
+  event:
+    | 'created'
+    | 'renamed'
+    | 'linked'
+    | 'unlinked'
+    | 'person_added'
+    | 'person_removed'
+    | 'left'
+    | 'joined'
+    | 'agent_added'
+    | 'agent_removed'
+    | 'topic'
+    | 'made_private'
+    | 'posting'
+    | 'archived'
+    | 'unarchived';
+  /** It happened in a channel (WHIT-1496). */
+  channel?: boolean;
+  topic?: string;
+  posting?: 'all' | 'managers';
   by?: ChatPerson;
   person?: ChatPerson;
   agent?: { id: number; name: string; name_ar?: string };
@@ -189,15 +209,62 @@ export interface ChatState {
 }
 
 export type ChatLayout = 'bubbles' | 'rows';
+/** What a person chose; `auto` is rows in channels and bubbles elsewhere (WC.4). */
+export type ChatLayoutChoice = ChatLayout | 'auto';
+
+/** The list's sections, in their usual order (design section 47 §5). */
+export const CHAT_SECTIONS = ['starred', 'channels', 'direct', 'customers', 'agents'] as const;
+export type ChatSection = (typeof CHAT_SECTIONS)[number];
+export interface ChatSections {
+  order: ChatSection[];
+  folded: ChatSection[];
+}
+
+/** What a channel is, and what the reader may do in it (WHIT-1496). */
+export interface ChatChannelInfo {
+  topic: string;
+  visibility: 'public' | 'private';
+  posting: 'all' | 'managers';
+  /** The channel everyone who works here is in. */
+  general: boolean;
+  /** New people are added to it. */
+  default: boolean;
+  archived: boolean;
+  joined: boolean;
+  can_post: boolean;
+  /** Its maker, and the admins. */
+  can_manage: boolean;
+  can_administer: boolean;
+}
+
+/** `GET /api/v1/chat/channels`: every channel this person can see. */
+export interface ChatChannelList {
+  data: {
+    id: number;
+    name: string;
+    topic: string;
+    visibility: 'public' | 'private';
+    general: boolean;
+    default: boolean;
+    archived: boolean;
+    joined: boolean;
+    people_count: number;
+  }[];
+  can_create: boolean;
+  can_administer: boolean;
+  admins_only: boolean;
+}
 
 export interface ChatSummary {
   id: number;
-  type: 'group' | 'direct';
+  type: 'group' | 'direct' | 'channel';
   title: string;
   with: ChatMember | null;
   people_count: number;
   agents_count: number;
   link: ChatLink | null;
+  /** Set on a channel. */
+  channel_info?: ChatChannelInfo | null;
   unread: number;
   last_message: ChatMessage | null;
   last_message_at: string | null;
@@ -208,7 +275,8 @@ export interface ChatDetail extends Omit<ChatSummary, 'unread' | 'last_message'>
   members: ChatMember[];
   messages: ChatMessage[];
   has_earlier: boolean;
-  my_member_id: number;
+  /** Null while reading a public channel without having joined it. */
+  my_member_id: number | null;
   last_read_message_id: number;
 }
 
