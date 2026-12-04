@@ -103,7 +103,7 @@ final class TimeLogMcpConcurrencyHardeningRealEngineTest extends TestCase
         }
 
         // Start a timer for Alice, lock the row, and verify stop() refuses with 409 (#2670).
-        $started = $log->start($this->tenantId, $alice, ['time_code_id' => $codeId, 'work_date' => '2026-12-02']);
+        $started = $log->start($this->tenantId, $alice, ['time_code_id' => $codeId]);
         $this->pdo->prepare('UPDATE time_entries SET locked_at = NOW() WHERE id = ?')->execute([$started['entry']['id']]);
 
         try {
