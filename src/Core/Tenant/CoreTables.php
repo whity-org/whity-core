@@ -179,6 +179,8 @@ final class CoreTables
         'pay_refunds' => '405_create_payment_intents.php',
         // Outgoing webhooks (WHIT-1505, design section 46 §4).
         'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        // The history of every record that goes through states (WHIT-1520, MK.10).
+        'state_changes' => '408_create_state_changes.php',
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
