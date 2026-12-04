@@ -30595,6 +30595,571 @@
                 ]
             }
         },
+        "/api/v1/catalogue/promotions": {
+            "get": {
+                "operationId": "get_api_v1_catalogue_promotions",
+                "summary": "List coupons and offers",
+                "tags": [
+                    "catalogue"
+                ],
+                "description": "Newest first, each with how often it was used and how much it took off. `conditions` are what plugins add that a promotion may ask for.",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "From 1.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "description": "50 by default, up to 200.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The promotions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/CataloguePromotion"
+                                            }
+                                        },
+                                        "conditions": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "key": {
+                                                        "type": "string"
+                                                    },
+                                                    "label": {
+                                                        "type": "object",
+                                                        "additionalProperties": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                },
+                                                "required": [
+                                                    "key",
+                                                    "label"
+                                                ]
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "conditions",
+                                        "pagination"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_catalogue_promotions",
+                "summary": "Make a coupon or an offer",
+                "tags": [
+                    "catalogue"
+                ],
+                "description": "A `code` people type, an `automatic` offer everybody gets, or `free_delivery` with a code or without. On one order at most one takes money off and one pays for delivery: whichever takes most off.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CataloguePromotionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The promotion",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CataloguePromotion"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/catalogue/promotions/{id}": {
+            "delete": {
+                "operationId": "delete_api_v1_catalogue_promotions_id",
+                "summary": "Remove a coupon or offer",
+                "tags": [
+                    "catalogue"
+                ],
+                "description": "What was already taken off stays. To stop it for a while, pause it instead.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Gone",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "deleted": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "deleted"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "get": {
+                "operationId": "get_api_v1_catalogue_promotions_id",
+                "summary": "Get a coupon or offer",
+                "tags": [
+                    "catalogue"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The promotion",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CataloguePromotion"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_api_v1_catalogue_promotions_id",
+                "summary": "Change a coupon or offer",
+                "tags": [
+                    "catalogue"
+                ],
+                "description": "Fields left out keep their value. Its kind and currency never change, and what was already taken off stays.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CataloguePromotionUpdateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The promotion",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CataloguePromotion"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/catalogue/settings": {
             "get": {
                 "operationId": "get_api_v1_catalogue_settings",
@@ -148750,6 +149315,373 @@
                         "type": "integer",
                         "minimum": 0,
                         "description": "From 0, which is the one the menu shows."
+                    }
+                }
+            },
+            "CataloguePromotion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "code",
+                            "automatic",
+                            "free_delivery"
+                        ]
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "running",
+                            "scheduled",
+                            "paused",
+                            "used_up",
+                            "ended"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "used_count": {
+                        "type": "integer"
+                    },
+                    "discounted_minor": {
+                        "type": "integer",
+                        "description": "What it took off so far."
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "By language: {\"en\": \u2026, \"ar\": \u2026}."
+                    },
+                    "code": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What people type: 3 to 32 letters and digits, kept in capitals."
+                    },
+                    "percent_bp": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "maximum": 10000,
+                        "description": "What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`."
+                    },
+                    "amount_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "What comes off, in the currency's smallest unit. Never more than the order costs."
+                    },
+                    "listing_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "Only for these, or anything in `category_ids`. Both empty: everything."
+                    },
+                    "category_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "Only for these sections of the menu."
+                    },
+                    "first_order": {
+                        "type": "boolean",
+                        "description": "Only for a customer's first order."
+                    },
+                    "conditions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Keys of plugins' conditions that must all hold."
+                    },
+                    "min_subtotal_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "The least the order comes to, without delivery."
+                    },
+                    "starts_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date-time",
+                        "description": "From when, with its offset; null for right away."
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date-time",
+                        "description": "The first moment it no longer counts."
+                    },
+                    "max_uses": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "By everybody together; null for no limit."
+                    },
+                    "max_per_customer": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "By each customer; null for no limit."
+                    },
+                    "paused": {
+                        "type": "boolean",
+                        "description": "True to stop it for now; nobody gets it until it is false again."
+                    }
+                },
+                "required": [
+                    "id",
+                    "kind",
+                    "state",
+                    "currency",
+                    "used_count",
+                    "discounted_minor",
+                    "created_at",
+                    "updated_at",
+                    "name",
+                    "code",
+                    "percent_bp",
+                    "amount_minor",
+                    "listing_ids",
+                    "category_ids",
+                    "first_order",
+                    "conditions",
+                    "min_subtotal_minor",
+                    "starts_at",
+                    "ends_at",
+                    "max_uses",
+                    "max_per_customer",
+                    "paused"
+                ]
+            },
+            "CataloguePromotionRequest": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "code",
+                            "automatic",
+                            "free_delivery"
+                        ],
+                        "description": "code: people type it. automatic: everybody gets it. free_delivery: with a code or without."
+                    },
+                    "name": {
+                        "description": "What you call it, such as Welcome. Text, or {\"en\": \u2026, \"ar\": \u2026}.",
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "code": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What people type: 3 to 32 letters and digits, kept in capitals."
+                    },
+                    "percent_bp": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "maximum": 10000,
+                        "description": "What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`."
+                    },
+                    "amount_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "What comes off, in the currency's smallest unit. Never more than the order costs."
+                    },
+                    "listing_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "Only for these, or anything in `category_ids`. Both empty: everything."
+                    },
+                    "category_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "Only for these sections of the menu."
+                    },
+                    "first_order": {
+                        "type": "boolean",
+                        "description": "Only for a customer's first order."
+                    },
+                    "conditions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Keys of plugins' conditions that must all hold."
+                    },
+                    "min_subtotal_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "The least the order comes to, without delivery."
+                    },
+                    "starts_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date-time",
+                        "description": "From when, with its offset; null for right away."
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date-time",
+                        "description": "The first moment it no longer counts."
+                    },
+                    "max_uses": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "By everybody together; null for no limit."
+                    },
+                    "max_per_customer": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "By each customer; null for no limit."
+                    },
+                    "paused": {
+                        "type": "boolean",
+                        "description": "True to stop it for now; nobody gets it until it is false again."
+                    }
+                },
+                "required": [
+                    "kind",
+                    "name"
+                ]
+            },
+            "CataloguePromotionUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "description": "What you call it. Text, or {\"en\": \u2026, \"ar\": \u2026}.",
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "code": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What people type: 3 to 32 letters and digits, kept in capitals."
+                    },
+                    "percent_bp": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "maximum": 10000,
+                        "description": "What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`."
+                    },
+                    "amount_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "What comes off, in the currency's smallest unit. Never more than the order costs."
+                    },
+                    "listing_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "Only for these, or anything in `category_ids`. Both empty: everything."
+                    },
+                    "category_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "Only for these sections of the menu."
+                    },
+                    "first_order": {
+                        "type": "boolean",
+                        "description": "Only for a customer's first order."
+                    },
+                    "conditions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Keys of plugins' conditions that must all hold."
+                    },
+                    "min_subtotal_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "The least the order comes to, without delivery."
+                    },
+                    "starts_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date-time",
+                        "description": "From when, with its offset; null for right away."
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date-time",
+                        "description": "The first moment it no longer counts."
+                    },
+                    "max_uses": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "By everybody together; null for no limit."
+                    },
+                    "max_per_customer": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1,
+                        "description": "By each customer; null for no limit."
+                    },
+                    "paused": {
+                        "type": "boolean",
+                        "description": "True to stop it for now; nobody gets it until it is false again."
                     }
                 }
             },

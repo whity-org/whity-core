@@ -301,6 +301,8 @@ final class CoreTables
         'plan_prices' => '140_create_plan_prices.php',
         'plans' => '055_create_plans.php',
         'profile_emails' => '029_create_profile_emails.php',
+        'promo_redemptions' => '410_create_shop_promotions.php',
+        'promo_rules' => '410_create_shop_promotions.php',
         'promotion_plans' => '141_create_promotions.php',
         'promotion_redemptions' => '141_create_promotions.php',
         'promotions' => '141_create_promotions.php',

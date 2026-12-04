@@ -2357,6 +2357,34 @@ $schedule?->isOpen(new \DateTimeImmutable());   // true when no hours are set
 $schedule?->nextOpening(new \DateTimeImmutable());
 ```
 
+## Step 12o — Coupons and offers (SDK 1.197)
+
+If your plugin sells something, let the workspace's coupons count on it ([Coupons and offers](Menu-And-Opening-Hours.md#coupons-and-offers)). Ask what comes off each time the basket changes; nothing is kept:
+
+```php
+$promotions = \Whity\app(\Whity\Sdk\Promotions\Promotions::class);
+$customer = new Customer(profileId: $profileId, guestKey: $confirmedPhone);
+$off = $promotions?->discounts(new Basket('USD', [new BasketLine($listingId, 1200, $categoryId)], $deliveryMinor, $typedCode, $customer, $isFirstOrder));
+// $off->totalMinor() comes off; $off->goods->perLine says how much of each line, to the last cent.
+// $off->code says why the typed code did not count: branch on ->reason, show the message.
+```
+
+Then, **in the transaction that keeps the booking**, count it as used:
+
+```php
+try {
+    $promotions?->redeem($off, 'rentals.booking', $bookingId, $customer);
+} catch (PromotionRejected $e) {
+    // Somebody else took the last one. Roll back, and ask for the discounts again.
+}
+```
+
+`redeem()` locks the promotion and looks at its limits again, so ten people after the last use get one between them. Calling it twice for the same booking counts once. When the booking is cancelled, call `release('rentals.booking', $bookingId)` and the use is free again.
+
+Only give a `guestKey` you confirmed, such as a phone number that got a code: without that, a limit per customer is a limit per phone number somebody typed.
+
+**A condition of your own.** Implement `Contribute\PromotionConditionsInterface` on your main class and return, say, `rentals.members` with a label in both languages. People tick it on a coupon, and core asks your `holds()` each time it prices a basket. Keep it quick and change nothing in it. While your plugin is off, or when `holds()` throws, the coupon doesn't count.
+
 ## Step 13 — Declare it in `plugin.json` instead (SDK 1.47)
 
 Everything a plugin only *declares* can live in a JSON file instead of PHP methods: its identity and requirements, permissions, roles, `blocks` screens, owned tables, data types and limits. Put `plugin.json` next to an empty class:

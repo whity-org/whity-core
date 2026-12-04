@@ -242,8 +242,10 @@ Workspace and platform promotions are one engine. The existing `promotions` tabl
 
 | Table | Key columns |
 | --- | --- |
-| `promo_rules` | `tenant_id` or `platform_id`, `kind` (code, automatic, free_delivery, sponsored), `code` null, `percent_bp` or `amount_minor`, `applies_to` json (listings, categories, vendors, first order), `min_subtotal_minor`, `starts_at`, `ends_at`, `max_uses`, `max_per_customer`, `funded_by` (vendor, platform, split bp) |
-| `promo_redemptions` | `rule_id`, `order_id`, `profile_id`, `amount_minor` |
+| `promo_rules` | `tenant_id` (the owner: a platform's own rule belongs to the platform's workspace), `platform_id` null, `kind` (code, automatic, free_delivery, sponsored), `names`, `code` null, `percent_bp` or `amount_minor`, `currency`, `applies_to` json (listings, categories, first order, plugins' conditions; vendors come with platforms), `min_subtotal_minor`, `starts_at`, `ends_at` (exclusive), `max_uses`, `max_per_customer`, `funded_by` (vendor, platform, split) and `vendor_share_bp`, `paused` |
+| `promo_redemptions` | `rule_id`, `subject_type` and `subject_id` (`order`, or a plugin's `rentals.booking`), `profile_id`, `contact_id`, `guest_hash`, `amount_minor`, `currency`, `voided_at` |
+
+Built in MK3. A use names what was bought rather than an order, so bookings count too and MK4 adds nothing to the table. On one order at most one promotion takes money off and one pays for delivery, whichever takes most off; a typed code wins a tie.
 
 `funded_by` is what makes the ledger right: a platform coupon is the platform's cost, not the vendor's (section 7.3). **Sponsored places** are a promotion of kind `sponsored` that the search index (section 10.2) ranks first and labels **Sponsored / مُموَّل**.
 
@@ -279,9 +281,9 @@ A plugin **adds** namespaced states and transitions between existing ones; it ne
 
 ### 6.5 API and events
 
-- `/api/catalogue/listings` (CRUD, media, modifiers), `/api/opening-hours`, `/api/promotions`, `/api/cart`, `/api/checkout`, `/api/orders` (list, get, transition, refund), `/api/me/orders`.
+- `/api/catalogue/listings` (CRUD, media, modifiers), `/api/opening-hours`, `/api/catalogue/promotions` (`/api/promotions` is the operator's, on plans), `/api/cart`, `/api/checkout`, `/api/orders` (list, get, transition, refund), `/api/me/orders`.
 - Public: `/api/public/menu/{workspace}` (the pattern booking and the help centre use), `/api/public/platforms/{handle}/browse`.
-- Permissions: `catalogue:read/write`, `orders:read/write/refund`, `promotions:write`.
+- Permissions: `catalogue:read/write`, `orders:read/write/refund`, `promotions:read/write`.
 - Events: `catalogue.listing.published`, `cart.checked_out`, `order.placed`, `order.transitioned`, `order.refunded`. Filter hooks `order.transitioning`, `checkout.pricing` (a plugin adds a fee line, such as a bag fee).
 
 ### 6.6 Plugins can

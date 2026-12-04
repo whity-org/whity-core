@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.197
+
+PROMOTIONS (design section 45 §6.2, §6.6): `Promotions\Promotions`, a host service from the container, says what a workspace's coupons and offers take off a basket, counts them as used when it is bought and frees them when it is cancelled, safely when many people use the last ones at once. `Promotions\PromotionRules` is the arithmetic, the same one core uses: at most one promotion takes money off and one pays for delivery, whichever takes most off. A code that doesn't count says why with a stable reason (`Promotions\PromotionRejected`). `Contribute\PromotionConditionsInterface` and `Promotions\PromotionCondition` add a condition of your own, such as only for members. `Testing\FakePromotions` for a plugin's tests (WHIT-1520).
+
+Purely additive: one new optional interface, one new interface only the host implements, one a plugin's condition implements, and new classes.
+
 ## 1.196
 
 CATALOGUE AND OPENING HOURS (design section 45 §6.1, §6.6, MK.8, MK.9): `Catalogue\Listings`, a host service from the container, reads what a workspace sells, says what one choice costs now with its add-ons, and adds or changes a listing as a person who may. `Contribute\ListingPricingInterface` and `Catalogue\ListingPricing` let a plugin price a listing its own way, such as by the day. `Catalogue\PriceCalculator` is the arithmetic, the same one core uses; refusals throw `Catalogue\CatalogueRejected` with a stable reason. `Hours\OpeningHours` reads the hours of the workspace, a branch or a listing as an `Hours\Schedule`, a value that answers open now, closes at and opens next in its own time zone, past midnight and through clock changes. Events `catalogue.listing.transitioning` (may be refused), `catalogue.listing.transitioned` and `catalogue.listing.published`, the last two with `.async` twins. The states subject `listing` (1.195) is the first a plugin can add states to. `Testing\FakeListings` and `Testing\FakeOpeningHours` for a plugin's tests (WHIT-1520).

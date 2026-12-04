@@ -1253,6 +1253,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      */
     private array $listingPricing = [];
 
+    /**
+     * The same for conditions a plugin adds to promotions (SDK 1.197).
+     *
+     * @var array<string, list<\Whity\Sdk\Promotions\PromotionCondition>>
+     */
+    private array $promotionConditions = [];
+
     /** @var (\Closure(string): ?\Whity\Sdk\States\Machine)|null core's machine for a subject */
     private ?\Closure $coreMachine = null;
 
@@ -1496,11 +1503,32 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      */
     public function getListingPricing(int $tenantId): array
     {
+        return $this->ofPluginsOnIn($tenantId, $this->listingPricing);
+    }
+
+    /**
+     * What plugins on in this workspace add that a promotion may ask for (SDK
+     * 1.197, WHIT-1520).
+     *
+     * @return list<\Whity\Sdk\Promotions\PromotionCondition>
+     */
+    public function getPromotionConditions(int $tenantId): array
+    {
+        return $this->ofPluginsOnIn($tenantId, $this->promotionConditions);
+    }
+
+    /**
+     * @template T
+     * @param array<string, list<T>> $byPlugin
+     * @return list<T>
+     */
+    private function ofPluginsOnIn(int $tenantId, array $byPlugin): array
+    {
         $out = [];
-        foreach ($this->listingPricing as $pluginKey => $rules) {
+        foreach ($byPlugin as $pluginKey => $theirs) {
             $lifecycle = $this->lifecycles[$pluginKey] ?? null;
             if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && !$this->isOffForWorkspace($pluginKey, $tenantId)) {
-                $out = [...$out, ...$rules];
+                $out = [...$out, ...$theirs];
             }
         }
 
@@ -1508,35 +1536,36 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
-     * A plugin's pricing rules (SDK 1.196). One with a mistake is dropped
+     * A plugin's small objects with a key and a label: pricing rules (SDK
+     * 1.196) and promotion conditions (1.197). One with a mistake is dropped
      * alone, with a logged reason.
      *
-     * @return list<\Whity\Sdk\Catalogue\ListingPricing>
+     * @template T of \Whity\Sdk\Catalogue\ListingPricing|\Whity\Sdk\Promotions\PromotionCondition
+     * @param class-string<T> $type
+     * @param \Closure(): array<mixed> $declare read untyped: a plugin's array is runtime data whatever its declared shape
+     * @return list<T>
      */
-    private function collectListingPricing(PluginInterface $plugin, string $pluginKey): array
+    private function collectLabelled(PluginInterface $plugin, string $pluginKey, string $type, string $method, \Closure $declare): array
     {
         $slug = \Whity\Sdk\PluginNamespace::slug($plugin->getName());
-        if (!$plugin instanceof \Whity\Sdk\Contribute\ListingPricingInterface || $slug === null) {
+        if ($slug === null) {
             return [];
         }
         $out = [];
         try {
-            // Read untyped: a plugin's array is runtime data whatever its declared shape.
-            /** @var array<mixed> $declared */
-            $declared = $plugin->getListingPricing();
-            foreach ($declared as $i => $rule) {
-                $key = $rule instanceof \Whity\Sdk\Catalogue\ListingPricing ? $rule->key() : '';
+            foreach ($declare() as $i => $one) {
+                $key = $one instanceof $type ? $one->key() : '';
                 /** @var array<mixed> $label */
-                $label = $rule instanceof \Whity\Sdk\Catalogue\ListingPricing ? $rule->label() : [];
-                if (!$rule instanceof \Whity\Sdk\Catalogue\ListingPricing || preg_match('/^' . preg_quote($slug, '/') . '\.[a-z0-9_]{1,30}$/D', $key) !== 1
+                $label = $one instanceof $type ? $one->label() : [];
+                if (!$one instanceof $type || preg_match('/^' . preg_quote($slug, '/') . '\.[a-z0-9_]{1,30}$/D', $key) !== 1
                     || isset($out[$key]) || !self::isBilingual($label)) {
-                    $this->logWarning("[Plugin:{$pluginKey}] getListingPricing(): rule {$i} dropped: its key is {$slug}.<name>, used once, and its label is in English and Arabic");
+                    $this->logWarning("[Plugin:{$pluginKey}] {$method}(): number {$i} dropped: its key is {$slug}.<name>, used once, and its label is in English and Arabic");
                     continue;
                 }
-                $out[$key] = $rule;
+                $out[$key] = $one;
             }
         } catch (Throwable $e) {
-            $this->handlePluginThrowable($pluginKey, $e, 'getListingPricing');
+            $this->handlePluginThrowable($pluginKey, $e, $method);
 
             return [];
         }
@@ -5743,7 +5772,10 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         // 4c'''. Ways to price what workspaces sell (SDK 1.196, WHIT-1520).
-        $this->listingPricing[$pluginKey] = $this->collectListingPricing($plugin, $pluginKey);
+        $this->listingPricing[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\ListingPricingInterface
+            ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Catalogue\ListingPricing::class, 'getListingPricing', $plugin->getListingPricing(...)) : [];
+        $this->promotionConditions[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\PromotionConditionsInterface
+            ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Promotions\PromotionCondition::class, 'getPromotionConditions', $plugin->getPromotionConditions(...)) : [];
 
         // 4d. Workspace templates (SDK 1.116, WHIT-1194): data only, each
         //     checked alone.
