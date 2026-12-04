@@ -6,6 +6,7 @@ namespace Whity\Core\Chat;
 
 use PDO;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Events\EventRecords;
 use Whity\Core\Events\PublicEvents;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\RateLimit\RateLimits;
@@ -123,13 +124,12 @@ final class ChatEventPosts
     public function happened(string $name, array $payload, string $eventId): void
     {
         $tenantId = (int) ($payload['tenant_id'] ?? 0);
-        $id = PublicEvents::about($name, $payload);
-        if ($tenantId <= 0 || $id === null) {
+        if ($tenantId <= 0 || PublicEvents::about($name, $payload) === null) {
             return;
         }
         try {
             $chats = $this->channels($tenantId, $name);
-            $record = $chats === [] ? null : $this->record($tenantId, $name, $id);
+            $record = $chats === [] ? null : (new EventRecords($this->db))->of($tenantId, $name, $payload);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[ChatEventPosts] ' . $name . ' was not posted', $e);
 
@@ -155,27 +155,6 @@ final class ChatEventPosts
                 ScrubbedErrorLog::failure('[ChatEventPosts] ' . $name . ' was not posted', $e);
             }
         }
-    }
-
-    /** The record to show, or null when another event says it better. */
-    private function record(int $tenantId, string $name, int $id): ?int
-    {
-        if ($name === 'item.low') {
-            $stmt = $this->db->prepare('SELECT item_id FROM inv_variants WHERE tenant_id = :tid AND id = :id');
-            $stmt->execute([':tid' => $tenantId, ':id' => $id]);
-            $item = $stmt->fetchColumn();
-
-            return $item === false ? null : (int) $item;
-        }
-        if (PublicEvents::ALL[$name]['record'] === 'quote') {
-            // Each phase of a proposal is a quote underneath; the proposal's own events are about those.
-            $stmt = $this->db->prepare('SELECT 1 FROM prop_phase_quotes WHERE tenant_id = :tid AND quote_id = :id');
-            $stmt->execute([':tid' => $tenantId, ':id' => $id]);
-
-            return $stmt->fetchColumn() === false ? $id : null;
-        }
-
-        return $id;
     }
 
     private function postedAlready(int $tenantId, int $chatId, string $eventId): bool

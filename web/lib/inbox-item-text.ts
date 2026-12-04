@@ -73,6 +73,16 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             }),
           };
         }
+        case 'webhook_paused':
+          return {
+            title: t('inbox.item.webhookPaused', 'Webhook paused: {name}', { name: part('name') }),
+            subtitle:
+              meta.reason === 'owner'
+                ? t('inbox.item.webhookOwner', 'Its owner can no longer see what it sends')
+                : meta.reason === 'gone'
+                  ? t('inbox.item.webhookGone', '{host} said it no longer takes anything', { host: ltr('host') })
+                  : t('inbox.item.webhookFailing', '{host} took nothing for 3 days', { host: ltr('host') }),
+          };
         case 'stock_no_cost':
           return {
             title: item.title,

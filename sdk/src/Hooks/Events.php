@@ -650,6 +650,16 @@ final class Events
     public const CRM_DEAL_OWNER_CHANGED = 'crm.deal.owner_changed';
     public const CRM_DEAL_OWNER_CHANGED_ASYNC = 'crm.deal.owner_changed.async';
     /**
+     * A contact was added, by a person, an import, a plugin, or a lead that was
+     * converted (SDK 1.192, WHIT-1505). Payload: `tenant_id`, `contact_id`,
+     * `acting_profile_id`. Read the contact for what it says now.
+     */
+    public const CONTACTS_CONTACT_CREATED = 'contacts.contact.created';
+    public const CONTACTS_CONTACT_CREATED_ASYNC = 'contacts.contact.created.async';
+    /** A contact was changed, archived or brought back. The same payload. */
+    public const CONTACTS_CONTACT_UPDATED = 'contacts.contact.updated';
+    public const CONTACTS_CONTACT_UPDATED_ASYNC = 'contacts.contact.updated.async';
+    /**
      * An activity was logged or planned on a deal or a contact, or a planned
      * one was marked done (SDK 1.180, WHIT-1455). Payload: `tenant_id`,
      * `activity_id`, `kind` (`note`, `call`, `email`, `meeting`, `task`, or a

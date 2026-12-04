@@ -231,7 +231,9 @@ function WaitingForMe() {
                 ? t('inbox.source.crm', 'Sales pipeline')
                 : source.key === 'accounting_stock_cost'
                   ? t('inbox.source.stockCost', 'Stock with no cost')
-                  : source.label;
+                  : source.key === 'webhooks'
+                    ? t('inbox.source.webhooks', 'Paused webhooks')
+                    : source.label;
   const activeSourceLabel = sourceList.find((s) => s.key === activeSource);
 
   /**
@@ -434,6 +436,11 @@ function WaitingForMe() {
             // Stock with no cost gets one under Stock in the books.
             if (row.meta?.text === 'stock_no_cost') {
               router.push('/money/settings');
+              return;
+            }
+            // A webhook that was paused: its page says why, and resumes it (WHIT-1505).
+            if (row.resource_type === 'webhook' && row.resource_id) {
+              router.push(`/admin/settings/connections/webhooks/${encodeURIComponent(row.resource_id)}`);
               return;
             }
             // C3: an agent's line held for you opens its chat, where you decide it.

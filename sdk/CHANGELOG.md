@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.192
+
+CONTACT EVENTS (design section 46 §4): `contacts.contact.created` and `contacts.contact.updated`, each with its `.async` twin, when a contact is added or changed by a person, an import, a plugin or a converted lead. Core: outgoing webhooks, which tell other programs about a declared list of events, signed the Standard Webhooks way (WHIT-1505).
+
+Purely additive: two new events.
+
 ## 1.191
 
 COMMANDS IN TEAM CHAT (design section 47 §6): `Contribute\PluginChatCommandsInterface`, a plugin's own `/commands`, each with a name, a description and a hint in English and Arabic, one of the plugin's permissions and a POST route of its own under it. Core calls the route as the person with what they typed (`text`, `chat_id`, `thread_root`) and shows the answer to them only; with `share` they can send it to the chat as their own message. Core: `/task`, `/remind`, `/poll`, `/away` and `/meet` (WHIT-1503).

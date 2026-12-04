@@ -98,16 +98,20 @@ export function scopesText(scopes: Scopes, areas: ScopeArea[], language: string 
     .join((language ?? 'en').startsWith('ar') ? '، ' : ', ');
 }
 
-export function keyLastUsed(key: ApiKey, t: TranslateFn, dates: DateDisplay): string {
-  if (key.last_used_at === null) return t('connections.lastUsed.never', 'Not used yet');
+/** "3 hours ago"; a dash when dates are hidden. */
+export function ago(value: string, t: TranslateFn, dates: DateDisplay): string {
   return (
-    dates.relative(key.last_used_at, {
+    dates.relative(value, {
       seconds: (count) => t('dataFeed.when.seconds', '{count} seconds ago', { count }),
       minutes: (count) => t('dataFeed.when.minutes', '{count} minutes ago', { count }),
       hours: (count) => t('dataFeed.when.hours', '{count} hours ago', { count }),
       days: (count) => t('dataFeed.when.days', '{count} days ago', { count }),
     }) ?? '—'
   );
+}
+
+export function keyLastUsed(key: ApiKey, t: TranslateFn, dates: DateDisplay): string {
+  return key.last_used_at === null ? t('connections.lastUsed.never', 'Not used yet') : ago(key.last_used_at, t, dates);
 }
 
 export function keyExpiry(key: ApiKey, t: TranslateFn, dates: DateDisplay): string {

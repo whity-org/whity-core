@@ -10,7 +10,7 @@ use Whity\Sdk\Hooks\Events;
 /**
  * The events people may choose from (design sections 46 §4 and 47 §6,
  * WHIT-1504): a short declared list with names of its own, not every internal
- * hook. A channel's posts use it now; webhooks to other programs (X2) will.
+ * hook. A channel's posts and the webhooks to other programs (WHIT-1505) use it.
  *
  * Each one says which hook it follows, always the `.async` twin of something
  * that already happened and never one a listener can refuse, which record it is
@@ -20,12 +20,31 @@ use Whity\Sdk\Hooks\Events;
 final class PublicEvents
 {
     /**
+     * Where the API reads each kind of record, under `/api/v1` and before its id.
+     *
+     * @var array<string, string>
+     */
+    public const API_PATHS = [
+        'contact' => '/contacts/',
+        'lead' => '/crm/leads/',
+        'deal' => '/crm/deals/',
+        'quote' => '/sales/quotes/',
+        'proposal' => '/proposals/',
+        'invoice' => '/accounting/invoices/',
+        'bill' => '/accounting/bills/',
+        'item' => '/inventory/items/',
+        'purchase_order' => '/inventory/purchase-orders/',
+    ];
+
+    /**
      * `id`: the payload's key for the record. `only`: what else the payload must
      * say. `words`: what it is called where nothing translates it.
      *
      * @var array<string, array{group: string, hook: string, record: string, id: string, only?: array<string, string>, permission: string, words: string}>
      */
     public const ALL = [
+        'contact.created' => ['group' => 'sales', 'hook' => Events::CONTACTS_CONTACT_CREATED_ASYNC, 'record' => 'contact', 'id' => 'contact_id', 'permission' => CorePermissions::CONTACTS_READ, 'words' => 'New contact'],
+        'contact.updated' => ['group' => 'sales', 'hook' => Events::CONTACTS_CONTACT_UPDATED_ASYNC, 'record' => 'contact', 'id' => 'contact_id', 'permission' => CorePermissions::CONTACTS_READ, 'words' => 'Contact changed'],
         'lead.created' => ['group' => 'sales', 'hook' => Events::CRM_LEAD_CREATED_ASYNC, 'record' => 'lead', 'id' => 'lead_id', 'permission' => CorePermissions::LEADS_READ, 'words' => 'New lead'],
         'deal.created' => ['group' => 'sales', 'hook' => Events::CRM_DEAL_CREATED_ASYNC, 'record' => 'deal', 'id' => 'deal_id', 'permission' => CorePermissions::DEALS_READ, 'words' => 'New deal'],
         'deal.won' => ['group' => 'sales', 'hook' => Events::CRM_DEAL_WON_ASYNC, 'record' => 'deal', 'id' => 'deal_id', 'permission' => CorePermissions::DEALS_READ, 'words' => 'Deal won'],

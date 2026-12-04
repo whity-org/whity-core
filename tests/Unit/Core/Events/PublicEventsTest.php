@@ -21,6 +21,7 @@ final class PublicEventsTest extends TestCase
             $original = EventCatalogue::get(substr($event['hook'], 0, -strlen('.async')));
             self::assertSame([EventCatalogue::OBSERVE, $event['hook']], [$original?->kind, $original?->async], $name);
             self::assertContains($event['record'], ChatRecordLinks::KINDS, $name);
+            self::assertArrayHasKey($event['record'], PublicEvents::API_PATHS, $name);
         }
     }
 

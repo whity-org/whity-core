@@ -4402,6 +4402,50 @@ $router->register('GET',   '/api/connections/keys/{id:\d+}',         [$apiKeysHa
 $router->register('PATCH', '/api/connections/keys/{id:\d+}',         [$apiKeysHandler, 'update'],   null, null, CorePermissions::API_KEYS_USE);
 $router->register('POST',  '/api/connections/keys/{id:\d+}/revoke',  [$apiKeysHandler, 'revoke'],   null, null, CorePermissions::API_KEYS_USE);
 
+// WHIT-1505: outgoing webhooks (section 46 §4). The sender is a service so that
+// `queue:work`, which boots this wiring too, sends with the same one.
+$webhookStore = new \Whity\Core\Webhooks\WebhookStore($db->getPdo(), static fn (): \Whity\Core\Security\EncryptedSecretStore => $secretStore);
+$webhookMessages = new \Whity\Core\Webhooks\WebhookMessages(\Whity\Core\Http\FrontendUrls::fromEnv()->base());
+$webhookAddresses = \Whity\Core\Webhooks\WebhookAddresses::fromEnv($_ENV);
+$webhookSender = new \Whity\Core\Webhooks\WebhookSender(
+    $db->getPdo(),
+    $webhookStore,
+    new \Whity\Core\Webhooks\CurlWebhookTransport($webhookAddresses),
+    new \Whity\Core\Webhooks\WebhookRecords($router, $roleChecker),
+    $webhookMessages,
+    $roleChecker,
+    $auditLogger,
+);
+\Whity\register_service(\Whity\Core\Webhooks\WebhookSender::class, $webhookSender); // @phpstan-ignore-line
+$webhooksHandler = new \Whity\Api\WebhooksApiHandler(
+    $webhookStore,
+    $webhookSender,
+    $webhookMessages,
+    $webhookAddresses,
+    $roleChecker,
+    new \Whity\Core\Store\DatabaseSharedStore($db->getPdo()),
+    $auditLogger,
+);
+$router->register('GET',    '/api/connections/webhooks',                     [$webhooksHandler, 'list'],          null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('GET',    '/api/connections/webhooks/events',              [$webhooksHandler, 'events'],        null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('POST',   '/api/connections/webhooks',                     [$webhooksHandler, 'create'],        null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('GET',    '/api/connections/webhooks/{id:\d+}',            [$webhooksHandler, 'show'],          null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('GET',    '/api/connections/webhooks/{id:\d+}/deliveries', [$webhooksHandler, 'deliveries'],    null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('PATCH',  '/api/connections/webhooks/{id:\d+}',            [$webhooksHandler, 'update'],        null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('DELETE', '/api/connections/webhooks/{id:\d+}',            [$webhooksHandler, 'delete'],        null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('POST',   '/api/connections/webhooks/{id:\d+}/secret',     [$webhooksHandler, 'replaceSecret'], null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('POST',   '/api/connections/webhooks/{id:\d+}/pause',      [$webhooksHandler, 'pause'],         null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('POST',   '/api/connections/webhooks/{id:\d+}/resume',     [$webhooksHandler, 'resume'],        null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('POST',   '/api/connections/webhooks/{id:\d+}/test',       [$webhooksHandler, 'test'],          null, null, CorePermissions::WEBHOOKS_MANAGE);
+$router->register('POST',   '/api/connections/webhooks/{id:\d+}/deliveries/{delivery:\d+}/send', [$webhooksHandler, 'sendAgain'], null, null, CorePermissions::WEBHOOKS_MANAGE);
+foreach (\Whity\Core\Events\PublicEvents::ALL as $publicEventName => $publicEvent) {
+    $hookManager->listen($publicEvent['hook'], static function (array $data, array $context) use ($webhookSender, $publicEventName): array {
+        $webhookSender->happened($publicEventName, $data, (string) ($context['event_id'] ?? ''));
+
+        return $data;
+    });
+}
+
 // #1019. The names of a few units and roles, for a screen that holds their ids.
 // Registered without a route permission because the permission depends on the
 // `surface` in the body (documents:read for `documents`, documents:route for
@@ -5998,12 +6042,14 @@ $customFieldRecordTypes->register(new \Whity\Core\CustomFields\CustomFieldRecord
 \Whity\register_service(\Whity\Core\CustomFields\CustomFieldRecordTypes::class, $customFieldRecordTypes);
 $customFieldRepository = new \Whity\Core\CustomFields\CustomFieldRepository($db->getPdo());
 $customFieldService = new \Whity\Core\CustomFields\CustomFieldService($db->getPdo(), $customFieldRepository, $customFieldRecordTypes);
-$contactService = new \Whity\Core\Contacts\ContactService($contactRepository, $contactTags, $customFieldService);
+$contactEvents = new \Whity\Core\Contacts\ContactEvents($hookManager);
+$contactService = new \Whity\Core\Contacts\ContactService($contactRepository, $contactTags, $customFieldService, $contactEvents);
 $contactImportService = new \Whity\Core\Contacts\Import\ContactImportService(
     $db->getPdo(),
     $contactRepository,
     $contactTags,
     new \Whity\Core\Contacts\Import\ContactImportRepository($db->getPdo()),
+    $contactEvents,
 );
 $contactImportService->addTargets(new \Whity\Core\CustomFields\CustomFieldImportTargets($customFieldService, $customFieldRepository, 'contact'));
 // SDK 1.119 (WHIT-1209, #2131): plugins' own fields on contacts, kept in step
@@ -6286,6 +6332,14 @@ $crmReports = new \Whity\Core\Crm\PipelineReports(
 $crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker, $crmActivities, $crmLinks, $crmLeads, $crmReports);
 \Whity\register_service(\Whity\Sdk\Crm\Activities::class, new \Whity\Core\Crm\Host\HostActivities($crmActivities, $crmGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Crm\Leads::class, new \Whity\Core\Crm\Host\HostLeads($crmLeads, $crmGuard)); // @phpstan-ignore-line
+// WHIT-1505: webhooks Whity had to pause wait in Waiting for you.
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Webhooks\WebhooksInboxSource::KEY,
+    new \Whity\Core\Webhooks\WebhooksInboxSource(
+        $webhookStore,
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
+);
 // Due next steps and accepted quotes wait in Waiting for you.
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Crm\CrmInboxSource::KEY,

@@ -456,6 +456,8 @@
         "news.again": "Try again",
         "news.billPaid": "Supplier bill paid",
         "news.billRecorded": "Supplier bill recorded",
+        "news.contactCreated": "New contact",
+        "news.contactUpdated": "Contact changed",
         "news.dealCreated": "New deal",
         "news.dealLost": "Deal lost",
         "news.dealWon": "Deal won",

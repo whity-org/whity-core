@@ -104,23 +104,23 @@ final class ContactsApiHandler
     public function update(Request $request, array $params): Response
     {
         return $this->run($request, 'update', function (int $tenantId, ?int $actor) use ($request, $params): Response {
-            return Response::json(['data' => $this->contacts->update($tenantId, (int) $params['id'], JsonBody::parsed($request), $this->permissions($tenantId, $actor))]);
+            return Response::json(['data' => $this->contacts->update($tenantId, (int) $params['id'], JsonBody::parsed($request), $this->permissions($tenantId, $actor), $actor)]);
         });
     }
 
     /** @param array<string, string> $params */
     public function archive(Request $request, array $params): Response
     {
-        return $this->run($request, 'archive', function (int $tenantId) use ($params): Response {
-            return Response::json(['data' => $this->contacts->archive($tenantId, (int) $params['id'], true)]);
+        return $this->run($request, 'archive', function (int $tenantId, ?int $actor) use ($params): Response {
+            return Response::json(['data' => $this->contacts->archive($tenantId, (int) $params['id'], true, $actor)]);
         });
     }
 
     /** @param array<string, string> $params */
     public function restore(Request $request, array $params): Response
     {
-        return $this->run($request, 'restore', function (int $tenantId) use ($params): Response {
-            return Response::json(['data' => $this->contacts->archive($tenantId, (int) $params['id'], false)]);
+        return $this->run($request, 'restore', function (int $tenantId, ?int $actor) use ($params): Response {
+            return Response::json(['data' => $this->contacts->archive($tenantId, (int) $params['id'], false, $actor)]);
         });
     }
 

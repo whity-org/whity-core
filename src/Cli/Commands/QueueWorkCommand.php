@@ -35,6 +35,11 @@ use Whity\Database\Database;
  * finish-current-job-then-stop graceful shutdown would additionally need
  * ext-pcntl added to the image — a separate follow-up.)
  *
+ * OUTGOING WEBHOOKS (WHIT-1505) have a queue of their own, the
+ * `webhook_deliveries` table. Any worker sends one whenever it finds no job to
+ * run. Where they need a worker to themselves, run one with `--queue=webhooks`:
+ * no job is ever put there, so it only sends webhooks.
+ *
  * `--once` drains all currently-due jobs then exits (cron-style / tests).
  *
  * No-arg constructable (Database::connect) so CliRunner + public/index.php can
@@ -58,6 +63,9 @@ final class QueueWorkCommand implements CliCommand
     /** @var \Closure(int): void */
     private \Closure $sleeper;
 
+    /** @var (\Closure(): bool)|null Sends one outgoing webhook that is due. */
+    private ?\Closure $sendWebhook;
+
     /**
      * #2205: the worker's services hold the raw PDO, so `Database`'s own
      * connection lifetime never rotates it. The worker recycles instead once it
@@ -73,13 +81,16 @@ final class QueueWorkCommand implements CliCommand
 
     /**
      * @param \Closure(int): void|null $sleeper Idle sleeper (seconds); default sleep(), a no-op in tests.
+     * @param \Closure(): bool|null $sendWebhook Sends one outgoing webhook that is due; false when there is none.
      */
     public function __construct(
         ?JobRunner $runner = null,
         ?JobRepository $repo = null,
         ?LoggerInterface $logger = null,
-        ?\Closure $sleeper = null
+        ?\Closure $sleeper = null,
+        ?\Closure $sendWebhook = null
     ) {
+        $this->sendWebhook = $sendWebhook;
         $this->logger = $logger ?? new NullLogger();
         if ($repo === null || $runner === null) {
             // WHIT-1247: every host service a request has, a plugin's job has
@@ -335,6 +346,17 @@ final class QueueWorkCommand implements CliCommand
                 });
                 $runner->setWorkspaceActivation($activation);
                 $runner->setAfterJob($kernel['resetRequest']);
+                // WHIT-1505: outgoing webhooks, whose queue is their own table.
+                $webhooks = \Whity\app(\Whity\Core\Webhooks\WebhookSender::class);
+                if ($webhooks instanceof \Whity\Core\Webhooks\WebhookSender) {
+                    $this->sendWebhook = static function () use ($webhooks, $kernel): bool {
+                        try {
+                            return $webhooks->sendNext();
+                        } finally {
+                            $kernel['resetRequest']();
+                        }
+                    };
+                }
             }
         }
         $this->repo = $repo;
@@ -369,7 +391,9 @@ final class QueueWorkCommand implements CliCommand
             }
 
             try {
-                $ran = $this->runner->processNext($opts['queue']);
+                // WHIT-1505: a webhook goes out when no job is waiting, one between
+                // two looks at the queue, so a slow program holds up no job for long.
+                $ran = $this->runner->processNext($opts['queue']) || ($this->sendWebhook !== null && ($this->sendWebhook)());
             } finally {
                 // #2575: reset DB session state between jobs so dangling
                 // transactions or session settings never leak across tenants.

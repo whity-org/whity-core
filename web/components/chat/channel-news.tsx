@@ -16,47 +16,7 @@ import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { channelLabel } from '@/lib/chat-format';
 import type { ChatChannelEvent } from '@/lib/chat-wire';
 import { chatErrorText, type ChatApi } from './chat-api';
-
-function eventWords(name: string, t: TranslateFn): string | null {
-  switch (name) {
-    case 'lead.created':
-      return t('news.leadCreated', 'New lead');
-    case 'deal.created':
-      return t('news.dealCreated', 'New deal');
-    case 'deal.won':
-      return t('news.dealWon', 'Deal won');
-    case 'deal.lost':
-      return t('news.dealLost', 'Deal lost');
-    case 'quote.sent':
-      return t('news.quoteSent', 'Quote sent');
-    case 'quote.accepted':
-      return t('news.quoteAccepted', 'Quote accepted');
-    case 'quote.declined':
-      return t('news.quoteDeclined', 'Quote declined');
-    case 'proposal.sent':
-      return t('news.proposalSent', 'Proposal sent');
-    case 'proposal.phase_accepted':
-      return t('news.phaseAccepted', 'Proposal phase accepted');
-    case 'proposal.phase_declined':
-      return t('news.phaseDeclined', 'Proposal phase declined');
-    case 'invoice.issued':
-      return t('news.invoiceIssued', 'Invoice issued');
-    case 'invoice.paid':
-      return t('news.invoicePaid', 'Invoice paid');
-    case 'bill.recorded':
-      return t('news.billRecorded', 'Supplier bill recorded');
-    case 'bill.paid':
-      return t('news.billPaid', 'Supplier bill paid');
-    case 'item.low':
-      return t('news.itemLow', 'Item running low');
-    case 'purchase_order.approved':
-      return t('news.orderApproved', 'Purchase order approved');
-    case 'purchase_order.received':
-      return t('news.orderReceived', 'Purchase order received');
-    default:
-      return null;
-  }
-}
+import { eventGroups, eventWords } from './event-words';
 
 /** What a message says: a Whity event in the reader's language, anything else as it was written. */
 export function messageWords(m: { body: string; posted?: string | null }, t: TranslateFn): string {
@@ -97,11 +57,7 @@ export function ChannelNewsDialog({ chat, api, onClose }: { chat: { id: number; 
       setBusy(false);
     }
   };
-  const groups = [
-    { key: 'sales', title: t('news.sales', 'Sales') },
-    { key: 'money', title: t('news.money', 'Money') },
-    { key: 'stock', title: t('news.stock', 'Stock and buying') },
-  ].map((g) => ({ ...g, events: (list ?? []).filter((e) => e.group === g.key) }));
+  const groups = eventGroups(t).map((g) => ({ ...g, events: (list ?? []).filter((e) => e.group === g.key) }));
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

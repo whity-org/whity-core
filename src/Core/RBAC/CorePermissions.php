@@ -584,6 +584,10 @@ final class CorePermissions
     // included. Granted to the roles holding settings:write (Owner, Admin).
     public const API_KEYS_USE = 'api_keys:use';
     public const API_KEYS_MANAGE = 'api_keys:manage';
+    // Outgoing webhooks (migration 403, WHIT-1505, design section 46 §4): which
+    // other programs are told when something happens. Granted to the roles
+    // holding settings:write (Owner, Admin).
+    public const WEBHOOKS_MANAGE = 'webhooks:manage';
     // A person claims back money they spent (migration 353, WHIT-1318 A3b).
     public const EXPENSES_SUBMIT = 'expenses:submit';
     // TASKS on Taskaat (A10, T.3). Tasks and boards live in the workspace's
@@ -771,6 +775,7 @@ final class CorePermissions
             self::FEED_USE,
             self::API_KEYS_USE,
             self::API_KEYS_MANAGE,
+            self::WEBHOOKS_MANAGE,
             self::EXPENSES_SUBMIT,
             self::FIELDS_MANAGE,
             self::TASKS_READ,

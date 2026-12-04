@@ -82,6 +82,8 @@ export const SIGNUP_MANAGE = 'signup:manage';
 export const FEED_USE = 'feed:use';
 // WHIT-1497: Settings › Connections — make API keys of your own; manage everyone's and service accounts.
 export const API_KEYS_USE = 'api_keys:use';
+// WHIT-1505: Settings › Connections — tell other programs when something happens here.
+export const WEBHOOKS_MANAGE = 'webhooks:manage';
 // Messages (ADR 0016): read the inbox, reply and note, assign and set channels up.
 export const MESSAGES_READ = 'messages:read';
 export const MESSAGES_REPLY = 'messages:reply';
