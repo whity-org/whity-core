@@ -21,9 +21,7 @@
     "fast-uri": "^3.1.9",
     "ip-address": "^10.7.4",
     "hono": "^4.13.11",
-    "glob": {
-      "minimatch": "^11.0.9"
-    },
+    "glob": "^14.0.7",
     "@ts-morph/common": {
       "minimatch": "^11.0.9"
     },
