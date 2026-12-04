@@ -491,7 +491,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             static fn (int $profileId, string $permission, int $tenantId): bool => $profileId === 31 && $tenantId === 1 && $permission === 'courses_course:read',
             new \Whity\Auth\JwtParser('customer-area-test-secret-at-least-32-bytes-long'),
             new ProposalAnswers(ProposalsFactory::reader($pdo, $this->settings), $db, 'customer-area-test'),
-            static fn (int $profileId): string => (string) ($pdo->query("SELECT language_code FROM profiles WHERE id = {$profileId}")->fetchColumn() ?: 'en'),
+            fn (int $profileId): string => (string) ($this->scalar("SELECT language_code FROM profiles WHERE id = {$profileId}") ?: 'en'),
         );
     }
 }
