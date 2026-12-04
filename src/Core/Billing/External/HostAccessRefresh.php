@@ -40,11 +40,22 @@ final class HostAccessRefresh implements AccessRefresh, HostWiredService
     ) {
     }
 
+    private ?\Whity\Core\Platform\VendorBilling $vendorBilling = null;
+
+    /** WHIT-1519: what a vendor pays its platform is read again the same way. */
+    public function useVendorBilling(\Whity\Core\Platform\VendorBilling $billing): void
+    {
+        $this->vendorBilling = $billing;
+    }
+
     public function refresh(string $subjectRef): bool
     {
         $tenantId = BillingSubject::tenantIdFrom($subjectRef);
-        if ($tenantId === null || !$this->portal->isConfigured()) {
+        if (!$this->portal->isConfigured()) {
             return false;
+        }
+        if ($tenantId === null) {
+            return $this->refreshVendor($subjectRef);
         }
 
         if ($this->store->increment(self::PREFIX . $subjectRef, $this->windowSeconds) > 1) {
@@ -78,5 +89,21 @@ final class HostAccessRefresh implements AccessRefresh, HostWiredService
         ]);
 
         return true;
+    }
+
+    private function refreshVendor(string $subjectRef): bool
+    {
+        if ($this->vendorBilling === null || \Whity\Core\Platform\VendorBilling::parse($subjectRef) === null
+            || $this->store->increment(self::PREFIX . $subjectRef, $this->windowSeconds) > 1) {
+            return false;
+        }
+        try {
+            return $this->vendorBilling->reread($subjectRef);
+        } catch (BillingPortalException $e) {
+            $this->logger->warning('A requested refresh of a vendor payment could not be read', ['reason' => $e->reason]);
+            $this->store->delete(self::PREFIX . $subjectRef);
+
+            return false;
+        }
     }
 }

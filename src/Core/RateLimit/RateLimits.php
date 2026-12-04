@@ -151,6 +151,12 @@ final class RateLimits
         return RateLimitRule::keyed('platform.upload', 20, self::HOUR);
     }
 
+    /** Paying for a plan on a platform and asking the provider about it, per person (WHIT-1519). */
+    public static function platformPaymentPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('platform.payment', 30, self::HOUR);
+    }
+
     /** Opening a platform's public page, per address (WHIT-1519). */
     public static function publicPlatformPerAddress(): RateLimitRule
     {

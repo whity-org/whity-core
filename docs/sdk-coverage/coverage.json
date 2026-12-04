@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.199.0",
+    "sdk_version": "1.200.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -1430,6 +1430,10 @@
                 {
                     "what": "PluginPaymentGatewaysInterface and Payments\\PaymentGateway: a way for a workspace to take its customers' money (now or later, void, refund, signed notifications), with a contract test and a fake; events payment.authorised, captured, failed and refunded",
                     "since": "1.193"
+                },
+                {
+                    "what": "SellerCheckout: a billing plugin sells a subscription for a workspace, such as a platform's plan to a vendor",
+                    "since": "1.200"
                 }
             ],
             "missing": [

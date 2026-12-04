@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Platform;
 
 use Database\Migrations\CreatePlatforms;
+use Database\Migrations\CreatePlatformSubscriptions;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
@@ -542,14 +543,15 @@ final class PlatformsRealEngineTest extends TestCase
         $plan = $this->plans->create($market, ['key' => 'pro', 'name' => 'Pro', 'commission_bp' => 800], self::AMRO);
         $food = $this->categories->create($market, ['key' => 'food', 'name' => 'Food']);
         $this->categories->create($market, ['key' => 'sweets', 'name' => 'Sweets', 'parent_id' => $food['id']]);
-        $this->vendor(self::BAKERY, ['plan_id' => $plan['id'], 'own_commission_bp' => 200]);
+        $bakery = $this->vendor(self::BAKERY, ['plan_id' => $plan['id'], 'own_commission_bp' => 200]);
+        $this->pdo->exec("INSERT INTO platform_subscriptions (platform_id, tenant_id, platform_vendor_id, plan_id) VALUES ({$market->id}, 2, {$bakery['id']}, {$plan['id']})");
         $this->vendor(self::CAFE);
         $this->rules->set($other, PlatformRuleRegistry::COMMISSION, 900, self::AMRO);
 
         $this->pdo->exec('DELETE FROM tenants WHERE id = 3');
         self::assertSame(['Example Bakery'], array_column($this->vendors->list($market)['data'], 'name'));
         $this->pdo->exec('DELETE FROM tenants WHERE id = 1');
-        foreach (['platforms' => 1, 'platform_rules' => 1, 'platform_plans' => 0, 'platform_categories' => 0, 'platform_vendors' => 0, 'platform_applications' => 0] as $table => $left) {
+        foreach (['platforms' => 1, 'platform_rules' => 1, 'platform_plans' => 0, 'platform_categories' => 0, 'platform_vendors' => 0, 'platform_applications' => 0, 'platform_subscriptions' => 0] as $table => $left) {
             self::assertSame($left, (int) $this->scalar("SELECT COUNT(*) FROM {$table}"), $table);
         }
         self::assertSame(['current' => null, 'invitations' => [], 'last' => null], $this->membership->of(self::BAKERY));
@@ -558,8 +560,11 @@ final class PlatformsRealEngineTest extends TestCase
     public function testTheMigrationRunsAgainAndComesBackOut(): void
     {
         require_once dirname(__DIR__, 3) . '/database/migrations/406_create_platforms.php';
+        require_once dirname(__DIR__, 3) . '/database/migrations/413_create_platform_subscriptions.php';
         $db = Database::withFactory(fn (): PDO => $this->pdo);
         CreatePlatforms::up($db);
+        CreatePlatformSubscriptions::up($db);
+        CreatePlatformSubscriptions::down($db);
         CreatePlatforms::down($db);
         self::assertFalse(SchemaInspector::tableExists($this->pdo, 'platforms'));
         self::assertFalse(SchemaInspector::tableExists($this->pdo, 'platform_rules'));
@@ -567,6 +572,7 @@ final class PlatformsRealEngineTest extends TestCase
             return; // SERIAL means nothing to SQLite; the test schema translates it.
         }
         CreatePlatforms::up($db);
+        CreatePlatformSubscriptions::up($db);
         $this->open(self::MARKET);
         self::assertSame('approved', $this->vendor(self::BAKERY)['status']);
     }

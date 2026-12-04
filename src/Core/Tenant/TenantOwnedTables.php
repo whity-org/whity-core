@@ -820,6 +820,7 @@ final class TenantOwnedTables
         // them. The operator's `promotions` above are something else.
         'promo_rules' => '410_create_shop_promotions.php',
         'promo_redemptions' => '410_create_shop_promotions.php',
+        'platform_subscriptions' => '413_create_platform_subscriptions.php',
         // A workspace's earlier @handles, held 90 days (design section 36,
         // HD.4). ONE unpredicated read: Handles::heldBy() resolves an old
         // handle to the workspace still holding it, the same shape as the

@@ -326,6 +326,12 @@ final class QueueWorkCommand implements CliCommand
                 ),
                 false
             );
+            // WHIT-1519: what vendors pay their platforms, asked again once a day. Internal.
+            $registry->register(
+                \Whity\Core\Platform\VendorPaymentsJob::NAME,
+                new \Whity\Core\Platform\VendorPaymentsJob(\Whity\Core\Platform\VendorBilling::outsideTheApp($pdo, static fn (): array => $loaded->loader?->getPlugins() ?? [], $this->logger)),
+                false
+            );
             // WHIT-1014: the Whity store's Verified marks for code plugins. Internal.
             $registry->register(
                 \Whity\Core\Queue\Jobs\RefreshStoreMarksJob::NAME,

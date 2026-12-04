@@ -209,6 +209,7 @@ final class PlatformApiSchemas
         $state = [409 => self::error('Not possible as it is now, or a plugin objected; `details.code` says which')];
         $refused = $state + [422 => self::error('A value that doesn\'t look right'), 429 => self::error('Too many for now')];
         $person = ['mcp' => ['expose' => false]];
+        $payments = [429 => self::error('Too many for now'), 503 => self::error('The payment provider can\'t be reached')];
 
         return [
             self::route('GET', '/api/platform/membership', 'platform:membership', [
@@ -229,6 +230,16 @@ final class PlatformApiSchemas
             self::route('POST', '/api/platform/leave', 'platform:membership', $person + [
                 'summary' => 'Leave the platform, or take back an application',
                 'responses' => [200 => $now] + $state,
+            ]),
+            self::route('POST', '/api/platform/membership/payment', 'platform:membership', $person + [
+                'summary' => 'Get the page where this workspace pays for its plan',
+                'description' => 'The payment provider\'s page, for the plan this workspace is on. The money goes to the platform.',
+                'responses' => [200 => self::json('Where to pay', self::data(self::object(['url' => self::str()], ['url'])))] + $state + $payments,
+            ]),
+            self::route('POST', '/api/platform/membership/payment/refresh', 'platform:membership', $person + [
+                'summary' => 'Ask the payment provider what was paid',
+                'description' => 'After paying. It also ends what this workspace is still charged for a plan it is no longer on.',
+                'responses' => [200 => $now] + $payments,
             ]),
             self::route('GET', '/api/platform/signup/{handle:[a-z0-9-]+}', 'platform:membership', $person + [
                 'summary' => 'Get what a platform asks of a workspace that wants to sell',
@@ -299,7 +310,14 @@ final class PlatformApiSchemas
             'fields' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Answers to what plugins ask, by key.'],
         ];
 
+        $payment = ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PlatformPayment')], 'description' => 'What the vendor pays for its plan; null when there is nothing to pay, or the platform takes no payments here.'];
+
         return [
+            'PlatformPayment' => self::all([
+                'status' => ['type' => 'string', 'enum' => ['due', 'paid', 'past_due'], 'description' => 'due: not paid yet, or it ended; past_due: the last payment failed and is tried again.'],
+                'paid_until' => $at('Until when it is paid.'), 'renews' => self::bool() + ['description' => 'It will be charged again.'],
+                'can_pay' => self::bool() + ['description' => 'The vendor can pay now.'],
+            ]),
             'Platform' => self::all([
                 'id' => self::int(), 'handle' => self::str(), 'name' => $label, 'status' => ['type' => 'string', 'enum' => ['draft', 'live', 'paused']],
                 'join_mode' => $join, 'currency' => self::str(), 'about' => $label, 'signup_form_id' => self::int(true), 'created_at' => self::str(),
@@ -317,6 +335,7 @@ final class PlatformApiSchemas
                 'own_commission_bp' => $bp + ['description' => 'Its own commission, or null.'],
                 'commission_bp' => self::int() + ['description' => 'The commission that counts for it: its own, its plan\'s or the platform\'s.'],
                 'applied_at' => $at('When it applied or accepted.'), 'decided_at' => $at('When it was decided.'), 'decided_by' => $person, 'reason' => self::str(true),
+                'payment' => $payment,
             ]),
             'PlatformApplication' => self::all([
                 'id' => self::int(), 'applicant' => $person,
@@ -372,6 +391,8 @@ final class PlatformApiSchemas
                 'current' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PlatformPlace')]],
                 'invitations' => self::list('PlatformPlace'),
                 'last' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PlatformPlace')]],
+                'payment' => $payment,
+                'still_charged' => ['type' => 'array', 'items' => self::all(['platform' => $label, 'plan' => $label]), 'description' => 'Plans this workspace is no longer on that could not be ended yet; asking the provider again ends them.'],
             ]),
             'PlatformAcceptRequest' => self::object(['terms' => self::str() + ['description' => 'The invitation\'s `terms`.']], ['terms']),
             'PlatformSignup' => self::all([

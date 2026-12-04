@@ -13,7 +13,7 @@ use Whity\Core\i18n\LocalizedText;
  * limits is read through {@see PlatformEntitlements}, beside the workspace's
  * entitlements, and neither raises the other.
  *
- * A plan a vendor is on, or was on when it left, keeps its price and how often
+ * A plan a vendor is on, was on when it left, or has paid for keeps its price and how often
  * it is paid: that is what the vendor agreed to. Archive it and make another.
  *
  * @phpstan-type Plan array{id: int, key: string, name: array<string, string>, price_minor: int, currency: string, interval: string, limits: array<string, int>, commission_bp: ?int, sort: int, archived: bool}
@@ -172,7 +172,10 @@ final class PlatformPlans
 
     private function agreedTo(OwnedPlatform $platform, int $id): bool
     {
-        return $this->db->one('SELECT v.id FROM platform_vendors v WHERE v.platform_id = :platform_id AND v.plan_id = :plan LIMIT 1', [':platform_id' => $platform->id, ':plan' => $id]) !== null;
+        $plan = [':platform_id' => $platform->id, ':plan' => $id];
+
+        return $this->db->one('SELECT v.id FROM platform_vendors v WHERE v.platform_id = :platform_id AND v.plan_id = :plan LIMIT 1', $plan) !== null
+            || $this->db->one('SELECT s.id FROM platform_subscriptions s WHERE s.platform_id = :platform_id AND s.plan_id = :plan LIMIT 1', $plan) !== null;
     }
 
     /**
