@@ -86,6 +86,7 @@ import {
   type InboxSourcesResponse,
 } from '@/components/documents/routing-wire';
 import { proposalsInboxHref } from '@/lib/proposals/api';
+import { platformInboxHref } from '@/lib/platform/api';
 import { useInboxItemText } from '@/lib/inbox-item-text';
 
 /** The registry key routing registers under (`InboxSourceRegistry::CORE_DOCUMENT_ROUTING`). */
@@ -233,9 +234,11 @@ function WaitingForMe() {
                   ? t('inbox.source.stockCost', 'Stock with no cost')
                   : source.key === 'webhooks'
                     ? t('inbox.source.webhooks', 'Paused webhooks')
+                    : source.key === 'platforms'
+                      ? t('inbox.source.platforms', 'Selling on platforms')
+                      : source.label;
                     : source.key === 'payments'
                       ? t('inbox.source.payments', 'Payments to look at')
-                      : source.label;
   const activeSourceLabel = sourceList.find((s) => s.key === activeSource);
 
   /**
@@ -430,7 +433,8 @@ function WaitingForMe() {
               return;
             }
             // Suggested rates and usual hours for proposals (WHIT-1485).
-            const proposalsPage = proposalsInboxHref(row);
+            // ... and a vendor's application or a platform's invitation (WHIT-1519).
+            const proposalsPage = proposalsInboxHref(row) ?? platformInboxHref(row);
             if (proposalsPage !== null) {
               router.push(proposalsPage);
               return;

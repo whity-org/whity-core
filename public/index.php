@@ -844,6 +844,19 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         ],
     ];
     $items[] = [
+        'id' => 'platform',
+        'label' => 'Platform',
+        'href' => '/platform',
+        'icon' => 'store',
+        // The platform this workspace runs (WHIT-1519, design section 45 §4.4,
+        // MK.2): Operations › Platform, and only once it has one.
+        'group' => 'operations',
+        'order' => 5,
+        // Mirrors GET /api/platform.
+        'requiredPermission' => \Whity\Core\RBAC\CorePermissions::PLATFORM_READ,
+        'visibleIf' => 'owns-a-platform',
+    ];
+    $items[] = [
         'id' => 'money',
         'label' => 'Money',
         'href' => '/money',
@@ -2345,6 +2358,8 @@ $navigationHandler = new NavigationApiHandler($hookManager, $roleChecker, [
     'messages-for-customer' => [new \Whity\Core\Messaging\MessagesNavConditions($db->getPdo()), 'isCustomerWithMessages'],
     // Team chat (CH.1): the people who work here.
     'chat-for-staff' => [new \Whity\Core\Chat\ChatNavConditions(new \Whity\Core\Chat\ChatRepository($db->getPdo())), 'isStaff'],
+    // WHIT-1519 (MK.2): a workspace that runs a platform.
+    'owns-a-platform' => static fn (int $profileId, int $tenantId): bool => \Whity\Core\Platform\OwnedPlatform::of(new \Whity\Core\Inventory\InventoryDb($db->getPdo()), $tenantId) !== null,
 ], $settingsService);
 $router->register('GET', '/api/navigation', [$navigationHandler, 'list']);
 // #2386: which menu items and Settings pages the operator hid. Public (see

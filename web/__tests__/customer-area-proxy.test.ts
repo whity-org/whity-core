@@ -6,7 +6,7 @@
  * place to come back to after signing in.
  */
 import { NextRequest } from 'next/server';
-import { customerAreaPath, proxy } from '@/proxy';
+import { customerAreaPath, proxy, sellPagePath } from '@/proxy';
 import { resetHiddenIdsCache } from '@/lib/routes/hidden-cache';
 import { isCustomerAreaPath } from '@/lib/customer-area-return';
 
@@ -39,6 +39,16 @@ describe('customer area addresses', () => {
 
     expect(response.headers.get('x-middleware-rewrite')).toBe('http://whity.test/w/example-bakery/home');
     expect(response.headers.get('Content-Security-Policy-Report-Only')).toContain('nonce-');
+  });
+
+  it('serves a platform’s page for vendors beside the area, not from it (WHIT-1519)', async () => {
+    expect(sellPagePath('/@example-market/sell')).toBe('/sell/example-market');
+    expect(sellPagePath('/@example-market/sell/')).toBe('/sell/example-market');
+    expect(sellPagePath('/@example-market/sell/more')).toBeNull();
+    expect(sellPagePath('/@example-market')).toBeNull();
+
+    const response = await proxy(new NextRequest(new URL('/@example-market/sell', 'http://whity.test')));
+    expect(response.headers.get('x-middleware-rewrite')).toBe('http://whity.test/sell/example-market');
   });
 
   it('takes only area paths as a return after sign-in', () => {
