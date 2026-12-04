@@ -769,6 +769,8 @@
         "inbox.item.paymentLate": "It was paid too late to be used",
         "inbox.item.paymentRefund": "A refund needs you to look at it",
         "inbox.item.paymentRefundPending": "The provider hasn’t confirmed a refund",
+        "inbox.item.platformApplied": "{name} wants to sell on your platform",
+        "inbox.item.platformInvited": "{name} invites your workspace to sell there",
         "inbox.item.proposalAccepted": "Proposal accepted: mark {deal} as won?",
         "inbox.item.questionsAnswered": "{name} answered your questions",
         "inbox.item.quoteAccepted": "Quote accepted: mark {deal} as won?",

@@ -72,7 +72,9 @@ final class PlatformRacesPostgresTest extends TestCase
     {
         $id = $this->vendors($this->a)->invite($this->market, 'example-bakery', [], null)['id'];
         $terms = (string) $this->membership($this->b)->of(self::BAKERY)['invitations'][0]['terms'];
-        $accept = fn (): array => $this->membership($this->b)->accept(self::BAKERY, $id, $terms, null);
+        $accept = function () use ($id, $terms): void {
+            $this->membership($this->b)->accept(self::BAKERY, $id, $terms, null);
+        };
 
         $this->a->beginTransaction();
         $this->vendors($this->a)->withdrawInvitation($this->market, $id);
@@ -85,7 +87,9 @@ final class PlatformRacesPostgresTest extends TestCase
     {
         $id = $this->vendors($this->a)->invite($this->market, 'example-bakery', ['own_commission_bp' => 300], null)['id'];
         $terms = (string) $this->membership($this->b)->of(self::BAKERY)['invitations'][0]['terms'];
-        $accept = fn (): array => $this->membership($this->b)->accept(self::BAKERY, $id, $terms, null);
+        $accept = function () use ($id, $terms): void {
+            $this->membership($this->b)->accept(self::BAKERY, $id, $terms, null);
+        };
 
         $this->a->beginTransaction();
         $this->vendors($this->a)->invite($this->market, 'example-bakery', ['own_commission_bp' => 9000], null);

@@ -2386,6 +2386,50 @@ Only give a `guestKey` you confirmed, such as a phone number that got a code: wi
 
 **A condition of your own.** Implement `Contribute\PromotionConditionsInterface` on your main class and return, say, `rentals.members` with a label in both languages. People tick it on a coupon, and core asks your `holds()` each time it prices a basket. Keep it quick and change nothing in it. While your plugin is off, or when `holds()` throws, the coupon doesn't count.
 
+## Step 12m — Add to a marketplace (SDK 1.198)
+
+A workspace can run a **platform** that other workspaces, its **vendors**, sell on. A workspace is on one platform at most. What a vendor does stays in the vendor's workspace; the platform's own tables are the only ones its owner reads across vendors.
+
+Ask the host service where the workspace stands:
+
+```php
+$platforms = \Whity\app(\Whity\Sdk\Platform\Platforms::class);
+$place = $platforms?->membership();
+if ($place?->sells()) {
+    $fee = $platforms->rule($place->platformId, 'delivery.base_fee_minor', $order->createdAt);
+}
+```
+
+- `owned()` is the platform this workspace runs. Any platform id that is neither its own nor the one it is on is refused with `not_found`, so an id from a request opens nothing.
+- `rule()` and `commission()` take a moment: an order keeps the rules of the day it was made.
+- `limit('listings.max')` is what the vendor's plan on the platform allows, beside the workspace's own plan. The lower one counts.
+
+Add to every platform with optional interfaces, all in `Whity\Sdk\Contribute`. They count while your plugin is on in the OWNER's workspace:
+
+| Interface | Adds |
+|---|---|
+| `PlatformRulesInterface` | Typed rules the owner sets. Keys start with your plugin's name: `delivery.base_fee_minor`. |
+| `PlatformSignupInterface` | Up to 10 questions for a workspace that applies, after the platform's own form. |
+| `PlatformCategoryFieldsInterface` | Up to 10 fields of a category. |
+| `PlatformReportsInterface` | Reports, each a `Platform\PlatformReport`: a label, columns and the rows of a period. |
+| `PlatformScreensInterface` | Your own screens as tabs of the platform's console. |
+
+Refuse a vendor, or hear about one:
+
+```php
+Events::PLATFORM_VENDOR_APPROVING => static function (array $payload): array {
+    if (($payload['answers']['delivery.licence_number'] ?? '') === '' && $payload['way'] !== 'invited') {
+        throw new HookVetoException(Events::PLATFORM_VENDOR_APPROVING, 'This vendor has not given its licence number.');
+    }
+
+    return $payload;
+},
+```
+
+Every `platform.*` event runs in the workspace that owns the platform, whoever acted, with `tenant_id` (the owner's), `platform_id` and `vendor_id`. The vendor's workspace id is not in it. If your check throws anything else, Whity refuses too. On an open platform a vendor you refuse waits for a person instead of joining at once.
+
+Keep your own rows per platform in a table with `platform_id`, listed with `TenantTableRegistry::withPlatformTable()`; see "The platform predicate" in [Tenant isolation](TENANT_ISOLATION.md). In your tests, `Testing\FakePlatforms` answers and refuses as the host does.
+
 ## Step 13 — Declare it in `plugin.json` instead (SDK 1.47)
 
 Everything a plugin only *declares* can live in a JSON file instead of PHP methods: its identity and requirements, permissions, roles, `blocks` screens, owned tables, data types and limits. Put `plugin.json` next to an empty class:

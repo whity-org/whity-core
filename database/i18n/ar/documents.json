@@ -770,6 +770,8 @@
         "inbox.item.paymentLate": "دُفعت بعد فوات الأوان",
         "inbox.item.paymentRefund": "استرداد يحتاج إلى مراجعتك",
         "inbox.item.paymentRefundPending": "لم يؤكد المزوّد أحد المبالغ المستردة",
+        "inbox.item.platformApplied": "{name}: طلب بيع على منصتك",
+        "inbox.item.platformInvited": "دعوة إلى البيع على {name}",
         "inbox.item.proposalAccepted": "قُبل العرض: هل تسجّل أن {deal} تمت؟",
         "inbox.item.questionsAnswered": "وصلت إجابات {name} عن أسئلتك",
         "inbox.item.quoteAccepted": "قُبل عرض السعر: هل تسجّل أن {deal} تمت؟",

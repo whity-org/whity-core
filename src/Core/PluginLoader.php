@@ -1272,6 +1272,15 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?\Closure $coreMachine = null;
 
     /**
+     * Events a broken listener refuses instead of letting through: what it checks
+     * is whether someone outside the workspace may come in (WHIT-1519).
+     */
+    private const REFUSES_WHEN_BROKEN = [\Whity\Sdk\Hooks\Events::PLATFORM_VENDOR_APPROVING];
+
+    /** @var array<string, \Whity\Core\Platform\PlatformPart|null> what each plugin adds to platforms (SDK 1.198) */
+    private array $platformParts = [];
+
+    /**
      * Each plugin's screens for the workspace's customers (SDK 1.174,
      * WHIT-1424), validated: id, label, placement, screen, permission, icon,
      * order, and blocks, embed or count.
@@ -1623,6 +1632,28 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return $subjects === [] ? null : ['plugin' => $slug, 'permissions' => $permissions, 'subjects' => $subjects];
+    }
+
+    /**
+     * What plugins add to platforms (SDK 1.198, WHIT-1519). With a workspace,
+     * only those on there; without one, of every running plugin, so a rule set
+     * while a plugin was on keeps its meaning.
+     *
+     * @return list<\Whity\Core\Platform\PlatformPart>
+     */
+    public function getPlatformParts(?int $ownerTenantId = null): array
+    {
+        $out = [];
+        foreach ($this->platformParts as $pluginKey => $part) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($part === null || isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive()
+                || ($ownerTenantId !== null && $this->isOffForWorkspace($pluginKey, $ownerTenantId))) {
+                continue;
+            }
+            $out[] = $part;
+        }
+
+        return $out;
     }
 
     /**
@@ -5800,6 +5831,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->promotionConditions[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\PromotionConditionsInterface
             ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Promotions\PromotionCondition::class, 'getPromotionConditions', $plugin->getPromotionConditions(...)) : [];
 
+        // 4c''. What it adds to platforms (SDK 1.198, WHIT-1519): data only,
+        //       each checked alone.
+        $this->platformParts[$pluginKey] = \Whity\Core\Platform\PlatformPart::of(
+            $plugin,
+            $screenIds,
+            fn (string $why) => $this->logWarning("[Plugin:{$pluginKey}] {$why}"),
+        );
+
         // 4d. Workspace templates (SDK 1.116, WHIT-1194): data only, each
         //     checked alone.
         $this->workspaceTemplates[$pluginKey] = $this->collectWorkspaceTemplates($plugin, $pluginKey);
@@ -7190,15 +7229,19 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param callable $callback The raw hook callback.
+     * @param string|null $refuse The event's name when it is one of
+     *        {@see REFUSES_WHEN_BROKEN}: a fault then vetoes it. It doesn't count
+     *        towards the three strikes, because what the plugin is given there
+     *        comes from another workspace.
      * @return callable(array<mixed>, array<mixed>): array<mixed>
      */
-    private function wrapHookCallback(string $pluginKey, callable $callback): callable
+    private function wrapHookCallback(string $pluginKey, callable $callback, ?string $refuse = null): callable
     {
-        return function (array $data, array $context = []) use ($pluginKey, $callback): array {
+        return function (array $data, array $context = []) use ($pluginKey, $callback, $refuse): array {
             $lifecycle = $this->lifecycles[$pluginKey] ?? null;
 
-            if ($lifecycle !== null && $lifecycle->isFailed()) {
-                return $data;
+            if ($lifecycle !== null && $lifecycle->isFailed() && !$this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
+                return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
 
             // Off for the workspace this event belongs to (WHIT-1123): the
@@ -7217,10 +7260,15 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $this->logVeto($pluginKey, $e);
                 throw $e;
             } catch (Throwable $e) {
-                $this->handlePluginThrowable($pluginKey, $e, 'hook callback');
-                return $data;
+                $this->handlePluginThrowable($pluginKey, $e, 'hook callback', $refuse === null);
+                return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
         };
+    }
+
+    private static function brokenCheck(string $event): HookVetoException
+    {
+        return new HookVetoException($event, 'A plugin that checks this is not working right now. Try again later.');
     }
 
     /**
@@ -7377,7 +7425,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $subscribe = function (callable $callback, int $priority = 10, bool $observe = false) use ($hooks, $pluginKey, $eventName, &$registered): void {
             $wrapped = $observe
                 ? $this->wrapObserveOnlyCallback($pluginKey, $callback)
-                : $this->wrapHookCallback($pluginKey, $callback);
+                : $this->wrapHookCallback($pluginKey, $callback, in_array($eventName, self::REFUSES_WHEN_BROKEN, true) ? $eventName : null);
             $hooks->listen($eventName, $wrapped, $priority);
             $registered[] = $wrapped;
         };

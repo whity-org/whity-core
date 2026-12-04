@@ -102,6 +102,25 @@ final class PlatformInput
         return ($clock !== null ? $clock() : new \DateTimeImmutable('now'))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     }
 
+    /**
+     * What the API answers, where an object that has nothing in it is `{}`, not `[]`.
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
+     */
+    public static function answer(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if ($value === [] && (in_array($key, ['about', 'limits', 'answers', 'counts'], true) || ($key === 'fields' && array_key_exists('parent_id', $data)) || ($key === 'vendors' && isset($data['screens'])))) {
+                $data[$key] = new \stdClass();
+            } elseif (is_array($value) && $key !== 'form') {
+                $data[$key] = self::answer($value);
+            }
+        }
+
+        return $data;
+    }
+
     /** A moment the database kept, for the API. */
     public static function iso(mixed $stored): ?string
     {
