@@ -71,6 +71,8 @@ function words(ar: boolean) {
     ? {
         book: 'احجز موعدًا',
         bookWith: (n: string) => `احجز موعدًا مع ${n}.`,
+        menu: 'القائمة',
+        menuHint: (n: string) => `ما يبيعه ${n} وأسعاره.`,
         form: 'نموذج',
         formHint: 'نموذج تملؤه دون حساب.',
         join: (n: string) => `انضم إلى ${n}`,
@@ -85,6 +87,8 @@ function words(ar: boolean) {
     : {
         book: 'Book a time',
         bookWith: (n: string) => `Book a time with ${n}.`,
+        menu: 'Menu',
+        menuHint: (n: string) => `What ${n} sells, and for how much.`,
         form: 'A form',
         formHint: 'A form to fill in, no account needed.',
         join: (n: string) => `Join ${n}`,
@@ -124,6 +128,29 @@ export async function bookingShare(workspace: string): Promise<PageShare> {
       title: w.book,
       subtitle: subtitle || null,
       address: await address(`/book/${workspace}`),
+    },
+  };
+}
+
+export async function menuShare(workspace: string): Promise<PageShare> {
+  const menu = await get<{ workspace?: { name?: string }; brand?: PublicBrand | null; sections?: { name?: unknown }[] }>(
+    `/api/v1/public/menu/${encodeURIComponent(workspace)}`
+  );
+  const name = menu?.brand?.name ?? menu?.workspace?.name ?? workspace;
+  const ar = isArabic(name);
+  const w = words(ar);
+  const subtitle = (menu?.sections ?? []).map((s) => text(s.name, ar)).filter(Boolean).slice(0, 3).join(' · ');
+  return {
+    title: `${w.menu} · ${name}`,
+    description: subtitle || w.menuHint(name),
+    card: {
+      kind: 'workspace',
+      workspace: name,
+      logo: await logoData(menu?.brand?.logo_square_url, backendUrl()),
+      color: menu?.brand?.main_color ?? null,
+      title: w.menu,
+      subtitle: subtitle || null,
+      address: await address(`/menu/${workspace}`),
     },
   };
 }
