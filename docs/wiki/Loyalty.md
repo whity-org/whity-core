@@ -51,7 +51,7 @@ A request from the counter that got no answer is sent again with the same `exter
 
 ## The ledger
 
-`loy_entries` is append-only: a database trigger refuses to change or delete an entry while its workspace exists. The balance, the total ever earned and what expires next are worked out from the entries and kept on `loy_accounts` to read quickly.
+`loy_entries` is append-only: a database trigger refuses to change or delete an entry while its workspace exists. The balance, the total ever earned and what expires next are worked out from the entries and kept on `loy_accounts` to read quickly. An entry keeps who wrote it and the branch they worked in then, so a report by branch stays right when someone moves. An entry from an API key has no branch.
 
 | Kind | What it is |
 | --- | --- |

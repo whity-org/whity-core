@@ -24,7 +24,8 @@ use Whity\Database\Database;
  *   are a projection of the entries.
  * - `loy_entries`: the ledger: earn, redeem, expire, adjust, reverse. A trigger
  *   refuses to change one, and to delete one while its workspace exists; only
- *   who it names may be blanked, when a profile is deleted. `external_ref` makes
+ *   who and where it names may be blanked, when a profile or a branch is
+ *   deleted. `ou_id` is the branch of who wrote it, then. `external_ref` makes
  *   a repeated request count once. `subject_type` and `subject_id` are for what
  *   it was earned on (an order, later).
  *
@@ -125,11 +126,13 @@ final class CreateLoyalty
                 subject_id            INTEGER,
                 funded_by_tenant_id   INTEGER                REFERENCES tenants(id)      ON DELETE SET NULL,
                 external_ref          VARCHAR(128),
+                ou_id                 INTEGER                REFERENCES organizational_units(id) ON DELETE SET NULL,
                 created_by_profile_id INTEGER                REFERENCES profiles(id)     ON DELETE SET NULL,
                 created_at            TIMESTAMP     NOT NULL DEFAULT NOW()
             )
         ');
         $db->exec('CREATE INDEX IF NOT EXISTS idx_loy_entries_account ON loy_entries(tenant_id, account_id, id)');
+        $db->exec('CREATE INDEX IF NOT EXISTS idx_loy_entries_created ON loy_entries(tenant_id, created_at)');
         $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_loy_entries_reverses ON loy_entries(reverses_entry_id) WHERE reverses_entry_id IS NOT NULL');
         $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_loy_entries_external_ref ON loy_entries(tenant_id, external_ref) WHERE external_ref IS NOT NULL');
 
@@ -173,7 +176,7 @@ final class CreateLoyalty
 
     /**
      * An entry never changes, and is deleted only with its whole workspace. The
-     * person and the funding workspace on it can only become blank, which is
+     * person, the branch and the funding workspace on it can only become blank, which is
      * what deleting them does.
      */
     private static function appendOnly(Database $db): void
@@ -196,6 +199,7 @@ final class CreateLoyalty
             $db->exec('DROP TRIGGER IF EXISTS trg_loy_entries_who ON loy_entries');
             $db->exec('CREATE TRIGGER trg_loy_entries_who BEFORE UPDATE ON loy_entries FOR EACH ROW
                 WHEN ((NEW.created_by_profile_id IS NOT NULL AND NEW.created_by_profile_id IS DISTINCT FROM OLD.created_by_profile_id)
+                   OR (NEW.ou_id IS NOT NULL AND NEW.ou_id IS DISTINCT FROM OLD.ou_id)
                    OR (NEW.funded_by_tenant_id IS NOT NULL AND NEW.funded_by_tenant_id IS DISTINCT FROM OLD.funded_by_tenant_id))
                 EXECUTE FUNCTION loy_entries_append_only()');
 
@@ -206,6 +210,7 @@ final class CreateLoyalty
             BEGIN SELECT RAISE(ABORT, '{$says}'); END");
         $db->exec("CREATE TRIGGER IF NOT EXISTS trg_loy_entries_who BEFORE UPDATE ON loy_entries
             WHEN (NEW.created_by_profile_id IS NOT NULL AND NEW.created_by_profile_id IS NOT OLD.created_by_profile_id)
+              OR (NEW.ou_id IS NOT NULL AND NEW.ou_id IS NOT OLD.ou_id)
               OR (NEW.funded_by_tenant_id IS NOT NULL AND NEW.funded_by_tenant_id IS NOT OLD.funded_by_tenant_id)
             BEGIN SELECT RAISE(ABORT, '{$says}'); END");
         $db->exec("CREATE TRIGGER IF NOT EXISTS trg_loy_entries_no_delete BEFORE DELETE ON loy_entries
