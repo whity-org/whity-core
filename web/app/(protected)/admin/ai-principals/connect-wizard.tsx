@@ -38,8 +38,10 @@ import {
   mcpEndpoint,
   recommendsToolSearch,
   type McpClientId,
+  type McpClientSpec,
 } from '@whity/features/mcp';
 import { ConnectSetup } from './connect-setup';
+import { ConnectSignIn, SignInConnected, useSignInConnection } from './connect-sign-in';
 import type { McpConnectInfo, McpPreviewTool, OwnMcpToken } from './types';
 
 /**
@@ -76,6 +78,7 @@ export function ConnectWizard({
   onOpenChange,
   onConnected,
   renew = null,
+  initialApp = null,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -88,6 +91,8 @@ export function ConnectWizard({
    * the user is still pasting the new setup.
    */
   renew?: { jti: string; name: string; scope: string[] } | null;
+  /** Open on this app's setup, for a link such as `?connect=gemini`. Only an app that signs in. */
+  initialApp?: McpClientId | null;
 }) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
@@ -117,7 +122,14 @@ export function ConnectWizard({
         const response = await apiFetch('/api/v1/mcp/connect');
         if (!response.ok) throw new Error(String(response.status));
         const body = (await response.json()) as McpConnectInfo;
-        if (!cancelled) setInfo(body);
+        if (cancelled) return;
+        setInfo(body);
+        // Only once the server says it can work: otherwise the list, with the reason.
+        const linked = MCP_CLIENTS.find((c) => c.id === initialApp);
+        if (linked?.signIn !== undefined && body.signIn === true && body.serverEnabled && body.tenantEnabled) {
+          setClientId(linked.id);
+          setStep('connect');
+        }
       } catch {
         if (!cancelled) setInfoError(true);
       }
@@ -125,7 +137,7 @@ export function ConnectWizard({
     return () => {
       cancelled = true;
     };
-  }, [isOpen]);
+  }, [isOpen, initialApp]);
 
   const endpoint =
     info?.endpoint ?? (typeof window !== 'undefined' ? `${window.location.origin}/mcp` : '/mcp');
@@ -224,6 +236,11 @@ export function ConnectWizard({
 
   const chooseApp = (id: McpClientId) => {
     setClientId(id);
+    if (mcpClient(id).signIn !== undefined) {
+      // Nothing to issue: the person signs in from the app and picks the workspace there.
+      setStep('connect');
+      return;
+    }
     if (renew !== null) {
       // The access was chosen when the connection was made; renewing keeps it.
       void create(id, renew.name, renew.scope);
@@ -262,6 +279,15 @@ export function ConnectWizard({
   };
 
   const client = clientId !== null ? mcpClient(clientId) : null;
+  const signsIn = client?.signIn !== undefined;
+  const signedInTo = useSignInConnection(isOpen && step === 'connect' && signsIn ? clientId : null);
+  /** Why an app can't be picked, or null when it can. */
+  const unavailable = (c: McpClientSpec): string | null => {
+    if (c.requiresSignIn !== true) return null;
+    if (c.signIn === undefined) return t('aiPrincipals.connect.app.comingSoon', 'Coming soon');
+    if (info !== null && info.signIn !== true) return t('aiPrincipals.connect.app.signInOff', 'Sign-in is not set up on this server');
+    return null;
+  };
   const tooManyForApp =
     client !== null && previewTools !== null && recommendsToolSearch(client, previewTools.length);
   const otherLabel = t('aiPrincipals.connect.app.other', 'Another app');
@@ -305,11 +331,11 @@ export function ConnectWizard({
 
         <Stepper
           label={t('aiPrincipals.connect.steps', 'Steps to connect an AI app')}
-          current={step === 'app' ? 0 : step === 'access' ? 1 : 2}
+          current={step === 'app' ? 0 : step === 'access' || signsIn ? 1 : 2}
           stepOfLabel={(n, total) => t('aiPrincipals.connect.stepOf', 'Step {n} of {total}', { n, total })}
           steps={[
             { label: t('aiPrincipals.connect.step.app', 'App') },
-            { label: t('aiPrincipals.connect.step.access', 'What it may do') },
+            ...(signsIn ? [] : [{ label: t('aiPrincipals.connect.step.access', 'What it may do') }]),
             { label: t('aiPrincipals.connect.step.setup', 'Set up') },
           ]}
         />
@@ -318,17 +344,18 @@ export function ConnectWizard({
 
         {step === 'app' && (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {MCP_CLIENTS.map((c) => (
+            {/* A renewal replaces a key, and an app that signs in has none. */}
+            {MCP_CLIENTS.filter((c) => renew === null || c.signIn === undefined).map((c) => (
               <button
                 key={c.id}
                 type="button"
-                disabled={c.requiresSignIn === true || submitting}
+                disabled={unavailable(c) !== null || submitting || (c.signIn !== undefined && (info === null || blocked))}
                 onClick={() => chooseApp(c.id)}
                 className="flex min-h-16 flex-col items-start justify-center gap-1 rounded-lg border border-border bg-background px-3 py-2 text-start text-sm font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-background"
               >
                 <span>{c.id === 'other' ? otherLabel : c.name}</span>
-                {c.requiresSignIn === true && (
-                  <Badge variant="secondary">{t('aiPrincipals.connect.app.comingSoon', 'Coming soon')}</Badge>
+                {unavailable(c) !== null && (
+                  <Badge variant="secondary" className="whitespace-normal text-start">{unavailable(c)}</Badge>
                 )}
               </button>
             ))}
@@ -434,6 +461,19 @@ export function ConnectWizard({
           </div>
         )}
 
+        {step === 'connect' && client !== null && signsIn && (
+          <div className="space-y-5">
+            {signedInTo === null ? (
+              <>
+                <ConnectSignIn client={client} url={endpoint} />
+                <ConnectionStatus connected={false} waitedLong={false} app={appName} />
+              </>
+            ) : (
+              <SignInConnected app={appName} workspace={signedInTo.name} />
+            )}
+          </div>
+        )}
+
         {step === 'connect' && issued !== null && clientId !== null && (
           <div className="space-y-5">
             <ConnectSetup
@@ -470,9 +510,14 @@ export function ConnectWizard({
               </Button>
             </>
           )}
+          {step === 'connect' && signsIn && signedInTo === null && (
+            <Button type="button" variant="outline" onClick={() => setStep('app')}>
+              {t('aiPrincipals.connect.back', 'Back')}
+            </Button>
+          )}
           {step === 'connect' && (
-            <Button type="button" variant={connected ? 'default' : 'outline'} onClick={() => close(false)}>
-              {connected ? t('aiPrincipals.connect.done', 'Done') : t('aiPrincipals.connect.finishLater', 'Close')}
+            <Button type="button" variant={connected || signedInTo !== null ? 'default' : 'outline'} onClick={() => close(false)}>
+              {connected || signedInTo !== null ? t('aiPrincipals.connect.done', 'Done') : t('aiPrincipals.connect.finishLater', 'Close')}
             </Button>
           )}
         </DialogFooter>

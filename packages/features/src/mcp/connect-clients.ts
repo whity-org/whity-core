@@ -23,6 +23,7 @@ export type McpClientId =
   | 'windsurf'
   | 'codex'
   | 'gemini-cli'
+  | 'gemini'
   | 'n8n'
   | 'claude'
   | 'chatgpt'
@@ -113,16 +114,24 @@ export interface McpLocalSupport {
   verified: boolean
 }
 
+export interface McpSignInSetup {
+  /** The app's own page for adding a server. None of them takes the address in the link, so the person pastes it. */
+  openUrl: string
+}
+
 export interface McpClientSpec {
   id: McpClientId
   /** The product's own name. A proper noun, so it is not translated. */
   name: string
   /**
-   * Apps that connect only through sign-in (OAuth), which this server does not
-   * offer yet (WHIT-698). The consumer shows them, marked as coming, so a user
-   * looking for them learns why rather than assuming they were forgotten.
+   * Apps that connect only through sign-in (OAuth), never with a token. With
+   * {@link signIn} the consumer can walk a person through it, where the server
+   * has sign-in on. Without it the consumer shows the app marked as coming, so
+   * a user looking for it learns why rather than assuming it was forgotten.
    */
   requiresSignIn?: boolean
+  /** How a person adds this server in the app and signs in from there (WHIT-1528). */
+  signIn?: McpSignInSetup
   /** The vendor page the format was checked against. */
   docs: string
   /**
@@ -220,6 +229,16 @@ function shellArg(value: string): string {
 }
 
 export const MCP_CLIENTS: readonly McpClientSpec[] = [
+  {
+    id: 'gemini',
+    name: 'Gemini',
+    requiresSignIn: true,
+    // Checked 2026-12-05. Google's page links its "Connected Apps settings" to
+    // this address. Custom apps are added in the web app only, and then work in
+    // the phone app too.
+    docs: 'https://support.google.com/gemini/answer/17209137',
+    signIn: { openUrl: 'https://gemini.google.com/apps' },
+  },
   {
     id: 'claude-code',
     name: 'Claude Code',

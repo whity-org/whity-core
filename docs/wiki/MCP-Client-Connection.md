@@ -10,7 +10,7 @@ Related: [MCP-Server](MCP-Server.md) · [MCP-Operator-Runbook](MCP-Operator-Runb
 
 Most people should never need the rest of this page. In the admin, open **AI principals** and choose **Connect an AI app**. You need `mcp:tokens:manage`, as for issuing a token any other way.
 
-1. **Which app?** Pick yours from the gallery: Claude Code, Cursor, VS Code, Windsurf, Codex CLI, Gemini CLI, n8n, or *Another app* for anything that speaks MCP over HTTP. Claude and ChatGPT appear as *Coming with sign-in*: they connect only through OAuth, which this server does not offer yet.
+1. **Which app?** Pick yours from the gallery: Claude Code, Cursor, VS Code, Windsurf, Codex CLI, Gemini CLI, n8n, or *Another app* for anything that speaks MCP over HTTP. *Gemini* connects by signing in, with no key: see [Gemini](#gemini). Claude and ChatGPT also connect only by signing in; the guided steps for them are still to come, so they show as *Coming soon*.
 2. **What may it do?** Choose one:
    - *Everything I can do* issues the three capabilities.
    - *Read only* adds every `:read` permission.
@@ -30,6 +30,20 @@ Before any of this, the wizard checks `GET /api/mcp/connect`. If MCP is off for 
 To **renew** one of your own connections before it expires, choose **Renew** on its row. Pick the app again to get the new setup; the access stays the same. The old token keeps working until the new one first connects, and is revoked then. Renew is offered only on your own connections, because a new token is always issued to the person asking. Renewing a colleague's connection would silently move their app onto your account.
 
 The connections table shows **Last used** for every token. A call refreshes it at most once a minute.
+
+### Gemini
+
+Gemini signs in (OAuth) instead of using a token, so it needs `MCP_OAUTH_ISSUER` to be set on the server. Without it, the app shows as *Sign-in is not set up on this server*.
+
+1. In **Connected AI apps**, choose **Connect an AI app**, then **Gemini**. The link `/admin/ai-principals?connect=gemini` opens this directly.
+2. **Copy the address and open Gemini** copies the `/mcp` address and opens `https://gemini.google.com/apps`, Gemini's Connected Apps page. Google offers no link that fills in the address.
+3. There, under *Custom apps*, choose *Add a custom app*, paste the address and choose *Next*.
+4. Sign in and choose the workspace. One connection works in one workspace, as the person who signed in.
+5. The Whity page says which workspace Gemini is connected to. From then on it also works in the Gemini app on the phone: type `@` and pick Whity.
+
+Google's own rules ([help page](https://support.google.com/gemini/answer/17209137), checked 5 December 2026): a personal Google account, 18 or over, in the United States; Gemini in English; *History* on. A custom app can only be added in the web app (on a phone, in the browser).
+
+The page learns of the connection from the app's first handshake, counted for an hour per person, workspace and app (`GET /api/mcp/connect/sign-ins/{app}`). A signed-in connection has no token here, so it isn't in the connections table: disconnect it in Gemini, or in the Whity ID account.
 
 ### Where the app connects
 
@@ -76,6 +90,7 @@ The setups come from `@whity/features/mcp`, so the desktop shell or your own fro
 | Codex CLI | `~/.codex/config.toml`, `[mcp_servers.<name>]` with `http_headers` | `codex mcp add` documents only OAuth flags. |
 | Gemini CLI | `gemini mcp add --transport http --header … <name> <url>`, or `~/.gemini/settings.json` with `httpUrl` | `url` there means SSE, which is the wrong transport. |
 | n8n | MCP Client Tool: endpoint, *HTTP Streamable*, *Bearer Auth*, the token | The transport field is **unconfirmed** from n8n's own docs (they still describe SSE only). |
+| Gemini | Sign-in, from `https://gemini.google.com/apps` | Not yet confirmed with a real account: Google allows custom apps only in the United States. |
 | Claude, ChatGPT | — | Sign-in (OAuth) only. Claude's static request headers are a limited beta; ChatGPT documents no static bearer. Tracked by WHIT-698. |
 
 Where a link is unconfirmed, the wizard still offers it, but always shows the copy-paste setup underneath it.

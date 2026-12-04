@@ -41,6 +41,7 @@ final class McpProtocol
 
     public const META_VERSION      = 'io.modelcontextprotocol/protocolVersion';
     public const META_SERVER_INFO  = 'io.modelcontextprotocol/serverInfo';
+    public const META_CLIENT_INFO  = 'io.modelcontextprotocol/clientInfo';
 
     /** How long a client may reuse a list before asking again, absent change notifications. */
     public const LIST_TTL_MS     = 60_000;
