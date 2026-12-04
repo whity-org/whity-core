@@ -161,11 +161,12 @@ final class CatalogueRealEngineTest extends TestCase
     {
         $index = (string) file_get_contents(dirname(__DIR__, 3) . '/public/index.php');
         $routes = CatalogueApiSchemas::routes();
-        self::assertCount(25, $routes);
+        self::assertCount(30, $routes);
         foreach ($routes as $route) {
             $key = $route['method'] . ' ' . $route['path'];
             $permission = match (true) {
                 str_starts_with($route['path'], '/api/public/') => null,
+                str_starts_with($route['path'], '/api/catalogue/promotions') => $route['method'] === 'GET' ? 'promotions:read' : 'promotions:write',
                 $route['method'] === 'GET' => 'catalogue:read',
                 $route['path'] === '/api/catalogue/settings' => 'settings:write',
                 default => 'catalogue:write',

@@ -122,7 +122,7 @@ final class CoreToolsets
         'core.catalogue' => [
             'title'       => 'Menu and opening hours',
             'titleAr'     => 'القائمة وأوقات العمل',
-            'description' => 'What the workspace sells: prices, sections, add-ons, photos, and what is on sale or sold out; and when it is open.',
+            'description' => 'What the workspace sells: prices, sections, add-ons, photos, coupons, and what is on sale or sold out; and when it is open.',
         ],
         'core.convening' => [
             'title'       => 'Meetings',

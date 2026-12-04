@@ -1,6 +1,6 @@
-# The menu and opening hours
+# The menu, opening hours and coupons
 
-A workspace can publish what it sells: a menu with photos, sizes and add-ons, its opening hours, and a public page in its own brand. It is core and free (design section 45, MK3). A customer can read the page; ordering from it comes with MK4.
+A workspace can publish what it sells: a menu with photos, sizes and add-ons, its opening hours, a public page in its own brand, and coupons. It is core and free (design section 45, MK3). A customer can read the page; ordering from it comes with MK4.
 
 ## Listings
 
@@ -42,6 +42,29 @@ One table, `opening_hours`, holds the hours of the workspace, of a branch (organ
 - **No hours at all means always open.** A branch with none of its own has the workspace's.
 - **Time zone**: the branch's, else the workspace's.
 
+## Coupons and offers
+
+| Kind | |
+|---|---|
+| Code | Something people type, such as `WELCOME10`: 3 to 32 letters and digits, in capitals or not |
+| Automatic | Everybody gets it, without a code |
+| Free delivery | With a code or without |
+
+A code or an automatic offer takes a percentage or an amount off. Any of them can be:
+
+- for some listings or sections only; with neither chosen, for everything;
+- only from a total, only for a customer's first order, or only between two moments;
+- limited, to a number of uses by everybody together, by each customer, or both;
+- paused, and started again.
+
+**Which one counts.** On one order at most one takes money off and one pays for delivery: whichever takes most off. A typed code wins a tie. An offer never takes off more than what it is for costs.
+
+**Limits hold when many people order at once**: the promotion is locked while a use is counted. A use belongs to what was bought (an order, or a plugin's booking), so the same one never counts twice, and cancelling frees it. Who a customer is comes from their account, their contact, or a confirmed phone number or email address, which is kept only as a hash.
+
+A coupon's kind and currency never change after it is made. Removing one leaves what it already took off.
+
+These are the workspace's own. The operator's promotions on Whity's plans are another list (`/api/promotions`, `plans:manage`); both use the same rules for when one counts (`PromotionRules`).
+
 ## The public page
 
 `/menu/<@handle>` shows what is live and sold out, by section, with the workspace's name, logo and colour, whether it is open now and when it opens next. It needs no sign-in. It is **off** until somebody with `settings:write` turns on `catalogue.menu_page_enabled`, and the workspace needs an @handle. Turned off, unknown and suspended workspaces all answer the same 404.
@@ -55,6 +78,13 @@ One table, `opening_hours`, holds the hours of the workspace, of a branch (organ
 
 Migration 409 gave them to every role that already read or changed the inventory.
 
+| | |
+|---|---|
+| `promotions:read` | See coupons and offers, and how much they were used |
+| `promotions:write` | Make and change them |
+
+Migration 410 gave them to every role with `catalogue:read` and `catalogue:write`.
+
 ## API
 
 | Method and path | |
@@ -66,11 +96,12 @@ Migration 409 gave them to every role that already read or changed the inventory
 | `POST`, `PATCH`, `DELETE /api/v1/catalogue/listings/{id}/photos[/{photo_id}]` | |
 | `/api/v1/catalogue/categories`, `/api/v1/catalogue/addon-groups` | List, add, change, delete |
 | `GET`, `PATCH /api/v1/catalogue/settings` | The public page's switch and link, the currency, plugins' pricing rules, the states |
+| `GET`, `POST /api/v1/catalogue/promotions`, and `GET`, `PATCH`, `DELETE` on one | Coupons and offers |
 | `GET`, `PUT /api/v1/opening-hours/{type}/{id}` | `workspace/0`, `ou/12`, `listing/7`. `PUT` replaces the whole set |
 | `GET /api/v1/public/menu/{workspace}` | No sign-in; `{workspace}` is its @handle, without the @ |
 
-Agents reach the same through the `core.catalogue` toolset, and API keys through the scope area `catalogue`.
+Agents reach the same through the `core.catalogue` toolset, and API keys through the scope areas `catalogue` and `promotions`.
 
 ## For plugins
 
-`Catalogue\Listings`, `Hours\OpeningHours`, pricing rules, events and states: [Plugin-Development](Plugin-Development.md), steps 12m and 12n.
+`Catalogue\Listings`, `Hours\OpeningHours`, `Promotions\Promotions`, pricing rules, conditions, events and states: [Plugin-Development](Plugin-Development.md), steps 12m to 12o.

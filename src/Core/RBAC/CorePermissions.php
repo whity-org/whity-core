@@ -552,6 +552,10 @@ final class CorePermissions
     // settings:write, as the booking page is.
     public const CATALOGUE_READ = 'catalogue:read';
     public const CATALOGUE_WRITE = 'catalogue:write';
+    // Coupons and offers on it (migration 410, §6.2). The operator's own
+    // promotions on plans are plans:manage.
+    public const PROMOTIONS_READ = 'promotions:read';
+    public const PROMOTIONS_WRITE = 'promotions:write';
     // Time log (WHIT-1466, design section 44 §6, PQ.10).
     public const TIME_LOG = 'time:log';
     public const TIME_READ_ALL = 'time:read:all';
@@ -770,6 +774,8 @@ final class CorePermissions
             self::LEADS_WRITE,
             self::CATALOGUE_READ,
             self::CATALOGUE_WRITE,
+            self::PROMOTIONS_READ,
+            self::PROMOTIONS_WRITE,
             self::TIME_LOG,
             self::TIME_READ_ALL,
             self::PROPOSALS_READ,

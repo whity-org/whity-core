@@ -6483,6 +6483,15 @@ $customFieldRecordTypes->register(new \Whity\Core\CustomFields\CustomFieldRecord
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
 ));
+$cataloguePromotions = new \Whity\Core\Catalogue\Promotions($inventoryDb, $catalogueListings, $catalogueCategories, $inventoryItems->currencyFor(...), $pluginLoader->getPromotionConditions(...));
+\Whity\register_service(\Whity\Core\Catalogue\Promotions::class, $cataloguePromotions); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Promotions\Promotions::class, new \Whity\Core\Catalogue\HostPromotions($cataloguePromotions)); // @phpstan-ignore-line
+$cataloguePromotionsHandler = new \Whity\Api\CataloguePromotionsApiHandler($cataloguePromotions);
+$router->register('GET',    '/api/catalogue/promotions',                                  [$cataloguePromotionsHandler, 'list'],   null, null, CorePermissions::PROMOTIONS_READ);
+$router->register('POST',   '/api/catalogue/promotions',                                  [$cataloguePromotionsHandler, 'create'], null, null, CorePermissions::PROMOTIONS_WRITE);
+$router->register('GET',    '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'show'],   null, null, CorePermissions::PROMOTIONS_READ);
+$router->register('PATCH',  '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'update'], null, null, CorePermissions::PROMOTIONS_WRITE);
+$router->register('DELETE', '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'delete'], null, null, CorePermissions::PROMOTIONS_WRITE);
 $catalogueHandler = new \Whity\Api\CatalogueApiHandler(
     $catalogueListings,
     $catalogueCategories,

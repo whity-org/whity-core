@@ -23,6 +23,7 @@ final class CatalogueApiSchemas
         $section = self::data(SchemaBuilder::ref('CatalogueSection'));
         $group = self::data(SchemaBuilder::ref('CatalogueAddonGroup'));
         $hours = self::data(SchemaBuilder::ref('OpeningHours'));
+        $promotion = self::data(SchemaBuilder::ref('CataloguePromotion'));
         $notFound = [404 => self::error('Not found')];
         $bad = [422 => self::error('A value that doesn\'t look right')];
         $deleted = [200 => self::json('Gone', self::data(self::object(['deleted' => self::bool()], ['deleted'])))];
@@ -167,6 +168,42 @@ final class CatalogueApiSchemas
                 'request' => 'CatalogueSettingsRequest',
                 'responses' => [200 => self::json('The settings', self::data(SchemaBuilder::ref('CatalogueSettings')))] + $bad + self::auth(),
             ]),
+            self::route('GET', '/api/catalogue/promotions', 'promotions:read', [
+                'summary' => 'List coupons and offers',
+                'description' => 'Newest first, each with how often it was used and how much it took off. `conditions` are what plugins add that a promotion may ask for.',
+                'tags' => $tags,
+                'parameters' => [self::param('page', 'integer', 'From 1.'), self::param('per_page', 'integer', '50 by default, up to 200.')],
+                'responses' => [200 => self::json('The promotions', self::object([
+                    'data' => self::listOf('CataloguePromotion'),
+                    'conditions' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']]], ['key', 'label'])],
+                    'pagination' => SchemaBuilder::ref('Pagination'),
+                ], ['data', 'conditions', 'pagination']))] + self::auth(),
+            ]),
+            self::route('POST', '/api/catalogue/promotions', 'promotions:write', [
+                'summary' => 'Make a coupon or an offer',
+                'description' => 'A `code` people type, an `automatic` offer everybody gets, or `free_delivery` with a code or without. On one order at most one takes money off and one pays for delivery: whichever takes most off.',
+                'tags' => $tags,
+                'request' => 'CataloguePromotionRequest',
+                'responses' => [201 => self::json('The promotion', $promotion)] + $bad + self::auth(),
+            ]),
+            self::route('GET', '/api/catalogue/promotions/{id:\d+}', 'promotions:read', [
+                'summary' => 'Get a coupon or offer',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The promotion', $promotion)] + $notFound + self::auth(),
+            ]),
+            self::route('PATCH', '/api/catalogue/promotions/{id:\d+}', 'promotions:write', [
+                'summary' => 'Change a coupon or offer',
+                'description' => 'Fields left out keep their value. Its kind and currency never change, and what was already taken off stays.',
+                'tags' => $tags,
+                'request' => 'CataloguePromotionUpdateRequest',
+                'responses' => [200 => self::json('The promotion', $promotion)] + $bad + $notFound + self::auth(),
+            ]),
+            self::route('DELETE', '/api/catalogue/promotions/{id:\d+}', 'promotions:write', [
+                'summary' => 'Remove a coupon or offer',
+                'description' => 'What was already taken off stays. To stop it for a while, pause it instead.',
+                'tags' => $tags,
+                'responses' => $deleted + $notFound + self::auth(),
+            ]),
             self::route('GET', '/api/opening-hours/{type:[a-z_]+}/{id:\d+}', 'catalogue:read', [
                 'summary' => 'Opening hours',
                 'description' => 'Of the `workspace` (id 0), a branch (`ou`) or something sold (`listing`): its `own`, and the ones `in_force`, which for a branch with none are the workspace\'s. With no hours at all it is always open.',
@@ -226,6 +263,21 @@ final class CatalogueApiSchemas
         $variants = ['type' => 'array', 'items' => self::object([
             'id' => self::int(), 'options' => $text, 'price_minor' => $price('For one.'),
         ], ['id', 'options', 'price_minor']), 'description' => 'What a customer picks from, when there is more than one.'];
+        $promotionFields = [
+            'code' => self::str(true) + ['description' => 'What people type: 3 to 32 letters and digits, kept in capitals.'],
+            'percent_bp' => self::int(true) + ['minimum' => 1, 'maximum' => 10000, 'description' => 'What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`.'],
+            'amount_minor' => self::int(true) + ['minimum' => 1, 'description' => 'What comes off, in the currency\'s smallest unit. Never more than the order costs.'],
+            'listing_ids' => ['type' => 'array', 'items' => self::int(), 'description' => 'Only for these, or anything in `category_ids`. Both empty: everything.'],
+            'category_ids' => ['type' => 'array', 'items' => self::int(), 'description' => 'Only for these sections of the menu.'],
+            'first_order' => self::bool() + ['description' => 'Only for a customer\'s first order.'],
+            'conditions' => ['type' => 'array', 'items' => self::str(), 'description' => 'Keys of plugins\' conditions that must all hold.'],
+            'min_subtotal_minor' => self::int(true) + ['minimum' => 1, 'description' => 'The least the order comes to, without delivery.'],
+            'starts_at' => self::str(true) + ['format' => 'date-time', 'description' => 'From when, with its offset; null for right away.'],
+            'ends_at' => self::str(true) + ['format' => 'date-time', 'description' => 'The first moment it no longer counts.'],
+            'max_uses' => self::int(true) + ['minimum' => 1, 'description' => 'By everybody together; null for no limit.'],
+            'max_per_customer' => self::int(true) + ['minimum' => 1, 'description' => 'By each customer; null for no limit.'],
+            'paused' => self::bool() + ['description' => 'True to stop it for now; nobody gets it until it is false again.'],
+        ];
         $unit = self::object(['code' => self::str(), 'name' => $text, 'decimals' => self::int()], ['code', 'name', 'decimals']);
         $media = ['type' => 'array', 'items' => self::object(['id' => self::int(), 'alt' => $text + ['nullable' => true]], ['id', 'alt'])];
         $listingFields = [
@@ -302,6 +354,22 @@ final class CatalogueApiSchemas
             ], [...array_keys($groupOut), 'currency', 'choices', 'used_by']),
             'CatalogueAddonGroupRequest' => self::object($groupFields, ['name', 'choices']),
             'CatalogueAddonGroupUpdateRequest' => self::object($groupFields, []),
+            'CataloguePromotion' => self::object([
+                'id' => self::int(),
+                'kind' => self::str() + ['enum' => ['code', 'automatic', 'free_delivery']],
+                'state' => self::str() + ['enum' => ['running', 'scheduled', 'paused', 'used_up', 'ended']],
+                'currency' => self::str(),
+                'used_count' => self::int(),
+                'discounted_minor' => self::int() + ['description' => 'What it took off so far.'],
+                'created_at' => self::str(),
+                'updated_at' => self::str(),
+                'name' => $text,
+            ] + $promotionFields, ['id', 'kind', 'state', 'currency', 'used_count', 'discounted_minor', 'created_at', 'updated_at', 'name', ...array_keys($promotionFields)]),
+            'CataloguePromotionRequest' => self::object([
+                'kind' => self::str() + ['enum' => ['code', 'automatic', 'free_delivery'], 'description' => 'code: people type it. automatic: everybody gets it. free_delivery: with a code or without.'],
+                'name' => $textIn('What you call it, such as Welcome.'),
+            ] + $promotionFields, ['kind', 'name']),
+            'CataloguePromotionUpdateRequest' => self::object(['name' => $textIn('What you call it.')] + $promotionFields, []),
             'CatalogueSettings' => self::object([
                 'menu_page_enabled' => self::bool() + ['description' => 'Whether anyone can read the menu at /menu/ and the workspace\'s handle.'],
                 'menu_page_url' => self::str(true) + ['description' => 'The address to give customers; null when the workspace has no handle.'],
