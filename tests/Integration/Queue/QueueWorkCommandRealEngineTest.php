@@ -101,6 +101,41 @@ final class QueueWorkCommandRealEngineTest extends TestCase
         self::assertSame(1, $handler->runs, 'recycled after the first job: the connection is as old as allowed');
     }
 
+    /** WHIT-1505: webhooks go out when no job is waiting, and a job never waits for all of them. */
+    public function testWebhooksAreSentWhenNoJobIsWaiting(): void
+    {
+        $order = [];
+        $this->registry->register('job', new class (static function () use (&$order): void {
+            $order[] = 'job';
+        }) implements JobInterface {
+            public function __construct(private readonly \Closure $ran)
+            {
+            }
+
+            public function handle(array $payload): array
+            {
+                ($this->ran)();
+
+                return [];
+            }
+        });
+        $this->repo->enqueue(self::TENANT, 'job', []);
+        $command = new QueueWorkCommand(new JobRunner($this->repo, $this->registry), $this->repo, null, static function (int $seconds): void {}, function () use (&$order): bool {
+            if (count($order) > 3) {
+                return false;
+            }
+            $order[] = 'webhook';
+            if (count($order) === 2) {
+                $this->repo->enqueue(self::TENANT, 'job', []);
+            }
+
+            return true;
+        });
+
+        self::assertSame(0, $command->execute(['--once', '--memory=0']));
+        self::assertSame(['job', 'webhook', 'job', 'webhook'], $order);
+    }
+
     public function testEmptyQueueOnceReturnsImmediately(): void
     {
         $handler = $this->countingHandler();

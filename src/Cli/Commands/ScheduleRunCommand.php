@@ -302,6 +302,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1505: what webhooks were sent more than 30 days ago, once a day.
+        if ($now->format('H:i') === '03:30') {
+            $this->queue->dispatch(\Whity\Core\Webhooks\WebhooksPruneJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'webhooks-prune-' . $now->format('Ymd'),
+            ]);
+        }
+
         // WHIT-1417 (AP.14): booking reminders the queue lost, every five
         // minutes; each reminder is claimed when sent, so it goes out once.
         if ((int) $now->format('i') % 5 === 0) {

@@ -34,6 +34,7 @@ final class AuditPresenter
         'tenant' => ['audit.target.workspace', 'a workspace'],
         'agent' => ['audit.target.agent', 'an agent'],
         'api_key' => ['audit.target.api_key', 'an API key'],
+        'webhook' => ['audit.target.webhook', 'a webhook'],
     ];
 
     public function __construct(

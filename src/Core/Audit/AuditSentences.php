@@ -171,12 +171,19 @@ final class AuditSentences
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
      *   audit.sentence.user_membership_removed = {actor} removed {target} from the workspace
      *   audit.sentence.user_updated = {actor} changed {target}
+     *   audit.sentence.webhook_changed = {actor} changed webhook {target}
+     *   audit.sentence.webhook_created = {actor} made webhook {target}
+     *   audit.sentence.webhook_deleted = {actor} deleted webhook {target}
+     *   audit.sentence.webhook_paused = {actor} paused webhook {target}
+     *   audit.sentence.webhook_resumed = {actor} resumed webhook {target}
+     *   audit.sentence.webhook_secret_replaced = {actor} replaced the secret of webhook {target}
      *   audit.target.api_key = an API key
      *   audit.target.agent = an agent
      *   audit.target.person = a person
      *   audit.target.record = a record
      *   audit.target.role = a role
      *   audit.target.unit = a unit
+     *   audit.target.webhook = a webhook
      *   audit.target.workspace = a workspace
      *
      * @var array<string, string>
@@ -317,6 +324,12 @@ final class AuditSentences
         'user.membership.removed' => '{actor} removed {target} from the workspace',
         'user.updated' => '{actor} changed {target}',
         'user_group.deleted' => '{actor} deleted a group',
+        'webhook.changed' => '{actor} changed webhook {target}',
+        'webhook.created' => '{actor} made webhook {target}',
+        'webhook.deleted' => '{actor} deleted webhook {target}',
+        'webhook.paused' => '{actor} paused webhook {target}',
+        'webhook.resumed' => '{actor} resumed webhook {target}',
+        'webhook.secret_replaced' => '{actor} replaced the secret of webhook {target}',
     ];
 
     /**
@@ -326,7 +339,7 @@ final class AuditSentences
      * @var array<string, list<string>>
      */
     private const AREA_PREFIXES = [
-        'security' => ['auth.', 'security.', 'email.verification.', 'profile_email.', 'api_key.'],
+        'security' => ['auth.', 'security.', 'email.verification.', 'profile_email.', 'api_key.', 'webhook.'],
         'people' => ['tenant.invitation.', 'user.', 'user_group.', 'role.', 'ou.', 'delegation.', 'relation.'],
         'documents' => ['documents.', 'document.', 'data_type.', 'forms.', 'form.', 'route.'],
         'agents' => ['agent.', 'mcp.'],

@@ -198,6 +198,7 @@ final class CorePermissionDescriptions
         CorePermissions::FEED_USE                     => 'Connect reporting tools such as Power BI or Excel',
         CorePermissions::API_KEYS_USE                 => 'Make API keys that act as yourself',
         CorePermissions::API_KEYS_MANAGE              => 'Make keys for service accounts, and see and revoke every key',
+        CorePermissions::WEBHOOKS_MANAGE              => 'Choose which other programs Whity tells when something happens',
         CorePermissions::EXPENSES_SUBMIT              => 'Claim back money spent for the workspace',
         CorePermissions::FIELDS_MANAGE                => 'Add, change and archive the workspace\'s own fields on its records',
         CorePermissions::TASKS_READ                   => 'See tasks and boards in the workspace\'s Taskaat',

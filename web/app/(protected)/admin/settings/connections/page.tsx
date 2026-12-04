@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { API_KEYS_USE, FEED_USE } from '@/lib/capabilities';
+import { API_KEYS_USE, FEED_USE, WEBHOOKS_MANAGE } from '@/lib/capabilities';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -17,12 +17,14 @@ import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { NewApiKeySheet } from './new-api-key-sheet';
+import { WebhooksSection } from './webhooks-section';
 import { KeyStatus, keyExpiry, keyLastUsed, scopesText, type ApiKey, type ConnectionsOverview } from './connections-shared';
 
 /**
  * Settings › Connections (WHIT-1497, design section 46 §9): how other programs
- * reach this workspace. Today that is API keys, and the data feed ("Connect a
- * tool") for people who may use it.
+ * reach this workspace: API keys, the webhooks that tell them what happens here
+ * (WHIT-1505), and the data feed ("Connect a tool"), each for the people who may
+ * use it.
  *
  * A list page (section 21) with New key as its main button. A person sees their
  * own keys; someone who manages keys sees every key, service accounts' too.
@@ -36,20 +38,24 @@ export default function ConnectionsPage() {
   const [creating, setCreating] = useState(false);
   const loadFailed = t('connections.loadFailed', 'Connections could not be loaded. Reload the page to try again.');
 
-  const overview = useFetch<ConnectionsOverview>(async () => {
+  const usesKeys = has(API_KEYS_USE);
+
+  const overview = useFetch<ConnectionsOverview | null>(async () => {
+    if (!usesKeys) return null;
     const response = await apiFetch('/api/v1/connections');
     if (!response.ok) throw new Error(loadFailed);
     return ((await response.json()) as { data: ConnectionsOverview }).data;
-  }, []);
-  const keys = useFetch<{ keys: ApiKey[]; all: boolean }>(async () => {
+  }, [usesKeys]);
+  const keys = useFetch<{ keys: ApiKey[]; all: boolean } | null>(async () => {
+    if (!usesKeys) return null;
     const response = await apiFetch('/api/v1/connections/keys');
     if (!response.ok) throw new Error(loadFailed);
     const body = (await response.json()) as { data: ApiKey[]; meta: { all: boolean } };
     return { keys: body.data, all: body.meta.all };
-  }, []);
+  }, [usesKeys]);
 
-  if (!capabilitiesLoading && !has(API_KEYS_USE)) {
-    return <AccessDenied description={t('connections.accessDenied', 'You need permission to use API keys to open this page. An owner can give it to you.')} />;
+  if (!capabilitiesLoading && !usesKeys && !has(WEBHOOKS_MANAGE)) {
+    return <AccessDenied description={t('connections.accessDenied.page', 'You need permission to use API keys or manage webhooks to open this page. An owner can give it to you.')} />;
   }
 
   const list = keys.data?.keys ?? [];
@@ -76,97 +82,101 @@ export default function ConnectionsPage() {
         </Alert>
       )}
 
-      <section aria-labelledby="api-keys-title" className="space-y-4">
-        <div className="space-y-1">
-          <h2 id="api-keys-title" className="text-lg font-semibold">{t('connections.keys.title', 'API keys')}</h2>
-          <p className="text-sm text-muted-foreground">
-            {t('connections.keys.description', 'A program signs in with a key instead of a password. Each key does only what you choose, and you can revoke it at any time.')}
-          </p>
-        </div>
-
-        {keys.data === null && !error ? (
-          <div className="space-y-3" data-testid="api-keys-loading">
-            {[0, 1].map((i) => (
-              <div key={i} className="h-12 animate-pulse rounded-lg bg-muted/40" />
-            ))}
+      {(usesKeys || capabilitiesLoading) && (
+        <section aria-labelledby="api-keys-title" className="space-y-4">
+          <div className="space-y-1">
+            <h2 id="api-keys-title" className="text-lg font-semibold">{t('connections.keys.title', 'API keys')}</h2>
+            <p className="text-sm text-muted-foreground">
+              {t('connections.keys.description', 'A program signs in with a key instead of a password. Each key does only what you choose, and you can revoke it at any time.')}
+            </p>
           </div>
-        ) : keys.data === null ? null : list.length === 0 ? (
-          <EmptyState
-            icon={<Icon name="key" size={24} />}
-            title={t('connections.empty.title', 'No keys yet')}
-            description={t('connections.empty.description', 'Make a key for the program you want to connect. You choose what it may read and change.')}
-            action={newKey || undefined}
-            data-testid="api-keys-empty"
-          />
-        ) : (
-          <>
-            {/* Computer: a table (A.1–A.3, rows 48px). */}
-            <div className="hidden overflow-x-auto rounded-lg border border-border sm:block" data-testid="api-keys-table">
-              <table className="w-full text-sm">
-                <thead className="bg-muted text-xs text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.name', 'Name')}</th>
-                    {keys.data.all && <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.actsAs', 'Works as')}</th>}
-                    <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.scopes', 'What it’s for')}</th>
-                    <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.expires', 'Expires')}</th>
-                    <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.lastUsed', 'Last used')}</th>
-                    <th scope="col" className="px-4 py-2.5 text-end font-medium">{t('connections.col.today', 'Calls today')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {list.map((key) => (
-                    <tr key={key.id} className="h-12">
-                      <td className="px-4 py-2">
-                        <span className="inline-flex flex-wrap items-center gap-2">
-                          <Link href={`/admin/settings/connections/keys/${key.id}`} className="font-medium text-primary hover:underline">
-                            {key.name}
-                          </Link>
-                          <KeyStatus status={key.status} t={t} />
-                        </span>
-                      </td>
-                      {keys.data?.all && (
-                        <td className="px-4 py-2"><ActsAs apiKey={key} /></td>
-                      )}
-                      <td className="px-4 py-2">{scopesText(key.scopes, areas, language, t)}</td>
-                      <td className="px-4 py-2 whitespace-nowrap">{keyExpiry(key, t, dates)}</td>
-                      <td className="px-4 py-2 whitespace-nowrap">{keyLastUsed(key, t, dates)}</td>
-                      <td className="px-4 py-2 text-end font-mono"><span dir="ltr">{key.calls_today ?? 0}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
 
-            {/* Phone: rows (PW.1, section 26). */}
-            <ul className="divide-y divide-border rounded-lg border border-border sm:hidden" data-testid="api-keys-rows">
-              {list.map((key) => (
-                <li key={key.id}>
-                  <Link href={`/admin/settings/connections/keys/${key.id}`} className="flex min-h-12 items-center gap-3 px-4 py-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-2 text-base font-medium">
-                        <span className="truncate">{key.name}</span>
-                        <KeyStatus status={key.status} t={t} />
-                      </p>
-                      <p className="truncate text-sm text-muted-foreground">{scopesText(key.scopes, areas, language, t)}</p>
-                      <p className="truncate text-sm text-muted-foreground">{keyLastUsed(key, t, dates)}</p>
-                    </div>
-                    <Icon name="chevron-right" size={18} className="text-muted-foreground" />
-                  </Link>
-                </li>
+          {keys.data === null && !error ? (
+            <div className="space-y-3" data-testid="api-keys-loading">
+              {[0, 1].map((i) => (
+                <div key={i} className="h-12 animate-pulse rounded-lg bg-muted/40" />
               ))}
-            </ul>
-          </>
-        )}
+            </div>
+          ) : keys.data === null ? null : list.length === 0 ? (
+            <EmptyState
+              icon={<Icon name="key" size={24} />}
+              title={t('connections.empty.title', 'No keys yet')}
+              description={t('connections.empty.description', 'Make a key for the program you want to connect. You choose what it may read and change.')}
+              action={newKey || undefined}
+              data-testid="api-keys-empty"
+            />
+          ) : (
+            <>
+              {/* Computer: a table (A.1–A.3, rows 48px). */}
+              <div className="hidden overflow-x-auto rounded-lg border border-border sm:block" data-testid="api-keys-table">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted text-xs text-muted-foreground">
+                    <tr>
+                      <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.name', 'Name')}</th>
+                      {keys.data.all && <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.actsAs', 'Works as')}</th>}
+                      <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.scopes', 'What it’s for')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.expires', 'Expires')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('connections.col.lastUsed', 'Last used')}</th>
+                      <th scope="col" className="px-4 py-2.5 text-end font-medium">{t('connections.col.today', 'Calls today')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {list.map((key) => (
+                      <tr key={key.id} className="h-12">
+                        <td className="px-4 py-2">
+                          <span className="inline-flex flex-wrap items-center gap-2">
+                            <Link href={`/admin/settings/connections/keys/${key.id}`} className="font-medium text-primary hover:underline">
+                              {key.name}
+                            </Link>
+                            <KeyStatus status={key.status} t={t} />
+                          </span>
+                        </td>
+                        {keys.data?.all && (
+                          <td className="px-4 py-2"><ActsAs apiKey={key} /></td>
+                        )}
+                        <td className="px-4 py-2">{scopesText(key.scopes, areas, language, t)}</td>
+                        <td className="px-4 py-2 whitespace-nowrap">{keyExpiry(key, t, dates)}</td>
+                        <td className="px-4 py-2 whitespace-nowrap">{keyLastUsed(key, t, dates)}</td>
+                        <td className="px-4 py-2 text-end font-mono"><span dir="ltr">{key.calls_today ?? 0}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
-        {overview.data !== null && (
-          <CopyBlock
-            caption={t('connections.address', 'Address for programs')}
-            value={overview.data.address}
-            copyLabel={t('connections.copy', 'Copy')}
-            copiedLabel={t('connections.copied', 'Copied')}
-          />
-        )}
-      </section>
+              {/* Phone: rows (PW.1, section 26). */}
+              <ul className="divide-y divide-border rounded-lg border border-border sm:hidden" data-testid="api-keys-rows">
+                {list.map((key) => (
+                  <li key={key.id}>
+                    <Link href={`/admin/settings/connections/keys/${key.id}`} className="flex min-h-12 items-center gap-3 px-4 py-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 text-base font-medium">
+                          <span className="truncate">{key.name}</span>
+                          <KeyStatus status={key.status} t={t} />
+                        </p>
+                        <p className="truncate text-sm text-muted-foreground">{scopesText(key.scopes, areas, language, t)}</p>
+                        <p className="truncate text-sm text-muted-foreground">{keyLastUsed(key, t, dates)}</p>
+                      </div>
+                      <Icon name="chevron-right" size={18} className="text-muted-foreground" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {overview.data !== null && (
+            <CopyBlock
+              caption={t('connections.address', 'Address for programs')}
+              value={overview.data.address}
+              copyLabel={t('connections.copy', 'Copy')}
+              copiedLabel={t('connections.copied', 'Copied')}
+            />
+          )}
+        </section>
+      )}
+
+      {has(WEBHOOKS_MANAGE) && <WebhooksSection main={!usesKeys} />}
 
       {has(FEED_USE) && (
         <section aria-labelledby="connect-tool-title" className="space-y-4">

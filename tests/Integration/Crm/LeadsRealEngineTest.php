@@ -43,6 +43,9 @@ final class LeadsRealEngineTest extends TestCase
     /** @var list<array{string, array<string, mixed>}> */
     private array $events = [];
 
+    /** @var list<array{0: string, 1: int}> */
+    private array $contactsTold = [];
+
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make(true);
@@ -69,6 +72,13 @@ final class LeadsRealEngineTest extends TestCase
         foreach ([Events::CRM_LEAD_CREATED, Events::CRM_LEAD_CONVERTED, Events::CRM_LEAD_DISQUALIFIED] as $event) {
             $this->hooks->listen($event, function (array $data) use ($event): array {
                 $this->events[] = [$event, $data];
+
+                return $data;
+            });
+        }
+        foreach ([Events::CONTACTS_CONTACT_CREATED, Events::CONTACTS_CONTACT_UPDATED] as $event) {
+            $this->hooks->listen($event, function (array $data) use ($event): array {
+                $this->contactsTold[] = [$event, $data['contact_id']];
 
                 return $data;
             });
@@ -167,6 +177,8 @@ final class LeadsRealEngineTest extends TestCase
         self::assertSame($result['company_id'], (int) $person['company_id']);
         self::assertSame('Example Roastery', $this->contact((int) $result['company_id'])['name']);
 
+        self::assertSame([[Events::CONTACTS_CONTACT_CREATED, $result['company_id']], [Events::CONTACTS_CONTACT_CREATED, $result['contact_id']]], $this->contactsTold);
+
         $deal = $this->deals->get(1, DealViewer::everyone(), (int) $result['deal_id']);
         self::assertSame('Weekly pastries', $deal['title']);
         self::assertSame(50000, $deal['value_minor']);
@@ -201,6 +213,7 @@ final class LeadsRealEngineTest extends TestCase
         self::assertNull($result['deal_id']);
         self::assertSame(41, (int) $this->contact(42)['company_id'], 'Awss now works there');
         self::assertSame(3, (int) $this->scalar('SELECT COUNT(*) FROM contacts'), 'no new contacts');
+        self::assertSame([[Events::CONTACTS_CONTACT_UPDATED, 42]], $this->contactsTold);
     }
 
     public function testAPluginCanRefuseAConversion(): void

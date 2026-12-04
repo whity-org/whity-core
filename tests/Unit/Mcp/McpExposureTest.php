@@ -59,6 +59,11 @@ final class McpExposureTest extends TestCase
             'GET /api/public/forms/{slug}',
             'POST /api/public/chat-webhooks/{secret}',
             'GET /api/health',
+            // WHIT-1505: agents look at a webhook's state and log, and change nothing.
+            'POST /api/connections/webhooks',
+            'PATCH /api/connections/webhooks/{id:\d+}',
+            'POST /api/connections/webhooks/{id:\d+}/secret',
+            'POST /api/connections/webhooks/{id:\d+}/test',
             // WHIT-802: the authorization server's workspace lookup.
             'GET /api/oauth/workspaces',
         ] as $hidden) {
@@ -73,6 +78,8 @@ final class McpExposureTest extends TestCase
             'POST /api/data-types/{type}/{id}/trash',
             'POST /api/documents/{id:\d+}/routes/{routeId:\d+}/actions',
             'GET /api/users',
+            'GET /api/connections/webhooks',
+            'GET /api/connections/webhooks/{id:\d+}/deliveries',
         ] as $shown) {
             self::assertTrue($exposed[$shown] ?? false, "should be offered to agents: {$shown}");
         }

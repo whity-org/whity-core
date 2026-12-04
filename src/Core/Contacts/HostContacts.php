@@ -121,7 +121,7 @@ final class HostContacts implements Contacts
     {
         $can = $this->writer($tenantId, $actingProfileId);
         try {
-            return Contact::fromArray($this->contacts->update($tenantId, $contactId, $changes, $can));
+            return Contact::fromArray($this->contacts->update($tenantId, $contactId, $changes, $can, $actingProfileId));
         } catch (ContactRejectedException $e) {
             throw self::rejected($e);
         }

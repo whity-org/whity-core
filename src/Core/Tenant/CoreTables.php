@@ -172,6 +172,9 @@ final class CoreTables
         // API keys (WHIT-1497, design section 46 §3).
         'api_keys' => '393_create_api_keys.php',
         'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
+        // Outgoing webhooks (WHIT-1505, design section 46 §4).
+        'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
         'inv_categories' => '317_create_inventory_items.php',

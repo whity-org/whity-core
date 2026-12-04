@@ -305,6 +305,12 @@ final class CoreJobs
             $registry->register(\Whity\Core\Audit\AuditSealJob::NAME, new \Whity\Core\Audit\AuditSealJob(new \Whity\Core\Audit\AuditSeals($pdo)), false);
             // WHIT-931: MCP idempotency keys older than a day. Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Mcp\Tools\McpCallKeysPruneJob::NAME, new \Whity\Mcp\Tools\McpCallKeysPruneJob(new \Whity\Mcp\Tools\McpCallKeys($pdo)), false);
+            // WHIT-1505: the log of outgoing webhooks, kept 30 days. Internal: the scheduler queues it daily.
+            $registry->register(
+                \Whity\Core\Webhooks\WebhooksPruneJob::NAME,
+                new \Whity\Core\Webhooks\WebhooksPruneJob(new \Whity\Core\Webhooks\WebhookStore($pdo, static fn (): \Whity\Core\Security\EncryptedSecretStore => \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV))),
+                false
+            );
             // Section 33 §5: every workspace's snapshot meters into the usage ledger. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Usage\UsageSnapshotJob::NAME, new \Whity\Core\Usage\UsageSnapshotJob($pdo, \Whity\Core\Usage\UsageSnapshots::forDatabase($pdo)), false);
             // ADR 0018: reminders before events and meetings, through the same

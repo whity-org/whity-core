@@ -603,6 +603,22 @@
     "en": "Find people and agents to mention",
     "ar": "البحث عن أشخاص ووكلاء للإشارة إليهم"
   },
+  "get_api_connections_webhooks": {
+    "en": "List the webhooks",
+    "ar": "عرض خطافات الويب"
+  },
+  "get_api_connections_webhooks_events": {
+    "en": "List what a webhook can be told about",
+    "ar": "عرض ما يمكن إبلاغ خطاف الويب به"
+  },
+  "get_api_connections_webhooks_id": {
+    "en": "Get a webhook and what it was sent lately",
+    "ar": "عرض خطاف ويب وآخر ما أُرسل إليه"
+  },
+  "get_api_connections_webhooks_id_deliveries": {
+    "en": "List what a webhook was sent",
+    "ar": "عرض ما أُرسل إلى خطاف ويب"
+  },
   "get_api_contacts": {
     "en": "List customers and suppliers",
     "ar": "عرض العملاء والموردين"

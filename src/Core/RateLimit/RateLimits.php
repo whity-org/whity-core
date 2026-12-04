@@ -307,6 +307,12 @@ final class RateLimits
         return RateLimitRule::keyed('public_signup.info', 120, self::HOUR);
     }
 
+    /** Tests and second sends a person asks for on one outgoing webhook (WHIT-1505). */
+    public static function webhookByHand(): RateLimitRule
+    {
+        return RateLimitRule::keyed('webhook.by_hand', 20, self::MINUTE);
+    }
+
     /** Asking to sign up, per address. */
     public static function publicSignupRequestPerAddress(): RateLimitRule
     {

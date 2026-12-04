@@ -457,6 +457,8 @@
         "news.again": "إعادة المحاولة",
         "news.billPaid": "دُفعت فاتورة مورّد",
         "news.billRecorded": "سُجّلت فاتورة مورّد",
+        "news.contactCreated": "جهة اتصال جديدة",
+        "news.contactUpdated": "تغيّرت جهة اتصال",
         "news.dealCreated": "صفقة جديدة",
         "news.dealLost": "خسارة صفقة",
         "news.dealWon": "الفوز بصفقة",

@@ -94,7 +94,7 @@ final class SettingsApiHandler
      * list (not hook/plugin-extensible like the sidebar), so it lives here
      * rather than behind the `navigation.register` hook.
      *
-     * @var list<array{id: string, href: string, label: string, requiredPermission?: string, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool}>
+     * @var list<array{id: string, href: string, label: string, requiredPermission?: string, orPermission?: string, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool}>
      */
     /**
      * Key prefix for a tab's name. The id completes it.
@@ -194,7 +194,7 @@ final class SettingsApiHandler
         // Settings › Connections (WHIT-1497, design section 46 §9): API keys, and the
         // way to Connect a tool below, which keeps a row of its own only for people
         // who cannot open this one.
-        ['id' => 'connections', 'href' => '/admin/settings/connections', 'label' => 'Connections', 'requiredPermission' => CorePermissions::API_KEYS_USE, 'workspaceOnly' => true],
+        ['id' => 'connections', 'href' => '/admin/settings/connections', 'label' => 'Connections', 'requiredPermission' => CorePermissions::API_KEYS_USE, 'orPermission' => CorePermissions::WEBHOOKS_MANAGE, 'workspaceOnly' => true],
         // Settings › Connect a tool (WHIT-1470, design section 43 §7.1): feed keys
         // for Power BI, Excel and other reporting tools.
         ['id' => 'data-feed', 'href' => '/admin/settings/data-feed', 'label' => 'Connect a tool', 'requiredPermission' => CorePermissions::FEED_USE, 'workspaceOnly' => true],
@@ -273,14 +273,15 @@ final class SettingsApiHandler
      * Whether the caller satisfies a tab's declared gate(s). Mirrors
      * {@see NavigationApiHandler::isVisibleTo()}'s ALL-gates-must-pass model.
      *
-     * @param array{id: string, href: string, label: string, requiredPermission?: string, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool} $tab
+     * @param array{id: string, href: string, label: string, requiredPermission?: string, orPermission?: string, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool} $tab
      */
     private function tabVisibleTo(array $tab, int $userId, int $tenantId): bool
     {
-        $requiredPermission = $tab['requiredPermission'] ?? null;
-        if (is_string($requiredPermission) && $requiredPermission !== ''
-            && (!\Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $requiredPermission, true)
-                || !$this->roleChecker->hasPermissionForProfile($userId, $requiredPermission, $tenantId))) {
+        // One of these is enough: a page can hold parts with permissions of their own.
+        $either = array_filter([$tab['requiredPermission'] ?? '', $tab['orPermission'] ?? '']);
+        $holds = fn (string $permission): bool => \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, true)
+            && $this->roleChecker->hasPermissionForProfile($userId, $permission, $tenantId);
+        if ($either !== [] && array_filter($either, $holds) === []) {
             return false;
         }
 

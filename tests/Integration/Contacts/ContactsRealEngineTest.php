@@ -7,12 +7,15 @@ namespace Tests\Integration\Contacts;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Contacts\ContactEvents;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Contacts\ContactService;
 use Whity\Core\Contacts\ContactTags;
 use Whity\Core\Contacts\Import\ContactImportRepository;
 use Whity\Core\Contacts\Import\ContactImportService;
+use Whity\Core\Hooks\HookManager;
+use Whity\Sdk\Hooks\Events;
 
 /**
  * Contacts and their import against the real schema (WHIT-953): tags, the
@@ -27,6 +30,9 @@ final class ContactsRealEngineTest extends TestCase
     private ContactService $contacts;
     private ContactImportService $imports;
     private ContactImportRepository $importRows;
+
+    /** @var list<array{0: string, 1: int, 2: int, 3: ?int}> */
+    private array $told = [];
 
     protected function setUp(): void
     {
@@ -47,9 +53,46 @@ final class ContactsRealEngineTest extends TestCase
 
         $repo = new ContactRepository($this->pdo);
         $tags = new ContactTags($this->pdo);
-        $this->contacts = new ContactService($repo, $tags);
+        $hooks = new HookManager();
+        foreach ([Events::CONTACTS_CONTACT_CREATED, Events::CONTACTS_CONTACT_UPDATED] as $event) {
+            $hooks->listen($event, function (array $data) use ($event): array {
+                self::assertFalse($this->pdo->inTransaction(), 'told once it is saved');
+                $this->told[] = [$event, $data['tenant_id'], $data['contact_id'], $data['acting_profile_id']];
+
+                return $data;
+            });
+        }
+        $events = new ContactEvents($hooks);
+        $this->contacts = new ContactService($repo, $tags, null, $events);
         $this->importRows = new ContactImportRepository($this->pdo);
-        $this->imports = new ContactImportService($this->pdo, $repo, $tags, $this->importRows);
+        $this->imports = new ContactImportService($this->pdo, $repo, $tags, $this->importRows, $events);
+    }
+
+    /** WHIT-1505: every way a contact is added or changed is told, once it is saved. */
+    public function testEachChangeIsTold(): void
+    {
+        $id = $this->contacts->create(1, ['name' => 'Example Bakery', 'mobile' => '+962791234567'], 11)['id'];
+        $this->contacts->update(1, $id, ['name' => 'Example Bakery Ltd'], null, 31);
+        $this->contacts->archive(1, $id, true, 11);
+        $this->contacts->archive(1, $id, false, 11);
+        try {
+            $this->contacts->update(1, $id, ['name' => ''], null, 11);
+        } catch (ContactRejectedException) {
+        }
+        self::assertSame([
+            [Events::CONTACTS_CONTACT_CREATED, 1, $id, 11],
+            [Events::CONTACTS_CONTACT_UPDATED, 1, $id, 31],
+            [Events::CONTACTS_CONTACT_UPDATED, 1, $id, 11],
+            [Events::CONTACTS_CONTACT_UPDATED, 1, $id, 11],
+        ], $this->told);
+
+        $this->told = [];
+        $import = $this->imports->upload(1, 11, 'two.csv', "Name,Mobile,Email\nExample Bakery Ltd,+962791234567,hello@example.com\nExample Mill,,\n");
+        $this->imports->check(1, $import['id'], ['mapping' => ['0' => 'name', '1' => 'mobile', '2' => 'email'], 'match_by' => 'mobile']);
+        $this->imports->run(1, $import['id'], 11);
+        self::assertSame([Events::CONTACTS_CONTACT_CREATED, Events::CONTACTS_CONTACT_UPDATED], array_column($this->told, 0));
+        $this->imports->undo(1, $import['id']);
+        self::assertContains([Events::CONTACTS_CONTACT_UPDATED, 1, $id, null], $this->told);
     }
 
     public function testAContactIsACustomerSupplierOrBothWithTags(): void

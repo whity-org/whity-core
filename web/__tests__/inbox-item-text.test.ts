@@ -29,6 +29,7 @@ describe('useInboxItemText', () => {
     ['proposal_accepted', { deal_title: 'حفل', number: 'P-7' }, 'قُبل العرض: هل تسجّل أن حفل تمت؟', 'قبل العميل ⁦P-7⁩'],
     ['questions_answered', { contact_name: 'دانا', draft_title: 'تطبيق' }, 'وصلت إجابات دانا عن أسئلتك', 'راجع المسودة «تطبيق» وأرسلها'],
     ['new_hours', { names: { en: 'App', ar: 'تطبيق' }, name: 'App', finished_count: 3, hours: '45', usual_hours: '30' }, 'ساعات معتادة جديدة لـ تطبيق؟', 'المشاريع المنتهية: 3. الساعات الفعلية نحو 45، والمعتادة 30'],
+    ['webhook_paused', { name: 'المتجر', host: 'shop.example.com', reason: 'failing' }, 'توقف خطاف الويب مؤقتًا: المتجر', 'لم يستلم ⁦shop.example.com⁩ شيئًا منذ 3 أيام'],
   ])('says %s in Arabic', (text, meta, title, subtitle) => {
     expect(say({ title: 'English', subtitle: 'English', meta: { text, ...meta } })).toEqual({ title, subtitle });
   });

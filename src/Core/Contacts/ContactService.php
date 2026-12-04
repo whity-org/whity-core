@@ -30,6 +30,7 @@ final class ContactService
         private readonly ContactRepository $contacts,
         private readonly ContactTags $tags,
         private readonly ?CustomFieldService $customFields = null,
+        private readonly ?ContactEvents $events = null,
     ) {
     }
 
@@ -60,6 +61,7 @@ final class ContactService
 
             return $id;
         });
+        $this->events?->created($tenantId, $id, $actor);
 
         return $this->show($tenantId, $id);
     }
@@ -69,7 +71,7 @@ final class ContactService
      * @param (callable(string): bool)|null $hasPermission the caller's permissions, for fields that need their own
      * @return array<string, mixed> the contact, API shape
      */
-    public function update(int $tenantId, int $id, array $input, ?callable $hasPermission = null): array
+    public function update(int $tenantId, int $id, array $input, ?callable $hasPermission = null, ?int $actor = null): array
     {
         $row = $this->contacts->find($tenantId, $id) ?? throw ContactRejectedException::notFound('Contact');
         $fields = $this->validate($tenantId, $input, $row);
@@ -92,6 +94,7 @@ final class ContactService
 
             return $id;
         });
+        $this->events?->updated($tenantId, $id, $actor);
 
         return $this->show($tenantId, $id);
     }
@@ -145,11 +148,12 @@ final class ContactService
     }
 
     /** @return array<string, mixed> */
-    public function archive(int $tenantId, int $id, bool $archived): array
+    public function archive(int $tenantId, int $id, bool $archived, ?int $actor = null): array
     {
         if (!$this->contacts->setArchived($tenantId, $id, $archived)) {
             throw ContactRejectedException::notFound('Contact');
         }
+        $this->events?->updated($tenantId, $id, $actor);
 
         return $this->show($tenantId, $id);
     }

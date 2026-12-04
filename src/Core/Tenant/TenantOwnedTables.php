@@ -776,6 +776,13 @@ final class TenantOwnedTables
         // the feed's: the key's own row names the workspace.
         'api_keys' => '393_create_api_keys.php',
         'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
+        // Outgoing webhooks and what they were sent (WHIT-1505, design section 46
+        // §4). TWO unpredicated statements, each with an explicit
+        // `@tenant-guard-ignore`: WebhookStore::claim() takes the next webhook
+        // with something to send in any workspace, as the job queue does, and
+        // prune() deletes log rows older than 30 days everywhere.
+        'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
+        'webhook_deliveries' => '404_create_webhook_deliveries.php',
         // A workspace's earlier @handles, held 90 days (design section 36,
         // HD.4). ONE unpredicated read: Handles::heldBy() resolves an old
         // handle to the workspace still holding it, the same shape as the

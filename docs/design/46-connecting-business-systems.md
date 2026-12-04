@@ -1,6 +1,6 @@
 # 46 · Connecting Whity to CRMs, ERPs and other business systems
 
-**Status: decided by the owner on 3 December 2026 (WHIT-1490): "Accept all", every question in section 11 as recommended.** The register rows are CN.1–CN.7. Nothing here is built yet. On 3 December 2026 the owner asked for Whity "to work with all industry standards... CRMs, ERPs, etc".
+**Status: decided by the owner on 3 December 2026 (WHIT-1490): "Accept all", every question in section 11 as recommended.** The register rows are CN.1–CN.7. Built so far: API keys (WHIT-1497) and webhooks (WHIT-1505). On 3 December 2026 the owner asked for Whity "to work with all industry standards... CRMs, ERPs, etc".
 
 The answer has three layers, built in this order:
 
@@ -53,6 +53,15 @@ The answer has three layers, built in this order:
 - **Delivery log:** 30 days of attempts with the response code, Send again, and Send a test.
 - **Safe addresses:** HTTPS only, and no private, loopback or metadata addresses. This is checked when the subscription is saved and again at the moment of connecting, with no redirects followed.
 - **Incoming webhooks** are the other direction: an address that posts a message to a chat channel (section 47) or starts an automation (WHIT-795).
+
+**Built in WHIT-1505.** What the points above left open:
+
+- A webhook works as a person. Whoever changes its address, its events or what it sends becomes that person, so nobody can have another person's records sent to an address of their own.
+- A webhook whose person can no longer see what it sends is paused. Resuming it goes on as the person who resumes it.
+- Nothing is sent while a webhook is paused, and what happens meanwhile is not sent later. Deliveries that were given up can be sent again one by one.
+- The old secret signs too for 3 days after it is replaced. A `410` pauses at once.
+- Contacts have events of their own now: `contact.created` and `contact.updated`.
+- Contacts made by expenses, and a person's own profile linked to a contact, raise no event yet.
 
 ## 5. Outside ids (core)
 

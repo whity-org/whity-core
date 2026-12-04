@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Crm;
 
+use Whity\Core\Contacts\ContactEvents;
 use Whity\Core\Contacts\PhoneNumber;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
@@ -287,9 +288,11 @@ final class Leads
         $createDeal = ($choices['create_deal'] ?? true) !== false;
         $dealData = is_array($choices['deal'] ?? null) ? $choices['deal'] : [];
 
-        $result = $this->db->transaction(function () use ($tenantId, $viewer, $id, $lead, $choices, $createDeal, $dealData, $actor): array {
-            $companyId = $this->companyFor($tenantId, $lead, $choices['company_id'] ?? null, $actor);
-            $contactId = $this->personFor($tenantId, $lead, $choices['contact_id'] ?? null, $companyId, $actor);
+        // The contacts this adds or changes, told once it is saved.
+        $added = $changed = [];
+        $result = $this->db->transaction(function () use ($tenantId, $viewer, $id, $lead, $choices, $createDeal, $dealData, $actor, &$added, &$changed): array {
+            $companyId = $this->companyFor($tenantId, $lead, $choices['company_id'] ?? null, $actor, $added);
+            $contactId = $this->personFor($tenantId, $lead, $choices['contact_id'] ?? null, $companyId, $actor, $added, $changed);
             $dealId = null;
             if ($createDeal) {
                 $deal = $this->deals->create($tenantId, $viewer, $actor, [
@@ -319,6 +322,15 @@ final class Leads
 
             return ['contact_id' => $contactId, 'company_id' => $companyId, 'deal_id' => $dealId];
         });
+        if ($this->hooks !== null) {
+            $contacts = new ContactEvents($this->hooks);
+            foreach ($added as $contact) {
+                $contacts->created($tenantId, $contact, $actor);
+            }
+            foreach ($changed as $contact) {
+                $contacts->updated($tenantId, $contact, $actor);
+            }
+        }
         $this->event(Events::CRM_LEAD_CONVERTED, $tenantId, $id, $actor, $result);
 
         return ['lead' => $this->get($tenantId, DealViewer::everyone(), $id)] + $result;
@@ -326,8 +338,11 @@ final class Leads
 
     // ── helpers ──────────────────────────────────────────────────────────
 
-    /** @param array<string, mixed> $lead */
-    private function companyFor(int $tenantId, array $lead, mixed $chosen, ?int $actor): ?int
+    /**
+     * @param array<string, mixed> $lead
+     * @param list<int> $added
+     */
+    private function companyFor(int $tenantId, array $lead, mixed $chosen, ?int $actor, array &$added): ?int
     {
         if ($chosen !== null) {
             $row = is_int($chosen) ? $this->db->one(
@@ -349,15 +364,19 @@ final class Leads
             return (int) $found['id'];
         }
 
-        return $this->db->insert(
+        return $added[] = $this->db->insert(
             "INSERT INTO contacts (tenant_id, name, kind, is_customer, is_supplier, created_by_profile_id, created_at, updated_at)
              VALUES (:tenant_id, :name, 'company', :customer, :supplier, :actor, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
             [':tenant_id' => $tenantId, ':name' => $name, ':customer' => true, ':supplier' => false, ':actor' => $actor]
         );
     }
 
-    /** @param array<string, mixed> $lead */
-    private function personFor(int $tenantId, array $lead, mixed $chosen, ?int $companyId, ?int $actor): int
+    /**
+     * @param array<string, mixed> $lead
+     * @param list<int> $added
+     * @param list<int> $changed
+     */
+    private function personFor(int $tenantId, array $lead, mixed $chosen, ?int $companyId, ?int $actor, array &$added, array &$changed): int
     {
         if ($chosen !== null) {
             $row = is_int($chosen) ? $this->db->one(
@@ -382,7 +401,7 @@ final class Leads
                 $id = (int) $match['id'];
                 $row = $match;
             } else {
-                $id = $this->db->insert(
+                $id = $added[] = $this->db->insert(
                     "INSERT INTO contacts (tenant_id, name, kind, email, mobile, phone, company_id, is_customer, is_supplier, created_by_profile_id, created_at, updated_at)
                      VALUES (:tenant_id, :name, 'person', :email, :mobile, :phone, :company_id, :customer, :supplier, :actor, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
                     [
@@ -397,6 +416,7 @@ final class Leads
         // An existing person with no company yet works where the lead said.
         if ($companyId !== null && $row['company_id'] === null && $id !== $companyId) {
             $this->db->run('UPDATE contacts SET company_id = :company_id, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id', [':company_id' => $companyId, ':tenant_id' => $tenantId, ':id' => $id]);
+            $changed[] = $id;
         }
 
         return $id;
