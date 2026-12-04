@@ -36,11 +36,15 @@ namespace Whity\Sdk\Tenant;
  * does NOT scope the row — the scanner requires `tenant_id` in a comparison
  * position (after WHERE/AND/ON or immediately before =, IN, IS, <, >, !=, <>).
  *
+ * PLATFORM TABLES (SDK 1.194): the few tables listed as platform tables may be
+ * scoped by `platform_id = :platform_id` instead, by the stricter rule of
+ * {@see PlatformPredicate}. Everywhere else `platform_id` scopes nothing.
+ *
  * This is a heuristic SQL scanner, deliberately conservative: it errs toward
  * flagging (a developer can annotate a genuine exception with a reason) rather
  * than toward silently passing an unscoped tenant query.
  *
- * @phpstan-type Violation array{file: string, line: int, tables: list<string>, sql: string, strandedAnnotation?: int}
+ * @phpstan-type Violation array{file: string, line: int, tables: list<string>, sql: string, strandedAnnotation?: int, platform?: true}
  */
 final class TenantPredicateScanner
 {
@@ -82,9 +86,12 @@ final class TenantPredicateScanner
 
     private TenantTableRegistry $registry;
 
+    private PlatformPredicate $platform;
+
     public function __construct(TenantTableRegistry $registry)
     {
         $this->registry = $registry;
+        $this->platform = new PlatformPredicate($registry);
     }
 
     /**
@@ -144,17 +151,27 @@ final class TenantPredicateScanner
         foreach ($statements as $statement) {
             $sql = $statement['sql'];
 
-            if (!$this->isPoliciedDml($sql)) {
+            // A statement on a platform's tables has its own, stricter rule, and
+            // an INSERT that reads them (INSERT ... SELECT) is held to it too.
+            $platform = $this->platform->unscoped($sql);
+            if ($platform === []) {
                 continue;
             }
+            if ($platform === null) {
+                if (!$this->isPoliciedDml($sql)) {
+                    continue;
+                }
 
-            $tables = $this->tenantOwnedTablesReferenced($sql);
-            if ($tables === []) {
-                continue;
-            }
+                $tables = $this->tenantOwnedTablesReferenced($sql);
+                if ($tables === []) {
+                    continue;
+                }
 
-            if ($this->hasTenantPredicate($sql)) {
-                continue;
+                if ($this->hasTenantPredicate($sql)) {
+                    continue;
+                }
+            } else {
+                $tables = $platform;
             }
 
             if ($this->statementIsAnnotated($statement['lines'], $annotatedLines)) {
@@ -167,6 +184,9 @@ final class TenantPredicateScanner
                 'tables' => $tables,
                 'sql' => $this->normalizeWhitespace($sql),
             ];
+            if ($platform !== null) {
+                $violation['platform'] = true;
+            }
 
             // Decided already; this only explains the decision.
             $stranded = $this->strandedAnnotationAbove($statement['lines'], $annotatedLines);

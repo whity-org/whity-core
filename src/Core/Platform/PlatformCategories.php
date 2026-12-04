@@ -1,0 +1,202 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Platform;
+
+use Whity\Core\Inventory\InventoryDb;
+use Whity\Core\i18n\LocalizedText;
+
+/**
+ * A platform's browse tree (WHIT-1519, design section 45 §4.1): what customers
+ * look through and vendors are put under. At most three levels.
+ *
+ * @phpstan-type Category array{id: int, parent_id: ?int, key: string, name: array<string, string>, sort: int, level: int}
+ */
+final class PlatformCategories
+{
+    private const MOST = 500;
+    private const LEVELS = 3;
+
+    public function __construct(private readonly InventoryDb $db)
+    {
+    }
+
+    /**
+     * In the order people see them: each followed by the ones under it.
+     *
+     * @return list<Category>
+     */
+    public function list(int $platformId): array
+    {
+        $rows = $this->db->all(
+            'SELECT id, parent_id, key, name, sort FROM platform_categories WHERE platform_id = :platform_id ORDER BY sort, id',
+            [':platform_id' => $platformId]
+        );
+        $under = [];
+        foreach ($rows as $row) {
+            $under[(int) ($row['parent_id'] ?? 0)][] = $row;
+        }
+
+        return self::branch($under, 0, 1);
+    }
+
+    /**
+     * @param array<string, mixed> $data `key`, `name`, `parent_id`, `sort`
+     * @return Category
+     */
+    public function create(OwnedPlatform $platform, array $data): array
+    {
+        return $this->alone($platform, function (array $all) use ($platform, $data): int {
+            if (count($all) >= self::MOST) {
+                throw new PlatformRejectedException('A platform can have up to ' . self::MOST . ' categories');
+            }
+            $parent = $this->parent($all, $data['parent_id'] ?? null, null);
+            $beside = count(array_filter($all, static fn (array $c): bool => $c['parent_id'] === $parent));
+            $key = PlatformInput::key($data['key'] ?? null);
+            if (in_array($key, array_column($all, 'key'), true)) {
+                throw PlatformRejectedException::field('key', 'Another category already has this key', 409);
+            }
+
+            return $this->db->insert(
+                'INSERT INTO platform_categories (platform_id, parent_id, key, name, sort) VALUES (:platform_id, :parent, :key, :name, :sort)',
+                [
+                    ':platform_id' => $platform->id, ':parent' => $parent, ':key' => $key,
+                    ':name' => LocalizedText::encode(PlatformInput::name($data['name'] ?? null, 'name')),
+                    ':sort' => PlatformInput::sort($data['sort'] ?? $beside),
+                ]
+            );
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $changes `name`, `parent_id`, `sort`; a key never changes, links use it
+     * @return Category
+     */
+    public function update(OwnedPlatform $platform, int $id, array $changes): array
+    {
+        return $this->alone($platform, function (array $all) use ($platform, $id, $changes): int {
+            $now = $all[$id] ?? throw PlatformRejectedException::notFound('Category');
+            $this->db->run(
+                'UPDATE platform_categories SET name = :name, parent_id = :parent, sort = :sort, updated_at = CURRENT_TIMESTAMP WHERE platform_id = :platform_id AND id = :id',
+                [
+                    ':name' => LocalizedText::encode(array_key_exists('name', $changes) ? PlatformInput::name($changes['name'], 'name', $now['name']) : $now['name']),
+                    ':parent' => array_key_exists('parent_id', $changes) ? $this->parent($all, $changes['parent_id'], $id) : $now['parent_id'],
+                    ':sort' => array_key_exists('sort', $changes) ? PlatformInput::sort($changes['sort']) : $now['sort'],
+                    ':platform_id' => $platform->id,
+                    ':id' => $id,
+                ]
+            );
+
+            return $id;
+        });
+    }
+
+    /** Delete one that nothing is under and no vendor is in. */
+    public function delete(OwnedPlatform $platform, int $id): void
+    {
+        $all = array_column($this->list($platform->id), null, 'id');
+        if (!isset($all[$id])) {
+            throw PlatformRejectedException::notFound('Category');
+        }
+        if (in_array($id, array_column($all, 'parent_id'), true)) {
+            throw PlatformRejectedException::conflict('in_use', 'There are categories under this one. Move or delete them first.');
+        }
+        $vendor = $this->db->one(
+            'SELECT v.id FROM platform_vendors v WHERE v.platform_id = :platform_id AND ' . PlatformVendors::IN_CATEGORY . ' LIMIT 1',
+            [':platform_id' => $platform->id, ':category' => '%,' . $id . ',%']
+        );
+        if ($vendor !== null) {
+            throw PlatformRejectedException::conflict('in_use', 'Vendors are in this category. Move them to another first.');
+        }
+        $this->db->run('DELETE FROM platform_categories WHERE platform_id = :platform_id AND id = :id', [':platform_id' => $platform->id, ':id' => $id]);
+    }
+
+    /**
+     * The ids a vendor may be put under, checked to be this platform's.
+     *
+     * @return list<int>
+     */
+    public function chosen(OwnedPlatform $platform, mixed $raw): array
+    {
+        if (!is_array($raw) || !array_is_list($raw) || count($raw) > 20) {
+            throw PlatformRejectedException::field('category_ids', 'category_ids is a list of up to 20 categories');
+        }
+        $known = $raw === [] ? [] : array_column($this->list($platform->id), 'id');
+        foreach ($raw as $id) {
+            if (!in_array($id, $known, true)) {
+                throw PlatformRejectedException::field('category_ids', 'Choose from this platform\'s categories');
+            }
+        }
+
+        return array_values(array_unique($raw));
+    }
+
+    // ---- helpers ----
+
+    /**
+     * One change to the tree at a time, so two moves can't make a loop together.
+     *
+     * @param \Closure(array<int, Category>): int $change
+     * @return Category
+     */
+    private function alone(OwnedPlatform $platform, \Closure $change): array
+    {
+        $id = $this->db->transaction(function () use ($platform, $change): int {
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM platforms WHERE owner_tenant_id = :tenant_id FOR UPDATE', [':tenant_id' => $platform->ownerTenantId]);
+            }
+
+            return $change(array_column($this->list($platform->id), null, 'id'));
+        });
+
+        return array_column($this->list($platform->id), null, 'id')[$id] ?? throw PlatformRejectedException::notFound('Category');
+    }
+
+    /**
+     * @param array<int, list<array<string, mixed>>> $under
+     * @return list<Category>
+     */
+    private static function branch(array $under, int $parent, int $level): array
+    {
+        $out = [];
+        foreach ($under[$parent] ?? [] as $row) {
+            $out[] = [
+                'id' => (int) $row['id'], 'parent_id' => InventoryDb::int($row['parent_id']), 'key' => (string) $row['key'],
+                'name' => LocalizedText::decode($row['name']), 'sort' => (int) $row['sort'], 'level' => $level,
+            ];
+            array_push($out, ...self::branch($under, (int) $row['id'], $level + 1));
+        }
+
+        return $out;
+    }
+
+    /** @param array<int, Category> $all */
+    private function parent(array $all, mixed $raw, ?int $moving): ?int
+    {
+        if ($raw === null) {
+            return null;
+        }
+        if (!is_int($raw) || !isset($all[$raw])) {
+            throw PlatformRejectedException::field('parent_id', 'Choose one of this platform\'s categories');
+        }
+        // What is under the one being moved goes with it, so its depth counts too.
+        $deepest = $moving === null ? 0 : $all[$moving]['level'];
+        foreach ($moving === null ? [] : $all as $category) {
+            for ($up = $category['id']; $up !== null && $up !== $moving; $up = $all[$up]['parent_id'] ?? null);
+            if ($up !== $moving) {
+                continue;
+            }
+            if ($category['id'] === $raw) {
+                throw PlatformRejectedException::field('parent_id', 'A category can\'t be under itself');
+            }
+            $deepest = max($deepest, $category['level']);
+        }
+        $depth = $moving === null ? 1 : $deepest - $all[$moving]['level'] + 1;
+        if ($all[$raw]['level'] + $depth > self::LEVELS) {
+            throw PlatformRejectedException::field('parent_id', 'Categories go ' . self::LEVELS . ' levels deep at most');
+        }
+
+        return $raw;
+    }
+}

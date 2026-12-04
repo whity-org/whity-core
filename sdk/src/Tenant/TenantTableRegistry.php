@@ -27,6 +27,20 @@ namespace Whity\Sdk\Tenant;
  */
 final class TenantTableRegistry
 {
+    /** The list of platforms itself, found by its `owner_tenant_id` (SDK 1.194). */
+    public const PLATFORM_ROOT = 'platform_root';
+
+    /** A platform's own rows, such as its rules: a `platform_id` and no `tenant_id` (SDK 1.194). */
+    public const PLATFORM_ROWS = 'platform_rows';
+
+    /**
+     * Vendors' rows the platform's owner may read: a `tenant_id`, the vendor's,
+     * AND a `platform_id` (SDK 1.194). Also list the table as tenant-owned.
+     */
+    public const VENDOR_ROWS = 'vendor_rows';
+
+    public const PLATFORM_KINDS = [self::PLATFORM_ROOT, self::PLATFORM_ROWS, self::VENDOR_ROWS];
+
     /**
      * Tenant-owned table names (carry a `tenant_id` column), keyed by lowercase
      * name with a short provenance/rationale string.
@@ -44,13 +58,28 @@ final class TenantTableRegistry
     private array $global;
 
     /**
+     * Tables a platform's owner reads by `platform_id`, keyed by lowercase name
+     * with their kind. On every other table that predicate scopes nothing.
+     *
+     * @var array<string, string>
+     */
+    private array $platform;
+
+    /**
      * @param array<string, string> $tenantOwned table => provenance/rationale
      * @param array<string, string> $global      table => rationale
+     * @param array<string, string> $platform    table => one of {@see self::PLATFORM_KINDS} (SDK 1.194)
      */
-    public function __construct(array $tenantOwned = [], array $global = [])
+    public function __construct(array $tenantOwned = [], array $global = [], array $platform = [])
     {
         $this->tenantOwned = self::lowercaseKeys($tenantOwned);
         $this->global = self::lowercaseKeys($global);
+        $this->platform = self::lowercaseKeys($platform);
+        foreach ($this->platform as $table => $kind) {
+            if (!in_array($kind, self::PLATFORM_KINDS, true)) {
+                throw new \InvalidArgumentException("{$table}: {$kind} is not a kind of platform table");
+            }
+        }
     }
 
     /**
@@ -74,7 +103,7 @@ final class TenantTableRegistry
         $tenantOwned = $this->tenantOwned;
         $tenantOwned[strtolower($table)] = $reason;
 
-        return new self($tenantOwned, $this->global);
+        return new self($tenantOwned, $this->global, $this->platform);
     }
 
     /**
@@ -85,7 +114,19 @@ final class TenantTableRegistry
         $global = $this->global;
         $global[strtolower($table)] = $reason;
 
-        return new self($this->tenantOwned, $global);
+        return new self($this->tenantOwned, $global, $this->platform);
+    }
+
+    /**
+     * Return a copy with one more table a platform's owner reads by `platform_id`
+     * (SDK 1.194, design section 45 §4.1). Vendors' rows also need
+     * {@see self::withTenantOwned()}.
+     *
+     * @param string $kind {@see self::PLATFORM_ROWS} or {@see self::VENDOR_ROWS}
+     */
+    public function withPlatformTable(string $table, string $kind): self
+    {
+        return new self($this->tenantOwned, $this->global, [strtolower($table) => $kind] + $this->platform);
     }
 
     /**
@@ -95,14 +136,36 @@ final class TenantTableRegistry
      * against a HOST tenant table (not just the plugin's tables) is still
      * flagged. On a key collision the OTHER registry's entry wins for globals
      * (a host may sanction a table the plugin naively treated as owned) while
-     * tenant-owned membership is the union.
+     * tenant-owned membership is the union. A table the other registry knows is
+     * a platform table only if the OTHER registry says so: a plugin can't open a
+     * host table, such as the host's invoices, to platform owners.
      */
     public function merge(self $other): self
     {
         return new self(
             [...$this->tenantOwned, ...$other->tenantOwned],
             [...$this->global, ...$other->global],
+            [...array_diff_key($this->platform, $other->tenantOwned, $other->global), ...$other->platform],
         );
+    }
+
+    /**
+     * What kind of platform table this is (one of {@see self::PLATFORM_KINDS}),
+     * or null when `platform_id` scopes nothing on it (SDK 1.194).
+     */
+    public function platformKind(string $table): ?string
+    {
+        return $this->platform[strtolower($table)] ?? null;
+    }
+
+    /**
+     * The tables a platform's owner reads by `platform_id` (SDK 1.194).
+     *
+     * @return list<string>
+     */
+    public function platformTables(): array
+    {
+        return array_keys($this->platform);
     }
 
     /**

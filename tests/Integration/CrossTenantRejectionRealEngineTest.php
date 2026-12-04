@@ -27,10 +27,19 @@ use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Identity\TenantEmailDomainsRepository;
 use Whity\Core\Events\DomainEventStore;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Notification\NotificationPreferenceRepository;
 use Whity\Core\Notification\NotificationRepository;
 use Whity\Core\Notification\NotificationTemplateRepository;
 use Whity\Core\Notification\TenantNotificationSettingsRepository;
+use Whity\Core\Platform\OwnedPlatform;
+use Whity\Core\Platform\PlatformCategories;
+use Whity\Core\Platform\PlatformMembership;
+use Whity\Core\Platform\PlatformPlans;
+use Whity\Core\Platform\PlatformRejectedException;
+use Whity\Core\Platform\PlatformRuleRegistry;
+use Whity\Core\Platform\PlatformRules;
+use Whity\Core\Platform\PlatformVendors;
 use Whity\Core\Queue\JobRepository;
 use Whity\Core\Relations\PersonRepository;
 use Whity\Core\Relations\RelationRepository;
@@ -82,6 +91,113 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         // The 2FA-handler tests mint real access tokens into the cookie jar; clear
         // them so they cannot leak into a later test (WC-191).
         unset($_COOKIE['access_token']);
+    }
+
+    // ==================== platform_vendors, platform_applications (WHIT-1519) ====================
+    //
+    // The two tables a platform's owner reads across workspaces. Tenant A sells on
+    // Market A (tenant 3), tenant B on Market B (tenant 4). An owner reaches its own
+    // platform's vendors and nothing of the other's; a vendor reaches its own row.
+
+    public function testAPlatformOwnerNeverReadsAVendorOfAnotherPlatform(): void
+    {
+        [$a, $b, , $vendors] = $this->twoPlatforms();
+
+        $this->assertSame(['tenant-a'], array_column($vendors->list($a['platform'])['data'], 'name'));
+        $this->assertSame(['tenant-b'], array_column($vendors->list($b['platform'])['data'], 'name'));
+        $this->assertSame([], $vendors->list($a['platform'], ['q' => 'tenant-b'])['data'], 'not by searching for it');
+        $this->assertSame(1, $vendors->counts($a['platform'])['applied']);
+        $this->assertSame('a answers', $vendors->applications($a['platform'], $a['vendor'])[0]['answers']['said']);
+        $this->assertPlatformNotFound(fn () => $vendors->get($a['platform'], $b['vendor']));
+        $this->assertPlatformNotFound(fn () => $vendors->applications($a['platform'], $b['vendor']));
+    }
+
+    public function testAPlatformOwnerNeverChangesAVendorOfAnotherPlatform(): void
+    {
+        [$a, $b, , $vendors] = $this->twoPlatforms();
+        $before = $this->platformRows();
+
+        $this->assertPlatformNotFound(fn () => $vendors->approve($a['platform'], $b['vendor'], [], null));
+        $this->assertPlatformNotFound(fn () => $vendors->refuse($a['platform'], $b['vendor'], 'no', null));
+        $this->assertPlatformNotFound(fn () => $vendors->suspend($a['platform'], $b['vendor'], 'no', null));
+        $this->assertPlatformNotFound(fn () => $vendors->resume($a['platform'], $b['vendor'], null));
+        $this->assertPlatformNotFound(fn () => $vendors->remove($a['platform'], $b['vendor'], 'no', null));
+        $this->assertPlatformNotFound(fn () => $vendors->withdrawInvitation($a['platform'], $b['vendor']));
+        $this->assertPlatformNotFound(fn () => $vendors->update($a['platform'], $b['vendor'], ['own_commission_bp' => 9000], null));
+        $this->assertSame($before, $this->platformRows(), 'nothing of either platform moved');
+    }
+
+    public function testAVendorReachesItsOwnMembershipOnly(): void
+    {
+        [$a, $b, $membership] = $this->twoPlatforms();
+
+        $this->assertSame($a['vendor'], $membership->of(self::TENANT_A)['current']['id'] ?? null);
+        $this->assertSame($b['vendor'], $membership->of(self::TENANT_B)['current']['id'] ?? null);
+        $this->pdo->exec("UPDATE platform_vendors SET status = 'invited' WHERE id = {$b['vendor']}");
+        $this->assertSame([], $membership->of(self::TENANT_A)['invitations']);
+        $this->assertPlatformNotFound(fn () => $membership->accept(self::TENANT_A, $b['vendor'], null));
+        $this->assertPlatformNotFound(fn () => $membership->decline(self::TENANT_A, $b['vendor']));
+        $membership->leave(self::TENANT_A);
+        $this->assertSame(
+            [[self::TENANT_A, 'left', 'withdrawn'], [self::TENANT_B, 'invited', null]],
+            $this->platformRows(),
+            "Tenant A leaving ends its own row and application, never Tenant B's"
+        );
+    }
+
+    public function testOnlyTheOwnersWorkspaceGetsThePlatform(): void
+    {
+        $this->twoPlatforms();
+        $db = new InventoryDb($this->pdo);
+
+        $this->assertNull(OwnedPlatform::of($db, self::TENANT_A), 'a vendor owns no platform');
+        $this->assertNull(OwnedPlatform::of($db, self::SYSTEM_TENANT), 'and tenant 0 gets none (MK.4)');
+        $this->assertSame(3, OwnedPlatform::of($db, 3)?->ownerTenantId);
+    }
+
+    /**
+     * @return array{
+     *     array{platform: OwnedPlatform, vendor: int},
+     *     array{platform: OwnedPlatform, vendor: int},
+     *     PlatformMembership,
+     *     PlatformVendors
+     * }
+     */
+    private function twoPlatforms(): array
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name) VALUES (3, 'market-a'), (4, 'market-b')");
+        $db = new InventoryDb($this->pdo);
+        $rules = new PlatformRules($db, new PlatformRuleRegistry());
+        $vendors = new PlatformVendors($db, new PlatformPlans($db, $rules), new PlatformCategories($db), $rules);
+        $membership = new PlatformMembership($db, $rules);
+        $made = [];
+        foreach ([3 => [self::TENANT_A, 'a answers'], 4 => [self::TENANT_B, 'b answers']] as $owner => [$vendor, $said]) {
+            $this->pdo->exec("INSERT INTO platforms (owner_tenant_id, name, status, currency) VALUES ({$owner}, '{\"en\":\"Market\"}', 'live', 'USD')");
+            $platform = OwnedPlatform::of($db, $owner);
+            $this->assertNotNull($platform);
+            $made[] = ['platform' => $platform, 'vendor' => $membership->apply(['id' => $platform->id, 'join_mode' => 'approval'], $vendor, null, ['said' => $said])['vendor_id']];
+        }
+
+        return [$made[0], $made[1], $membership, $vendors];
+    }
+
+    /** @return list<array{int, string, ?string}> each vendor's workspace, status and what became of its application */
+    private function platformRows(): array
+    {
+        $rows = $this->pdo->query('SELECT v.tenant_id, v.status, a.outcome FROM platform_vendors v JOIN platform_applications a ON a.platform_vendor_id = v.id ORDER BY v.tenant_id');
+        $this->assertNotFalse($rows);
+
+        return array_map(static fn (array $r): array => [(int) $r['tenant_id'], (string) $r['status'], $r['outcome']], $rows->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    private function assertPlatformNotFound(\Closure $do): void
+    {
+        try {
+            $do();
+            $this->fail('it was allowed');
+        } catch (PlatformRejectedException $e) {
+            $this->assertSame(404, $e->status, 'it is not even said to exist');
+        }
     }
 
     /** Shared HS256 secret for the real JwtParser/TotpService in 2FA tests (WC-191). */

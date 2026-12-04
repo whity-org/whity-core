@@ -174,6 +174,37 @@ The guard is two small core classes plus the script, over a portable scan engine
 
 > **Tables with no `tenant_id` column** — `role_permissions` (scopes via `roles`) and `backup_codes` (scopes via `profiles`, on `profile_id`, since `038_rekey_backup_codes_to_profiles.php` re-pointed it off the dropped `users` table) — are deliberately **not** in `TenantOwnedTables`. They are not directly scannable for a `tenant_id` predicate; isolation for them is enforced at the parent join / owning profile id, so listing them would only produce false positives on correct `WHERE role_id = ?` / `WHERE profile_id = ?` access.
 
+### The platform predicate (WHIT-1519)
+
+A **platform** is one workspace running a marketplace over many vendor workspaces (`docs/design/45-marketplace-building-blocks.md`, section 4). Its owner reads a few tables across vendors, so for those tables, and only those, there is a second form of scope:
+
+```php
+// The owner: every vendor of its own platform.
+'SELECT v.id, v.status FROM platform_vendors v WHERE v.platform_id = :platform_id'
+// The vendor: its own row.
+'SELECT v.id, v.status FROM platform_vendors v WHERE v.tenant_id = :tenant_id'
+```
+
+`src/Core/Tenant/PlatformSharedTables.php` is the list. Each table has a kind:
+
+| Kind | Rows | Scoped by |
+| --- | --- | --- |
+| `PLATFORM_ROOT` | `platforms`, one per owner workspace | `owner_tenant_id = :tenant_id` |
+| `PLATFORM_ROWS` | The platform's own: rules, plans, categories. No vendor wrote them | `platform_id = :platform_id` |
+| `VENDOR_ROWS` | A vendor's, carrying both `tenant_id` and `platform_id` | `platform_id = :platform_id` for the owner, `tenant_id = :tenant_id` for the vendor |
+
+`Whity\Sdk\Tenant\PlatformPredicate` checks any statement that names one of these tables, and is stricter than the tenant check:
+
+- **Each table reference** needs its own equality, in a `WHERE` or `ON` that always applies. One under an `OR` or a `NOT`, in a `SET`, in another sub-select or in the `ON` of an outer join for the side it keeps doesn't count.
+- The equality is with a **bound value**, or with a table already scoped in the same statement (`p.id = v.platform_id`). A literal, a list or an expression is refused.
+- A statement scoped by platform may read **no other tenant-owned table**, even through `i.tenant_id = v.tenant_id`. That is what keeps a vendor's books, contacts, staff and chats out of an owner's reach (MK.4).
+- From its own row a vendor may reach the platform's rules and plans, never another vendor's row.
+- On every table that isn't listed, `platform_id = :platform_id` scopes nothing and the statement is flagged as before.
+
+The guard reads SQL, not where a value came from. In code, whatever reads or changes vendors' rows for an owner takes an `OwnedPlatform`, which can only be made from the workspace the request is in. Never bind a platform id from a request.
+
+**Adding a table to the list lets another workspace read it.** Do it only when the spec says the owner sees that data, give the table both columns and a composite foreign key that makes them agree, and add its case to `CrossTenantRejectionRealEngineTest` (`PlatformSharedTablesTest` checks the columns).
+
 ### The ignore annotation
 
 Some unscoped queries are legitimate and intentional: the **system tenant (id 0)** sees across tenants by design, by-PK lookups use globally-unique `SERIAL` ids, login resolves by globally-unique email, and platform-maintenance/seed paths run with no tenant context. The guard does **not** silently pass these — each must be explicitly annotated so the exception is reviewable:
