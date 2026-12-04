@@ -1316,7 +1316,7 @@ function OpenChat({
           <IconButton tooltip="bottom" icon="search" label={t('search.open', 'Search in this chat')} className="max-sm:hidden" pressed={side?.kind === 'search'} onClick={() => toggleSide('search')} />
           {chat.my_member_id !== null && (
             <IconButton
-              tooltip="bottom"
+              tooltip="bottom-end"
               className="max-sm:hidden"
               icon="star"
               label={pinned ? t('pin.off', 'Remove the star') : t('pin.on', 'Star this chat to keep it on top')}
@@ -1325,7 +1325,7 @@ function OpenChat({
             />
           )}
           <IconButton
-            tooltip="bottom"
+            tooltip="bottom-end"
             icon="users"
             label={side?.kind === 'details' ? t('details.hide', 'Hide details') : t('details.show', 'Show details')}
             pressed={side?.kind === 'details'}
@@ -3199,7 +3199,7 @@ function SidePanel({
                 />
               </div>
               {info?.can_manage && !info.general && !info.archived && p.profile_id !== myId && (
-                <IconButton icon="close" label={t('side.removePerson', 'Remove {name}', { name: p.name })} onClick={() => void onRemove(p.member_id)} />
+                <IconButton tooltip="bottom-end" icon="close" label={t('side.removePerson', 'Remove {name}', { name: p.name })} onClick={() => void onRemove(p.member_id)} />
               )}
             </li>
           ) : null

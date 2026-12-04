@@ -1,4 +1,5 @@
 import { backendUrl } from '@/lib/backend-url';
+import { fetchBackend } from '@/lib/fetch-backend';
 import {
   setClientIpHeaders,
   stripClientIpHeaders,
@@ -35,7 +36,7 @@ export async function forwardFeed(request: Request, upstreamPath: string): Promi
     headers.set('X-Forwarded-Proto', trustedForwardedProto(request));
     headers.set('Accept-Encoding', 'identity');
 
-    const upstream = await fetch(`${backendUrl()}${upstreamPath}${url.search}`, { method: 'GET', headers, redirect: 'manual' });
+    const upstream = await fetchBackend(`${backendUrl()}${upstreamPath}${url.search}`, { method: 'GET', headers, redirect: 'manual' }, request.signal);
     const responseHeaders = new Headers(upstream.headers);
     responseHeaders.delete('transfer-encoding');
     responseHeaders.delete('content-encoding');

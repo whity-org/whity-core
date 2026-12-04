@@ -143,7 +143,7 @@ export async function removePushDevice(id: number): Promise<PushDevice[] | null>
 
 /**
  * Signing out: this browser stops getting anyone's notifications. The server
- * rows go when the push services report the subscription gone.
+ * drops the device with its session, so this also covers being offline.
  */
 export async function forgetPushOnSignOut(): Promise<void> {
   const subscription = await currentSubscription();

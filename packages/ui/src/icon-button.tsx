@@ -28,8 +28,12 @@ function IconButton({
   variant?: "ghost" | "outline" | "secondary"
   /** `sm` is 28px for tables and toolbars; `default` is 36px. */
   size?: "sm" | "default" | "lg"
-  /** Show the label as a tooltip above (`true`), below (`"bottom"`), or not at all. */
-  tooltip?: boolean | "bottom"
+  /**
+   * Show the label as a tooltip above (`true`), below (`"bottom"`), or not at
+   * all. `"bottom-end"` is below and ends where the button ends: for a button
+   * at the end of a card that clips, where a centred label is cut off.
+   */
+  tooltip?: boolean | "bottom" | "bottom-end"
   /** A keyboard shortcut shown in the tooltip, e.g. "⌘B". */
   shortcut?: string
   /** For toggle buttons: pressed is the tint (7.3) and reports `aria-pressed`. */
@@ -57,9 +61,10 @@ function IconButton({
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute start-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-md bg-foreground px-2 py-[5px] text-xs leading-tight font-medium whitespace-nowrap text-background opacity-0 transition-opacity duration-(--dur-fast) ease-out-whity rtl:translate-x-1/2",
+          "pointer-events-none absolute z-40 inline-flex items-center gap-1.5 rounded-md bg-foreground px-2 py-[5px] text-xs leading-tight font-medium whitespace-nowrap text-background opacity-0 transition-opacity duration-(--dur-fast) ease-out-whity",
           "group-hover/tip:opacity-100 group-hover/tip:delay-500 group-focus-within/tip:opacity-100 group-focus-within/tip:delay-0",
-          tooltip === "bottom" ? "top-[calc(100%+6px)]" : "bottom-[calc(100%+6px)]"
+          tooltip === "bottom-end" ? "end-0" : "start-1/2 -translate-x-1/2 rtl:translate-x-1/2",
+          tooltip === true ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"
         )}
       >
         {label}
