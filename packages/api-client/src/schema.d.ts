@@ -16400,6 +16400,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{source}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run a report and answer its rows
+         * @description The table the workbook holds, for a screen (WHIT-1524): the columns with their headings in the reader's language, and the rows keyed by them. Dates are YYYY-MM-DD, and an amount is a decimal string in its currency's own decimals. Gated on the source's own permission and bounded by `documents.flow_max_table_rows`; `truncated` says when there were more.
+         */
+        get: operations["get_api_v1_reports_source_rows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{source}/spreadsheet": {
         parameters: {
             query?: never;
@@ -122731,6 +122751,113 @@ export interface operations {
                 };
             };
             /** @description The report could not be run, or rendering is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_reports_source_rows: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                as_of?: string;
+                ou_id?: number;
+                basis?: "due_date" | "invoice_date";
+            };
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            key: string;
+                            title: string;
+                            columns: {
+                                key: string;
+                                label: string;
+                                /** @enum {string} */
+                                type: "text" | "number" | "amount" | "date" | "datetime" | "boolean";
+                            }[];
+                            rows: {
+                                [key: string]: unknown;
+                            }[];
+                            total_rows: number;
+                            truncated: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report, or the caller may not read its data */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A choice the report cannot use (a date, a branch, a basis) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The report could not be run */
             503: {
                 headers: {
                     [name: string]: unknown;

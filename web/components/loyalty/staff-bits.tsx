@@ -3,7 +3,7 @@
 /**
  * Small pieces the staff's loyalty screens share (WHIT-1522): a programme's
  * status in plain words, why something was refused in the reader's language,
- * and the links between Customers and Programmes.
+ * and the links between Customers, Programmes and Reports.
  */
 
 import Link from 'next/link';
@@ -53,12 +53,13 @@ export function useLoyaltyError(): (error: unknown) => string {
   };
 }
 
-/** Customers and Programmes, the two parts of the Loyalty tab. */
-export function LoyaltyNav({ current }: { current: 'customers' | 'programs' }) {
+/** Customers, Programmes and Reports, the parts of the Loyalty tab. */
+export function LoyaltyNav({ current }: { current: 'customers' | 'programs' | 'reports' }) {
   const t = useTranslation('admin');
   const parts = [
     { id: 'customers', href: '/sales/loyalty', label: t('loyalty.part.customers', 'Customers') },
     { id: 'programs', href: '/sales/loyalty/programs', label: t('loyalty.part.programs', 'Programmes') },
+    { id: 'reports', href: '/sales/loyalty/reports', label: t('loyalty.part.reports', 'Reports') },
   ];
   return (
     <nav aria-label={t('loyalty.title', 'Loyalty')} className="flex flex-wrap gap-2" data-testid="loyalty-nav">

@@ -1853,6 +1853,16 @@
       "since": "0.2.32"
     },
     {
+      "path": "/sales/loyalty/reports",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/sales/pipeline",
       "kind": "page",
       "area": "protected",
