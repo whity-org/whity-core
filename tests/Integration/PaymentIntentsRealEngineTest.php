@@ -550,6 +550,8 @@ final class PaymentIntentsRealEngineTest extends TestCase
         $mine = $data($call('gateways', [], [], ['profile_id' => 12]));
         self::assertStringContainsString('/api/v1/webhooks/payments/fake?key=' . $this->gateways->webhookKey(1, 'fake'), $mine[1]['webhook_url']);
         self::assertNull($mine[0]['webhook_url'], 'cash sends none');
+        $this->gateways->offer('Own', $this->limited('own', new GatewayCapabilities(redirect: true, ownNotifications: true)));
+        self::assertNull(array_column($data($call('gateways', [], [], ['profile_id' => 12])), 'webhook_url', 'key')['own'], 'it has an address of its own');
         self::assertSame('hold', $data($call('updateGateway', ['deposits' => 'hold'], ['gateway' => 'fake']))['deposits']);
         self::assertSame(422, $call('updateGateway', ['deposits' => 'now'], ['gateway' => 'cash'])->getStatusCode(), 'a customer can\'t pay cash on the booking page');
         self::assertNull($data($call('updateGateway', ['enabled' => false], ['gateway' => 'fake']))['deposits'], 'turned off, it takes no deposits either');

@@ -30364,7 +30364,7 @@ export interface components {
              * @enum {string|null}
              */
             deposits: "now" | "hold" | null;
-            /** @description Where the provider sends its notifications. */
+            /** @description Where the provider sends its notifications. Null when the gateway has its own address for them. */
             webhook_url: string | null;
             can: {
                 /** @description The customer pays on the provider's page. */

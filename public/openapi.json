@@ -172694,7 +172694,7 @@
                     "webhook_url": {
                         "type": "string",
                         "nullable": true,
-                        "description": "Where the provider sends its notifications."
+                        "description": "Where the provider sends its notifications. Null when the gateway has its own address for them."
                     },
                     "can": {
                         "type": "object",

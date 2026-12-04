@@ -25,6 +25,8 @@ final class GatewayCapabilities
      * @param int|null $holdDays how long a reservation lasts; null when the gateway doesn't hold
      * @param list<string>|null $currencies three-letter codes; null takes any
      * @param array<string, int> $minimums the least it takes, in minor units, by currency
+     * @param bool $ownNotifications the provider already sends its notifications to an address of yours, and you pass them
+     *     on with {@see GatewayNotifications}. People are then not given core's address for them
      */
     public function __construct(
         public readonly bool $redirect = false,
@@ -38,6 +40,7 @@ final class GatewayCapabilities
         public readonly ?int $holdDays = null,
         ?array $currencies = null,
         public readonly array $minimums = [],
+        public readonly bool $ownNotifications = false,
     ) {
         if ($holds !== ($holdDays !== null && $holdDays > 0)) {
             throw new \InvalidArgumentException('A gateway that holds money says for how many days, and one that does not says nothing.');

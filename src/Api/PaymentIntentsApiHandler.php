@@ -369,7 +369,7 @@ final class PaymentIntentsApiHandler
             'enabled' => $this->gateways->isOn($tenantId, $key),
             'ready' => $gateway->isReady($tenantId),
             'deposits' => $this->gateways->depositsOf($tenantId, $key),
-            'webhook_url' => $origin !== null && $key !== CashGateway::KEY
+            'webhook_url' => $origin !== null && $key !== CashGateway::KEY && !$can->ownNotifications
                 ? $origin . '/api/v1/webhooks/payments/' . $key . '?key=' . $this->gateways->webhookKey($tenantId, $key)
                 : null,
             'can' => [

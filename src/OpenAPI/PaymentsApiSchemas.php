@@ -209,7 +209,7 @@ final class PaymentsApiSchemas
                 'enabled' => ['type' => 'boolean'],
                 'ready' => ['type' => 'boolean', 'description' => 'Set up in its plugin.'],
                 'deposits' => ['type' => 'string', 'nullable' => true, 'enum' => ['now', 'hold', null], 'description' => 'Takes the booking deposits, or reserves them until the visit.'],
-                'webhook_url' => ['type' => 'string', 'nullable' => true, 'description' => 'Where the provider sends its notifications.'],
+                'webhook_url' => ['type' => 'string', 'nullable' => true, 'description' => 'Where the provider sends its notifications. Null when the gateway has its own address for them.'],
                 'can' => self::object([
                     'redirect' => ['type' => 'boolean', 'description' => 'The customer pays on the provider\'s page.'],
                     'push_payment' => ['type' => 'boolean', 'description' => 'The customer sends the money from their bank\'s app.'],

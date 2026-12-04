@@ -9,7 +9,7 @@ Related: [Plugin SDK reference](Plugin-SDK-Reference.md) · [Hook System](HOOK_S
 Money › Settings › Ways to pay. Cash is built in. A plugin adds each other gateway and has its own page for the provider's keys. Then:
 
 1. Turn the gateway on.
-2. Give the provider the address shown under it, for its notifications. It holds a key that says which workspace it is for; the provider's signature is what proves a notification is real.
+2. Give the provider the address shown under it, for its notifications. When none is shown, the plugin's own page has it. It holds a key that says which workspace it is for; the provider's signature is what proves a notification is real.
 3. Choose which gateway takes the booking deposits, and whether they are taken when the customer books or reserved until the visit.
 
 | Permission | For | Given at the upgrade to roles that hold |
@@ -92,6 +92,6 @@ What to get right:
 - **Throw the right exception.** `PaymentGatewayException::refused()` when the provider said no, `unreachable()` when you don't know. Core repeats only the second, with the same key.
 - **Report what was paid**, the amount and the currency, not what was asked for.
 - **Nothing in a message is shown to people.** It goes to the log.
-- A gateway with a notification address of its own can pass each one to the `Payments\GatewayNotifications` host service.
+- A gateway with a notification address of its own passes each one to the `Payments\GatewayNotifications` host service, and sets `ownNotifications` so that people aren't given a second address.
 
 Test it with `Testing\PaymentGatewayContractTestCase`, and test what uses payments with `Testing\FakePaymentGateway`.
