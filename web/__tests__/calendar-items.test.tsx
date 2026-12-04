@@ -10,6 +10,7 @@ import { kindsFor, toCalItems, type ItemContext, type ServerItem } from '@/lib/c
 import { palette } from '@/lib/calendar/colours';
 import { BookingDetails } from '@/components/calendar/booking-details';
 
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 
 const ctx: ItemContext = {
@@ -151,4 +152,20 @@ it('shows the guests and lets an invited person answer; a meeting opens its page
   expect(onAnswer).toHaveBeenCalledWith('tentative');
   expect(screen.getByTestId('calendar-details-meeting')).toHaveAttribute('href', '/calendar/meetings/3');
   expect(screen.queryByTestId('calendar-details-edit')).toBeNull();
+});
+
+test('only the deposit is said to be paid, or reserved', () => {
+  const booking = { id: 9, status: 'confirmed', source: 'public', price_minor: 15000, currency: 'JOD', payment_ref: 'pi_1', customer: { name: 'Lina Haddad' } };
+  const item = { key: 'b9', kind: 'booking', title: 'Cake tasting', colour: 'red', starts_at: '2026-12-06T09:00:00Z', ends_at: '2026-12-06T09:30:00Z', allDay: false };
+  const show = (deposit: object | null) => (
+    <BookingDetails item={{ ...item, booking: { ...booking, deposit } } as never} timeZone="UTC" withName="" canChange={false} onClose={() => {}} onMove={() => {}} onCancel={() => {}} onOpen={() => {}} />
+  );
+  const { rerender } = render(show({ amount_minor: 5000, currency: 'JOD', state: 'paid', held: true }));
+  expect(screen.getByText(/15\.000, deposit of .*5\.000 reserved$/)).toBeInTheDocument();
+  rerender(show({ amount_minor: 5000, currency: 'JOD', state: 'paid', held: false }));
+  expect(screen.getByText(/15\.000, deposit of .*5\.000 paid$/)).toBeInTheDocument();
+  rerender(show({ amount_minor: 5000, currency: 'JOD', state: 'refunded', held: false }));
+  expect(screen.queryByText(/paid/)).toBeNull();
+  rerender(show(null));
+  expect(screen.getByText(/15\.000 paid$/)).toBeInTheDocument();
 });
