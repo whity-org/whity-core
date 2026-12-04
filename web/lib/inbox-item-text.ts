@@ -53,6 +53,10 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             title: t('inbox.item.proposalAccepted', 'Proposal accepted: mark {deal} as won?', { deal: part('deal_title') }),
             subtitle: t('inbox.item.customerAccepted', 'The customer accepted {number}', { number: ltr('number') }),
           };
+        case 'platform_applied':
+          return { title: t('inbox.item.platformApplied', '{name} wants to sell on your platform', { name: part('name') }), subtitle: ltr('handle') };
+        case 'platform_invited':
+          return { title: t('inbox.item.platformInvited', '{name} invites your workspace to sell there', { name: named() }), subtitle: ltr('handle') };
         case 'questions_answered':
           return {
             title: t('inbox.item.questionsAnswered', '{name} answered your questions', { name: part('contact_name') }),

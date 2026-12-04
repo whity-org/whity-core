@@ -787,6 +787,7 @@
         "inbox.source.documentRouting": "مستندات في انتظارك",
         "inbox.source.heldLines": "وكلاء ينتظرونك في المحادثات",
         "inbox.source.messages": "المحادثات المُسندة إليك",
+        "inbox.source.platforms": "البيع على المنصات",
         "inbox.source.proposals": "وكلاء يطلبون منك",
         "inbox.source.stockCost": "مخزون بلا تكلفة",
         "inbox.source.webhooks": "خطافات ويب متوقفة",

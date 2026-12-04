@@ -29,7 +29,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // everything under it is served by `app/w/[handle]`. Next reads an `@`
   // folder as a parallel-route slot, so the address people share is rewritten
   // here instead. The handle only names the workspace; the API decides access.
-  const area = customerAreaPath(request.nextUrl.pathname);
+  const area = sellPagePath(request.nextUrl.pathname) ?? customerAreaPath(request.nextUrl.pathname);
   if (area !== null) {
     const target = new URL(area + request.nextUrl.search, request.url);
     const rewritten = NextResponse.rewrite(target, { request: { headers: requestHeaders } });
@@ -67,6 +67,16 @@ export function customerAreaPath(pathname: string): string | null {
   }
 
   return `/w/${match[1]}${match[2] ?? ''}`.replace(/\/$/, '');
+}
+
+/**
+ * `/@example-market/sell` → `/sell/example-market`: the page a platform shares
+ * with workspaces that want to sell on it (WHIT-1519, MK.5). It is public and
+ * the platform's own, so it is not part of the owner's customer area.
+ */
+export function sellPagePath(pathname: string): string | null {
+  const match = /^\/@([a-z0-9][a-z0-9-]{0,63})\/sell\/?$/.exec(pathname);
+  return match === null ? null : `/sell/${match[1]}`;
 }
 
 export const config = {

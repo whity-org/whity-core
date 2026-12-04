@@ -63,6 +63,7 @@ export const SETTING_KEYWORDS: Readonly<Record<string, string>> = {
   email: 'email smtp mail server البريد الإلكتروني خادم',
   'email-domains': 'email domains dns spf dkim sender نطاقات البريد المرسل',
   'notification-log': 'notification log sent delivery سجل الإشعارات المرسلة تسليم',
+  selling: 'platform marketplace vendor sell join invitation commission منصة سوق تاجر بيع انضمام دعوة عمولة',
   fields: 'fields custom fields الحقول المخصصة',
   tags: 'tags labels tag groups الوسوم التصنيفات',
   languages: 'languages اللغات',
