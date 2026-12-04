@@ -129,6 +129,11 @@ final class CoreToolsets
             'titleAr' => 'المنصة',
             'description' => 'The platform this workspace runs: vendors and their applications, rules, plans, categories and reports; and the platform it sells on.',
         ],
+        'core.loyalty' => [
+            'title'       => 'Loyalty',
+            'titleAr'     => 'برنامج الولاء',
+            'description' => 'Stamps, points and rewards: the programmes, who collects, adding, handing over a reward and undoing.',
+        ],
         'core.convening' => [
             'title'       => 'Meetings',
             'titleAr'     => 'الاجتماعات',
@@ -216,6 +221,7 @@ final class CoreToolsets
         'crm'                      => 'core.crm',
         'catalogue'                => 'core.catalogue',
         'marketplace'              => 'core.marketplace',
+        'loyalty'                  => 'core.loyalty',
         'accounting'               => 'core.accounting',
         'payments'                 => 'core.accounting',
         'chat'                     => 'core.chat',

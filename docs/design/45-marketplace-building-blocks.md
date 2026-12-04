@@ -528,7 +528,9 @@ One **Moderation** queue on the platform owner's Waiting for you holds reports, 
 | `loy_rewards` | `program_id`, `name`, `cost_points`, `gives` (a promotion rule id) |
 | `referral_codes` | `profile_id`, `program_id`, `code`, `reward` |
 
-A platform programme spans vendors; **who pays for a redeemed point** is a ledger flow (`loyalty.redeemed`) with the funder recorded on each earn (MK.29). Redeeming always becomes a promotion on an order, never cash.
+A platform programme spans vendors; **who pays for a redeemed point** is a ledger flow (`loyalty.redeemed`) with the funder recorded on each earn (MK.29). Redeeming becomes a promotion on an order, or a reward given at the counter and recorded in the ledger without an order. Never cash, store credit or a balance of money.
+
+**Built first, for one business** (WHIT-1522): `loy_programs`, `loy_accounts`, `loy_entries` and `loy_rewards` for one workspace, with rewards at the counter. An account belongs to a contact (`contact_id`), so a customer without a sign-in collects too, and has a `code` they say or show. The tier is worked out from `lifetime` and not kept. `platform_id` and `funded_by_tenant_id` are there and unused, and `gives` comes with promotions on orders. [Loyalty](../wiki/Loyalty.md) says how it works.
 
 **Campaigns** use `Audience` extended to customers (a segment is rules over orders, visits, points and consent), send through the notification centre and messaging channels, and require marketing consent (section 5.3). **Journeys** (birthday, lapsed for 60 days) are flows of the flows engine (L2) with a customer trigger; until L2 exists, core ships these two as fixed scheduled campaigns.
 

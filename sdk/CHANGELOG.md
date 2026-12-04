@@ -39,6 +39,11 @@ Purely additive: one new optional interface, two new interfaces only the host im
 STATE MACHINES (design section 45 §6.4, MK.10): `Contribute\StateMachineExtensions`, states and steps a plugin adds to a kind of core record, under its own namespace and permissions, as a detour on a step core has; `States\StateMachines`, a host service from the container, reads the machine as the workspace has it, a record's state, the steps a person may take and its history, and takes a step as a person, or as a job when the step is automatic. `States\Machine`, `State`, `Step` and `StateChange` are what it answers; refusals throw `States\StateRejected` with a stable reason. Every step may be refused by the record's own rule or by a listener to `<event>.transitioning`, and is told as `<event>.transitioned` with an `.async` twin. `Testing\FakeStateMachines` keeps the same rules in memory for a plugin's tests. Core: one append-only history, `state_changes`, for every subject (WHIT-1520).
 
 Purely additive: one new optional interface, one new interface only the host implements, and new classes.
+## 1.199
+
+LOYALTY CARDS IN A PHONE'S WALLET (design section 45 §11, MK.29): the contract `Loyalty\WalletPassIssuer` for Apple Wallet and Google Wallet, with `WalletPass` (what a customer's card shows), `WalletPlace` (a shop, near which the phone may show it) and `WalletPassException`. `Testing\FakeWalletPassIssuer` stands in for a wallet, and `Testing\WalletPassIssuerContractTestCase` checks yours. Core has no issuer and calls none yet. Core: stamps, points, tiers and rewards for one workspace, handed over at the counter (WHIT-1522).
+
+Purely additive: one new contract and its test kit.
 
 ## 1.192
 

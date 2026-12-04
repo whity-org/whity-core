@@ -18,6 +18,7 @@ Welcome to the Whity Core documentation.
 - **[Running headless](Headless.md)** — Your own frontend on the API and MCP: deploying without the bundled admin, `CORS_ALLOWED_ORIGINS` + `FRONTEND_URL`, cookie vs token-mode auth, OpenAPI discovery.
 - **[Marketplaces](Marketplaces.md)** — One workspace runs a platform others sell on: joining, deciding about vendors, rules, plans, commission, permissions and events.
 - **[API keys](API-Keys.md)** — Call the API from another program: making a key, what it can reach, safe repeats with `Idempotency-Key`, limits and refusals.
+- **[Loyalty](Loyalty.md)** — Stamps, points, tiers and rewards: setting up, the counter, what customers see, the ledger.
 - **[Webhooks](Webhooks.md)** — Tell another program when something happens here: the events, checking the signature, retries, the worker.
 - **[Taking customers' payments](Payments.md)** — Gateways and cash, booking deposits, refunds, the API and events, writing a gateway plugin.
 - **[Permission System](PERMISSION_SYSTEM.md)** — RBAC permissions, registry, role hierarchy, enforcement.

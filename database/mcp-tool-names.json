@@ -3751,5 +3751,61 @@
   "get_api_platform_membership": {
     "en": "Get the platform this workspace sells on",
     "ar": "عرض المنصة التي تبيع عليها مساحة العمل هذه"
+  },
+  "get_api_loyalty_programs": {
+    "en": "List loyalty programmes",
+    "ar": "عرض برامج الولاء"
+  },
+  "post_api_loyalty_programs": {
+    "en": "Make a loyalty programme",
+    "ar": "إنشاء برنامج ولاء"
+  },
+  "get_api_loyalty_programs_id": {
+    "en": "Get a loyalty programme",
+    "ar": "عرض برنامج ولاء"
+  },
+  "patch_api_loyalty_programs_id": {
+    "en": "Change a loyalty programme",
+    "ar": "تعديل برنامج ولاء"
+  },
+  "post_api_loyalty_programs_id_rewards": {
+    "en": "Add a loyalty reward",
+    "ar": "إضافة مكافأة ولاء"
+  },
+  "patch_api_loyalty_rewards_id": {
+    "en": "Change or remove a loyalty reward",
+    "ar": "تعديل مكافأة ولاء أو إزالتها"
+  },
+  "get_api_loyalty_members": {
+    "en": "List who collects stamps or points",
+    "ar": "عرض من يجمعون الأختام أو النقاط"
+  },
+  "get_api_loyalty_members_id": {
+    "en": "Get what a customer collected",
+    "ar": "عرض ما جمعه عميل"
+  },
+  "get_api_loyalty_members_id_entries": {
+    "en": "List a customer's loyalty entries",
+    "ar": "عرض حركات الولاء لعميل"
+  },
+  "post_api_loyalty_members_id_adjust": {
+    "en": "Correct a customer's loyalty balance",
+    "ar": "تصحيح رصيد الولاء لعميل"
+  },
+  "get_api_loyalty_contacts_id": {
+    "en": "Get what a customer has in every loyalty programme",
+    "ar": "عرض ما لدى عميل في كل برامج الولاء"
+  },
+  "post_api_loyalty_earn": {
+    "en": "Add stamps or points",
+    "ar": "إضافة أختام أو نقاط"
+  },
+  "post_api_loyalty_redeem": {
+    "en": "Hand over a loyalty reward",
+    "ar": "تسليم مكافأة ولاء"
+  },
+  "post_api_loyalty_entries_id_reverse": {
+    "en": "Undo a loyalty entry",
+    "ar": "التراجع عن حركة ولاء"
   }
 }
