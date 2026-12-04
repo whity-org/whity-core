@@ -176,6 +176,14 @@ final class CoreTables
         'webhook_deliveries' => '404_create_webhook_deliveries.php',
         // The history of every record that goes through states (WHIT-1520, MK.10).
         'state_changes' => '408_create_state_changes.php',
+        // What a business sells and when it is open (WHIT-1520, design section 45 §6.1).
+        'cat_addon_groups' => '409_create_catalogue.php',
+        'cat_addons' => '409_create_catalogue.php',
+        'cat_categories' => '409_create_catalogue.php',
+        'cat_listing_groups' => '409_create_catalogue.php',
+        'cat_listings' => '409_create_catalogue.php',
+        'cat_media' => '409_create_catalogue.php',
+        'opening_hours' => '409_create_catalogue.php',
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',

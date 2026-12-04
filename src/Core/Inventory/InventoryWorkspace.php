@@ -144,7 +144,10 @@ final class InventoryWorkspace
             ));
         }
 
-        $this->ready[$tenantId] = true;
+        // Inside a transaction it may still be rolled back, so look again next time.
+        if (!$this->db->inTransaction()) {
+            $this->ready[$tenantId] = true;
+        }
     }
 
     /** The id of a virtual place, making the set on first use. */

@@ -2288,7 +2288,7 @@ public function getStateMachineExtensions(): array
 }
 ```
 
-(Orders arrive with section 45's MK4; the subjects a host has are in its release notes.)
+(Orders arrive with section 45's MK4. `listing`, what a workspace sells, is there since 1.196; the subjects a host has are in its release notes.)
 
 - **Keys** start with your plugin's namespace (`PluginNamespace::slug()`) and a dot. Each step's `permission` is one of your own. `customer: true` lets the customer take it, `automatic: true` lets a job take it with no person, `needs_reason: true` asks for a few words.
 - **You only add.** You can't remove or change core's states and steps, use another plugin's, or skip: from your state a record reaches a core state only where core has that step from the state your detour began at, or goes back to that one.
@@ -2309,6 +2309,53 @@ try {
 To refuse a step of core's, listen to `order.transitioning` and throw `HookVetoException::forEvent()`; the person sees your reason. `order.transitioned` follows a step that was taken (with an `.async` twin that a queue delivers). Both carry `tenant_id`, `id`, `subject`, `from`, `to`, `reason`, `by` (`person`, `customer`, `system`), `acting_profile_id`, `agent_id` and what the record itself adds; the second also `change_id`.
 
 In tests, give `Testing\FakeStateMachines` a machine, your extension and a record, and take steps with no database.
+
+## Step 12n — Use and extend the menu (SDK 1.196)
+
+What a workspace sells is a list of listings, each on top of an inventory item ([The menu and opening hours](Menu-And-Opening-Hours.md)). Read them and price one choice:
+
+```php
+$listings = \Whity\app(\Whity\Sdk\Catalogue\Listings::class);
+try {
+    $price = $listings?->price($listingId, '2', [$oatMilkId]);
+    // $price->totalMinor in $price->currency
+} catch (\Whity\Sdk\Catalogue\CatalogueRejected $e) {
+    // $e->reason is stable; the message is for the buyer.
+}
+```
+
+Don't multiply prices yourself: `price()` checks that the listing is on sale, inside its hours and within its smallest and largest amount, and that the add-ons answer every question it asks.
+
+**Price it your own way.** Implement `Contribute\ListingPricingInterface` on your main class and return your rules:
+
+```php
+final class PerDay implements \Whity\Sdk\Catalogue\ListingPricing
+{
+    public function key(): string { return 'rentals.per_day'; }
+    public function label(): array { return ['en' => 'Price per day', 'ar' => 'السعر لليوم']; }
+    public function price(ListingPriceRequest $r): ListingPrice
+    {
+        $days = /* from $r->options['from'] and ['to'], which core does not check */;
+        if ($days < 1) {
+            throw new CatalogueRejected('Choose the days.', field: 'options');
+        }
+        return new ListingPrice((int) $r->quantity->toDecimal() * $r->priceMinor * $days, ['en' => "$days days", 'ar' => "$days أيام"]);
+    }
+}
+```
+
+The key starts with your plugin's slug and never changes, because listings keep it. The price covers the whole quantity; core adds the add-ons. While your plugin is off, a listing that uses your rule is not on sale, so nobody is charged a price the rule didn't make.
+
+**React.** `catalogue.listing.published` says something is new on the menu. `catalogue.listing.transitioning` lets you refuse a step with a reason, and the state machine (step 12m, subject `listing`) lets you add states.
+
+**Opening hours** come as a value you can ask:
+
+```php
+$hours = \Whity\app(\Whity\Sdk\Hours\OpeningHours::class);
+$schedule = $hours?->of(OpeningHours::BRANCH, $branchId);
+$schedule?->isOpen(new \DateTimeImmutable());   // true when no hours are set
+$schedule?->nextOpening(new \DateTimeImmutable());
+```
 
 ## Step 13 — Declare it in `plugin.json` instead (SDK 1.47)
 
