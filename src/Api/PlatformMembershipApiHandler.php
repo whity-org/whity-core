@@ -10,6 +10,7 @@ use Whity\Core\Platform\PlatformInput;
 use Whity\Core\Platform\PlatformMembership;
 use Whity\Core\Platform\PlatformRejectedException;
 use Whity\Core\Platform\PlatformSignup;
+use Whity\Core\Platform\VendorBilling;
 use Whity\Core\Platform\VendorLifecycle;
 use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Request;
@@ -38,12 +39,13 @@ final class PlatformMembershipApiHandler
         private readonly PlatformSignup $signup,
         private readonly TenantHostRepository $tenants,
         private readonly SharedStoreInterface $store,
+        private readonly ?VendorBilling $billing = null,
     ) {
     }
 
     public function show(Request $request): Response
     {
-        return $this->run(fn (int $tenantId): array => $this->membership->of($tenantId));
+        return $this->run(fn (int $tenantId): array => $this->now($tenantId));
     }
 
     /** @param array<string, string> $params */
@@ -53,7 +55,7 @@ final class PlatformMembershipApiHandler
             $terms = JsonBody::parsed($request)['terms'] ?? null;
             $this->lifecycle->accept($tenantId, (int) $params['id'], is_string($terms) ? $terms : '', $profileId);
 
-            return $this->membership->of($tenantId);
+            return $this->now($tenantId);
         });
     }
 
@@ -63,7 +65,7 @@ final class PlatformMembershipApiHandler
         return $this->asPerson($request, function (int $tenantId, int $profileId) use ($params): array {
             $this->lifecycle->decline($tenantId, (int) $params['id'], $profileId);
 
-            return $this->membership->of($tenantId);
+            return $this->now($tenantId);
         });
     }
 
@@ -72,7 +74,25 @@ final class PlatformMembershipApiHandler
         return $this->asPerson($request, function (int $tenantId, int $profileId): array {
             $this->lifecycle->leave($tenantId, $profileId);
 
-            return $this->membership->of($tenantId);
+            return $this->now($tenantId);
+        });
+    }
+
+    /** Where a person of the vendor pays for its plan: the payment provider's page. */
+    public function pay(Request $request): Response
+    {
+        return $this->payment($request, fn (int $tenantId, int $profileId): array => [
+            'url' => $this->billing?->checkout($tenantId, $profileId) ?? throw PlatformRejectedException::conflict('nothing_to_pay', 'There is nothing to pay for now.'),
+        ]);
+    }
+
+    /** Ask the payment provider again, after paying or when something looks wrong. */
+    public function refreshPayment(Request $request): Response
+    {
+        return $this->payment($request, function (int $tenantId): array {
+            $this->billing?->refresh($tenantId);
+
+            return $this->now($tenantId);
         });
     }
 
@@ -93,7 +113,7 @@ final class PlatformMembershipApiHandler
             $owner = $this->owner($params);
             $this->signup->apply($owner, $tenantId, $profileId, JsonBody::parsed($request));
 
-            return $this->membership->of($tenantId);
+            return $this->now($tenantId);
         }, 201);
     }
 
@@ -121,6 +141,19 @@ final class PlatformMembershipApiHandler
     }
 
     // ---- helpers ----
+
+    /** @return array<string, mixed> */
+    private function now(int $tenantId): array
+    {
+        return $this->membership->of($tenantId) + ($this->billing?->ofWorkspace($tenantId) ?? ['payment' => null, 'still_charged' => []]);
+    }
+
+    /** @param \Closure(int, int): array<string, mixed> $work */
+    private function payment(Request $request, \Closure $work): Response
+    {
+        return $this->asPerson($request, fn (int $tenantId, int $profileId): array|Response => RateLimits::platformPaymentPerPerson()->take($this->store, 'platform:payment:' . $profileId)
+            ?? $work($tenantId, $profileId));
+    }
 
     /** @param array<string, string> $params */
     private function owner(array $params): int

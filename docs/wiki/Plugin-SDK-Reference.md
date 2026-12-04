@@ -211,7 +211,7 @@ A plugin hands the host an object that does the work. The host decides when to c
 
 | Interface | Contributed through | Does |
 |---|---|---|
-| `Billing\BillingPortal` (+ `TrialCheckout`, `QuantityCheckout`, `HostedCheckoutPage`, `ProvidedBy`) | `PluginBillingPortalInterface` | A billing provider. `HostedCheckoutPage` gives it a public `GET /api/billing/checkout-page` for providers whose checkout must run on the seller's own page. That page is unauthenticated, so it shows only what the provider's checkout shows and checks every reference with the provider. |
+| `Billing\BillingPortal` (+ `TrialCheckout`, `QuantityCheckout`, `SellerCheckout`, `HostedCheckoutPage`, `ProvidedBy`) | `PluginBillingPortalInterface` | A billing provider. `HostedCheckoutPage` gives it a public `GET /api/billing/checkout-page` for providers whose checkout must run on the seller's own page. That page is unauthenticated, so it shows only what the provider's checkout shows and checks every reference with the provider. `SellerCheckout` (1.200) sells for a workspace, such as a platform's plan to a vendor: without it the host shows no payment step, so the money never reaches the wrong seller. |
 | `Billing\LicenceSales` | `PluginLicenceSalesInterface` | Sells store licences |
 | `Mail\BillingEmails` purpose | `PluginBillingEmailsInterface` | Billing emails |
 | `Calendar\BookingPaymentStep` | `PluginBookingPaymentInterface` | Payment before a booking is confirmed |

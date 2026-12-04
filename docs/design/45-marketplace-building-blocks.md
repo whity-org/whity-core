@@ -140,7 +140,7 @@ A platform is a row, not a new kind of tenant. Vendor data stays in vendor works
 | `platform_categories` | The platform's browse tree | `platform_id`, `parent_id`, `key`, `name` LocalizedText, `sort` |
 | `platform_applications` | A vendor's sign-up answers | `platform_vendor_id`, `form_submission_id`, `verification_request_id` |
 
-**As built (MK1, WHIT-1519).** Seven differences from the table, none of which changes what people see:
+**As built (MK1, WHIT-1519).** Eight differences from the table, none of which changes what people see:
 
 - `platforms` has no `handle` column. A platform is found at its owner workspace's @handle, so there is one set of handles, a renamed workspace keeps its links, and nobody can take a name by starting a platform.
 - `platform_vendors.status` also has `invited`, which closed sign-up needs. An invitation holds no place, so it can't keep a workspace off another platform.
@@ -148,6 +148,7 @@ A platform is a row, not a new kind of tenant. Vendor data stays in vendor works
 - A workspace joins an open platform at once only the first time. One that left, was refused or was removed applies and waits for a person, so leaving is no way out of a suspension. Whoever joins an open platform starts on no plan: the standard commission and no limits.
 - A decision names the application it is about, so a vendor that takes its application back and sends another is never approved on the first one. Where the platform has a sign-up form, nobody applies without it.
 - The commission of a plan or a vendor is kept in `platform_rules` too (`commission.plan.<id>`, `commission.vendor.<id>`), so a past order can show which one applied.
+- A platform's owner sells its plans through an optional interface beside `BillingPortal` (`SellerCheckout`), because a new parameter on `startCheckout` would break every portal there is. What a vendor pays is in `platform_subscriptions`. Not paying takes nothing away by itself.
 - The agents' toolset is `core.marketplace`: `core.platform` is the operator's. Joining, accepting and leaving are not in it.
 
 **A workspace joins at most one platform** in the first version (Q10). The platform owner's own workspace may also sell, as a vendor of its own platform.

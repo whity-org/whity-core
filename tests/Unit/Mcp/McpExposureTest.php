@@ -72,6 +72,8 @@ final class McpExposureTest extends TestCase
             'POST /api/platform/membership/{id:\d+}/accept',
             'POST /api/platform/membership/{id:\d+}/decline',
             'POST /api/platform/leave',
+            'POST /api/platform/membership/payment',
+            'POST /api/platform/membership/payment/refresh',
             'GET /api/public/platforms/{handle}',
         ] as $hidden) {
             self::assertArrayHasKey($hidden, $exposed, "route moved: {$hidden}");

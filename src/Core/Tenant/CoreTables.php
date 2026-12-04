@@ -293,6 +293,7 @@ final class CoreTables
         'platform_categories' => '406_create_platforms.php',
         'platform_plans' => '406_create_platforms.php',
         'platform_rules' => '406_create_platforms.php',
+        'platform_subscriptions' => '413_create_platform_subscriptions.php',
         'platform_vendors' => '406_create_platforms.php',
         'platforms' => '406_create_platforms.php',
         'plans' => '055_create_plans.php',
