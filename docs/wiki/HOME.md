@@ -18,6 +18,7 @@ Welcome to the Whity Core documentation.
 - **[Running headless](Headless.md)** — Your own frontend on the API and MCP: deploying without the bundled admin, `CORS_ALLOWED_ORIGINS` + `FRONTEND_URL`, cookie vs token-mode auth, OpenAPI discovery.
 - **[API keys](API-Keys.md)** — Call the API from another program: making a key, what it can reach, safe repeats with `Idempotency-Key`, limits and refusals.
 - **[Webhooks](Webhooks.md)** — Tell another program when something happens here: the events, checking the signature, retries, the worker.
+- **[Taking customers' payments](Payments.md)** — Gateways and cash, booking deposits, refunds, the API and events, writing a gateway plugin.
 - **[Permission System](PERMISSION_SYSTEM.md)** — RBAC permissions, registry, role hierarchy, enforcement.
 - **[Tenant Isolation](TENANT_ISOLATION.md)** — Multi-tenancy, `TenantContext`, query scoping.
 - **[Monetization & Metering](Monetization-and-Metering.md)** — Entitlements → plans → subscriptions → payment wall → rate limits: the one runtime access gate, per-tenant enforcement modes, and plan-driven throughput (the operator never walls themselves).

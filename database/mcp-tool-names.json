@@ -1094,6 +1094,18 @@
     "en": "List password reset requests waiting for approval",
     "ar": "عرض طلبات إعادة تعيين كلمة المرور المعلقة"
   },
+  "get_api_payments_gateways": {
+    "en": "List the ways to pay",
+    "ar": "عرض طرق الدفع"
+  },
+  "get_api_payments_intents": {
+    "en": "List what customers paid",
+    "ar": "عرض مقبوضات العملاء"
+  },
+  "get_api_payments_intents_id": {
+    "en": "Get a customer's payment and what happened to it",
+    "ar": "عرض دفعة عميل وما حدث لها"
+  },
   "get_api_permissions": {
     "en": "List all available permissions",
     "ar": "عرض كل الصلاحيات المتاحة"
