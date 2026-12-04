@@ -11,17 +11,36 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\LoyaltyApiHandler;
+use Whity\Api\ReportsApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\i18n\LanguageRegistry;
+use Whity\Core\i18n\LanguageRepository;
+use Whity\Core\i18n\ServerLabels;
+use Whity\Core\i18n\TranslationRepository;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Loyalty\LoyaltyAccounts;
 use Whity\Core\Loyalty\LoyaltyExpiryJob;
 use Whity\Core\Loyalty\LoyaltyPrograms;
+use Whity\Core\Loyalty\LoyaltyReportSource;
+use Whity\Core\Ou\OuReachResolver;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\PermissionRegistry;
+use Whity\Core\RBAC\ResourceRoleAssignmentRepository;
+use Whity\Core\RBAC\ResourceTypeRegistry;
+use Whity\Core\Report\InvalidReportQueryException;
+use Whity\Core\Report\ReportAssembler;
+use Whity\Core\Report\ReportColumn;
+use Whity\Core\Report\ReportSourceRegistry;
 use Whity\Core\Request;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Tenant\StaticTenantContextAdapter;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
+use Whity\Sdk\Render\DocumentRenderer;
 
 /**
  * Loyalty against the real schema, through its API (WHIT-1522, design section 45
@@ -59,7 +78,7 @@ final class LoyaltyRealEngineTest extends TestCase
         );
         $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (101, 'runs', '', 1, CURRENT_TIMESTAMP), (102, 'counter', '', 1, CURRENT_TIMESTAMP)");
         $grant = "INSERT INTO role_permissions (role_id, permission_id, created_at) SELECT %d, id, CURRENT_TIMESTAMP FROM permissions WHERE name = '%s'";
-        foreach ([[101, CorePermissions::LOYALTY_WRITE], [101, CorePermissions::LOYALTY_MANAGE], [102, CorePermissions::LOYALTY_WRITE]] as [$role, $permission]) {
+        foreach ([[101, CorePermissions::LOYALTY_READ], [102, CorePermissions::LOYALTY_READ], [101, CorePermissions::LOYALTY_WRITE], [101, CorePermissions::LOYALTY_MANAGE], [102, CorePermissions::LOYALTY_WRITE]] as [$role, $permission]) {
             $this->pdo->exec(sprintf($grant, $role, $permission));
         }
         $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES (11, 1, 101, 'active', 'member', CURRENT_TIMESTAMP), (13, 1, 102, 'active', 'member', CURRENT_TIMESTAMP)");
@@ -255,6 +274,7 @@ final class LoyaltyRealEngineTest extends TestCase
         self::assertFalse($this->ok('contact', [], ['id' => self::EMAD])['programs'][0]['rewards'][0]['ready']);
 
         $this->ok('updateProgram', ['status' => 'live'], ['id' => $card['id']]);
+        $this->actor = self::AMRO;
         $this->ok('updateReward', ['archived' => true], ['id' => $coffee['id']]);
         $this->refused(409, 'not_given', 'redeem', $redeem);
         self::assertSame([], $this->ok('program', [], ['id' => $card['id']])['rewards']);
@@ -401,6 +421,115 @@ final class LoyaltyRealEngineTest extends TestCase
         self::assertSame([null, 72, null], $branches());
     }
 
+    // ── how it is doing (WHIT-1524) ──────────────────────────────────────
+
+    public function testTheReportsCountWhatWasGivenAndHandedOverByDayBranchAndPerson(): void
+    {
+        $this->pdo->exec("INSERT INTO organizational_units (id, tenant_id, name, slug, created_at) VALUES (71, 1, 'Downtown', 'downtown', CURRENT_TIMESTAMP)");
+        $this->pdo->exec('UPDATE memberships SET ou_id = 71 WHERE profile_id = 11');
+        $at = fn (string $utc): DateTimeImmutable => $this->now = new DateTimeImmutable($utc, new DateTimeZone('UTC'));
+        $at('2026-12-01 20:59:59'); // still 1 December in Amman
+        [$card, $coffee] = $this->coffeeCard(['expire_days' => 30]);
+        $cake = $this->ok('addReward', ['name' => 'A cake', 'cost' => 50], ['id' => $card['id']]);
+        $earn = ['program_id' => $card['id'], 'contact_id' => self::EMAD];
+        $this->did('earn', $earn + ['points' => 9]);
+        $at('2026-12-01 21:00:00'); // midnight: 2 December
+        $this->did('redeem', ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD]);
+        $this->actor = self::AHMAD;
+        $this->did('earn', ['contact_id' => self::AWSS, 'points' => 3] + $earn);
+        $mistake = $this->did('earn', ['contact_id' => self::AWSS, 'points' => 7] + $earn);
+        $this->did('reverse', [], ['id' => $mistake['entry']['id']]);
+        $at('2026-12-04 09:00:00');
+
+        // joined, customers, came back, given, rewards, used, expired
+        self::assertSame([['2026-12-02', 'Coffee card', 1, 2, 1, 3, 1, 9, 0], ['2026-12-01', 'Coffee card', 1, 1, 0, 9, 0, 0, 0]], array_map(array_values(...), $this->report(LoyaltyReportSource::DAYS)));
+        self::assertSame([[2, 2, 0, 12, 1, 9, 0]], array_map(static fn (array $r): array => array_slice(array_values($r), 1), $this->report(LoyaltyReportSource::PROGRAMS)));
+        self::assertSame([['Downtown', 1, 9, 1, 9], ['No branch', 1, 3, 0, 0]], self::counts($this->report(LoyaltyReportSource::BRANCHES)));
+        self::assertSame([['Ahmad Khalil', 1, 3, 0, 0], ['Amro Saleh', 1, 9, 1, 9]], self::counts($this->report(LoyaltyReportSource::STAFF)), 'by name, whoever gave more');
+        self::assertSame([], $this->report(LoyaltyReportSource::STAFF, ['from' => '2026-12-03']));
+
+        self::assertSame([['A free coffee', 'Coffee card', 9, 1, 9, '2026-12-02'], ['A cake', 'Coffee card', 50, 0, 0, null]], array_map(array_values(...), $this->report(LoyaltyReportSource::REWARDS)));
+        $this->actor = self::AMRO;
+        $this->ok('updateReward', ['archived' => true], ['id' => $cake['id']]);
+        self::assertCount(1, $this->report(LoyaltyReportSource::REWARDS), 'a reward no longer given and never taken');
+
+        self::assertSame([
+            ['Awss Haddad', '', 'Coffee card', '2026-12-02', 1, 0, 3, '2026-12-02'],
+            ['Emad Nasser', '+962791112223', 'Coffee card', '2026-12-01', 1, 1, 0, '2026-12-02'],
+        ], array_map(array_values(...), $this->report(LoyaltyReportSource::CUSTOMERS)));
+        self::assertSame([['Awss Haddad', '', 'Coffee card', '2027-01-01', 3, 3]], array_map(array_values(...), $this->report(LoyaltyReportSource::EXPIRING)));
+        self::assertSame([], $this->report(LoyaltyReportSource::EXPIRING, ['to' => '2026-12-31']), 'their last day is the day after');
+        self::assertCount(1, $this->report(LoyaltyReportSource::EXPIRING, ['from' => '2027-01-01', 'to' => '2027-01-01']));
+
+        $at('2027-01-01 21:00:00');
+        self::assertSame([], $this->report(LoyaltyReportSource::EXPIRING));
+        self::assertSame(3, $this->expire());
+        self::assertSame([['2027-01-02', 'Coffee card', 0, 0, 0, 0, 0, 0, 3]], array_map(array_values(...), $this->report(LoyaltyReportSource::DAYS)));
+
+        $this->tenant = 2;
+        foreach (LoyaltyReportSource::ALL as $report) {
+            self::assertSame([], $this->report($report, ['from' => '2026-12-01', 'to' => '2027-01-31']), $report);
+        }
+    }
+
+    public function testAReportRefusesDatesItCantUse(): void
+    {
+        foreach ([['from' => '4 December'], ['to' => '2026-02-30'], ['from' => '2026-12-05', 'to' => '2026-12-04'], ['from' => '2025-12-04', 'to' => '2026-12-05']] as $query) {
+            try {
+                $this->report(LoyaltyReportSource::DAYS, $query);
+                self::fail((string) json_encode($query));
+            } catch (InvalidReportQueryException $e) {
+                self::assertContains($e->field, ['from', 'to']);
+            }
+        }
+        self::assertSame([], $this->report(LoyaltyReportSource::DAYS, ['from' => '2025-12-05', 'to' => '2026-12-05']), 'a year, and a day for a leap year');
+    }
+
+    public function testAReportIsReadOnScreenWithTheSourcesOwnPermission(): void
+    {
+        [$card] = $this->coffeeCard();
+        $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 2]);
+        $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::AWSS, 'points' => 2]);
+        $languages = new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter());
+        $sources = new ReportSourceRegistry();
+        foreach (LoyaltyReportSource::ALL as $report) {
+            $sources->registerCoreSource($report, $this->source($report));
+        }
+        $registry = new PermissionRegistry();
+        $registry->registerCorePermissions();
+        $pdo = $this->pdo;
+        $settings = new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo));
+        $db = Database::withFactory(static fn (): PDO => $pdo);
+        $handler = new ReportsApiHandler(
+            $sources,
+            new ReportAssembler($this->createStub(DocumentRenderer::class), new ServerLabels($languages)),
+            new RoleChecker($db, $registry),
+            $settings,
+            new OuReachResolver($pdo, new ResourceRoleAssignmentRepository($pdo, new ResourceTypeRegistry())),
+            $languages,
+        );
+        $get = function (string $source, string $query = '', int $who = self::AMRO) use ($handler): array {
+            TenantContext::reset();
+            TenantContext::setTenantId(1);
+            $request = new Request('GET', '/api/v1/reports/' . $source . '/rows' . $query, [], '');
+            $request->user = (object) ['profile_id' => $who];
+            $response = $handler->table($request, ['source' => $source]);
+
+            return [$response->getStatusCode(), json_decode($response->getBody(), true)];
+        };
+        [$status, $body] = $get('loyalty_days', '?from=2026-12-01&to=2026-12-04');
+        self::assertSame([200, 'Loyalty by day', ['key' => 'day', 'label' => 'Day', 'type' => 'date'], 1, false], [$status, $body['data']['title'], $body['data']['columns'][0], $body['data']['total_rows'], $body['data']['truncated']]);
+        self::assertSame(['2026-12-04', 4], [$body['data']['rows'][0]['day'], $body['data']['rows'][0]['given']]);
+        self::assertSame(422, $get('loyalty_days', '?from=today')[0]);
+        self::assertSame(404, $get('nothing')[0]);
+
+        self::assertSame([200, 200, 404], [$get('loyalty_staff')[0], $get('loyalty_branches', '', self::AHMAD)[0], $get('loyalty_staff', '', self::AHMAD)[0]], 'who gave what is for the people who run it');
+
+        $settings->setTenant(1, SettingsRegistry::DOCUMENTS_FLOW_MAX_TABLE_ROWS, '1');
+        $cut = $get('loyalty_customers')[1]['data'];
+        self::assertSame([1, 2, true], [count($cut['rows']), $cut['total_rows'], $cut['truncated']]);
+    }
+
     public function testTheMigrationGoesDownAndUpAgain(): void
     {
         $pdo = $this->pdo;
@@ -423,6 +552,41 @@ final class LoyaltyRealEngineTest extends TestCase
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
+
+    /** @param value-of<LoyaltyReportSource::ALL> $report */
+    private function source(string $report): LoyaltyReportSource
+    {
+        $labels = new ServerLabels(new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter()));
+
+        return new LoyaltyReportSource($report, new InventoryDb($this->pdo), $labels, static fn (int $t): string => $t === 1 ? 'Asia/Amman' : 'UTC', fn (): DateTimeImmutable => $this->now);
+    }
+
+    /**
+     * @param value-of<LoyaltyReportSource::ALL> $report
+     * @param array<string, string> $query
+     * @return list<array<string, mixed>>
+     */
+    private function report(string $report, array $query = []): array
+    {
+        $bound = $this->source($report)->withQuery($query, 'en');
+        $may = static fn (string $permission, ?int $ou = null): bool => true;
+        $rows = $bound->rows($this->tenant, $this->actor, $may, static fn (int $ou): bool => true, 100);
+        self::assertSame(count($rows), $bound->total($this->tenant, $this->actor, $may, static fn (int $ou): bool => true));
+        foreach ($rows as $row) {
+            self::assertSame(array_map(static fn (ReportColumn $c): string => $c->key, $bound->columns('en')), array_keys($row));
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return list<list<mixed>> without the programme
+     */
+    private static function counts(array $rows): array
+    {
+        return array_map(static fn (array $r): array => array_values(array_diff_key($r, ['programme' => 1])), $rows);
+    }
 
     /**
      * @param array<string, mixed> $more

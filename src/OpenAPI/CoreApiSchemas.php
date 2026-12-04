@@ -19329,6 +19329,41 @@ final class CoreApiSchemas
                     503 => self::errorResponse('The report could not be run'),
                 ] + self::authErrors(),
             ]),
+            self::ungatedRoute('GET', '/api/reports/{source:[a-z][a-z0-9_]*}/rows', [
+                'summary' => 'Run a report and answer its rows',
+                'description' => 'The table the workbook holds, for a screen (WHIT-1524): the columns with their headings '
+                    . 'in the reader\'s language, and the rows keyed by them. Dates are YYYY-MM-DD, and an amount is a '
+                    . 'decimal string in its currency\'s own decimals. Gated on the source\'s own permission and bounded by '
+                    . '`documents.flow_max_table_rows`; `truncated` says when there were more.',
+                'tags' => ['reports'],
+                'parameters' => [
+                    ['name' => 'from', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'to', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'as_of', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'ou_id', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer']],
+                    ['name' => 'basis', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']]],
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The report', self::dataEnvelope(self::object(
+                        [
+                            'key' => ['type' => 'string'],
+                            'title' => ['type' => 'string'],
+                            'columns' => ['type' => 'array', 'items' => self::object([
+                                'key' => ['type' => 'string'],
+                                'label' => ['type' => 'string'],
+                                'type' => ['type' => 'string', 'enum' => ['text', 'number', 'amount', 'date', 'datetime', 'boolean']],
+                            ], ['key', 'label', 'type'])],
+                            'rows' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+                            'total_rows' => ['type' => 'integer'],
+                            'truncated' => ['type' => 'boolean'],
+                        ],
+                        ['key', 'title', 'columns', 'rows', 'total_rows', 'truncated']
+                    ))),
+                    404 => self::errorResponse('No such report, or the caller may not read its data'),
+                    422 => self::errorResponse('A choice the report cannot use (a date, a branch, a basis)'),
+                    503 => self::errorResponse('The report could not be run'),
+                ] + self::authErrors(),
+            ]),
         ];
     }
 

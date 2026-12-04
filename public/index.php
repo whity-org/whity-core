@@ -4306,6 +4306,8 @@ $router->register('POST', '/api/reports/{source:[a-z][a-z0-9_]*}/document', [$re
 // reports, documents:read for documents), and the handler checks it: a
 // workbook spends no render, so documents:render does not apply.
 $router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet', [$reportsHandler, 'spreadsheet'], null);
+// WHIT-1524. The same table for a screen, checked the same way.
+$router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/rows', [$reportsHandler, 'table'], null);
 
 // WHIT-1469, WHIT-1470 (design section 43, DF.1–DF.16): the data feed, OData
 // v4 for Power BI, Excel and other BI tools. Unversioned: `/v1` is the feed's
@@ -6400,11 +6402,12 @@ $router->register('PATCH',  '/api/crm/settings',                         [$crmHa
 // WHIT-1522: loyalty (design section 45 §11, MK.29): stamps, points and tiers,
 // and rewards handed over at the counter, with no order.
 $loyaltyPrograms = new \Whity\Core\Loyalty\LoyaltyPrograms($inventoryDb);
-$loyaltyAccounts = new \Whity\Core\Loyalty\LoyaltyAccounts(
-    $inventoryDb,
-    $loyaltyPrograms,
-    static fn (int $tenantId): string => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'),
-);
+$loyaltyZone = static fn (int $tenantId): string => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC');
+$loyaltyAccounts = new \Whity\Core\Loyalty\LoyaltyAccounts($inventoryDb, $loyaltyPrograms, $loyaltyZone);
+// WHIT-1524: how loyalty is doing, in Reports.
+foreach (\Whity\Core\Loyalty\LoyaltyReportSource::ALL as $loyaltyReport) {
+    $reportSourceRegistry->registerCoreSource($loyaltyReport, new \Whity\Core\Loyalty\LoyaltyReportSource($loyaltyReport, $inventoryDb, $serverLabels, $loyaltyZone));
+}
 $loyaltyHandler = new \Whity\Api\LoyaltyApiHandler($loyaltyPrograms, $loyaltyAccounts, $roleChecker, $auditLogger);
 $router->register('GET',   '/api/loyalty/programs',                             [$loyaltyHandler, 'programs'],       null, null, CorePermissions::LOYALTY_READ);
 $router->register('POST',  '/api/loyalty/programs',                             [$loyaltyHandler, 'createProgram'],  null, null, CorePermissions::LOYALTY_MANAGE);
