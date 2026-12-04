@@ -218,7 +218,9 @@ A plugin can list its own tables with `TenantTableRegistry::withPlatformTable()`
 
 The guard reads SQL, not where a value came from. In code, whatever reads or changes vendors' rows for an owner takes an `OwnedPlatform`, which can only be made from the workspace the request is in. Never bind a platform id from a request. A method that adds SQL to the text it is given, and a table name built at run time, are outside what any reading of the source can find, as for the tenant check.
 
-**Adding a table to the list lets another workspace read it.** Do it only when the spec says the owner sees that data, give the table both columns and a composite foreign key that makes them agree, and add its case to `CrossTenantRejectionRealEngineTest` (`PlatformSharedTablesTest` checks the columns).
+**A table that carries `platform_id` and that no owner may read goes in `PlatformSharedTables::NOT_READABLE`**, with a line on what the column is for. That is the default for a new one: the guard treats it as any other table of a workspace, and refuses `platform_id = :platform_id` on it. `PlatformSharedTablesTest` fails while a table with the column is in neither list, or in both.
+
+**Adding a table to the first list lets another workspace read it.** Do it only when the spec says the owner sees that data, give the table both columns and a composite foreign key that makes them agree, and add its case to `CrossTenantRejectionRealEngineTest` (`PlatformSharedTablesTest` checks the columns).
 
 ### The ignore annotation
 
