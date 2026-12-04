@@ -814,6 +814,18 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'requiredPermission' => \Whity\Core\RBAC\CorePermissions::INVENTORY_READ,
     ];
     $items[] = [
+        'id' => 'catalogue',
+        'label' => 'Menu',
+        'href' => '/catalogue',
+        'icon' => 'store',
+        // What the workspace sells, its coupons and its hours (WHIT-1520,
+        // design section 45): Operations, after Inventory, which it is made of.
+        'group' => 'operations',
+        'order' => 3,
+        // Mirrors GET /api/catalogue/listings.
+        'requiredPermission' => \Whity\Core\RBAC\CorePermissions::CATALOGUE_READ,
+    ];
+    $items[] = [
         'id' => 'sales',
         'label' => 'Sales',
         'href' => '/sales',
@@ -821,7 +833,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         // Quotes (WHIT-1341, design section 34 §3.8, owner answer Q4):
         // Operations › Sales, for every workspace, inventory or not.
         'group' => 'operations',
-        'order' => 3,
+        'order' => 4,
         // Quotes and, since WHIT-1452, deals (design section 42 §7.1): either
         // opens it; /sales opens the first tab the person may see.
         'requiredAnyPermission' => [
@@ -838,7 +850,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         // Money, after Sales. Each tab has its own permission, so any one of
         // them opens it; /money opens the first tab the person may see.
         'group' => 'operations',
-        'order' => 4,
+        'order' => 5,
         'requiredAnyPermission' => [
             \Whity\Core\RBAC\CorePermissions::INVOICES_READ,
             \Whity\Core\RBAC\CorePermissions::PAYMENTS_READ,

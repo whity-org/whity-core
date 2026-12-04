@@ -2,6 +2,20 @@
 
 A workspace can publish what it sells: a menu with photos, sizes and add-ons, its opening hours, a public page in its own brand, and coupons. It is core and free (design section 45, MK3). A customer can read the page; ordering from it comes with MK4.
 
+## Where it is in the app
+
+**Operations › Menu** (`/catalogue`), for anybody with `catalogue:read`:
+
+| Tab | |
+|---|---|
+| Items | Search, filter by section or state, and mark something sold out or back on sale from its row. Choose one section to change its order. **Sections** names and orders the headings |
+| Add-ons | The groups of choices, with a switch to turn one choice off for today |
+| Coupons | With `promotions:read`: make, change, stop and remove coupons and offers. Days are the shop's own, and the last day counts to its end |
+| Opening hours | The shop's, or a branch's when there are any |
+| Menu page | Turn the public page on (`settings:write`), copy its link and show its QR code |
+
+An item's own page has its words, price, add-ons and photos, the times it is sold, and its history.
+
 ## Listings
 
 A **listing** puts an inventory item, or one variant of it, on sale. Stock, units, SKUs and costs stay in the inventory and are never copied. A listing adds what a customer needs:
