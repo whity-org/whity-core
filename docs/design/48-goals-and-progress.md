@@ -1,6 +1,6 @@
 # 48 · Goals, KPIs, milestones and blockers
 
-**Status: proposed on 4 December 2026 (WHIT-1509). Waiting for the owner's answers to section 12.** Nothing here is built, and no register rows exist until the owner answers.
+**Status: decided by the owner on 4 December 2026 (WHIT-1509): "Accept all", every question in section 12 as recommended.** The register rows are GK.1–GK.10. Nothing here is built yet.
 
 On 4 December 2026 the owner asked for our own progress dashboard to become a feature of Whity core, so that people "see their business goals, KPIs, Progress, performance, blockages". It should drive the decisions of teams and leaders, work with Power BI later through a paid plugin, and compute progress from the tasks in Taskaat. The owner then asked for release plans to be part of it, "since this helps us identify the top priority tasks and deadlines for tasks".
 
@@ -143,7 +143,7 @@ Each blocker shows who can clear it, since when, and what it frees. The list is 
 
 All of them are kept to one workspace, with the usual literal predicate.
 
-**The copy of task facts.** A goal over 400 tasks cannot ask Taskaat for 400 tasks each time somebody opens the page. Whity would keep, for linked tasks only: the reference, title, project, status and column, gate, assignee reference, priority, due date, `completed_at` and `updated_at`. No descriptions, comments or evidence. Nothing in Whity can edit it, it can be emptied at any time, and it fills again from Taskaat. Taskaat stays the only engine (T.3), but this does soften "Whity keeps no task table", so it is a question for the owner (Q2).
+**The copy of task facts.** A goal over 400 tasks cannot ask Taskaat for 400 tasks each time somebody opens the page. Whity would keep, for linked tasks only: the reference, title, project, status and column, gate, assignee reference, priority, due date, `completed_at` and `updated_at`. No descriptions, comments or evidence. Nothing in Whity can edit it, it can be emptied at any time, and it fills again from Taskaat. Taskaat stays the only engine (T.3), but this does soften "Whity keeps no task table", so the owner was asked and agreed (GK.2).
 
 **When it is counted:**
 - The copy is refreshed by Taskaat's change events once they exist (§9), and every 15 minutes before that. A task opened in Whity is always read live.
@@ -237,7 +237,7 @@ G1 and G2 need nothing from Taskaat, so they can start while that team looks at 
 
 **Proven end to end:** a test workspace with a fake Taskaat makes a goal from tasks, closes some, sees the progress and the deadline change, loses the connection and keeps the last count. A person without `invoices:read` reads the page, the API and the feed, and finds no amount in any of them.
 
-## 12. Questions for the owner
+## 12. Questions for the owner (all accepted as recommended, 4 December 2026)
 
 1. **Core and free?** **Recommended: yes**, on every plan and for self-hosted installations (BM.14). Only the Power BI connector with its ready-made report is paid.
 2. **May Whity keep a small read-only copy of linked tasks?** **Recommended: yes**, with the fields and limits in section 7. Without it, progress over many tasks is too slow to show. Taskaat stays the only place where tasks live and change.

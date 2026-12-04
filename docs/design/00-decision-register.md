@@ -1353,5 +1353,22 @@ The owner: "our chat feature should feel like slack, google chat, etc from work 
 | WC.5 | Exporting private chats | Owners only, with a reason, in the audit log, and off until switched on. Bader checks it against Jordan's data protection law before it is built (Q5) |
 | WC.6 | History on Free | Kept for good; storage is the meter (BM.11) (Q6) |
 
+## Goals, KPIs, milestones and blockers (decided 4 December 2026)
+
+The owner asked for the program's progress dashboard to become a core feature, so that people "see their business goals, KPIs, Progress, performance, blockages", with release plans in it. Specified in section 48 (`48-goals-and-progress.md`, WHIT-1509). The owner answered section 48 §12 on 4 December 2026 with **"Accept all"**, so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| GK.1 | Core or paid | Core and free on every plan and self-hosted. Only the certified Power BI connector with its ready-made report is paid (DF.17, BM.14) (Q1) |
+| GK.2 | Copy of task facts | Whity may keep a small read-only copy of linked tasks only: no descriptions, comments or evidence, never edited in Whity, can be emptied at any time. Taskaat stays the only task engine (T.3) (Q2) |
+| GK.3 | Milestones and releases | They live in Whity, because they join goals, money and people as well as tasks. If Taskaat builds releases, Whity reads those (Q3) |
+| GK.4 | Counted deadlines | Counted back from the milestone and shown with the reason; written into Taskaat only when a person presses Use this date (Q4) |
+| GK.5 | Performance | Goals, teams and work; no score or ranking of people. A person sees their own numbers, a manager sees the workload (Q5) |
+| GK.6 | Who sees goals | All staff see the goals of the workspace and of their own branch or team; amounts and percentages made from restricted data follow that data's permission (Q6) |
+| GK.7 | Check-ins | Weekly, monthly as a choice, one quiet reminder (Q7) |
+| GK.8 | First KPIs | Invoiced, money received, overdue from customers, value of open deals, win rate, new customers, bookings kept and no-shows, overdue tasks (Q8) |
+| GK.9 | Taskaat | Section 48 §9 goes to the Taskaat team now, TK.1 to TK.3 marked as the ones that matter most (Q9) |
+| GK.10 | When | G1 and G2 after 0.2.33; G3 and later once Taskaat has answered (Q10) |
+
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.
