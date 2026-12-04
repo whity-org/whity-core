@@ -128,6 +128,8 @@ final class LoyaltyApiSchemas
     {
         $name = ['description' => 'A string, or one per language: {en, ar}.', 'oneOf' => [self::STR, SchemaBuilder::ref('LoyaltyText')]];
         $note = self::STR + ['maxLength' => 300];
+        $said = $note + ['description' => 'A note for staff. The customer never sees it.'];
+        $contact = self::INT + ['description' => 'The customer: the id of a contact.'];
         $ref = self::STR + ['minLength' => 1, 'maxLength' => 128, 'description' => 'Your own reference. Sent twice, it counts once.'];
         $program = [
             'name' => $name,
@@ -135,7 +137,7 @@ final class LoyaltyApiSchemas
             'status' => self::status(),
             'earn' => self::nullable(self::earn()) + ['description' => 'What a purchase earns; only for points.'],
             'most_at_once' => self::count('The most someone can add at once. 10 stamps or 1,000 points when left out.'),
-            'tiers' => ['type' => 'array', 'maxItems' => 6, 'items' => self::object([
+            'tiers' => ['type' => 'array', 'maxItems' => 6, 'description' => 'Levels by how many someone ever collected, such as Silver from 100. Replaces the list.', 'items' => self::object([
                 'name' => $name,
                 'from' => self::INT + ['minimum' => 0, 'description' => 'From this many ever collected.'],
                 'earn_percent' => self::INT + ['minimum' => 100, 'maximum' => 1000, 'description' => 'What a purchase earns in this tier, in percent of the usual. 100 when left out.'],
@@ -145,25 +147,25 @@ final class LoyaltyApiSchemas
         $reward = ['name' => $name, 'cost' => self::count('What it costs, in stamps or points.')];
 
         return [
-            'LoyaltyProgramRequest' => self::object(['kind' => self::kind()] + $program, ['kind', 'name']),
+            'LoyaltyProgramRequest' => self::object(['kind' => self::kind() + ['description' => 'What customers collect. It never changes later.']] + $program, ['kind', 'name']),
             'LoyaltyProgramUpdateRequest' => self::object($program, []),
             'LoyaltyRewardRequest' => self::object($reward),
-            'LoyaltyRewardUpdateRequest' => self::object($reward + ['archived' => self::BOOL], []),
+            'LoyaltyRewardUpdateRequest' => self::object($reward + ['archived' => self::BOOL + ['description' => 'True removes the reward, false brings it back.']], []),
             'LoyaltyEarnRequest' => self::object([
-                'program_id' => self::INT,
-                'contact_id' => self::INT,
+                'program_id' => self::INT + ['description' => 'The id of the loyalty programme.'],
+                'contact_id' => $contact,
                 'points' => self::count('How many to add. Leave it out with `amount_minor`.'),
                 'amount_minor' => self::INT + ['minimum' => 1, 'description' => 'What was spent, in the programme\'s currency and its smallest unit.'],
-                'note' => $note,
+                'note' => $said,
                 'external_ref' => $ref,
             ], ['program_id', 'contact_id']),
-            'LoyaltyRedeemRequest' => self::object(['reward_id' => self::INT, 'contact_id' => self::INT, 'note' => $note, 'external_ref' => $ref], ['reward_id', 'contact_id']),
+            'LoyaltyRedeemRequest' => self::object(['reward_id' => self::INT + ['description' => 'The id of the reward.'], 'contact_id' => $contact, 'note' => $said, 'external_ref' => $ref], ['reward_id', 'contact_id']),
             'LoyaltyAdjustRequest' => self::object([
                 'points' => self::INT + ['minimum' => -1_000_000, 'maximum' => 1_000_000, 'description' => 'Below 0 takes away.'],
                 'note' => $note + ['description' => 'Why.'],
                 'external_ref' => $ref,
             ], ['points', 'note']),
-            'LoyaltyReverseRequest' => self::object(['note' => $note, 'external_ref' => $ref], []),
+            'LoyaltyReverseRequest' => self::object(['note' => $said, 'external_ref' => $ref], []),
         ];
     }
 

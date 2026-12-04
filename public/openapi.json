@@ -169639,10 +169639,12 @@
                 "type": "object",
                 "properties": {
                     "program_id": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "The id of the loyalty programme."
                     },
                     "contact_id": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "The customer: the id of a contact."
                     },
                     "points": {
                         "type": "integer",
@@ -169657,7 +169659,8 @@
                     },
                     "note": {
                         "type": "string",
-                        "maxLength": 300
+                        "maxLength": 300,
+                        "description": "A note for staff. The customer never sees it."
                     },
                     "external_ref": {
                         "type": "string",
@@ -170012,7 +170015,8 @@
                         "enum": [
                             "stamps",
                             "points"
-                        ]
+                        ],
+                        "description": "What customers collect. It never changes later."
                     },
                     "name": {
                         "description": "A string, or one per language: {en, ar}.",
@@ -170082,6 +170086,7 @@
                     "tiers": {
                         "type": "array",
                         "maxItems": 6,
+                        "description": "Levels by how many someone ever collected, such as Silver from 100. Replaces the list.",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -170198,6 +170203,7 @@
                     "tiers": {
                         "type": "array",
                         "maxItems": 6,
+                        "description": "Levels by how many someone ever collected, such as Silver from 100. Replaces the list.",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -170243,14 +170249,17 @@
                 "type": "object",
                 "properties": {
                     "reward_id": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "The id of the reward."
                     },
                     "contact_id": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "The customer: the id of a contact."
                     },
                     "note": {
                         "type": "string",
-                        "maxLength": 300
+                        "maxLength": 300,
+                        "description": "A note for staff. The customer never sees it."
                     },
                     "external_ref": {
                         "type": "string",
@@ -170269,7 +170278,8 @@
                 "properties": {
                     "note": {
                         "type": "string",
-                        "maxLength": 300
+                        "maxLength": 300,
+                        "description": "A note for staff. The customer never sees it."
                     },
                     "external_ref": {
                         "type": "string",
@@ -170357,7 +170367,8 @@
                         "description": "What it costs, in stamps or points."
                     },
                     "archived": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "True removes the reward, false brings it back."
                     }
                 }
             },

@@ -29505,12 +29505,15 @@ export interface components {
             }[];
         };
         LoyaltyEarnRequest: {
+            /** @description The id of the loyalty programme. */
             program_id: number;
+            /** @description The customer: the id of a contact. */
             contact_id: number;
             /** @description How many to add. Leave it out with `amount_minor`. */
             points?: number;
             /** @description What was spent, in the programme's currency and its smallest unit. */
             amount_minor?: number;
+            /** @description A note for staff. The customer never sees it. */
             note?: string;
             /** @description Your own reference. Sent twice, it counts once. */
             external_ref?: string;
@@ -29603,7 +29606,10 @@ export interface components {
             created_at: string;
         };
         LoyaltyProgramRequest: {
-            /** @enum {string} */
+            /**
+             * @description What customers collect. It never changes later.
+             * @enum {string}
+             */
             kind: "stamps" | "points";
             /** @description A string, or one per language: {en, ar}. */
             name: string | components["schemas"]["LoyaltyText"];
@@ -29624,6 +29630,7 @@ export interface components {
             } | null;
             /** @description The most someone can add at once. 10 stamps or 1,000 points when left out. */
             most_at_once?: number;
+            /** @description Levels by how many someone ever collected, such as Silver from 100. Replaces the list. */
             tiers?: {
                 /** @description A string, or one per language: {en, ar}. */
                 name: string | components["schemas"]["LoyaltyText"];
@@ -29655,6 +29662,7 @@ export interface components {
             } | null;
             /** @description The most someone can add at once. 10 stamps or 1,000 points when left out. */
             most_at_once?: number;
+            /** @description Levels by how many someone ever collected, such as Silver from 100. Replaces the list. */
             tiers?: {
                 /** @description A string, or one per language: {en, ar}. */
                 name: string | components["schemas"]["LoyaltyText"];
@@ -29667,13 +29675,17 @@ export interface components {
             expire_days?: number | null;
         };
         LoyaltyRedeemRequest: {
+            /** @description The id of the reward. */
             reward_id: number;
+            /** @description The customer: the id of a contact. */
             contact_id: number;
+            /** @description A note for staff. The customer never sees it. */
             note?: string;
             /** @description Your own reference. Sent twice, it counts once. */
             external_ref?: string;
         };
         LoyaltyReverseRequest: {
+            /** @description A note for staff. The customer never sees it. */
             note?: string;
             /** @description Your own reference. Sent twice, it counts once. */
             external_ref?: string;
@@ -29697,6 +29709,7 @@ export interface components {
             name?: string | components["schemas"]["LoyaltyText"];
             /** @description What it costs, in stamps or points. */
             cost?: number;
+            /** @description True removes the reward, false brings it back. */
             archived?: boolean;
         };
         LoyaltyText: {
