@@ -376,6 +376,31 @@ final class LoyaltyRealEngineTest extends TestCase
         self::assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM loy_entries WHERE points = 1'));
     }
 
+    public function testAnEntryKeepsTheBranchOfWhoWroteIt(): void
+    {
+        $this->pdo->exec("INSERT INTO organizational_units (id, tenant_id, name, slug, created_at) VALUES (71, 1, 'Downtown', 'downtown', CURRENT_TIMESTAMP), (72, 1, 'Airport', 'airport', CURRENT_TIMESTAMP)");
+        $this->pdo->exec('UPDATE memberships SET ou_id = 71 WHERE profile_id = 11');
+        [$card] = $this->coffeeCard();
+        $earn = ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 1];
+        $this->did('earn', $earn);
+        // Someone who moves changes what comes next, not what was.
+        $this->pdo->exec('UPDATE memberships SET ou_id = 72 WHERE profile_id = 11');
+        $this->did('earn', $earn);
+        $this->actor = self::AHMAD;
+        $this->did('earn', $earn);
+        $branches = fn (): array => array_map(static fn (mixed $v): ?int => $v === null ? null : (int) $v, $this->pdo->query('SELECT ou_id FROM loy_entries ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+        self::assertSame([71, 72, null], $branches());
+        try {
+            $this->pdo->exec('UPDATE loy_entries SET ou_id = 72 WHERE ou_id = 71');
+            self::fail('an entry moved to another branch');
+        } catch (\PDOException $e) {
+            self::assertStringContainsString('append-only', $e->getMessage());
+        }
+        // Deleting a branch blanks it and keeps the entry.
+        $this->pdo->exec('UPDATE loy_entries SET ou_id = NULL WHERE ou_id = 71');
+        self::assertSame([null, 72, null], $branches());
+    }
+
     public function testTheMigrationGoesDownAndUpAgain(): void
     {
         $pdo = $this->pdo;

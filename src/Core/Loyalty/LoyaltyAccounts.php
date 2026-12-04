@@ -406,17 +406,28 @@ final class LoyaltyAccounts
         $expiresAt = $write['expires_at'] ?? null;
         $reverses = $write['reverses_entry_id'] ?? null;
         $id = $this->db->insert(
-            'INSERT INTO loy_entries (tenant_id, account_id, kind, points, reward_id, reward_names, reverses_entry_id, expires_at, note, external_ref, created_by_profile_id, created_at)
-             VALUES (:tenant_id, :account_id, :kind, :points, :reward_id, :reward_names, :reverses, :expires_at, :note, :ref, :actor, :now)',
+            'INSERT INTO loy_entries (tenant_id, account_id, kind, points, reward_id, reward_names, reverses_entry_id, expires_at, note, external_ref, ou_id, created_by_profile_id, created_at)
+             VALUES (:tenant_id, :account_id, :kind, :points, :reward_id, :reward_names, :reverses, :expires_at, :note, :ref, :ou_id, :actor, :now)',
             [
                 ':tenant_id' => $tenantId, ':account_id' => $accountId, ':kind' => $kind, ':points' => $write['points'],
                 ':reward_id' => $write['reward_id'] ?? null, ':reward_names' => $write['reward_names'] ?? null, ':reverses' => $reverses,
-                ':expires_at' => $expiresAt, ':note' => $note, ':ref' => $ref, ':actor' => $actor, ':now' => self::utc($this->now()),
+                ':expires_at' => $expiresAt, ':note' => $note, ':ref' => $ref, ':ou_id' => $this->branchOf($tenantId, $actor), ':actor' => $actor, ':now' => self::utc($this->now()),
             ]
         );
         $entries[] = ['id' => $id, 'kind' => $kind, 'points' => $write['points'], 'expires_at' => $expiresAt, 'reverses_entry_id' => $reverses];
 
         return $id;
+    }
+
+    /** The branch someone works in now, kept on what they write: where the calendar has them, else their membership's. */
+    private function branchOf(int $tenantId, ?int $actor): ?int
+    {
+        return $actor === null ? null : InventoryDb::int($this->db->one(
+            'SELECT COALESCE(s.unit_id, m.ou_id) AS ou_id
+               FROM memberships m LEFT JOIN calendar_staff s ON s.tenant_id = m.tenant_id AND s.profile_id = m.profile_id
+              WHERE m.tenant_id = :tenant_id AND m.profile_id = :actor ORDER BY m.id LIMIT 1',
+            [':tenant_id' => $tenantId, ':actor' => $actor]
+        )['ou_id'] ?? null);
     }
 
     /** @param list<Entry> $entries */
