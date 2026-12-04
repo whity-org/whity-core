@@ -11,7 +11,7 @@ use Whity\Sdk\Loyalty\WalletPassIssuer;
 use Whity\Sdk\Loyalty\WalletPlace;
 
 /**
- * What every {@see WalletPassIssuer} promises (SDK 1.198). Extend it in your
+ * What every {@see WalletPassIssuer} promises (SDK 1.199). Extend it in your
  * plugin's tests with your issuer over a recorded or scripted wallet.
  */
 abstract class WalletPassIssuerContractTestCase extends TestCase

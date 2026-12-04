@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Loyalty;
 
 /**
- * Puts a customer's loyalty card in their phone's wallet (SDK 1.198, design
+ * Puts a customer's loyalty card in their phone's wallet (SDK 1.199, design
  * section 45 §11, register MK.29): Apple Wallet, Google Wallet, or both.
  *
  * An issuer makes cards and nothing else. Core keeps the programme and the

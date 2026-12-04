@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Loyalty;
 
 /**
- * Why a card wasn't made or changed (SDK 1.198). The message is for the log: name
+ * Why a card wasn't made or changed (SDK 1.199). The message is for the log: name
  * the operation and the HTTP status, never the wallet's answer, which can carry
  * a key or a customer's details.
  */

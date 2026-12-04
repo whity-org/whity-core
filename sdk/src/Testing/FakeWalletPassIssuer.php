@@ -8,7 +8,7 @@ use Whity\Sdk\Loyalty\WalletPass;
 use Whity\Sdk\Loyalty\WalletPassException;
 use Whity\Sdk\Loyalty\WalletPassIssuer;
 
-/** A wallet kept in memory, for tests (SDK 1.198). */
+/** A wallet kept in memory, for tests (SDK 1.199). */
 final class FakeWalletPassIssuer implements WalletPassIssuer
 {
     /** @var array<string, array{token: string, shows: WalletPass, valid: bool}> */
