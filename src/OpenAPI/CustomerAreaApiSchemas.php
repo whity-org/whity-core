@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\OpenAPI;
 
+use Whity\Core\Settings\SettingsRegistry;
+
 /**
  * Route and component schemas for the customer area (WHIT-1416, design
  * section 41). Merged into {@see CoreApiSchemas}.
@@ -141,6 +143,18 @@ final class CustomerAreaApiSchemas
                 'parameters' => [$handle, $id],
                 'responses' => [200 => self::json('The receipt', self::data(SchemaBuilder::ref('CustomerAreaReceipt')))] + $common,
             ]),
+            $route('GET', '/loyalty', [
+                'summary' => 'The loyalty programmes the customer collects in or can join, with their rewards',
+                'description' => 'A programme they haven\'t joined has `account` null.',
+                'parameters' => [$handle],
+                'responses' => [200 => self::json('The programmes', self::data(SchemaBuilder::ref('CustomerAreaLoyalty')))] + $common,
+            ]),
+            $route('POST', '/loyalty/{id:\d+}/join', [
+                'summary' => 'Start collecting in a programme',
+                'description' => 'Also answers when they already do. Takes no body.',
+                'parameters' => [$handle, $id],
+                'responses' => [200 => self::json('The programmes', self::data(SchemaBuilder::ref('CustomerAreaLoyalty')))] + $common + $refused,
+            ]),
             $route('GET', '/messages', [
                 'summary' => 'The customer\'s conversations with the workspace',
                 'parameters' => [$handle],
@@ -271,7 +285,7 @@ final class CustomerAreaApiSchemas
                     'staff' => self::bool(),
                 ], ['name', 'email', 'state', 'staff']) + ['nullable' => true],
                 'tabs' => ['type' => 'array', 'items' => self::object([
-                    'id' => self::str() + ['description' => '`bookings`, `bills`, `messages`, or `x:<screen id>` for a plugin tab (SDK 1.174).'],
+                    'id' => self::str() + ['description' => '`bookings`, `bills`, `loyalty`, `messages`, or `x:<screen id>` for a plugin tab (SDK 1.174).'],
                     'count' => self::int(),
                     'label' => ['description' => 'A plugin tab label: a string or {en, ar}.'],
                     'icon' => self::str(true),
@@ -379,8 +393,8 @@ final class CustomerAreaApiSchemas
             ], ['enabled', 'hidden_tabs', 'tab_order', 'welcome_en', 'welcome_ar', 'how_to_pay_en', 'how_to_pay_ar', 'handle', 'tabs', 'hidden_screens', 'screens']),
             'CustomerAreaSettingsRequest' => self::object([
                 'enabled' => self::bool(),
-                'hidden_tabs' => ['type' => 'array', 'items' => self::str() + ['enum' => ['bookings', 'bills', 'messages']]],
-                'tab_order' => ['type' => 'array', 'items' => self::str() + ['enum' => ['bookings', 'bills', 'messages']]],
+                'hidden_tabs' => ['type' => 'array', 'items' => self::str() + ['enum' => SettingsRegistry::CUSTOMER_AREA_TABS]],
+                'tab_order' => ['type' => 'array', 'items' => self::str() + ['enum' => SettingsRegistry::CUSTOMER_AREA_TABS]],
                 'welcome_en' => self::str() + ['maxLength' => 300], 'welcome_ar' => self::str() + ['maxLength' => 300],
                 'how_to_pay_en' => self::str() + ['maxLength' => 2000], 'how_to_pay_ar' => self::str() + ['maxLength' => 2000],
                 'hidden_screens' => ['type' => 'array', 'maxItems' => 200, 'items' => self::str() + ['pattern' => '^[a-z][a-z0-9-]{0,63}$'], 'description' => 'Plugin screens turned off, by id.'],

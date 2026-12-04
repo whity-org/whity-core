@@ -109,6 +109,12 @@ final class AuditSentences
      *   audit.sentence.email_verification_confirmed = {actor} confirmed an email address
      *   audit.sentence.email_verification_failed = An email confirmation failed
      *   audit.sentence.email_verification_requested = {actor} asked to confirm an email address
+     *   audit.sentence.loyalty_balance_corrected = {actor} corrected {target}'s loyalty balance
+     *   audit.sentence.loyalty_entry_undone = {actor} undid a loyalty entry of {target}
+     *   audit.sentence.loyalty_program_changed = {actor} changed loyalty programme {target}
+     *   audit.sentence.loyalty_program_created = {actor} made loyalty programme {target}
+     *   audit.sentence.loyalty_reward_changed = {actor} changed loyalty reward {target}
+     *   audit.sentence.loyalty_reward_created = {actor} added loyalty reward {target}
      *   audit.sentence.mcp_connection_created = {actor} connected an AI app
      *   audit.sentence.mcp_connection_revoked = {actor} disconnected an AI app
      *   audit.sentence.mcp_resources_read = {actor} read data through a connected AI app
@@ -261,6 +267,12 @@ final class AuditSentences
         'email.verification.confirmed' => '{actor} confirmed an email address',
         'email.verification.failed' => 'An email confirmation failed',
         'email.verification.requested' => '{actor} asked to confirm an email address',
+        'loyalty.balance.corrected' => "{actor} corrected {target}'s loyalty balance",
+        'loyalty.entry.undone' => '{actor} undid a loyalty entry of {target}',
+        'loyalty.program.changed' => '{actor} changed loyalty programme {target}',
+        'loyalty.program.created' => '{actor} made loyalty programme {target}',
+        'loyalty.reward.changed' => '{actor} changed loyalty reward {target}',
+        'loyalty.reward.created' => '{actor} added loyalty reward {target}',
         'mcp.connection.created' => '{actor} connected an AI app',
         'mcp.connection.revoked' => '{actor} disconnected an AI app',
         'mcp.resources.read' => '{actor} read data through a connected AI app',

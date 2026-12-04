@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.192.0",
+    "sdk_version": "1.199.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -112,6 +112,25 @@
                 "A contact picker block"
             ],
             "security": "Contacts are personal data. Reads are trusted to the plugin; writes check the acting person's permissions like the routes do.",
+            "plan": "later"
+        },
+        {
+            "id": "loyalty",
+            "group": "people",
+            "name": "Loyalty",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Loyalty\\WalletPassIssuer: the contract for a customer's loyalty card in Apple Wallet or Google Wallet, with a fake and a contract test (Testing\\FakeWalletPassIssuer, Testing\\WalletPassIssuerContractTestCase)",
+                    "since": "1.199"
+                }
+            ],
+            "missing": [
+                "A way to offer an issuer to core, and core telling it what a customer has",
+                "A host service to read what a customer has and to add stamps or points",
+                "Events when something is earned or a reward is handed over"
+            ],
+            "security": "A customer's balance and code are theirs: a reader must be pinned to the current workspace, and a write must act as a person with loyalty:write.",
             "plan": "later"
         },
         {
