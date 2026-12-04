@@ -117,8 +117,14 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         [$a, $b, , $vendors] = $this->twoPlatforms();
         $before = $this->platformRows();
 
-        $this->assertPlatformNotFound(fn () => $vendors->approve($a['platform'], $b['vendor'], [], null));
-        $this->assertPlatformNotFound(fn () => $vendors->refuse($a['platform'], $b['vendor'], 'no', null));
+        $this->assertPlatformNotFound(fn () => $vendors->approve($a['platform'], $b['vendor'], $b['application'], [], null));
+        $this->assertPlatformNotFound(fn () => $vendors->refuse($a['platform'], $b['vendor'], $b['application'], 'no', null));
+        try {
+            $vendors->approve($a['platform'], $a['vendor'], $b['application'], [], null);
+            $this->fail("its own vendor was approved on another platform's application");
+        } catch (PlatformRejectedException $e) {
+            $this->assertSame(409, $e->status);
+        }
         $this->assertPlatformNotFound(fn () => $vendors->suspend($a['platform'], $b['vendor'], 'no', null));
         $this->assertPlatformNotFound(fn () => $vendors->resume($a['platform'], $b['vendor'], null));
         $this->assertPlatformNotFound(fn () => $vendors->remove($a['platform'], $b['vendor'], 'no', null));
@@ -157,8 +163,8 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
 
     /**
      * @return array{
-     *     array{platform: OwnedPlatform, vendor: int},
-     *     array{platform: OwnedPlatform, vendor: int},
+     *     array{platform: OwnedPlatform, vendor: int, application: int},
+     *     array{platform: OwnedPlatform, vendor: int, application: int},
      *     PlatformMembership,
      *     PlatformVendors
      * }
@@ -175,7 +181,8 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
             $this->pdo->exec("INSERT INTO platforms (owner_tenant_id, name, status, currency) VALUES ({$owner}, '{\"en\":\"Market\"}', 'live', 'USD')");
             $platform = OwnedPlatform::of($db, $owner);
             $this->assertNotNull($platform);
-            $made[] = ['platform' => $platform, 'vendor' => $membership->apply($owner, $vendor, null, ['said' => $said])['vendor_id']];
+            $applied = $membership->apply($owner, $vendor, null, ['said' => $said]);
+            $made[] = ['platform' => $platform, 'vendor' => $applied['vendor_id'], 'application' => $applied['application_id']];
         }
 
         return [$made[0], $made[1], $membership, $vendors];

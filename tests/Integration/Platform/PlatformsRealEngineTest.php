@@ -292,23 +292,23 @@ final class PlatformsRealEngineTest extends TestCase
         self::assertArrayNotHasKey('tenant_id', $list['data'][0], 'the owner has no use for a workspace\'s id');
 
         $this->now = $this->now->modify('+1 hour');
-        $vendor = $this->vendors->approve($market, $applied['vendor_id'], ['plan_id' => $plan['id']], self::AMRO);
+        $vendor = $this->vendors->approve($market, $applied['vendor_id'], $applied['application_id'], ['plan_id' => $plan['id']], self::AMRO);
         self::assertSame(['approved', $plan['id'], '2027-01-04T10:00:00Z'], [$vendor['status'], $vendor['plan']['id'] ?? null, $vendor['decided_at']]);
         self::assertSame(['id' => self::AMRO, 'name' => 'Amro Saleh'], $vendor['decided_by']);
         self::assertSame($market->id, $this->membership->platformId(self::BAKERY));
         $application = $this->vendors->applications($market, $vendor['id'])[0];
         self::assertSame([['id' => self::AWSS, 'name' => 'Awss Haddad'], ['delivery.area' => 'Amman'], 'approved'], [$application['applicant'], $application['answers'], $application['outcome']]);
 
-        self::assertSame('wrong_status', $this->refused(fn () => $this->vendors->approve($market, $vendor['id'], [], self::AMRO))->extra['code'], 'two people can\'t both decide');
-        self::assertSame('wrong_status', $this->refused(fn () => $this->vendors->refuse($market, $vendor['id'], 'No', self::AMRO))->extra['code']);
+        self::assertSame('wrong_status', $this->refused(fn () => $this->vendors->approve($market, $vendor['id'], $applied['application_id'], [], self::AMRO))->extra['code'], 'two people can\'t both decide');
+        self::assertSame('wrong_status', $this->refused(fn () => $this->vendors->refuse($market, $vendor['id'], $applied['application_id'], 'No', self::AMRO))->extra['code']);
     }
 
     public function testARefusedVendorIsToldWhyAndMayApplyAgain(): void
     {
         $market = $this->open(self::MARKET);
-        $id = $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS)['vendor_id'];
-        self::assertSame('reason', $this->refused(fn () => $this->vendors->refuse($market, $id, ' ', self::AMRO))->extra['field']);
-        $this->vendors->refuse($market, $id, 'We are full this month.', self::AMRO);
+        ['vendor_id' => $id, 'application_id' => $application] = $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS);
+        self::assertSame('reason', $this->refused(fn () => $this->vendors->refuse($market, $id, $application, ' ', self::AMRO))->extra['field']);
+        $this->vendors->refuse($market, $id, $application, 'We are full this month.', self::AMRO);
         $seen = $this->membership->of(self::BAKERY);
         self::assertNull($seen['current']);
         self::assertSame(['refused', 'We are full this month.'], [$seen['last']['status'] ?? null, $seen['last']['reason'] ?? null]);
@@ -364,6 +364,24 @@ final class PlatformsRealEngineTest extends TestCase
         self::assertSame([], $this->membership->of(self::CAFE)['invitations']);
     }
 
+    public function testADecisionIsAboutTheApplicationThatWasRead(): void
+    {
+        $market = $this->open(self::MARKET);
+        $read = $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS, ['sells' => 'bread']);
+        $this->membership->leave(self::BAKERY);
+        $now = $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS, ['sells' => 'something else']);
+        self::assertSame($read['vendor_id'], $now['vendor_id']);
+        $cafe = $this->membership->apply(self::MARKET, self::CAFE, self::AWSS);
+
+        foreach ([$read['application_id'], $cafe['application_id'], 0] as $other) {
+            self::assertSame('wrong_status', $this->refused(fn () => $this->vendors->approve($market, $now['vendor_id'], $other, [], self::AMRO))->extra['code']);
+            self::assertSame('wrong_status', $this->refused(fn () => $this->vendors->refuse($market, $now['vendor_id'], $other, 'No', self::AMRO))->extra['code']);
+        }
+        self::assertSame('applied', $this->vendors->get($market, $now['vendor_id'])['status'], 'and the vendor was not moved');
+        self::assertSame([null, 'withdrawn'], array_column($this->vendors->applications($market, $now['vendor_id']), 'outcome'));
+        self::assertSame('approved', $this->vendors->approve($market, $now['vendor_id'], $now['application_id'], [], self::AMRO)['status']);
+    }
+
     public function testAVendorIsSuspendedResumedRemovedAndComesBackWithoutItsOldTerms(): void
     {
         $market = $this->open(self::MARKET, 'open');
@@ -377,7 +395,7 @@ final class PlatformsRealEngineTest extends TestCase
         $this->vendors->remove($market, $id, 'Closed for good', self::AMRO);
         self::assertSame('wrong_status', $this->refused(fn () => $this->vendors->update($market, $id, [], self::AMRO))->extra['code']);
 
-        self::assertSame(['vendor_id' => $id, 'status' => 'applied'], $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS), 'the platform is open, but somebody decides about one that was here before');
+        self::assertSame([$id, 'applied'], array_values(array_diff_key($this->membership->apply(self::MARKET, self::BAKERY, self::AWSS), ['application_id' => 0])), 'the platform is open, but somebody decides about one that was here before');
         $back = $this->vendors->get($market, $id);
         self::assertSame(['applied', null, null, 0], [$back['status'], $back['plan'], $back['own_commission_bp'], $back['commission_bp']]);
         self::assertSame(0, $this->rules->commission($market->id, $id, null));
@@ -424,6 +442,8 @@ final class PlatformsRealEngineTest extends TestCase
         foreach ($wrong as $what => $id) {
             self::assertSame('form_submission_id', $this->refused(fn () => $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS, [], $id))->extra['field'], $what);
         }
+        self::assertSame('form_submission_id', $this->refused(fn () => $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS))->extra['field'], 'the form can\'t be skipped');
+        self::assertSame([], $this->vendors->list($market)['data']);
         $good = $answer(self::MARKET, $ours, self::AWSS);
         $vendor = $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS, [], $good)['vendor_id'];
         self::assertSame($good, $this->vendors->applications($market, $vendor)[0]['form_submission_id']);
@@ -585,7 +605,9 @@ final class PlatformsRealEngineTest extends TestCase
      */
     private function vendor(int $tenant, array $terms = []): array
     {
-        return $this->vendors->approve($this->market(), $this->membership->apply(self::MARKET, $tenant, self::AWSS)['vendor_id'], $terms, self::AMRO);
+        $applied = $this->membership->apply(self::MARKET, $tenant, self::AWSS);
+
+        return $this->vendors->approve($this->market(), $applied['vendor_id'], $applied['application_id'], $terms, self::AMRO);
     }
 
     private function refused(\Closure $do): PlatformRejectedException

@@ -172,28 +172,35 @@ final class PlatformVendors
     }
 
     /**
-     * @param array<string, mixed> $terms as for `invite()`; what is left out stays
+     * Let in a vendor that applied. A vendor can take its application back and
+     * send another, so the decision names the application it was made about.
+     *
+     * @param int                  $applicationId the waiting one, from {@see applications()}
+     * @param array<string, mixed> $terms         as for `invite()`; what is left out stays
      * @return Vendor
      */
-    public function approve(OwnedPlatform $platform, int $id, array $terms, ?int $actor): array
+    public function approve(OwnedPlatform $platform, int $id, int $applicationId, array $terms, ?int $actor): array
     {
-        $this->db->transaction(function () use ($platform, $id, $terms, $actor): void {
+        $this->db->transaction(function () use ($platform, $id, $applicationId, $terms, $actor): void {
             $platform->alone($this->db);
             $this->move($platform, $id, ['applied'], 'approved', $actor, null);
-            $this->answer($platform, $id, 'approved', null, $actor);
+            $this->answer($platform, $id, $applicationId, 'approved', null, $actor);
             $this->setTerms($platform, $id, $terms, $actor);
         });
 
         return $this->get($platform, $id);
     }
 
-    /** @return Vendor */
-    public function refuse(OwnedPlatform $platform, int $id, mixed $reason, ?int $actor): array
+    /**
+     * @param int $applicationId as for {@see approve()}
+     * @return Vendor
+     */
+    public function refuse(OwnedPlatform $platform, int $id, int $applicationId, mixed $reason, ?int $actor): array
     {
         $why = PlatformInput::reason($reason, true);
-        $this->db->transaction(function () use ($platform, $id, $why, $actor): void {
+        $this->db->transaction(function () use ($platform, $id, $applicationId, $why, $actor): void {
             $this->move($platform, $id, ['applied'], 'refused', $actor, $why);
-            $this->answer($platform, $id, 'refused', $why, $actor);
+            $this->answer($platform, $id, $applicationId, 'refused', $why, $actor);
         });
 
         return $this->get($platform, $id);
@@ -258,18 +265,26 @@ final class PlatformVendors
             ]
         )->rowCount() : 0;
         if ($changed === 0) {
-            throw PlatformRejectedException::conflict('wrong_status', 'This vendor has changed since. Load it again to see how it is now.');
+            throw self::changed();
         }
     }
 
-    /** Close the application that was waiting. */
-    private function answer(OwnedPlatform $platform, int $vendorId, string $outcome, ?string $reason, ?int $actor): void
+    private static function changed(): PlatformRejectedException
     {
-        $this->db->run(
+        return PlatformRejectedException::conflict('wrong_status', 'This vendor has changed since. Load it again to see how it is now.');
+    }
+
+    /** Close the application the decision is about, which must still be waiting. */
+    private function answer(OwnedPlatform $platform, int $vendorId, int $applicationId, string $outcome, ?string $reason, ?int $actor): void
+    {
+        $closed = $this->db->run(
             'UPDATE platform_applications SET outcome = :outcome, reason = :reason, decided_at = :now, decided_by_profile_id = :actor
-              WHERE platform_id = :platform_id AND platform_vendor_id = :vendor AND outcome IS NULL',
-            [':outcome' => $outcome, ':reason' => $reason, ':now' => $this->now(), ':actor' => $actor, ':platform_id' => $platform->id, ':vendor' => $vendorId]
-        );
+              WHERE platform_id = :platform_id AND platform_vendor_id = :vendor AND id = :id AND outcome IS NULL',
+            [':outcome' => $outcome, ':reason' => $reason, ':now' => $this->now(), ':actor' => $actor, ':platform_id' => $platform->id, ':vendor' => $vendorId, ':id' => $applicationId]
+        )->rowCount();
+        if ($closed !== 1) {
+            throw self::changed();
+        }
     }
 
     /**

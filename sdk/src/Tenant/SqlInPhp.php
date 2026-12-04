@@ -16,7 +16,7 @@ namespace Whity\Sdk\Tenant;
  * @internal
  *
  * @phpstan-type Piece array{kind: string, text: string, line: int}
- * @phpstan-type Text  array{variants: list<string>, line: int, lines: list<int>, whole: bool}
+ * @phpstan-type Text  array{variants: list<string>, line: int, lines: list<int>, whole: bool, key: bool}
  */
 final class SqlInPhp
 {
@@ -59,7 +59,7 @@ final class SqlInPhp
 
     /**
      * `whole` says the text is an argument of a method call as it stands, so
-     * nothing is added to it before it is used.
+     * nothing is added to it before it is used. `key` says it is an array's key.
      *
      * @param list<\PhpToken> $tokens
      * @return list<Text>
@@ -85,7 +85,7 @@ final class SqlInPhp
                 $lines[$self->pieces[$at]['line']] = true;
             }
             ksort($lines);
-            $out[] = ['variants' => $variants, 'line' => $piece['line'], 'lines' => array_keys($lines), 'whole' => $whole];
+            $out[] = ['variants' => $variants, 'line' => $piece['line'], 'lines' => array_keys($lines), 'whole' => $whole, 'key' => ($self->pieces[$end]['text'] ?? '') === '=>' && $self->pieces[$end]['kind'] === self::OTHER];
         }
 
         return $out;

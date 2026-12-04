@@ -194,6 +194,26 @@ final class PlatformPredicateTest extends TestCase
             'merge' => 'MERGE INTO platform_vendors t USING (SELECT id FROM platform_plans WHERE platform_id = :platform_id) s ON true WHEN MATCHED THEN UPDATE SET status = \'left\'',
             'a quoted schema' => "SELECT i.* FROM \"public\".\"platform_vendors\" v JOIN public.\"acc_invoices\" i ON {$books} WHERE {$p}",
 
+            // Words in another case, or after something else.
+            'title case' => 'Select * From platform_vendors',
+            'a title case change' => "Update platform_vendors Set status = 'approved'",
+            'a title case delete' => 'Delete From platform_vendors',
+            'a comment first' => "-- every vendor\nSELECT t.name FROM tenants t, platform_vendors v WHERE v.tenant_id = t.id",
+            'explain' => 'EXPLAIN ANALYZE SELECT * FROM tenants t, platform_vendors v',
+            'truncate' => 'TRUNCATE platform_vendors CASCADE',
+            'copy' => 'COPY platform_vendors TO STDOUT',
+            'the platforms, after a comment' => "-- x\nselect * from platforms",
+            'the platforms in title case' => 'Select * From platforms',
+            'a view' => 'CREATE VIEW everyone AS SELECT * FROM platform_vendors',
+
+            // A function that runs a statement of its own, or one nobody has looked at.
+            'a query in a function' => "SELECT query_to_xml('SELECT * FROM acc_invoices', true, false, '') FROM platform_vendors v WHERE {$p}",
+            'a table in a function' => "SELECT pg_catalog.table_to_xml('acc_invoices', true, false, '') FROM platform_vendors v WHERE {$p}",
+            'a quoted function' => "SELECT \"query_to_xml\"('SELECT 1', true, false, '') FROM platform_vendors v WHERE {$p}",
+
+            // A row for every workspace there is.
+            'adding vendors from a SELECT' => "INSERT INTO platform_vendors (platform_id, tenant_id, status) SELECT :platform_id, t.id, 'approved' FROM tenants t",
+
             // Whose a row is never changes.
             'moving a vendor to another platform' => 'UPDATE platform_vendors SET platform_id = :to WHERE platform_id = :platform_id AND id = :id',
             'giving a row to another workspace' => 'UPDATE platform_vendors SET status = :s, tenant_id = :to WHERE platform_id = :platform_id AND id = :id',
@@ -238,6 +258,15 @@ final class PlatformPredicateTest extends TestCase
         yield 'an OR on the next line' => ['$db->all("SELECT * FROM platform_vendors v WHERE v.platform_id = :platform_id\nOR v.status = \'left\'");', false];
         yield 'a comment that ends at \n' => ['$db->all("SELECT * FROM platform_vendors v WHERE v.platform_id = :platform_id -- own\n OR 1 = 1");', false];
         yield 'a JOIN on its own, for another statement' => ["\$join = ' JOIN platform_vendors v ON v.tenant_id = i.tenant_id';", false];
+        yield 'a FROM kept in a constant' => ["\$db->all('SELECT c.* FROM ' . self::FROM . ' WHERE v.platform_id = :platform_id'); return new class { private const FROM = 'platform_vendors v JOIN contacts c ON c.tenant_id = v.tenant_id'; };", false];
+        yield 'a table added after a comma' => ["\$more = ', platform_vendors v'; \$db->all('SELECT v.* FROM tenants t' . \$more);", false];
+        yield 'a table name for sprintf' => ["\$db->all(sprintf('SELECT * FROM %s WHERE id = :id', 'platform_vendors'));", false];
+        yield 'a table name from a match' => ["\$db->all('SELECT * FROM ' . match (\$x) { 1 => 'platform_vendors', default => 'contacts' } . ' WHERE id = :id');", false];
+        yield 'table names in a loop' => ["foreach (['platform_vendors'] as \$t) { \$db->run(\"DELETE FROM {\$t} WHERE id = :id\"); }", false];
+        yield 'a FROM on the platforms' => ["\$from = 'platforms p JOIN tenants t ON t.id = p.owner_tenant_id';", false];
+        yield 'a registry of tables' => ["return ['platform_vendors' => '406_create_platforms.php'];", true];
+        yield 'a definition' => ["\$db->exec('CREATE INDEX idx ON platform_vendors (platform_id) WHERE status = 1');", true];
+        yield 'another word for a list' => ["\$x = ['platforms' => 'platforms'];", true];
         yield 'a sentence about platforms' => ["\$log->info('Choose from platforms you own. Select one of the platforms.');", true];
     }
 

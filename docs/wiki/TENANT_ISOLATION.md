@@ -197,11 +197,14 @@ A **platform** is one workspace running a marketplace over many vendor workspace
 
 **The statement is fixed text, written whole in the method call that runs it.** Literals joined with `.` are fine, and so is a choice between two literals (`$lock ? ' FOR UPDATE' : ''`): both are checked. A variable, a constant, a function such as `implode()` or `sprintf()`, or `$sql .= ...` is refused. For optional filters, write all of them and bind a value that matches everything (`status LIKE :status` with `%`), as `PlatformVendors::list()` does.
 
+A table name with an underscore in it counts wherever it stands, down to the name alone: `'platform_vendors v JOIN ...'` kept in a constant, `'platform_vendors'` given to `sprintf()`, and a log message that names the table are all refused. Say "vendor" in messages. Only `CREATE`, `ALTER`, `DROP` and `COMMENT`, and the keys of an array, where registries list their tables, are left alone.
+
 **The SQL is one of these:**
 
 - `SELECT ... FROM table [alias]`, then `JOIN` or `LEFT JOIN table [alias] ON ...`, then `WHERE` and the rest; sub-selects and `UNION` of the same. No comma lists, `WITH`, `USING`, `LATERAL`, `RIGHT`, `FULL` or functions in `FROM`.
 - `UPDATE table SET column = value, ... WHERE ...` and `DELETE FROM table WHERE ...`, with no second table. `tenant_id`, `platform_id` and `owner_tenant_id` are never set.
-- `INSERT INTO table (...) VALUES (...)` or `SELECT ...`, with at most `ON CONFLICT ... DO NOTHING`.
+- `INSERT INTO table (...) VALUES (...)`, with at most `ON CONFLICT ... DO NOTHING`.
+- Only the functions in `PlatformPredicate::FUNCTIONS`. Some others run a statement of their own from a text (`query_to_xml`, `dblink`), so a new one is looked at before it is added.
 - No comments, `;`, `$$`, `E''` or operators of other kinds.
 
 **What each table needs:**
@@ -213,7 +216,7 @@ A **platform** is one workspace running a marketplace over many vendor workspace
 
 A plugin can list its own tables with `TenantTableRegistry::withPlatformTable()`. Once two registries are merged, a table both know is a platform table only if both say so, so a plugin can't open one of core's.
 
-The guard reads SQL, not where a value came from. In code, whatever reads or changes vendors' rows for an owner takes an `OwnedPlatform`, which can only be made from the workspace the request is in. Never bind a platform id from a request. A table name hidden in a function's text or built at run time is outside what any reading of the source can find, as for the tenant check.
+The guard reads SQL, not where a value came from. In code, whatever reads or changes vendors' rows for an owner takes an `OwnedPlatform`, which can only be made from the workspace the request is in. Never bind a platform id from a request. A method that adds SQL to the text it is given, and a table name built at run time, are outside what any reading of the source can find, as for the tenant check.
 
 **Adding a table to the list lets another workspace read it.** Do it only when the spec says the owner sees that data, give the table both columns and a composite foreign key that makes them agree, and add its case to `CrossTenantRejectionRealEngineTest` (`PlatformSharedTablesTest` checks the columns).
 

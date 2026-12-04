@@ -16,7 +16,8 @@ namespace Whity\Sdk\Tenant;
  * plain part of SQL and REFUSES EVERYTHING ELSE.
  *
  *  - One SELECT, UPDATE, DELETE or INSERT. No WITH, comments or DO UPDATE. Its
- *    FROM is a table, then JOIN or LEFT JOIN with an ON; no comma lists.
+ *    FROM is a table, then JOIN or LEFT JOIN with an ON; no comma lists. Only
+ *    the functions listed here, as some run a statement of their own.
  *  - EVERY table needs its own equality, as one of the conditions joined by AND
  *    in its own WHERE or ON. Nothing under an OR, a NOT or a CASE, or with a
  *    cast, counts, nor the ON of a LEFT JOIN for the table the join keeps.
@@ -61,6 +62,27 @@ final class PlatformPredicate
     /** The clauses of a SELECT, in the only order they come. */
     private const CLAUSES = ['FROM' => 1, 'WHERE' => 2, 'GROUP' => 3, 'HAVING' => 4, 'ORDER' => 5, 'LIMIT' => 6, 'OFFSET' => 7, 'FETCH' => 8, 'FOR' => 9];
 
+    /** What may come before a bracket without calling anything. */
+    private const BEFORE_BRACKET = [
+        'SELECT', 'DISTINCT', 'FROM', 'JOIN', 'ON', 'WHERE', 'AND', 'OR', 'NOT', 'IN', 'EXISTS', 'ANY', 'ALL', 'IS', 'LIKE', 'ILIKE', 'BETWEEN',
+        'CASE', 'WHEN', 'THEN', 'ELSE', 'AS', 'BY', 'HAVING', 'OVER', 'FILTER', 'LIMIT', 'OFFSET', 'VALUES', 'CONFLICT', 'RETURNING', 'SET',
+        'UNION', 'INTERSECT', 'EXCEPT', 'CHAR', 'VARCHAR', 'NUMERIC', 'DECIMAL',
+    ];
+
+    /**
+     * The functions a statement may call. Some others run a statement of their
+     * own from a text (`query_to_xml`, `dblink`), which nothing here would see.
+     */
+    private const FUNCTIONS = [
+        'COUNT', 'SUM', 'MIN', 'MAX', 'AVG', 'BOOL_AND', 'BOOL_OR', 'STRING_AGG', 'GROUP_CONCAT', 'ARRAY_AGG', 'JSON_AGG', 'JSONB_AGG',
+        'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE',
+        'COALESCE', 'NULLIF', 'GREATEST', 'LEAST', 'CAST', 'ABS', 'ROUND', 'FLOOR', 'CEIL', 'CEILING', 'MOD', 'SIGN',
+        'LOWER', 'UPPER', 'LENGTH', 'TRIM', 'LTRIM', 'RTRIM', 'BTRIM', 'REPLACE', 'SUBSTR', 'SUBSTRING', 'LEFT', 'POSITION', 'STRPOS', 'INSTR',
+        'CONCAT', 'CONCAT_WS', 'SPLIT_PART', 'LPAD', 'MD5', 'TO_CHAR',
+        'NOW', 'DATE', 'TIME', 'DATETIME', 'STRFTIME', 'JULIANDAY', 'DATE_TRUNC', 'DATE_PART', 'EXTRACT', 'AGE', 'MAKE_INTERVAL', 'TO_TIMESTAMP', 'TO_DATE',
+        'JSON_EXTRACT', 'JSON_OBJECT', 'JSON_BUILD_OBJECT', 'JSONB_BUILD_OBJECT', 'JSON_ARRAY_LENGTH', 'JSONB_ARRAY_LENGTH', 'JSONB_EXISTS', 'TO_JSONB',
+    ];
+
     private const SETS = ['UNION', 'INTERSECT', 'EXCEPT'];
 
     private const FIXED_COLUMNS = ['tenant_id', 'platform_id', 'owner_tenant_id'];
@@ -81,23 +103,41 @@ final class PlatformPredicate
     {
     }
 
-    /** Whether a text looks like SQL, or a part of it, on a platform table. */
-    public function concerns(string $text): bool
+    /**
+     * Whether a text is SQL, or a part of it, on a platform table.
+     *
+     * A name with an underscore in it is no ordinary word, so any text that has
+     * one counts, down to the name alone: a fragment kept in a constant, or a
+     * table name a `sprintf()` puts in, would otherwise never be looked at.
+     * Only a definition (CREATE TABLE and the like) and the key of an array,
+     * where registries list their tables, are left alone.
+     */
+    public function concerns(string $text, bool $isKey = false): bool
     {
         $tables = $this->named($text);
         if ($tables === []) {
             return false;
         }
-        // A sentence starts with "Select", SQL with "SELECT" or "select".
-        $verbs = 'SELECT|WITH|INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE|CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|VIEW|MATERIALIZED|RULE)';
-        if (preg_match('/^[\s(]*(?:' . $verbs . '|' . strtolower($verbs) . ')\b/', $text) === 1) {
-            return true;
+        if (in_array(strtolower(trim($text)), $tables, true)) {
+            return !$isKey && str_contains($text, '_');
         }
-        $at = static fn (string $words, array $names): bool => $names !== []
-            && preg_match('/\b(?:' . $words . ')[\s("`]+(?:[A-Za-z_]+"?\s*\.\s*"?)?(?:' . implode('|', array_map('preg_quote', $names)) . ')\b/', $text) === 1;
+        if (preg_match('/^\s*(?:CREATE|ALTER|DROP|COMMENT)\b/i', $text) === 1) {
+            return preg_match('/\b(?:SELECT|TRUNCATE|COPY|AS\s+TABLE|INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+["\w.]+\s+(?:\w+\s+)?SET|EXECUTE\s+(?!FUNCTION|PROCEDURE))\b/i', $text) === 1;
+        }
+        foreach ($tables as $table) {
+            if (str_contains($table, '_')) {
+                return true;
+            }
+            // "From platforms you choose" is a sentence, so a plain word needs SQL around it.
+            $t = '["`(\s]+(?:\w+"?\s*\.\s*"?)?' . preg_quote($table, '/') . '\b';
+            if (preg_match('/\b(?:SELECT\b.*\bFROM|(?:INSERT|MERGE)\s+INTO|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?|COPY)' . $t . '|\bUPDATE' . $t . '["\s]+(?:\w+\s+)*SET\b/is', $text) === 1
+                || preg_match('/\b(?:FROM|JOIN|UPDATE|INTO|ONLY|USING|TABLE)' . $t . '|\b' . $table . '\b"?(?:\s+(?:AS\s+)?\w+)?\s+(?:JOIN|LEFT|INNER|WHERE|ON|SET)\b/', $text) === 1
+                || preg_match('/\b(?:from|join)' . $t . '(?:\s+\w+)?\s+(?:on|where|join|left|inner)\b|\b' . $table . '\b\s+(?:as\s+)?\w+\s+(?:on|where|join|left|inner)\s+\w+\.\w+/', $text) === 1) {
+                return true;
+            }
+        }
 
-        // `platforms` is an ordinary word too: "from platforms" may be a sentence.
-        return $at('FROM|JOIN|UPDATE|INTO|ONLY|USING|TABLE', $tables) || $at('from|join|update|into|only|using', array_values(array_diff($tables, ['platforms'])));
+        return false;
     }
 
     /**
@@ -198,6 +238,7 @@ final class PlatformPredicate
                     throw self::refuse();
                 }
                 $inside = array_pop($open);
+                self::calls($open[$level - 1], $level === 1);
                 $open[$level - 1][] = ['k' => self::GROUP, 't' => '()', 'in' => $inside];
                 continue;
             }
@@ -216,6 +257,24 @@ final class PlatformPredicate
         }
 
         return $open[0];
+    }
+
+    /**
+     * What stands before a bracket is a function from the list, or no call at
+     * all: `INSERT INTO t (a, b)` is the one name that isn't.
+     *
+     * @param list<Item> $before
+     */
+    private static function calls(array $before, bool $outermost): void
+    {
+        $at = count($before) - 1;
+        $name = self::identifier($before[$at] ?? ['k' => self::SYMBOL, 't' => '', 'in' => []]);
+        if ($name === null || ($outermost && $at === 2 && self::is($before, 0, 'INSERT') && self::is($before, 1, 'INTO'))) {
+            return;
+        }
+        if ($before[$at]['k'] === self::NAME || !in_array($before[$at]['t'], [...self::BEFORE_BRACKET, ...self::FUNCTIONS], true)) {
+            throw self::refuse();
+        }
     }
 
     /** @param array<int, Item> $items */
@@ -288,8 +347,9 @@ final class PlatformPredicate
     }
 
     /**
-     * A new row names its workspace and platform as values. What it reads, in an
-     * INSERT ... SELECT or a value, is checked like any other read.
+     * A new row names its workspace and platform as values, so a platform table
+     * takes VALUES only: a SELECT could add a row for every workspace there is.
+     * What the statement reads is checked like any other read.
      *
      * @param list<Item> $items
      */
@@ -309,7 +369,7 @@ final class PlatformPredicate
                 throw self::refuse();
             }
         }
-        if (self::is($rows, 0, 'SELECT')) {
+        if (self::is($rows, 0, 'SELECT') && $this->registry->platformKind($this->into) === null) {
             $this->query($rows, null);
         } elseif (self::is($rows, 0, 'VALUES')) {
             $this->inside(array_slice($rows, 1), $block);

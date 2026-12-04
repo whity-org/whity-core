@@ -191,7 +191,7 @@ final class TenantPredicateScanner
         foreach (SqlInPhp::texts($tokens) as $text) {
             $tables = [];
             foreach ($text['variants'] as $sql) {
-                if ($this->platform->concerns($sql)) {
+                if ($this->platform->concerns($sql, $text['key'])) {
                     $tables = [...$tables, ...($text['whole'] ? $this->platform->unscoped($sql) : $this->platform->named($sql))];
                 }
             }

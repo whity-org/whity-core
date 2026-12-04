@@ -134,6 +134,15 @@ final class PlatformRacesPostgresTest extends TestCase
         $this->assertRefused(409, $delete);
     }
 
+    public function testJoiningLeavingAndJoiningAtOnceStillWaitsForAPerson(): void
+    {
+        // Both read that this workspace was never here; the other one then joins and leaves.
+        $this->membership($this->a)->apply(self::MARKET, self::BAKERY, null);
+        $this->membership($this->a)->leave(self::BAKERY);
+        $this->assertRefused(409, fn () => PlatformMembership::place(new InventoryDb($this->b), $this->rules($this->b), $this->market->id, self::BAKERY, 'approved', '2027-01-04 09:00:00', [null]));
+        self::assertSame('left', $this->membership($this->a)->of(self::BAKERY)['last']['status'] ?? null);
+    }
+
     // ---- helpers ----
 
     private function assertWaits(\Closure $do): void

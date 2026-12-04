@@ -77,8 +77,8 @@ final class PlatformMembership
      * person may speak for the workspace.
      *
      * @param array<string, mixed> $answers          to what plugins asked, beside the form
-     * @param int|null             $formSubmissionId this person's answers to the platform's own form
-     * @return array{vendor_id: int, status: string}
+     * @param int|null             $formSubmissionId this person's answers to the platform's own form, needed when it has one
+     * @return array{vendor_id: int, application_id: int, status: string}
      */
     public function apply(int $ownerTenantId, int $tenantId, ?int $profileId, array $answers = [], ?int $formSubmissionId = null): array
     {
@@ -103,11 +103,14 @@ final class PlatformMembership
             if ($platform['join_mode'] === 'closed') {
                 throw PlatformRejectedException::conflict('not_open', 'This platform adds its vendors by invitation.');
             }
-            if ($formSubmissionId !== null) {
-                $this->checkSubmission($ownerTenantId, PlatformInput::json($platform['settings'])['signup_form_id'] ?? null, $profileId, $formSubmissionId);
+            $form = PlatformInput::json($platform['settings'])['signup_form_id'] ?? null;
+            if ($form !== null || $formSubmissionId !== null) {
+                $this->checkSubmission($ownerTenantId, $form, $profileId, $formSubmissionId);
             }
+            $atOnce = $platform['join_mode'] === 'open' && $was === null;
 
-            return $this->join($platformId, $tenantId, $profileId, $platform['join_mode'] === 'open' && $was === null, $encoded, $formSubmissionId, [null, 'refused', 'left']);
+            // Only a row made here may skip the wait: another request may have made and left one since.
+            return $this->join($platformId, $tenantId, $profileId, $atOnce, $encoded, $formSubmissionId, $atOnce ? [null] : [null, 'refused', 'left']);
         });
     }
 
@@ -116,7 +119,7 @@ final class PlatformMembership
      * opened yet may gather its first vendors this way; a paused one takes nobody.
      *
      * @param string $terms the invitation's `terms`, from {@see of()}
-     * @return array{vendor_id: int, status: string}
+     * @return array{vendor_id: int, application_id: int, status: string}
      */
     public function accept(int $tenantId, int $vendorId, string $terms, ?int $profileId): array
     {
@@ -227,14 +230,14 @@ final class PlatformMembership
 
     /**
      * @param list<string|null> $from
-     * @return array{vendor_id: int, status: string}
+     * @return array{vendor_id: int, application_id: int, status: string}
      */
     private function join(int $platformId, int $tenantId, ?int $profileId, bool $approved, string $answers, ?int $formSubmissionId, array $from): array
     {
         $now = $this->now();
         $status = $approved ? 'approved' : 'applied';
         $id = self::place($this->db, $this->rules, $platformId, $tenantId, $status, $now, $from);
-        $this->db->run(
+        $application = $this->db->insert(
             'INSERT INTO platform_applications (platform_id, tenant_id, platform_vendor_id, applicant_profile_id, form_submission_id, answers, outcome, decided_at, created_at)
              VALUES (:platform_id, :tenant_id, :vendor, :profile, :submission, :answers, :outcome, :decided, :now)',
             [
@@ -243,17 +246,17 @@ final class PlatformMembership
             ]
         );
 
-        return ['vendor_id' => $id, 'status' => $status];
+        return ['vendor_id' => $id, 'application_id' => $application, 'status' => $status];
     }
 
     /** The answers are to this platform's form, from this person, and not used before. */
-    private function checkSubmission(int $ownerTenantId, mixed $formId, ?int $profileId, int $submissionId): void
+    private function checkSubmission(int $ownerTenantId, mixed $formId, ?int $profileId, ?int $submissionId): void
     {
-        $theirs = is_int($formId) && $profileId !== null ? $this->db->one(
+        $theirs = is_int($formId) && $profileId !== null && $submissionId !== null ? $this->db->one(
             'SELECT id FROM form_submissions WHERE tenant_id = :tenant_id AND id = :id AND form_id = :form AND submitted_by_profile_id = :profile',
             [':tenant_id' => $ownerTenantId, ':id' => $submissionId, ':form' => $formId, ':profile' => $profileId]
         ) : null;
-        $used = $this->db->one(
+        $used = $theirs === null ? null : $this->db->one(
             'SELECT a.id FROM platforms p JOIN platform_applications a ON a.platform_id = p.id WHERE p.owner_tenant_id = :owner AND a.form_submission_id = :id',
             [':owner' => $ownerTenantId, ':id' => $submissionId]
         );
