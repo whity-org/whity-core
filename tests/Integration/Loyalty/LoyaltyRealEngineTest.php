@@ -388,7 +388,12 @@ final class LoyaltyRealEngineTest extends TestCase
         $this->did('earn', $earn);
         $this->actor = self::AHMAD;
         $this->did('earn', $earn);
-        $branches = fn (): array => array_map(static fn (mixed $v): ?int => $v === null ? null : (int) $v, $this->pdo->query('SELECT ou_id FROM loy_entries ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+        $branches = function (): array {
+            $stmt = $this->pdo->query('SELECT ou_id FROM loy_entries ORDER BY id');
+            self::assertNotFalse($stmt);
+
+            return array_map(static fn (mixed $v): ?int => $v === null ? null : (int) $v, $stmt->fetchAll(PDO::FETCH_COLUMN));
+        };
         self::assertSame([71, 72, null], $branches());
         try {
             $this->pdo->exec('UPDATE loy_entries SET ou_id = 72 WHERE ou_id = 71');
