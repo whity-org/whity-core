@@ -158,7 +158,7 @@ final class LoyaltyWalletsRealEngineTest extends TestCase
         $fails->method('label')->willReturn(['en' => 'Failing', 'ar' => 'معطل']);
         $fails->method('wallets')->willReturn(['apple']);
         $fails->method('update')->willReturnCallback(static function () use (&$answers): void {
-            throw array_shift($answers) ?? new \LogicException('asked too often');
+            throw array_shift($answers);
         });
         $this->issuers = new WalletIssuers();
         $this->issuers->offer('Failing', $fails);
