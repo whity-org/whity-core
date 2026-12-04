@@ -437,6 +437,15 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `crm.lead.disqualified` | `CRM_LEAD_DISQUALIFIED` | observe | 1.181 | `tenant_id`, `lead_id`, `source`, `status`, `owner_profile_id`, `contact_id`, `deal_id`, `reason`, `acting_profile_id` | A lead was marked not a fit, with a short reason (SDK 1.181). |
 | `crm.lead.disqualified.async` | `CRM_LEAD_DISQUALIFIED_ASYNC` | queued | 1.181 |  |  |
 
+### Contacts
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `contacts.contact.created` | `CONTACTS_CONTACT_CREATED` | observe | 1.192 | `tenant_id`, `contact_id`, `acting_profile_id` | A contact was added by a person, an import, a plugin or a converted lead (SDK 1.192). |
+| `contacts.contact.created.async` | `CONTACTS_CONTACT_CREATED_ASYNC` | queued | 1.192 |  |  |
+| `contacts.contact.updated` | `CONTACTS_CONTACT_UPDATED` | observe | 1.192 | `tenant_id`, `contact_id`, `acting_profile_id` | A contact was changed, archived or brought back. |
+| `contacts.contact.updated.async` | `CONTACTS_CONTACT_UPDATED_ASYNC` | queued | 1.192 |  |  |
+
 ### Time log
 
 | Event | Constant | Kind | Since | Payload | Notes |
