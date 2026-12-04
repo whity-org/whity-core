@@ -222,6 +222,14 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
         self::assertSame(
             [
                 \Whity\Core\Report\ReportSourceRegistry::CORE_DOCUMENTS,
+                // WHIT-1524: how loyalty is doing.
+                'loyalty_branches',
+                'loyalty_customers',
+                'loyalty_days',
+                'loyalty_expiring',
+                'loyalty_programs',
+                'loyalty_rewards',
+                'loyalty_staff',
                 // WHIT-1461: core's money reports, through WorkspaceReports.
                 'money_aged_payables',
                 'money_aged_receivables',

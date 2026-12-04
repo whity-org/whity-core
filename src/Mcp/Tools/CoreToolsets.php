@@ -119,6 +119,11 @@ final class CoreToolsets
             'titleAr'     => 'مسار المبيعات',
             'description' => 'Deals and their pipelines: adding, moving through stages, winning and losing, and the stages and lost reasons.',
         ],
+        'core.loyalty' => [
+            'title'       => 'Loyalty',
+            'titleAr'     => 'برنامج الولاء',
+            'description' => 'Stamps, points and rewards: the programmes, who collects, adding, handing over a reward and undoing.',
+        ],
         'core.convening' => [
             'title'       => 'Meetings',
             'titleAr'     => 'الاجتماعات',
@@ -204,6 +209,7 @@ final class CoreToolsets
         'inventory'                => 'core.inventory',
         'sales'                    => 'core.sales',
         'crm'                      => 'core.crm',
+        'loyalty'                  => 'core.loyalty',
         'accounting'               => 'core.accounting',
         'chat'                     => 'core.chat',
         'taxonomy'                 => 'core.taxonomy',

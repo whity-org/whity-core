@@ -23,6 +23,7 @@ import { TreatmentPlansCard } from '@/components/calendar/treatment-plans';
 import { CALENDAR_WRITE } from '@/lib/calendar/api';
 import { SupplierActivity } from '@/components/contacts/supplier-activity';
 import { ContactMoney } from '@/components/money/contact-money';
+import { ContactLoyalty } from '@/components/loyalty/contact-loyalty';
 import { CompanyPeople, ContactActivityTimeline, ContactDeals } from '@/components/crm/contact-deals';
 import { fieldLabel, isEditableHere } from '@/components/contacts/field-input';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -308,6 +309,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
       </div>
 
       <CompanyPeople contact={contact} />
+      {contact.is_customer && <ContactLoyalty contactId={contact.id} />}
       {contact.is_customer && <ContactDeals contactId={contact.id} />}
       {contact.is_customer && <ContactActivityTimeline contactId={contact.id} />}
       {contact.is_customer && <ContactMoney contactId={contact.id} />}

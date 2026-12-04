@@ -198,8 +198,17 @@ final class ReportAssembler
             ReportColumn::TYPE_DATE => $this->timestamp($value, 'Y-m-d'),
             ReportColumn::TYPE_DATETIME => $this->timestamp($value, 'Y-m-d H:i'),
             ReportColumn::TYPE_BOOLEAN => $this->boolean($value, $language),
-            default => is_scalar($value) ? (string) $value : '',
+            default => is_scalar($value) ? self::text((string) $value) : '',
         };
+    }
+
+    /**
+     * A phone number keeps its `+` in front on a page read from right to left:
+     * on its own there, the sign goes to the other end.
+     */
+    private static function text(string $value): string
+    {
+        return preg_match('/^\+[0-9][0-9 ()-]*$/D', $value) === 1 ? "\u{2066}" . $value . "\u{2069}" : $value;
     }
 
     /**
