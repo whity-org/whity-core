@@ -236,9 +236,9 @@ function WaitingForMe() {
                     ? t('inbox.source.webhooks', 'Paused webhooks')
                     : source.key === 'platforms'
                       ? t('inbox.source.platforms', 'Selling on platforms')
-                      : source.label;
-                    : source.key === 'payments'
-                      ? t('inbox.source.payments', 'Payments to look at')
+                      : source.key === 'payments'
+                        ? t('inbox.source.payments', 'Payments to look at')
+                        : source.label;
   const activeSourceLabel = sourceList.find((s) => s.key === activeSource);
 
   /**
