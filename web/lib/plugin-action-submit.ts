@@ -48,6 +48,17 @@ export type SubmitResult =
   | { ok: false; issues?: ActionIssue[]; error?: string };
 
 /**
+ * The one sentence a control with no room for a report (a row's button) shows:
+ * the server's `error`, else the first of its `issues` that has words.
+ */
+export function submitErrorText(result: Extract<SubmitResult, { ok: false }>): string | undefined {
+  if (result.error) return result.error;
+  return result.issues?.find(
+    (issue) => typeof issue?.message === 'string' && issue.message.trim() !== ''
+  )?.message;
+}
+
+/**
  * Submit a JSON payload to an interactive-block endpoint via `apiFetch`.
  *
  * - 2xx           → `{ ok: true }`
