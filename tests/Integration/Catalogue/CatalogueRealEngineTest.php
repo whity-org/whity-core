@@ -196,7 +196,8 @@ final class CatalogueRealEngineTest extends TestCase
         $this->step($id, 'sold_out');
         $this->step($id, 'live');
         self::assertCount(1, $published, 'back from sold out is not news');
-        self::assertSame([$id, $row['item_id'], 11], [$published[0]['id'], $published[0]['item_id'], $published[0]['acting_profile_id']]);
+        $event = $published[0] ?? [];
+        self::assertSame([$id, $row['item_id'], 11], [$event['id'] ?? null, $event['item_id'] ?? null, $event['acting_profile_id'] ?? null]);
 
         $history = $this->ok($this->call('listingHistory', null, ['id' => $id]));
         self::assertSame([['live', 'Amro Saleh'], ['sold_out', 'Amro Saleh'], ['live', 'Amro Saleh']], array_map(static fn (array $h): array => [$h['to'], $h['person']], $history));

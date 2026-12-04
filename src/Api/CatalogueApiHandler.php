@@ -363,7 +363,7 @@ final class CatalogueApiHandler
         } catch (CatalogueRejectedException | InventoryRejectedException | ContactRejectedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (StateRejected $e) {
-            return Response::error($e->getMessage(), $e->status, ['code' => $e->reason]);
+            return Response::error($e->clientMessage, $e->status, ['code' => $e->reason]);
         } catch (UploadedFilePartException $e) {
             return Response::error($e->clientMessage, $e->status, ['field' => 'file']);
         } catch (\Throwable $e) {
