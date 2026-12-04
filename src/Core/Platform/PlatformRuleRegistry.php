@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Platform;
 
+use Whity\Core\Container\HostWiredService;
 use Whity\Sdk\Platform\PlatformRule;
 
 /**
@@ -15,7 +16,7 @@ use Whity\Sdk\Platform\PlatformRule;
  * yet; the owner is only shown the ones that are, since a switch that does
  * nothing is a lie. The milestone that builds a block turns its rules on here.
  */
-final class PlatformRuleRegistry
+final class PlatformRuleRegistry implements HostWiredService
 {
     public const COMMISSION = 'commission.default';
 
