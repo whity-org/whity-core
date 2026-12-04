@@ -3000,8 +3000,9 @@ $router->register('PUT',   '/api/settings/error-tracking/dsn', [$errorsHandler, 
 // this still runs after tenant isolation has resolved the caller — which it must,
 // since the preference is read from that caller's own profile. The payment wall
 // above is registered late for the same reason and documents the same property.
+$requestLanguage = new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService);
 $kernel->use(new \Whity\Http\Middleware\ResolveLanguage(
-    new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService),
+    $requestLanguage,
     $languageRegistry,
 ));
 // WHIT-1015: right after the language, because it reports what isolation and
@@ -7559,6 +7560,7 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
     $jwtParser,
     $proposalAnswers,
+    static fn (int $profileId): string => $requestLanguage->resolve($profileId),
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(

@@ -353,6 +353,24 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $this->call('screenToken', 'example-bakery', ['screen' => 'courses'], 'POST', [])['status']);
     }
 
+    public function testAPluginScreenAnswersInTheCustomersLanguage(): void
+    {
+        $this->as(31);
+        $read = fn (): array => [
+            $this->call('screen', 'example-bakery', ['screen' => 'courses'])['body']['data']['blocks'][0]['children'],
+            $this->call('home', 'example-bakery')['body']['data']['cards'][0]['blocks'],
+        ];
+
+        [$screen, $card] = $read();
+        self::assertSame(['Your courses', 'CS101'], [$screen[0]['text'], $screen[1]['value']]);
+        self::assertSame('Lesson 4', $card[0]['value']);
+
+        $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = 31");
+        [$screen, $card] = $read();
+        self::assertSame(['دوراتك', 'CS101'], [$screen[0]['text'], $screen[1]['value']]);
+        self::assertSame('الدرس 4', $card[0]['value']);
+    }
+
     public function testAScreenTheWorkspaceTurnedOffShowsToNobody(): void
     {
         // WHIT-1438 (Q8): Settings › Customer area turned Courses off.
@@ -466,13 +484,14 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             // SDK 1.174: one plugin with a tab and a Home card, open to
             // holders of courses_course:read (Ahmad, 31, only).
             static fn (): array => [
-                ['id' => 'courses', 'label' => ['en' => 'Courses', 'ar' => 'الدورات'], 'placement' => 'tab', 'screen' => 'blocks', 'requiredPermission' => 'courses_course:read', 'icon' => 'document', 'order' => 5, 'blocks' => [['type' => 'text', 'text' => 'Hi']], 'plugin' => 'Courses', 'namespace' => 'Courses'],
-                ['id' => 'next-lesson', 'label' => 'Next lesson', 'placement' => 'home', 'screen' => 'blocks', 'requiredPermission' => 'courses_course:read', 'icon' => null, 'order' => 1, 'blocks' => [['type' => 'text', 'text' => 'Lesson 4']], 'plugin' => 'Courses', 'namespace' => 'Courses'],
+                ['id' => 'courses', 'label' => ['en' => 'Courses', 'ar' => 'الدورات'], 'placement' => 'tab', 'screen' => 'blocks', 'requiredPermission' => 'courses_course:read', 'icon' => 'document', 'order' => 5, 'blocks' => [['type' => 'card', 'children' => [['type' => 'heading', 'level' => 2, 'text' => ['en' => 'Your courses', 'ar' => 'دوراتك']], ['type' => 'text', 'value' => 'CS101']]]], 'plugin' => 'Courses', 'namespace' => 'Courses'],
+                ['id' => 'next-lesson', 'label' => 'Next lesson', 'placement' => 'home', 'screen' => 'blocks', 'requiredPermission' => 'courses_course:read', 'icon' => null, 'order' => 1, 'blocks' => [['type' => 'text', 'value' => ['en' => 'Lesson 4', 'ar' => 'الدرس 4']]], 'plugin' => 'Courses', 'namespace' => 'Courses'],
                 ['id' => 'grades', 'label' => 'Grades', 'placement' => 'tab', 'screen' => 'blocks', 'requiredPermission' => 'courses_grade:read', 'icon' => null, 'order' => 6, 'blocks' => [], 'plugin' => 'Courses', 'namespace' => 'Courses'],
             ],
             static fn (int $profileId, string $permission, int $tenantId): bool => $profileId === 31 && $tenantId === 1 && $permission === 'courses_course:read',
             new \Whity\Auth\JwtParser('customer-area-test-secret-at-least-32-bytes-long'),
             new ProposalAnswers(ProposalsFactory::reader($pdo, $this->settings), $db, 'customer-area-test'),
+            static fn (int $profileId): string => (string) ($pdo->query("SELECT language_code FROM profiles WHERE id = {$profileId}")->fetchColumn() ?: 'en'),
         );
     }
 }
