@@ -22,6 +22,7 @@ use Whity\Core\Response;
  * notification preferences: no RBAC permission, and a person only ever sees or
  * removes their own devices. A device is never listed with its endpoint (a
  * bearer-like URL); the browser recognises itself by the endpoint's SHA-256.
+ * A device lasts as long as the session that turned it on (WHIT-1521).
  */
 final class PushSubscriptionsApiHandler
 {
@@ -55,7 +56,7 @@ final class PushSubscriptionsApiHandler
         if ($ctx === null) {
             return Response::error('Unauthenticated', 401);
         }
-        [$profileId, $tenantId] = $ctx;
+        [$profileId, $tenantId, $jti] = $ctx;
         if ($tenantId <= 0) {
             return Response::error('Open a workspace to turn on notifications', 422);
         }
@@ -71,7 +72,7 @@ final class PushSubscriptionsApiHandler
             return Response::error($problem, 422);
         }
 
-        $id = $this->repo->upsert($tenantId, $profileId, $endpoint, $p256dh, $auth, (string) ($request->getHeader('User-Agent') ?? ''));
+        $id = $this->repo->upsert($tenantId, $profileId, $endpoint, $p256dh, $auth, (string) ($request->getHeader('User-Agent') ?? ''), $jti);
 
         return Response::json(['id' => $id] + $this->payload($tenantId, $profileId), 201);
     }
@@ -111,9 +112,9 @@ final class PushSubscriptionsApiHandler
     }
 
     /**
-     * (profileId, tenantId) from the session cookie, else a Bearer token. Fail closed.
+     * (profileId, tenantId, access token id) from the session cookie, else a Bearer token. Fail closed.
      *
-     * @return array{0: int, 1: int}|null
+     * @return array{0: int, 1: int, 2: string|null}|null
      */
     private function resolveClaims(Request $request): ?array
     {
@@ -136,6 +137,8 @@ final class PushSubscriptionsApiHandler
             return null;
         }
 
-        return [$profileId, $tenantId];
+        $jti = $claims['jti'] ?? null;
+
+        return [$profileId, $tenantId, is_string($jti) ? $jti : null];
     }
 }
