@@ -247,7 +247,8 @@ final class QueueWorkCommand implements CliCommand
                 false
             );
             $killList = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
-            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name));
+            $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
+            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $walletIssuers);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.
             $registry->register(
                 \Whity\Core\Document\Issuing\IssueBatchJob::NAME,
@@ -290,10 +291,21 @@ final class QueueWorkCommand implements CliCommand
                 false
             );
             // WHIT-1522: stamps and points past their last day. Internal.
-            $loyaltyDb = new \Whity\Core\Inventory\InventoryDb($pdo);
+            $loyalty = \Whity\Core\Loyalty\Loyalty::of(
+                new \Whity\Core\Inventory\InventoryDb($pdo),
+                static fn (int $tenantId): string => (string) ($workerSettings->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'),
+                $walletIssuers,
+                new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($pdo)),
+            );
             $registry->register(
                 \Whity\Core\Loyalty\LoyaltyExpiryJob::NAME,
-                new \Whity\Core\Loyalty\LoyaltyExpiryJob(new \Whity\Core\Loyalty\LoyaltyAccounts($loyaltyDb, new \Whity\Core\Loyalty\LoyaltyPrograms($loyaltyDb))),
+                new \Whity\Core\Loyalty\LoyaltyExpiryJob($loyalty->accounts),
+                false
+            );
+            // WHIT-1525: the cards in customers' wallets show what they have now. Internal.
+            $registry->register(
+                \Whity\Core\Loyalty\LoyaltyWalletJob::NAME,
+                new \Whity\Core\Loyalty\LoyaltyWalletJob($loyalty->wallets),
                 false
             );
             // WHIT-1153: reminders before a cash payment's cover ends. Internal.

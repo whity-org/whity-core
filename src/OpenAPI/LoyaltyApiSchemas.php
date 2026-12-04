@@ -31,7 +31,29 @@ final class LoyaltyApiSchemas
             201 => self::json('The new entry, and what the customer has now', self::data(SchemaBuilder::ref('LoyaltyWritten'))),
         ] + $notFound + $refused;
 
+        $phone = static fn (string $method): array => [
+            'method' => $method,
+            'path' => '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}',
+            'requiredRole' => null,
+            'requiredPermission' => null,
+            'schema' => [
+                'summary' => 'Where a phone\'s wallet fetches a loyalty card and asks for the latest one (public)',
+                'description' => 'For wallet apps only. The plugin that made the card decides what comes after its key, checks the card\'s own secret and answers in its wallet\'s format.',
+                'tags' => ['loyalty'],
+                'mcp' => ['expose' => false],
+                'parameters' => [
+                    ['name' => 'workspace', 'in' => 'path', 'required' => true, 'schema' => self::INT],
+                    ['name' => 'issuer', 'in' => 'path', 'required' => true, 'schema' => self::STR],
+                    ['name' => 'path', 'in' => 'path', 'required' => true, 'schema' => self::STR],
+                ],
+                'responses' => [200 => ['description' => 'What the wallet asked for'], 404 => self::error('No such card'), 429 => self::error('Too many requests')],
+            ],
+        ];
+
         return [
+            $phone('GET'),
+            $phone('POST'),
+            $phone('DELETE'),
             self::route('GET', '/api/loyalty/programs', 'loyalty:read', [
                 'summary' => 'List loyalty programmes with their rewards',
                 'description' => 'Live ones first, ended ones last, each with how many people collect in it.',
@@ -235,7 +257,9 @@ final class LoyaltyApiSchemas
                 ])),
             ]),
             // What the customer sees (CustomerAreaApiSchemas): no staff names, no notes.
-            'CustomerAreaLoyalty' => self::object(['programs' => self::list(self::object([
+            'CustomerAreaLoyaltyWallet' => self::object(['code' => self::STR + ['description' => 'The code on one of their own cards.'], 'wallet' => self::wallet()]),
+            'CustomerAreaLoyaltyWalletLink' => self::object(['url' => self::STR + ['format' => 'uri']]),
+            'CustomerAreaLoyalty' => self::object(['wallets' => self::list(self::wallet()) + ['description' => 'The phone wallets a card can be added to here.'], 'programs' => self::list(self::object([
                 'id' => self::INT,
                 'kind' => self::kind(),
                 'names' => $names,
@@ -258,6 +282,12 @@ final class LoyaltyApiSchemas
                 'rewards' => self::list(self::object(['id' => self::INT, 'names' => $names, 'cost' => self::INT, 'ready' => self::ready()])),
             ]))]),
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function wallet(): array
+    {
+        return self::STR + ['enum' => ['apple', 'google']];
     }
 
     /** @return array<string, mixed> */

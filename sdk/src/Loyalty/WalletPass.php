@@ -20,6 +20,7 @@ final class WalletPass
      * @param int|null $nextRewardCost what it costs, in stamps or points
      * @param string|null $expiresOn `YYYY-MM-DD`, the last day for the ones that expire first
      * @param list<WalletPlace> $places where the phone may show the card by itself
+     * @param string $programId the same for every card of this programme, always (SDK 1.201)
      */
     public function __construct(
         public readonly int $tenantId,
@@ -35,6 +36,7 @@ final class WalletPass
         public readonly ?int $nextRewardCost = null,
         public readonly ?string $expiresOn = null,
         public readonly array $places = [],
+        public readonly string $programId = '',
     ) {
     }
 }

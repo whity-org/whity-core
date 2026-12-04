@@ -39,8 +39,11 @@ final class LoyaltyPrograms
     /** What a new programme lets someone add at once. */
     private const MOST_AT_ONCE = ['stamps' => 10, 'points' => 1000];
 
-    public function __construct(private readonly InventoryDb $db)
-    {
+    /** @param (\Closure(int, int): void)|null $changed told the workspace and the programme when what customers see of it changed */
+    public function __construct(
+        private readonly InventoryDb $db,
+        private readonly ?\Closure $changed = null,
+    ) {
     }
 
     /** @return list<Program> live ones first, ended ones last */
@@ -117,6 +120,7 @@ final class LoyaltyPrograms
               WHERE tenant_id = :tenant_id AND id = :id',
             [':tenant_id' => $tenantId, ':id' => $id] + self::columns($wanted)
         );
+        $this->changed($tenantId, $id);
 
         return $this->get($tenantId, $id);
     }
@@ -154,6 +158,7 @@ final class LoyaltyPrograms
             'INSERT INTO loy_rewards (tenant_id, program_id, name, names, cost_points) VALUES (:tenant_id, :program_id, :name, :names, :cost)',
             [':tenant_id' => $tenantId, ':program_id' => $programId] + self::rewardColumns(self::names($data['name'] ?? null), self::cost($data['cost'] ?? null))
         );
+        $this->changed($tenantId, $programId);
 
         return $this->reward($tenantId, $id);
     }
@@ -181,8 +186,16 @@ final class LoyaltyPrograms
                 array_key_exists('cost', $data) ? self::cost($data['cost']) : $now['cost'],
             )
         );
+        $this->changed($tenantId, $now['program_id']);
 
         return $this->reward($tenantId, $id);
+    }
+
+    private function changed(int $tenantId, int $programId): void
+    {
+        if ($this->changed !== null) {
+            ($this->changed)($tenantId, $programId);
+        }
     }
 
     private function roomForReward(int $tenantId, int $programId): void

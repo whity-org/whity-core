@@ -155,6 +155,13 @@ final class CustomerAreaApiSchemas
                 'parameters' => [$handle, $id],
                 'responses' => [200 => self::json('The programmes', self::data(SchemaBuilder::ref('CustomerAreaLoyalty')))] + $common + $refused,
             ]),
+            $route('POST', '/loyalty/wallet', [
+                'summary' => 'Where the customer adds their card to their phone\'s wallet',
+                'description' => 'Only for the wallets in `wallets`. The address opens this card and no other: open it on their phone.',
+                'parameters' => [$handle],
+                'request' => 'CustomerAreaLoyaltyWallet',
+                'responses' => [200 => self::json('The address', self::data(SchemaBuilder::ref('CustomerAreaLoyaltyWalletLink')))] + $common + [503 => self::error('The card can\'t be made now')],
+            ]),
             $route('GET', '/messages', [
                 'summary' => 'The customer\'s conversations with the workspace',
                 'parameters' => [$handle],

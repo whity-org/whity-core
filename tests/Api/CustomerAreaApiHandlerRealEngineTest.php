@@ -434,6 +434,21 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(409, $join()['status']);
     }
 
+    public function testACustomerAddsTheirOwnCardToAWalletThisWorkspaceHas(): void
+    {
+        [$card, $accounts] = $this->coffeeCard();
+        $mine = $accounts->earn(1, ['program_id' => $card, 'contact_id' => 61, 'points' => 2], 11)['account']['code'];
+        $theirs = $accounts->earn(1, ['program_id' => $card, 'contact_id' => 62, 'points' => 2], 11)['account']['code'];
+        $add = fn (mixed $code, mixed $wallet): array => $this->call('loyaltyWallet', 'example-bakery', [], 'POST', ['code' => $code, 'wallet' => $wallet]);
+
+        $this->as(31);
+        self::assertSame(['apple'], $this->call('loyalty', 'example-bakery')['body']['data']['wallets']);
+        self::assertStringStartsWith('https://apple.wallet.example/', $add($mine, 'apple')['body']['data']['url']);
+        foreach ([[$theirs, 'apple'], [$mine, 'google'], [$mine, null], [null, 'apple']] as [$code, $wallet]) {
+            self::assertSame(404, $add($code, $wallet)['status']);
+        }
+    }
+
     // ---- Helpers ----
 
     /** @return array{0: int, 1: LoyaltyAccounts, 2: LoyaltyPrograms} Example Bakery's card: the tenth coffee is free */
@@ -494,6 +509,8 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         $workspace = new InventoryWorkspace($db);
         $units = new UnitCatalog($db, $workspace);
         $items = new ItemService($db, $workspace, $units, static fn (int $t): string => 'USD', null, $hooks);
+        $wallets = new \Whity\Core\Loyalty\WalletIssuers();
+        $wallets->offer('Cards', new \Whity\Sdk\Testing\FakeWalletPassIssuer([1 => ['apple']]));
         $quotes = new Quotes(
             $db, $workspace, $items, $units, new SequenceCounters($pdo), new QuoteConversions(),
             fn (int $t): array => $this->settings->effective($t), static fn (int $t): string => 'USD', $hooks, null,
@@ -540,6 +557,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             new \Whity\Auth\JwtParser('customer-area-test-secret-at-least-32-bytes-long'),
             new ProposalAnswers(ProposalsFactory::reader($pdo, $this->settings), $db, 'customer-area-test'),
             new LoyaltyAccounts($db, new LoyaltyPrograms($db), null, $clock),
+            \Whity\Core\Loyalty\Loyalty::of($db, static fn (int $t): string => 'UTC', $wallets, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($pdo)))->wallets,
         );
     }
 }

@@ -12,6 +12,8 @@ import { useState } from 'react';
 import type { components } from '@whity/api-client';
 import { api } from '@/lib/api/client';
 import { useCustomerArea } from '@/lib/customer-area';
+import { navigateExternal } from '@/lib/external-navigate';
+import { walletsHere, type PhoneWallet } from '@/lib/phone-wallet';
 import { LoadState, Outcome, PageTitle, serverText, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
 import { StampRow } from '@/components/loyalty/stamp-row';
 import { countText, nextReward, useCount, useEntryWords } from '@/components/loyalty/words';
@@ -48,6 +50,7 @@ export default function CustomerLoyalty() {
           key={program.id}
           handle={handle}
           program={program}
+          wallets={(joined ?? (state.kind === 'ready' ? state.data : null))?.wallets ?? []}
           primary={program.id === first}
           onJoined={(data) => {
             setJoined(data);
@@ -59,7 +62,15 @@ export default function CustomerLoyalty() {
   );
 }
 
-function ProgramCard({ handle, program, primary, onJoined }: { handle: string; program: Program; primary: boolean; onJoined: (data: Loyalty) => void }) {
+interface ProgramCardProps {
+  handle: string;
+  program: Program;
+  wallets: PhoneWallet[];
+  primary: boolean;
+  onJoined: (data: Loyalty) => void;
+}
+
+function ProgramCard({ handle, program, wallets, primary, onJoined }: ProgramCardProps) {
   const t = useTranslation('customer');
   const name = useLocalized();
   const count = useCount();
@@ -134,6 +145,7 @@ function ProgramCard({ handle, program, primary, onJoined }: { handle: string; p
                 )}
               </ul>
             )}
+            <AddToWallet handle={handle} code={account.code} wallets={wallets} />
           </>
         ) : (
           earn && (
@@ -199,5 +211,49 @@ function ProgramCard({ handle, program, primary, onJoined }: { handle: string; p
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** The card in the phone's own wallet, where it shows what they have now (WHIT-1525). */
+function AddToWallet({ handle, code, wallets }: { handle: string; code: string; wallets: PhoneWallet[] }) {
+  const t = useTranslation('customer');
+  const [busy, setBusy] = useState<PhoneWallet | null>(null);
+  const [failed, setFailed] = useState(false);
+  const { here, onPhone } = walletsHere(wallets);
+
+  const add = async (wallet: PhoneWallet) => {
+    setBusy(wallet);
+    setFailed(false);
+    try {
+      const { data, response } = await api.POST('/api/v1/customer-area/{handle}/loyalty/wallet', { params: { path: { handle } }, body: { code, wallet } });
+      if (response.ok && data) navigateExternal(data.data.url);
+      else setFailed(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (here.length === 0 && (onPhone || wallets.length === 0)) return null;
+  return (
+    <div className="space-y-2" data-testid="customer-loyalty-wallet">
+      {here.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {here.map((wallet) => (
+            <Button key={wallet} size="lg" variant="outline" loading={busy === wallet} disabled={busy !== null} onClick={() => void add(wallet)} className="max-sm:w-full" data-testid={`customer-loyalty-wallet-${wallet}`}>
+              {wallet === 'apple' ? t('loyalty.addApple', 'Add to Apple Wallet') : t('loyalty.addGoogle', 'Add to Google Wallet')}
+            </Button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-muted-foreground">{t('loyalty.walletOnPhone', 'Open this page on your phone to add the card to its wallet.')}</p>
+      )}
+      {failed && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{t('loyalty.walletFailed', 'The card wasn’t made. Try again in a few minutes.')}</AlertDescription>
+        </Alert>
+      )}
+    </div>
   );
 }

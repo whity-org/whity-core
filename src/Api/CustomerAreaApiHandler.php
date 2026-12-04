@@ -19,6 +19,7 @@ use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Loyalty\LoyaltyAccounts;
 use Whity\Core\Loyalty\LoyaltyRejectedException;
+use Whity\Core\Loyalty\LoyaltyWallets;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
@@ -41,6 +42,7 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 use Whity\Http\Validation\Field;
 use Whity\Http\Validation\FieldValidator;
+use Whity\Sdk\Loyalty\WalletPassException;
 use Whity\Sdk\Messaging\InboundMessage;
 
 /**
@@ -102,6 +104,7 @@ final class CustomerAreaApiHandler
         private readonly ?\Whity\Auth\JwtParser $jwt = null,
         private readonly ?ProposalAnswers $proposals = null,
         private readonly ?LoyaltyAccounts $loyalty = null,
+        private readonly ?LoyaltyWallets $wallets = null,
     ) {
     }
 
@@ -581,9 +584,40 @@ final class CustomerAreaApiHandler
         });
     }
 
+    /**
+     * Where the customer adds one of their own cards to their phone's wallet
+     * (WHIT-1525). The code is the card's, so it can only be one they see.
+     *
+     * @param array<string, string> $params
+     */
+    public function loyaltyWallet(Request $request, array $params): Response
+    {
+        return $this->write($request, $params, function (array $ws, array $me) use ($request): Response {
+            $asked = JsonBody::parsed($request);
+            $wallet = $asked['wallet'] ?? null;
+            foreach ($this->loyaltyCards($ws['id'], $me['profile_id']) as ['account' => $account]) {
+                if ($account === null || $account['code'] !== ($asked['code'] ?? null)) {
+                    continue;
+                }
+                if ($this->wallets === null || !is_string($wallet) || !in_array($wallet, $this->wallets->wallets($ws['id']), true)) {
+                    break;
+                }
+                try {
+                    return Response::json(['data' => ['url' => $this->wallets->link($ws['id'], $account['id'], $wallet)]]);
+                } catch (WalletPassException $e) {
+                    ScrubbedErrorLog::failure('[loyalty] a card for ' . $wallet . ' was not made', $e);
+
+                    return Response::error('The card can\'t be made now. Try again later.', 503);
+                }
+            }
+
+            return Response::error(self::NOT_FOUND, 404);
+        });
+    }
+
     private function loyaltyPage(int $tenantId, int $profileId): Response
     {
-        return Response::json(['data' => ['programs' => array_map(function (array $card) use ($tenantId): array {
+        return Response::json(['data' => ['wallets' => $this->wallets?->wallets($tenantId) ?? [], 'programs' => array_map(function (array $card) use ($tenantId): array {
             ['program' => $program, 'account' => $account] = $card;
 
             return [

@@ -295,6 +295,7 @@ Every request first passes the pre-auth limiter: platform 100000/min and per IP 
 | GET /public/plugin-forms/{key}, plugin public forms/reads | Yes | `src/Api/PublicFormKeysApiHandler.php:208`; `src/Http/Middleware/PublicFormGate.php:144-289` |
 | POST /public/contact | Yes (per IP, unknown IP, per form) | `src/Api/PublicContactApiHandler.php:87-112` |
 | GET /public/quotes/{token}, POST accept/decline | Yes (public since WHIT-1415, CE-21) | `src/Api/SalesQuotesApiHandler.php:237`, `:268` |
+| GET/POST/DELETE /public/wallet-cards/{ws}/{issuer}/... | Yes (600/min/IP). The issuer checks the card's own secret. | `src/Api/WalletCardsApiHandler.php` |
 | POST /public/messages/inbound/{channel}/{ws} | Yes (120/min/IP) | `src/Api/InboundMessagesApiHandler.php:47` |
 | POST /public/licensing/redeem | Yes (30/h/IP) | `src/Api/LicensingApiHandler.php:358` |
 | POST /payments/webhook/{provider}, /billing/webhook, /billing/provider-webhook | No (global only). Signatures are verified. | `src/Api/ExternalBillingApiHandler.php:333`, `:655`; `src/Api/PaymentWebhookApiHandler.php` |
