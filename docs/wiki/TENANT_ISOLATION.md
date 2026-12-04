@@ -174,6 +174,52 @@ The guard is two small core classes plus the script, over a portable scan engine
 
 > **Tables with no `tenant_id` column** — `role_permissions` (scopes via `roles`) and `backup_codes` (scopes via `profiles`, on `profile_id`, since `038_rekey_backup_codes_to_profiles.php` re-pointed it off the dropped `users` table) — are deliberately **not** in `TenantOwnedTables`. They are not directly scannable for a `tenant_id` predicate; isolation for them is enforced at the parent join / owning profile id, so listing them would only produce false positives on correct `WHERE role_id = ?` / `WHERE profile_id = ?` access.
 
+### The platform predicate (WHIT-1519)
+
+A **platform** is one workspace running a marketplace over many vendor workspaces (`docs/design/45-marketplace-building-blocks.md`, section 4). Its owner reads a few tables across vendors, so for those tables, and only those, there is a second form of scope:
+
+```php
+// The owner: every vendor of its own platform.
+'SELECT v.id, v.status FROM platform_vendors v WHERE v.platform_id = :platform_id'
+// The vendor: its own row.
+'SELECT v.id, v.status FROM platform_vendors v WHERE v.tenant_id = :tenant_id'
+```
+
+`src/Core/Tenant/PlatformSharedTables.php` is the list. Each table has a kind:
+
+| Kind | Rows | Scoped by |
+| --- | --- | --- |
+| `PLATFORM_ROOT` | `platforms`, one per owner workspace | `owner_tenant_id = :tenant_id` |
+| `PLATFORM_ROWS` | The platform's own: rules, plans, categories. No vendor wrote them | `platform_id = :platform_id` |
+| `VENDOR_ROWS` | A vendor's, carrying both `tenant_id` and `platform_id` | `platform_id = :platform_id` for the owner, `tenant_id = :tenant_id` for the vendor |
+
+`platform_id` opens many workspaces at once, so `Whity\Sdk\Tenant\PlatformPredicate` doesn't look for what is wrong. It reads a small, plain part of SQL and **refuses everything else**.
+
+**The statement is fixed text, written whole in the method call that runs it.** Literals joined with `.` are fine, and so is a choice between two literals (`$lock ? ' FOR UPDATE' : ''`): both are checked. A variable, a constant, a function such as `implode()` or `sprintf()`, or `$sql .= ...` is refused. For optional filters, write all of them and bind a value that matches everything (`status LIKE :status` with `%`), as `PlatformVendors::list()` does.
+
+A table name with an underscore in it counts wherever it stands, down to the name alone: `'platform_vendors v JOIN ...'` kept in a constant, `'platform_vendors'` given to `sprintf()`, and a log message that names the table are all refused. Say "vendor" in messages. Only `CREATE`, `ALTER`, `DROP` and `COMMENT`, and the keys of an array, where registries list their tables, are left alone.
+
+**The SQL is one of these:**
+
+- `SELECT ... FROM table [alias]`, then `JOIN` or `LEFT JOIN table [alias] ON ...`, then `WHERE` and the rest; sub-selects and `UNION` of the same. No comma lists, `WITH`, `USING`, `LATERAL`, `RIGHT`, `FULL` or functions in `FROM`.
+- `UPDATE table SET column = value, ... WHERE ...` and `DELETE FROM table WHERE ...`, with no second table. `tenant_id`, `platform_id` and `owner_tenant_id` are never set.
+- `INSERT INTO table (...) VALUES (...)`, with at most `ON CONFLICT ... DO NOTHING`.
+- Only the functions in `PlatformPredicate::FUNCTIONS`. Some others run a statement of their own from a text (`query_to_xml`, `dblink`), so a new one is looked at before it is added.
+- No comments, `;`, `$$`, `E''` or operators of other kinds.
+
+**What each table needs:**
+
+- **Its own equality**, as one of the conditions joined by `AND` in the statement's own `WHERE` or `ON`: exactly `platform_id = :platform_id`, with a bound value, or the column of a table already scoped (`p.id = v.platform_id`). One under an `OR`, a `NOT` or a `CASE`, with a cast, or in the `ON` of a `LEFT JOIN` for the side it keeps doesn't count.
+- A statement scoped by platform may use **no other tenant-owned table**, even through `i.tenant_id = v.tenant_id`. That is what keeps a vendor's books, contacts, staff and chats out of an owner's reach (MK.4).
+- From its own row a vendor may reach the platform's rules and plans, never another vendor's row.
+- On every table that isn't listed, `platform_id = :platform_id` scopes nothing and the statement is flagged as before.
+
+A plugin can list its own tables with `TenantTableRegistry::withPlatformTable()`. Once two registries are merged, a table both know is a platform table only if both say so, so a plugin can't open one of core's.
+
+The guard reads SQL, not where a value came from. In code, whatever reads or changes vendors' rows for an owner takes an `OwnedPlatform`, which can only be made from the workspace the request is in. Never bind a platform id from a request. A method that adds SQL to the text it is given, and a table name built at run time, are outside what any reading of the source can find, as for the tenant check.
+
+**Adding a table to the list lets another workspace read it.** Do it only when the spec says the owner sees that data, give the table both columns and a composite foreign key that makes them agree, and add its case to `CrossTenantRejectionRealEngineTest` (`PlatformSharedTablesTest` checks the columns).
+
 ### The ignore annotation
 
 Some unscoped queries are legitimate and intentional: the **system tenant (id 0)** sees across tenants by design, by-PK lookups use globally-unique `SERIAL` ids, login resolves by globally-unique email, and platform-maintenance/seed paths run with no tenant context. The guard does **not** silently pass these — each must be explicitly annotated so the exception is reviewable:

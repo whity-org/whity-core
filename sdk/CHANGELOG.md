@@ -11,6 +11,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 PAYMENT GATEWAYS (design section 45 §7, MK.12): `Contribute\PluginPaymentGatewaysInterface` gives workspaces a way to take their customers' money, one `Payments\PaymentGateway` per provider: ask for a payment, capture now or later, void, refund, read where it is, and verify the provider's notifications. Host service `Payments\GatewayNotifications` for a gateway with an address of its own. Events `payment.authorised`, `payment.captured`, `payment.failed` and `payment.refunded`, each with its `.async` twin. `Testing\PaymentGatewayContractTestCase` checks a gateway and `Testing\FakePaymentGateway` stands in for one. Core: cash, Money › Takings, and booking deposits taken or reserved through the gateway a workspace chose (WHIT-1518).
 
 Purely additive: new types and four events. `PluginBookingPaymentInterface` works as before.
+## 1.194
+
+PLATFORM TABLES IN THE ISOLATION KIT (design section 45 §4.1): `Tenant\TenantTableRegistry` takes the tables a platform's owner reads across its vendors, through `withPlatformTable()` with one of `PLATFORM_ROOT`, `PLATFORM_ROWS` and `VENDOR_ROWS`, and answers `platformKind()` and `platformTables()`. On those tables `platform_id = :platform_id` is a scope, checked for each table in a statement that is fixed text in plain SQL; everything else is refused. On every other table it scopes nothing, as before. A plugin can list its own tables and never one of the host's. `Platform\PlatformRule`: one typed rule of a platform, with its default, limits and labels in English and Arabic. Core: platforms, their rules, plans, categories and vendors (migration 406, WHIT-1519).
+
+Purely additive: an optional constructor parameter, new methods and constants, and one new class. A registry without platform tables scans as it did, but for one fix: a line break written as `\n` in a double-quoted string now separates two words, so `"SELECT *\nFROM contacts"` with no scope is found.
 
 ## 1.192
 
