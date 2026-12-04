@@ -837,7 +837,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         // The platform this workspace runs (WHIT-1519, design section 45 §4.4,
         // MK.2): Operations › Platform, and only once it has one.
         'group' => 'operations',
-        'order' => 5,
+        'order' => 6,
         // Mirrors GET /api/platform.
         'requiredPermission' => \Whity\Core\RBAC\CorePermissions::PLATFORM_READ,
         'visibleIf' => 'owns-a-platform',
