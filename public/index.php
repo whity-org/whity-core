@@ -823,10 +823,12 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'group' => 'operations',
         'order' => 3,
         // Quotes and, since WHIT-1452, deals (design section 42 §7.1): either
-        // opens it; /sales opens the first tab the person may see.
+        // opens it; /sales opens the first tab the person may see. Someone at
+        // the counter may have loyalty only (WHIT-1522).
         'requiredAnyPermission' => [
             \Whity\Core\RBAC\CorePermissions::DEALS_READ,
             \Whity\Core\RBAC\CorePermissions::QUOTES_READ,
+            \Whity\Core\RBAC\CorePermissions::LOYALTY_READ,
         ],
     ];
     $items[] = [

@@ -41,6 +41,7 @@ const ICONS: Record<string, IconName> = {
   home: 'dashboard',
   bookings: 'appointment',
   bills: 'invoice',
+  loyalty: 'star',
   messages: 'comment',
   account: 'user',
   more: 'more',
@@ -58,6 +59,7 @@ export function useCustomerTabs(area: CustomerAreaData): Tab[] {
     home: t('tab.home', 'Home'),
     bookings: t('tab.bookings', 'Bookings'),
     bills: t('tab.bills', 'Bills'),
+    loyalty: t('tab.loyalty', 'Rewards'),
     messages: t('tab.messages', 'Messages'),
     account: t('tab.account', 'Account'),
   };
@@ -242,5 +244,5 @@ export function activeTab(pathname: string, handle: string): CustomerTabId {
   const parts = pathname.replace(new RegExp(`^/(?:@|w/)${handle}`), '').split('/');
   const rest = parts[1] ?? '';
   if (rest === 'x' && parts[2]) return `x:${parts[2]}`;
-  return (['bookings', 'bills', 'messages', 'account', 'more'] as const).find((id) => id === rest) ?? 'home';
+  return (['bookings', 'bills', 'loyalty', 'messages', 'account', 'more'] as const).find((id) => id === rest) ?? 'home';
 }
