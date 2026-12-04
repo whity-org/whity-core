@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { backendUrl } from '@/lib/backend-url';
+import { fetchBackend } from '@/lib/fetch-backend';
 import { setClientIpHeaders, stripClientIpHeaders, trustedClientIp, trustedForwardedHost, trustedForwardedProto } from '@/lib/trusted-client-ip';
 
 /**
@@ -130,7 +131,7 @@ async function proxyRequest(request: Request, method: string): Promise<Response>
       }
     }
 
-    const response = await fetch(upstreamUrl, options);
+    const response = await fetchBackend(upstreamUrl, options, request.signal);
 
     const responseHeaders = new Headers(response.headers);
     responseHeaders.delete('transfer-encoding');
