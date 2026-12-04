@@ -14,12 +14,12 @@ use Whity\Sdk\Tenant\TenantTableRegistry;
 
 /**
  * Pins the tables a platform's owner may read across vendors (WHIT-1519) against
- * the migrations: a new `platform_id` column fails here until somebody decides,
- * in PlatformSharedTables, that another workspace may read that table.
+ * the migrations: a new `platform_id` column fails here until PlatformSharedTables
+ * says whether another workspace may read that table.
  */
 final class PlatformSharedTablesTest extends TestCase
 {
-    public function testEveryTableWithAPlatformIdIsListedWithTheRightKind(): void
+    public function testEveryTableWithAPlatformIdIsInOneListWithTheRightKind(): void
     {
         $pdo = SchemaFromMigrations::make();
         $pg = $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'pgsql';
@@ -39,12 +39,34 @@ final class PlatformSharedTablesTest extends TestCase
                 $expected[$table] = isset($names['tenant_id']) ? TenantTableRegistry::VENDOR_ROWS : TenantTableRegistry::PLATFORM_ROWS;
             }
         }
-        $actual = PlatformSharedTables::all();
-        ksort($expected);
-        ksort($actual);
-
         self::assertNotSame([], $expected, 'The scan found no platform table at all, so it checks nothing.');
-        self::assertSame($expected, $actual);
+        $readable = PlatformSharedTables::all();
+        $closed = PlatformSharedTables::notReadable();
+
+        self::assertSame([], array_keys(array_intersect_key($readable, $closed)), 'A table is either readable by a platform\'s owner or not.');
+        self::assertSame(
+            [],
+            array_keys(array_diff_key($expected, $readable, $closed)),
+            'These tables carry platform_id and are in neither list. Add them to PlatformSharedTables::NOT_READABLE, unless the spec says a platform\'s owner reads them.',
+        );
+        self::assertSame([], array_keys(array_diff_key($closed, $expected)), 'NOT_READABLE lists tables with no platform_id.');
+        $open = array_diff_key($expected, $closed);
+        ksort($open);
+        ksort($readable);
+        self::assertSame($open, $readable);
+    }
+
+    /** The guard checks tables a workspace owns, so one that isn't would be open to anybody. */
+    public function testATableNoOwnerMayReadIsGuardedAsAWorkspacesOwn(): void
+    {
+        $registry = CoreTenantTableRegistry::build();
+        self::assertSame(
+            [],
+            array_values(array_filter(
+                array_keys(PlatformSharedTables::notReadable()),
+                static fn (string $table): bool => !$registry->isTenantOwned($table) || $registry->platformKind($table) !== null,
+            )),
+        );
     }
 
     public function testVendorsRowsStayTenantOwned(): void
@@ -55,7 +77,7 @@ final class PlatformSharedTablesTest extends TestCase
         }
     }
 
-    /** Every other tenant-owned table core has, one by one, against the guard CI runs. */
+    /** Every other tenant-owned table core has, the NOT_READABLE ones too, one by one, against the guard CI runs. */
     public function testThePlatformPredicateIsRefusedOnEveryOtherCoreTable(): void
     {
         $guard = new TenantPredicateGuard();

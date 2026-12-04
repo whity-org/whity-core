@@ -19,6 +19,10 @@ use Whity\Sdk\Tenant\TenantTableRegistry;
  * or chats). Each vendor-row table also needs its case in
  * CrossTenantRejectionRealEngineTest.
  *
+ * A table may also carry `platform_id` before any owner may read it. It goes in
+ * {@see notReadable()} instead, and the guard treats it as any other table of a
+ * workspace. Every table with a `platform_id` is in exactly one of the two lists.
+ *
  * In code the platform id comes from {@see \Whity\Core\Platform\OwnedPlatform},
  * never from a request.
  */
@@ -40,6 +44,21 @@ final class PlatformSharedTables
         // Whether it has paid for its plan on the platform, and until when.
         'platform_subscriptions' => TenantTableRegistry::VENDOR_ROWS,
     ];
+
+    /**
+     * Tables that carry `platform_id` and that NO platform's owner may read. This
+     * is where a new one goes: moving it to TABLES is the decision to open it.
+     *
+     * @var array<string, string> table => what its `platform_id` is for
+     */
+    private const NOT_READABLE = [
+    ];
+
+    /** @return array<string, string> table => what its `platform_id` is for */
+    public static function notReadable(): array
+    {
+        return self::NOT_READABLE;
+    }
 
     /** @return array<string, string> table => kind */
     public static function all(): array
