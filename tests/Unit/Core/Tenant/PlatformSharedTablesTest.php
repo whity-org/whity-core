@@ -63,13 +63,23 @@ final class PlatformSharedTablesTest extends TestCase
         $checked = 0;
         foreach (TenantOwnedTables::all() as $table) {
             $alone = "<?php \$db->run('SELECT * FROM {$table} WHERE platform_id = :platform_id');";
-            $joined = "<?php \$db->run('SELECT x.* FROM platform_vendors v JOIN {$table} x ON x.tenant_id = v.tenant_id WHERE v.platform_id = :platform_id');";
+            $v = "FROM platform_vendors v";
+            $ways = [
+                "SELECT x.* {$v} JOIN {$table} x ON x.tenant_id = v.tenant_id WHERE v.platform_id = :platform_id",
+                "SELECT x.* {$v} LEFT JOIN {$table} x ON x.tenant_id = :vendor WHERE v.platform_id = :platform_id",
+                "SELECT x.* {$v} JOIN tenants t ON t.id = v.tenant_id, {$table} x WHERE v.platform_id = :platform_id AND x.tenant_id = v.tenant_id",
+                "SELECT v.id, (SELECT COUNT(*) FROM {$table} x WHERE x.tenant_id = v.tenant_id) {$v} WHERE v.platform_id = :platform_id",
+                "SELECT x.* FROM {$table} x WHERE x.tenant_id IN (SELECT v.tenant_id {$v} WHERE v.platform_id = :platform_id)",
+                "INSERT INTO {$table} (tenant_id) SELECT v.tenant_id {$v} WHERE v.platform_id = :platform_id",
+            ];
             if ($registry->platformKind($table) !== null) {
                 self::assertSame([], $guard->scanSource($alone), $table);
                 continue;
             }
             self::assertCount(1, $guard->scanSource($alone), "platform_id must scope nothing on {$table}");
-            self::assertSame([$table], $guard->scanSource($joined)[0]['tables'] ?? [], "A platform's owner must not reach {$table} through a vendor");
+            foreach ($ways as $sql) {
+                self::assertNotSame([], $guard->scanSource("<?php \$db->run('{$sql}');"), "A platform's owner must not reach {$table} through a vendor: {$sql}");
+            }
             $checked++;
         }
         self::assertGreaterThan(100, $checked);

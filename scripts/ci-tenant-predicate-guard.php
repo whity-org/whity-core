@@ -101,6 +101,7 @@ if ($violations !== []) {
             fwrite(STDERR, "    NOTE: this reads a platform's tables (PlatformSharedTables). Scope EACH of them with\n"
                 . "    `platform_id = :platform_id` or `tenant_id = :tenant_id` in a WHERE or ON that always\n"
                 . "    applies, and read no other tenant-owned table in a statement scoped by platform.\n"
+                . "    Write it whole, as fixed text in the call that runs it, in the plain SQL listed there.\n"
                 . "    See \"The platform predicate\" in docs/wiki/TENANT_ISOLATION.md.\n");
         }
 

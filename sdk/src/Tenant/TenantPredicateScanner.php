@@ -38,7 +38,7 @@ namespace Whity\Sdk\Tenant;
  *
  * PLATFORM TABLES (SDK 1.194): the few tables listed as platform tables may be
  * scoped by `platform_id = :platform_id` instead, by the stricter rule of
- * {@see PlatformPredicate}. Everywhere else `platform_id` scopes nothing.
+ * {@see PlatformPredicate}, which only accepts fixed, whole statements. Everywhere else `platform_id` scopes nothing.
  *
  * This is a heuristic SQL scanner, deliberately conservative: it errs toward
  * flagging (a developer can annotate a genuine exception with a reason) rather
@@ -147,57 +147,81 @@ final class TenantPredicateScanner
 
         $statements = $this->extractStatements($tokens);
 
-        $violations = [];
+        $violations = $this->platformViolations($tokens, $file, $annotatedLines);
         foreach ($statements as $statement) {
             $sql = $statement['sql'];
-
-            // A statement on a platform's tables has its own, stricter rule, and
-            // an INSERT that reads them (INSERT ... SELECT) is held to it too.
-            $platform = $this->platform->unscoped($sql);
-            if ($platform === []) {
+            if (!$this->isPoliciedDml($sql)) {
                 continue;
             }
-            if ($platform === null) {
-                if (!$this->isPoliciedDml($sql)) {
-                    continue;
-                }
 
-                $tables = $this->tenantOwnedTablesReferenced($sql);
-                if ($tables === []) {
-                    continue;
-                }
+            $tables = $this->tenantOwnedTablesReferenced($sql);
+            if ($tables === []) {
+                continue;
+            }
 
-                if ($this->hasTenantPredicate($sql)) {
-                    continue;
-                }
-            } else {
-                $tables = $platform;
+            if ($this->hasTenantPredicate($sql)) {
+                continue;
             }
 
             if ($this->statementIsAnnotated($statement['lines'], $annotatedLines)) {
                 continue;
             }
 
-            $violation = [
-                'file' => $file,
-                'line' => $statement['line'],
-                'tables' => $tables,
-                'sql' => $this->normalizeWhitespace($sql),
-            ];
-            if ($platform !== null) {
-                $violation['platform'] = true;
-            }
-
-            // Decided already; this only explains the decision.
-            $stranded = $this->strandedAnnotationAbove($statement['lines'], $annotatedLines);
-            if ($stranded !== null) {
-                $violation['strandedAnnotation'] = $stranded;
-            }
-
-            $violations[] = $violation;
+            $violations[] = $this->violation($file, $statement['line'], $statement['lines'], $tables, $sql, $annotatedLines);
         }
 
         return $violations;
+    }
+
+    /**
+     * Statements on a platform's tables have their own, stricter rule
+     * ({@see PlatformPredicate}): each is fixed text, written whole in the call
+     * that runs it, and every table in it is scoped by itself.
+     *
+     * @param list<\PhpToken>  $tokens
+     * @param array<int, true> $annotatedLines
+     * @return list<Violation>
+     */
+    private function platformViolations(array $tokens, string $file, array $annotatedLines): array
+    {
+        if ($this->registry->platformTables() === []) {
+            return [];
+        }
+        $violations = [];
+        foreach (SqlInPhp::texts($tokens) as $text) {
+            $tables = [];
+            foreach ($text['variants'] as $sql) {
+                if ($this->platform->concerns($sql)) {
+                    $tables = [...$tables, ...($text['whole'] ? $this->platform->unscoped($sql) : $this->platform->named($sql))];
+                }
+            }
+            if ($tables === [] || $this->statementIsAnnotated($text['lines'], $annotatedLines)) {
+                continue;
+            }
+            $sql = str_replace(SqlInPhp::HOLE, '{...}', $text['variants'][0]);
+            $violations[] = $this->violation($file, $text['line'], $text['lines'], array_values(array_unique($tables)), $sql, $annotatedLines) + ['platform' => true];
+        }
+
+        return $violations;
+    }
+
+    /**
+     * @param list<int>        $lines
+     * @param list<string>     $tables
+     * @param array<int, true> $annotatedLines
+     * @return Violation
+     */
+    private function violation(string $file, int $line, array $lines, array $tables, string $sql, array $annotatedLines): array
+    {
+        $violation = ['file' => $file, 'line' => $line, 'tables' => $tables, 'sql' => $this->normalizeWhitespace($sql)];
+
+        // Decided already; this only explains the decision.
+        $stranded = $this->strandedAnnotationAbove($lines, $annotatedLines);
+        if ($stranded !== null) {
+            $violation['strandedAnnotation'] = $stranded;
+        }
+
+        return $violation;
     }
 
     /**
@@ -590,6 +614,9 @@ final class TenantPredicateScanner
             if ($this->registry->isGlobal($table)) {
                 continue; // Allowlisted global table — never flag.
             }
+            if ($this->registry->platformKind($table) !== null) {
+                continue; // Judged by PlatformPredicate already.
+            }
             if ($this->registry->isTenantOwned($table)) {
                 $found[$table] = true;
             }
@@ -623,18 +650,11 @@ final class TenantPredicateScanner
         return trim((string) preg_replace('/\s+/', ' ', $sql));
     }
 
-    /** The literal text of a string token, with surrounding quotes removed. */
+    /** The text a string token holds. */
     private static function literalValue(\PhpToken $token): string
     {
-        $text = $token->text;
-        if ($token->is(T_CONSTANT_ENCAPSED_STRING) && strlen($text) >= 2) {
-            $quote = $text[0];
-            if ($quote === '"' || $quote === "'") {
-                return substr($text, 1, -1);
-            }
-        }
-
-        return $text;
+        // Decoded, so a line break written as \n separates two words here too.
+        return $token->is(T_CONSTANT_ENCAPSED_STRING) ? SqlInPhp::decode($token->text) : SqlInPhp::escapes($token->text, false);
     }
 
     /** @param list<\PhpToken> $tokens */

@@ -193,15 +193,27 @@ A **platform** is one workspace running a marketplace over many vendor workspace
 | `PLATFORM_ROWS` | The platform's own: rules, plans, categories. No vendor wrote them | `platform_id = :platform_id` |
 | `VENDOR_ROWS` | A vendor's, carrying both `tenant_id` and `platform_id` | `platform_id = :platform_id` for the owner, `tenant_id = :tenant_id` for the vendor |
 
-`Whity\Sdk\Tenant\PlatformPredicate` checks any statement that names one of these tables, and is stricter than the tenant check:
+`platform_id` opens many workspaces at once, so `Whity\Sdk\Tenant\PlatformPredicate` doesn't look for what is wrong. It reads a small, plain part of SQL and **refuses everything else**.
 
-- **Each table reference** needs its own equality, in a `WHERE` or `ON` that always applies. One under an `OR` or a `NOT`, in a `SET`, in another sub-select or in the `ON` of an outer join for the side it keeps doesn't count.
-- The equality is with a **bound value**, or with a table already scoped in the same statement (`p.id = v.platform_id`). A literal, a list or an expression is refused.
-- A statement scoped by platform may read **no other tenant-owned table**, even through `i.tenant_id = v.tenant_id`. That is what keeps a vendor's books, contacts, staff and chats out of an owner's reach (MK.4).
+**The statement is fixed text, written whole in the method call that runs it.** Literals joined with `.` are fine, and so is a choice between two literals (`$lock ? ' FOR UPDATE' : ''`): both are checked. A variable, a constant, a function such as `implode()` or `sprintf()`, or `$sql .= ...` is refused. For optional filters, write all of them and bind a value that matches everything (`status LIKE :status` with `%`), as `PlatformVendors::list()` does.
+
+**The SQL is one of these:**
+
+- `SELECT ... FROM table [alias]`, then `JOIN` or `LEFT JOIN table [alias] ON ...`, then `WHERE` and the rest; sub-selects and `UNION` of the same. No comma lists, `WITH`, `USING`, `LATERAL`, `RIGHT`, `FULL` or functions in `FROM`.
+- `UPDATE table SET column = value, ... WHERE ...` and `DELETE FROM table WHERE ...`, with no second table. `tenant_id`, `platform_id` and `owner_tenant_id` are never set.
+- `INSERT INTO table (...) VALUES (...)` or `SELECT ...`, with at most `ON CONFLICT ... DO NOTHING`.
+- No comments, `;`, `$$`, `E''` or operators of other kinds.
+
+**What each table needs:**
+
+- **Its own equality**, as one of the conditions joined by `AND` in the statement's own `WHERE` or `ON`: exactly `platform_id = :platform_id`, with a bound value, or the column of a table already scoped (`p.id = v.platform_id`). One under an `OR`, a `NOT` or a `CASE`, with a cast, or in the `ON` of a `LEFT JOIN` for the side it keeps doesn't count.
+- A statement scoped by platform may use **no other tenant-owned table**, even through `i.tenant_id = v.tenant_id`. That is what keeps a vendor's books, contacts, staff and chats out of an owner's reach (MK.4).
 - From its own row a vendor may reach the platform's rules and plans, never another vendor's row.
 - On every table that isn't listed, `platform_id = :platform_id` scopes nothing and the statement is flagged as before.
 
-The guard reads SQL, not where a value came from. In code, whatever reads or changes vendors' rows for an owner takes an `OwnedPlatform`, which can only be made from the workspace the request is in. Never bind a platform id from a request.
+A plugin can list its own tables with `TenantTableRegistry::withPlatformTable()`. Once two registries are merged, a table both know is a platform table only if both say so, so a plugin can't open one of core's.
+
+The guard reads SQL, not where a value came from. In code, whatever reads or changes vendors' rows for an owner takes an `OwnedPlatform`, which can only be made from the workspace the request is in. Never bind a platform id from a request. A table name hidden in a function's text or built at run time is outside what any reading of the source can find, as for the tenant check.
 
 **Adding a table to the list lets another workspace read it.** Do it only when the spec says the owner sees that data, give the table both columns and a composite foreign key that makes them agree, and add its case to `CrossTenantRejectionRealEngineTest` (`PlatformSharedTablesTest` checks the columns).
 

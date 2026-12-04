@@ -69,27 +69,27 @@ final class PlatformPlans
      */
     public function create(OwnedPlatform $platform, array $data, ?int $actor): array
     {
-        $all = $this->list($platform->id, true);
-        if (count($all) >= self::MOST) {
-            throw new PlatformRejectedException('A platform can have up to ' . self::MOST . ' plans');
-        }
         $params = [
             ':platform_id' => $platform->id,
             ':key' => PlatformInput::key($data['key'] ?? null),
             ':name' => LocalizedText::encode(PlatformInput::name($data['name'] ?? null, 'name')),
             ':price' => self::price($data['price_minor'] ?? 0),
-            ':currency' => $platform->currency,
             ':interval' => self::interval($data['interval'] ?? 'month'),
             ':limits' => PlatformInput::encode(self::limits($data['limits'] ?? [])),
-            ':sort' => PlatformInput::sort($data['sort'] ?? count($all)),
         ];
         $commission = PlatformInput::commission($data['commission_bp'] ?? null);
-        $id = $this->db->transaction(function () use ($platform, $params, $commission, $actor): int {
+        $sort = isset($data['sort']) ? PlatformInput::sort($data['sort']) : null;
+        $id = $this->db->transaction(function () use ($platform, $params, $sort, $commission, $actor): int {
+            $currency = $platform->alone($this->db);
+            $has = count($this->list($platform->id, true));
+            if ($has >= self::MOST) {
+                throw new PlatformRejectedException('A platform can have up to ' . self::MOST . ' plans');
+            }
             try {
                 $id = $this->db->insert(
                     'INSERT INTO platform_plans (platform_id, key, name, price_minor, currency, interval, limits, sort)
                      VALUES (:platform_id, :key, :name, :price, :currency, :interval, :limits, :sort)',
-                    $params
+                    $params + [':currency' => $currency, ':sort' => $sort ?? $has]
                 );
             } catch (\PDOException $e) {
                 throw InventoryDb::isUniqueViolation($e) ? PlatformRejectedException::field('key', 'Another plan already has this key', 409) : $e;
@@ -109,10 +109,8 @@ final class PlatformPlans
     public function update(OwnedPlatform $platform, int $id, array $changes, ?int $actor): array
     {
         $this->db->transaction(function () use ($platform, $id, $changes, $actor): void {
-            if ($this->db->isPostgres()) {
-                // A vendor being put on this plan right now waits, so its price can't change under it.
-                $this->db->one('SELECT id FROM platform_plans WHERE platform_id = :platform_id AND id = :id FOR UPDATE', [':platform_id' => $platform->id, ':id' => $id]);
-            }
+            // A vendor being put on this plan right now waits, so its price can't change under it.
+            $platform->alone($this->db);
             $now = $this->get($platform->id, $id);
             $price = array_key_exists('price_minor', $changes) ? self::price($changes['price_minor']) : $now['price_minor'];
             $interval = array_key_exists('interval', $changes) ? self::interval($changes['interval']) : $now['interval'];

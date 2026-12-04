@@ -135,7 +135,7 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         $this->assertSame($b['vendor'], $membership->of(self::TENANT_B)['current']['id'] ?? null);
         $this->pdo->exec("UPDATE platform_vendors SET status = 'invited' WHERE id = {$b['vendor']}");
         $this->assertSame([], $membership->of(self::TENANT_A)['invitations']);
-        $this->assertPlatformNotFound(fn () => $membership->accept(self::TENANT_A, $b['vendor'], null));
+        $this->assertPlatformNotFound(fn () => $membership->accept(self::TENANT_A, $b['vendor'], '', null));
         $this->assertPlatformNotFound(fn () => $membership->decline(self::TENANT_A, $b['vendor']));
         $membership->leave(self::TENANT_A);
         $this->assertSame(
@@ -175,7 +175,7 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
             $this->pdo->exec("INSERT INTO platforms (owner_tenant_id, name, status, currency) VALUES ({$owner}, '{\"en\":\"Market\"}', 'live', 'USD')");
             $platform = OwnedPlatform::of($db, $owner);
             $this->assertNotNull($platform);
-            $made[] = ['platform' => $platform, 'vendor' => $membership->apply(['id' => $platform->id, 'join_mode' => 'approval'], $vendor, null, ['said' => $said])['vendor_id']];
+            $made[] = ['platform' => $platform, 'vendor' => $membership->apply($owner, $vendor, null, ['said' => $said])['vendor_id']];
         }
 
         return [$made[0], $made[1], $membership, $vendors];
@@ -187,7 +187,7 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         $rows = $this->pdo->query('SELECT v.tenant_id, v.status, a.outcome FROM platform_vendors v JOIN platform_applications a ON a.platform_vendor_id = v.id ORDER BY v.tenant_id');
         $this->assertNotFalse($rows);
 
-        return array_map(static fn (array $r): array => [(int) $r['tenant_id'], (string) $r['status'], $r['outcome']], $rows->fetchAll(PDO::FETCH_ASSOC));
+        return array_map(static fn (array $r): array => [(int) $r['tenant_id'], (string) $r['status'], $r['outcome'] === null ? null : (string) $r['outcome']], array_values($rows->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     private function assertPlatformNotFound(\Closure $do): void

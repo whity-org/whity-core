@@ -95,21 +95,26 @@ final class PlatformCategories
     /** Delete one that nothing is under and no vendor is in. */
     public function delete(OwnedPlatform $platform, int $id): void
     {
-        $all = array_column($this->list($platform->id), null, 'id');
-        if (!isset($all[$id])) {
-            throw PlatformRejectedException::notFound('Category');
-        }
-        if (in_array($id, array_column($all, 'parent_id'), true)) {
-            throw PlatformRejectedException::conflict('in_use', 'There are categories under this one. Move or delete them first.');
-        }
-        $vendor = $this->db->one(
-            'SELECT v.id FROM platform_vendors v WHERE v.platform_id = :platform_id AND ' . PlatformVendors::IN_CATEGORY . ' LIMIT 1',
-            [':platform_id' => $platform->id, ':category' => '%,' . $id . ',%']
-        );
-        if ($vendor !== null) {
-            throw PlatformRejectedException::conflict('in_use', 'Vendors are in this category. Move them to another first.');
-        }
-        $this->db->run('DELETE FROM platform_categories WHERE platform_id = :platform_id AND id = :id', [':platform_id' => $platform->id, ':id' => $id]);
+        $this->db->transaction(function () use ($platform, $id): void {
+            $platform->alone($this->db);
+            $all = array_column($this->list($platform->id), null, 'id');
+            if (!isset($all[$id])) {
+                throw PlatformRejectedException::notFound('Category');
+            }
+            if (in_array($id, array_column($all, 'parent_id'), true)) {
+                throw PlatformRejectedException::conflict('in_use', 'There are categories under this one. Move or delete them first.');
+            }
+            // `category_ids` is stored as `[3,7]`.
+            $vendor = $this->db->one(
+                "SELECT v.id FROM platform_vendors v
+                  WHERE v.platform_id = :platform_id AND REPLACE(REPLACE(v.category_ids, '[', ','), ']', ',') LIKE :category LIMIT 1",
+                [':platform_id' => $platform->id, ':category' => '%,' . $id . ',%']
+            );
+            if ($vendor !== null) {
+                throw PlatformRejectedException::conflict('in_use', 'Vendors are in this category. Move them to another first.');
+            }
+            $this->db->run('DELETE FROM platform_categories WHERE platform_id = :platform_id AND id = :id', [':platform_id' => $platform->id, ':id' => $id]);
+        });
     }
 
     /**
@@ -143,9 +148,7 @@ final class PlatformCategories
     private function alone(OwnedPlatform $platform, \Closure $change): array
     {
         $id = $this->db->transaction(function () use ($platform, $change): int {
-            if ($this->db->isPostgres()) {
-                $this->db->one('SELECT id FROM platforms WHERE owner_tenant_id = :tenant_id FOR UPDATE', [':tenant_id' => $platform->ownerTenantId]);
-            }
+            $platform->alone($this->db);
 
             return $change(array_column($this->list($platform->id), null, 'id'));
         });

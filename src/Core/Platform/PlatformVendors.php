@@ -31,18 +31,7 @@ final class PlatformVendors
 {
     public const STATUSES = ['invited', 'applied', 'approved', 'suspended', 'refused', 'left'];
 
-    /** A vendor in one category: `category_ids` is stored as `[3,7]`. */
-    public const IN_CATEGORY = "REPLACE(REPLACE(v.category_ids, '[', ','), ']', ',') LIKE :category";
-
-    private const SELECT = 'SELECT v.id, v.status, v.plan_id, v.category_ids, v.applied_at, v.decided_at, v.decided_by_profile_id, v.reason,
-                   t.name AS vendor_name, t.slug AS vendor_handle, pl.name AS plan_name, r.value AS own_commission, pr.value AS plan_commission, d.display_name AS decided_by_name
-              FROM platform_vendors v
-              JOIN tenants t ON t.id = v.tenant_id
-         LEFT JOIN platform_plans pl ON pl.platform_id = v.platform_id AND pl.id = v.plan_id
-         LEFT JOIN platform_rules r ON r.platform_id = v.platform_id AND r.id = v.commission_rule_id
-         LEFT JOIN platform_rules pr ON pr.platform_id = pl.platform_id AND pr.id = pl.commission_rule_id
-         LEFT JOIN profiles d ON d.id = v.decided_by_profile_id
-             WHERE v.platform_id = :platform_id';
+    private const ID_MAX = 2147483647;
 
     /** @param (\Closure(): \DateTimeImmutable)|null $clock */
     public function __construct(
@@ -64,33 +53,30 @@ final class PlatformVendors
      */
     public function list(OwnedPlatform $platform, array $filter = [], int $limit = 50, int $offset = 0): array
     {
-        $where = '';
-        $params = [':platform_id' => $platform->id];
-        if (($filter['status'] ?? null) !== null) {
-            if (!in_array($filter['status'], self::STATUSES, true)) {
-                throw PlatformRejectedException::field('status', 'status is one of ' . implode(', ', self::STATUSES));
-            }
-            $where .= ' AND v.status = :status';
-            $params[':status'] = $filter['status'];
-        }
-        if (($filter['plan_id'] ?? null) !== null) {
-            $where .= ' AND v.plan_id = :plan';
-            $params[':plan'] = $filter['plan_id'];
-        }
-        if (($filter['category_id'] ?? null) !== null) {
-            $where .= ' AND ' . self::IN_CATEGORY;
-            $params[':category'] = '%,' . $filter['category_id'] . ',%';
+        $status = $filter['status'] ?? null;
+        if ($status !== null && !in_array($status, self::STATUSES, true)) {
+            throw PlatformRejectedException::field('status', 'status is one of ' . implode(', ', self::STATUSES));
         }
         $words = mb_strtolower(ltrim(trim($filter['q'] ?? ''), '@'));
-        if ($words !== '') {
-            $where .= " AND (LOWER(t.name) LIKE :name ESCAPE '!' OR LOWER(t.slug) LIKE :handle ESCAPE '!')";
-            $params[':name'] = $params[':handle'] = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $words) . '%';
-        }
-        $rows = $this->db->all(
-            self::SELECT . $where . " ORDER BY CASE v.status WHEN 'applied' THEN 0 ELSE 1 END, LOWER(t.name), v.id LIMIT :limit OFFSET :offset",
-            $params + [':limit' => max(1, min(200, $limit)), ':offset' => max(0, $offset)]
+        $like = $words === '' ? '%' : '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $words) . '%';
+        $plan = $filter['plan_id'] ?? null;
+        $params = [
+            ':platform_id' => $platform->id,
+            ':status' => $status ?? '%',
+            ':plan_from' => $plan ?? 0,
+            ':plan_to' => $plan ?? self::ID_MAX,
+            ':category' => isset($filter['category_id']) ? '%,' . $filter['category_id'] . ',%' : '%',
+            ':name' => $like,
+            ':handle' => $like,
+        ];
+        $total = $this->db->one(
+            "SELECT COUNT(*) AS n FROM platform_vendors v JOIN tenants t ON t.id = v.tenant_id
+              WHERE v.platform_id = :platform_id AND v.status LIKE :status AND COALESCE(v.plan_id, 0) BETWEEN :plan_from AND :plan_to
+                AND REPLACE(REPLACE(v.category_ids, '[', ','), ']', ',') LIKE :category
+                AND (LOWER(t.name) LIKE :name ESCAPE '!' OR LOWER(COALESCE(t.slug, '')) LIKE :handle ESCAPE '!')",
+            $params
         );
-        $total = $this->db->one('SELECT COUNT(*) AS n FROM platform_vendors v JOIN tenants t ON t.id = v.tenant_id WHERE v.platform_id = :platform_id' . $where, $params);
+        $rows = $this->rows($params + [':id_from' => 0, ':id_to' => self::ID_MAX, ':limit' => max(1, min(200, $limit)), ':offset' => max(0, $offset)]);
         $standard = $this->standard($platform);
 
         return [
@@ -111,9 +97,12 @@ final class PlatformVendors
     /** @return Vendor */
     public function get(OwnedPlatform $platform, int $id): array
     {
-        $row = $this->db->one(self::SELECT . ' AND v.id = :id', [':platform_id' => $platform->id, ':id' => $id]);
+        $row = $this->rows([
+            ':platform_id' => $platform->id, ':status' => '%', ':plan_from' => 0, ':plan_to' => self::ID_MAX, ':category' => '%',
+            ':name' => '%', ':handle' => '%', ':id_from' => $id, ':id_to' => $id, ':limit' => 1, ':offset' => 0,
+        ])[0] ?? throw PlatformRejectedException::notFound('Vendor');
 
-        return $row === null ? throw PlatformRejectedException::notFound('Vendor') : self::present($row, $this->standard($platform));
+        return self::present($row, $this->standard($platform));
     }
 
     /**
@@ -151,18 +140,21 @@ final class PlatformVendors
     // ---- deciding ----
 
     /**
-     * Invite a workspace, with what it gets if it accepts. An invitation holds no
-     * place, so it can't keep a workspace off another platform. Inviting it again
-     * changes the terms.
+     * Invite the workspace at this @handle, with what it gets if it accepts. An
+     * invitation holds no place, so it can't keep a workspace off another
+     * platform. Inviting it again changes the terms.
      *
      * @param array<string, mixed> $terms `plan_id`, `category_ids`, `own_commission_bp`
      * @return Vendor
      */
-    public function invite(OwnedPlatform $platform, int $tenantId, array $terms, ?int $actor): array
+    public function invite(OwnedPlatform $platform, string $handle, array $terms, ?int $actor): array
     {
-        $id = $this->db->transaction(function () use ($platform, $tenantId, $terms, $actor): int {
-            $id = PlatformMembership::place($this->db, $this->rules, $platform->id, $tenantId, 'invited', $this->now());
-            $this->setTerms($platform, $this->get($platform, $id), $terms, $actor);
+        $workspace = $this->db->one('SELECT id FROM tenants WHERE slug = :handle AND id > 0', [':handle' => mb_strtolower(ltrim(trim($handle), '@'))])
+            ?? throw PlatformRejectedException::field('handle', 'No workspace has this @handle', 404);
+        $id = $this->db->transaction(function () use ($platform, $workspace, $terms, $actor): int {
+            $platform->alone($this->db);
+            $id = PlatformMembership::place($this->db, $this->rules, $platform->id, (int) $workspace['id'], 'invited', $this->now(), [null, 'invited', 'refused', 'left']);
+            $this->setTerms($platform, $id, $terms, $actor);
 
             return $id;
         });
@@ -173,7 +165,10 @@ final class PlatformVendors
     /** Take back an invitation nobody accepted. */
     public function withdrawInvitation(OwnedPlatform $platform, int $id): void
     {
-        $this->move($platform, $id, ['invited'], 'left', null, null);
+        $this->db->transaction(function () use ($platform, $id): void {
+            $platform->alone($this->db);
+            $this->move($platform, $id, ['invited'], 'left', null, null);
+        });
     }
 
     /**
@@ -183,9 +178,10 @@ final class PlatformVendors
     public function approve(OwnedPlatform $platform, int $id, array $terms, ?int $actor): array
     {
         $this->db->transaction(function () use ($platform, $id, $terms, $actor): void {
+            $platform->alone($this->db);
             $this->move($platform, $id, ['applied'], 'approved', $actor, null);
             $this->answer($platform, $id, 'approved', null, $actor);
-            $this->setTerms($platform, $this->get($platform, $id), $terms, $actor);
+            $this->setTerms($platform, $id, $terms, $actor);
         });
 
         return $this->get($platform, $id);
@@ -239,11 +235,10 @@ final class PlatformVendors
      */
     public function update(OwnedPlatform $platform, int $id, array $terms, ?int $actor): array
     {
-        $now = $this->get($platform, $id);
-        if (in_array($now['status'], ['refused', 'left'], true)) {
-            throw PlatformRejectedException::conflict('wrong_status', 'This workspace is not on the platform.');
-        }
-        $this->db->transaction(fn () => $this->setTerms($platform, $now, $terms, $actor));
+        $this->db->transaction(function () use ($platform, $id, $terms, $actor): void {
+            $platform->alone($this->db);
+            $this->setTerms($platform, $id, $terms, $actor);
+        });
 
         return $this->get($platform, $id);
     }
@@ -278,11 +273,21 @@ final class PlatformVendors
     }
 
     /**
-     * @param Vendor               $now
+     * After {@see OwnedPlatform::alone()}, so two people changing different things
+     * at once both keep theirs.
+     *
      * @param array<string, mixed> $terms
      */
-    private function setTerms(OwnedPlatform $platform, array $now, array $terms, ?int $actor): void
+    private function setTerms(OwnedPlatform $platform, int $id, array $terms, ?int $actor): void
     {
+        if ($this->db->isPostgres()) {
+            // The vendor may be leaving right now, which doesn't wait for the platform.
+            $this->db->one('SELECT id FROM platform_vendors WHERE platform_id = :platform_id AND id = :id FOR UPDATE', [':platform_id' => $platform->id, ':id' => $id]);
+        }
+        $now = $this->get($platform, $id);
+        if (in_array($now['status'], ['refused', 'left'], true)) {
+            throw PlatformRejectedException::conflict('wrong_status', 'This workspace is not on the platform.');
+        }
         $plan = $now['plan']['id'] ?? null;
         if (array_key_exists('plan_id', $terms)) {
             $plan = $this->plans->chosen($platform, $terms['plan_id'], $plan);
@@ -295,6 +300,33 @@ final class PlatformVendors
                 ':plan' => $plan, ':categories' => PlatformInput::encode($categories), ':rule' => $this->rules->setVendorCommission($platform, $now['id'], $commission, $actor),
                 ':now' => $this->now(), ':platform_id' => $platform->id, ':id' => $now['id'],
             ]
+        );
+    }
+
+    /**
+     * Vendors as the owner sees them. One fixed statement for the list and for a
+     * single vendor: the guard reads a statement on these tables whole.
+     *
+     * @param array<string, int|string> $params
+     * @return list<array<string, mixed>>
+     */
+    private function rows(array $params): array
+    {
+        return $this->db->all(
+            "SELECT v.id, v.status, v.plan_id, v.category_ids, v.applied_at, v.decided_at, v.decided_by_profile_id, v.reason,
+                    t.name AS vendor_name, t.slug AS vendor_handle, pl.name AS plan_name, r.value AS own_commission, pr.value AS plan_commission, d.display_name AS decided_by_name
+               FROM platform_vendors v
+               JOIN tenants t ON t.id = v.tenant_id
+          LEFT JOIN platform_plans pl ON pl.platform_id = v.platform_id AND pl.id = v.plan_id
+          LEFT JOIN platform_rules r ON r.platform_id = v.platform_id AND r.id = v.commission_rule_id
+          LEFT JOIN platform_rules pr ON pr.platform_id = v.platform_id AND pr.id = pl.commission_rule_id
+          LEFT JOIN profiles d ON d.id = v.decided_by_profile_id
+              WHERE v.platform_id = :platform_id AND v.id BETWEEN :id_from AND :id_to
+                AND v.status LIKE :status AND COALESCE(v.plan_id, 0) BETWEEN :plan_from AND :plan_to
+                AND REPLACE(REPLACE(v.category_ids, '[', ','), ']', ',') LIKE :category
+                AND (LOWER(t.name) LIKE :name ESCAPE '!' OR LOWER(COALESCE(t.slug, '')) LIKE :handle ESCAPE '!')
+              ORDER BY CASE v.status WHEN 'applied' THEN 0 ELSE 1 END, LOWER(t.name), v.id LIMIT :limit OFFSET :offset",
+            $params
         );
     }
 

@@ -220,7 +220,7 @@ final class PlatformRules
              VALUES (:platform_id, :key, :value, :from, :actor, :now)',
             [
                 ':platform_id' => $platformId, ':key' => $key, ':value' => json_encode($value, JSON_THROW_ON_ERROR),
-                ':from' => $this->stamp($from), ':actor' => $actor, ':now' => $this->stamp($this->now()),
+                ':from' => $this->stamp($from), ':actor' => $actor, ':now' => $this->stamp(min($from, $this->now())),
             ]
         );
     }

@@ -11,31 +11,32 @@ namespace Whity\Sdk\Tenant;
  *
  * A platform is one workspace over many vendor workspaces. The tables its owner
  * reads across vendors carry `platform_id` as well as `tenant_id`, so for them
- * (and only them) there is a second way to be scoped. This class is stricter
- * than the tenant check beside it, because `platform_id` opens many workspaces
- * at once:
+ * (and only them) there is a second way to be scoped. `platform_id` opens many
+ * workspaces at once, so this doesn't look for what is wrong: it reads a small,
+ * plain part of SQL and REFUSES EVERYTHING ELSE.
  *
- *  - EVERY table reference is checked, not the statement as a whole. Each one
- *    needs its own equality in a WHERE or ON that always applies: not under an
- *    OR or a NOT, not in a SET, not in another sub-select, and not in the ON of
- *    an outer join for the table the join keeps.
- *  - The equality is with a BOUND value (`platform_id = :platform_id`). A
- *    literal, a list, a range or an expression is refused. Or it is with a
- *    table already scoped in the same statement (`p.id = v.platform_id`).
+ *  - One SELECT, UPDATE, DELETE or INSERT. No WITH, comments or DO UPDATE. Its
+ *    FROM is a table, then JOIN or LEFT JOIN with an ON; no comma lists.
+ *  - EVERY table needs its own equality, as one of the conditions joined by AND
+ *    in its own WHERE or ON. Nothing under an OR, a NOT or a CASE, or with a
+ *    cast, counts, nor the ON of a LEFT JOIN for the table the join keeps.
+ *  - The equality is exactly `platform_id = :value`, with a bound value, or with
+ *    the column of a table already scoped (`p.id = v.platform_id`).
  *  - A statement scoped by platform may touch NO other tenant-owned table. That
  *    is how a vendor's books, contacts and chats stay out of an owner's reach
  *    even through `i.tenant_id = v.tenant_id`.
  *  - A vendor's own row never opens the platform: from `v.tenant_id = :tenant_id`
  *    a statement may go on to the platform's rules and plans, and never to
  *    other vendors' rows.
+ *  - Nothing changes which workspace or platform a row belongs to.
  *
- * It reads SQL by its words, so it errs toward refusing: write the simple form,
- * or two statements.
+ * Write the plain form, or two statements.
  *
  * @internal
  *
- * @phpstan-type Token array{0: string, 1: string, 2: int} kind, text (upper case for words), depth
- * @phpstan-type Ref array{table: string, alias: string, scope: string, at: int, join: string, kind: string}
+ * @phpstan-type Item  array{k: string, t: string, in: list<array<string, mixed>>}
+ * @phpstan-type Ref   array{table: string, alias: string, kind: string}
+ * @phpstan-type Block array{refs: list<int>, outer: int|null}
  */
 final class PlatformPredicate
 {
@@ -47,214 +48,458 @@ final class PlatformPredicate
     private const MEMBER = 'member';
 
     private const WORD = 'word';
+    private const NAME = 'name'; // A quoted one, which is never a keyword.
     private const BIND = 'bind';
+    private const GROUP = 'group';
     private const SYMBOL = 'symbol';
 
-    /** Words that can't be a table's alias. */
-    private const NOT_ALIAS = [
-        'WHERE', 'SET', 'JOIN', 'LEFT', 'RIGHT', 'INNER', 'FULL', 'CROSS', 'NATURAL', 'ON', 'USING', 'GROUP', 'ORDER',
-        'HAVING', 'LIMIT', 'OFFSET', 'FOR', 'RETURNING', 'UNION', 'INTERSECT', 'EXCEPT', 'WINDOW', 'FETCH', 'AND', 'OR',
-        'LATERAL', 'TABLESAMPLE', 'SELECT', 'VALUES', 'DEFAULT',
+    /** Never in a statement on a platform's tables. */
+    private const NEVER = [
+        'WITH', 'MERGE', 'TABLE', 'ONLY', 'LATERAL', 'NATURAL', 'RIGHT', 'FULL', 'CROSS', 'USING', 'TABLESAMPLE', 'OPERATOR', 'WINDOW',
     ];
 
-    /** Words no condition goes back past at its own depth. */
-    private const OPENS_CLAUSE = [
-        'WHERE', 'ON', 'JOIN', 'GROUP', 'ORDER', 'HAVING', 'LIMIT', 'OFFSET', 'RETURNING', 'UNION', 'INTERSECT', 'EXCEPT',
-        'SET', 'SELECT', 'FROM', 'CASE', 'WHEN', 'THEN', 'ELSE',
-    ];
+    /** The clauses of a SELECT, in the only order they come. */
+    private const CLAUSES = ['FROM' => 1, 'WHERE' => 2, 'GROUP' => 3, 'HAVING' => 4, 'ORDER' => 5, 'LIMIT' => 6, 'OFFSET' => 7, 'FETCH' => 8, 'FOR' => 9];
+
+    private const SETS = ['UNION', 'INTERSECT', 'EXCEPT'];
+
+    private const FIXED_COLUMNS = ['tenant_id', 'platform_id', 'owner_tenant_id'];
+
+    /** @var list<Ref> */
+    private array $refs = [];
+
+    /** @var list<Block> */
+    private array $blocks = [];
+
+    /** @var list<array{ref: int, column: string, to: array{int, string}|null}> */
+    private array $equalities = [];
+
+    /** The table an INSERT adds to. */
+    private ?string $into = null;
 
     public function __construct(private readonly TenantTableRegistry $registry)
     {
     }
 
-    /**
-     * The tables this statement reads without being allowed to; [] when it is
-     * fine; null when it touches no platform table, so the tenant check decides.
-     *
-     * @return list<string>|null
-     */
-    public function unscoped(string $sql): ?array
+    /** Whether a text looks like SQL, or a part of it, on a platform table. */
+    public function concerns(string $text): bool
     {
-        $lower = strtolower($sql);
-        if (array_filter($this->registry->platformTables(), static fn (string $t): bool => str_contains($lower, $t)) === []) {
-            return null;
+        $tables = $this->named($text);
+        if ($tables === []) {
+            return false;
         }
-        $tokens = self::tokens($sql);
-        $scopes = self::scopes($tokens);
-        $refs = $this->refs($tokens, $scopes);
-        $ours = array_filter($refs, static fn (array $r): bool => in_array($r['kind'], TenantTableRegistry::PLATFORM_KINDS, true));
-        if ($ours === []) {
-            return null;
+        // A sentence starts with "Select", SQL with "SELECT" or "select".
+        $verbs = 'SELECT|WITH|INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE|CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|VIEW|MATERIALIZED|RULE)';
+        if (preg_match('/^[\s(]*(?:' . $verbs . '|' . strtolower($verbs) . ')\b/', $text) === 1) {
+            return true;
         }
-        // An outer join that keeps the unmatched rows of a table named earlier
-        // undoes that table's own ON; nothing here needs one.
-        foreach ($tokens as [$kind, $text]) {
-            if ($kind === self::WORD && ($text === 'RIGHT' || $text === 'FULL')) {
-                return self::names($ours);
-            }
-        }
+        $at = static fn (string $words, array $names): bool => $names !== []
+            && preg_match('/\b(?:' . $words . ')[\s("`]+(?:[A-Za-z_]+"?\s*\.\s*"?)?(?:' . implode('|', array_map('preg_quote', $names)) . ')\b/', $text) === 1;
 
-        $equalities = $this->equalities($tokens, $scopes, $refs);
-        $reach = $this->reach($refs, $equalities);
-        // Naming the vendor as well doesn't help: an owner choosing a workspace
-        // is still an owner, and its books are still its own.
-        $wide = array_filter($equalities, static fn (array $e): bool => $e['to'] === null && self::bound($refs[$e['ref']]['kind'], $e['column']) === self::PLATFORM) !== [];
-        $refused = [];
-        foreach ($refs as $i => $ref) {
-            if ($ref['kind'] === '') {
-                continue;
-            }
-            if (!isset($reach[$i]) || ($ref['kind'] === self::TENANT && $wide)) {
-                $refused[] = $ref;
-            }
-        }
-
-        return self::names($refused);
-    }
-
-    // ---- reading the statement ----
-
-    /**
-     * The statement's words, bound values and symbols, without comments and
-     * text in quotes.
-     *
-     * @return list<Token>
-     */
-    private static function tokens(string $sql): array
-    {
-        // A PHP single-quoted string keeps its quotes escaped.
-        $sql = str_replace(["\\'", '\\"'], ["'", '"'], $sql);
-        $pattern = <<<'REGEX'
-            ~(?<skip>--[^\n]*|/\*.*?\*/|\s+)
-            |(?<text>'(?:[^']|'')*')
-            |(?<quoted>"[^"]+"|`[^`]+`)
-            |(?<cast>::\s*[A-Za-z_][A-Za-z0-9_]*)
-            |(?<bind>:[A-Za-z_][A-Za-z0-9_]*|\?)
-            |(?<word>[A-Za-z_][A-Za-z0-9_]*)
-            |(?<number>\d+(?:\.\d+)?)
-            |(?<symbol><>|!=|<=|>=|\|\||.)~xs
-            REGEX;
-        preg_match_all($pattern, $sql, $found, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
-        $tokens = [];
-        $depth = 0;
-        foreach ($found as $m) {
-            if (($m['skip'] ?? null) !== null || ($m['cast'] ?? null) !== null) {
-                continue;
-            }
-            if (($m['word'] ?? null) !== null) {
-                $tokens[] = [self::WORD, strtoupper($m['word']), $depth];
-            } elseif (($m['quoted'] ?? null) !== null) {
-                $tokens[] = [self::WORD, strtoupper(substr($m['quoted'], 1, -1)), $depth];
-            } elseif (($m['bind'] ?? null) !== null) {
-                $tokens[] = [self::BIND, $m['bind'], $depth];
-            } else {
-                $symbol = ($m['text'] ?? null) !== null ? "''" : ($m['number'] ?? $m['symbol'] ?? '');
-                if ($symbol === ')') {
-                    $depth--;
-                }
-                $tokens[] = [self::SYMBOL, $symbol, $depth];
-                if ($symbol === '(') {
-                    $depth++;
-                }
-            }
-        }
-
-        return $tokens;
+        // `platforms` is an ordinary word too: "from platforms" may be a sentence.
+        return $at('FROM|JOIN|UPDATE|INTO|ONLY|USING|TABLE', $tables) || $at('from|join|update|into|only|using', array_values(array_diff($tables, ['platforms'])));
     }
 
     /**
-     * Which SELECT, UPDATE or DELETE each token belongs to, as a path: a
-     * sub-select is below the statement it is in, and the two sides of a UNION
-     * are apart. Brackets that only group a condition don't start a scope.
+     * The platform tables a text names.
      *
-     * @param list<Token> $tokens
      * @return list<string>
      */
-    private static function scopes(array $tokens): array
+    public function named(string $text): array
     {
-        $scopes = [];
-        $stack = ['0'];
-        $next = 0;
-        foreach ($tokens as $i => [$kind, $text]) {
-            if ($kind === self::SYMBOL && $text === '(') {
-                $scopes[] = $stack[count($stack) - 1];
-                $inner = $tokens[$i + 1] ?? null;
-                $stack[] = $inner !== null && $inner[0] === self::WORD && in_array($inner[1], ['SELECT', 'WITH', 'UPDATE', 'DELETE', 'INSERT'], true)
-                    ? $stack[count($stack) - 1] . '/' . ++$next
-                    : $stack[count($stack) - 1];
-                continue;
-            }
-            if ($kind === self::SYMBOL && $text === ')') {
-                if (count($stack) > 1) {
-                    array_pop($stack);
-                }
-                $scopes[] = $stack[count($stack) - 1];
-                continue;
-            }
-            if (($kind === self::WORD && in_array($text, ['UNION', 'INTERSECT', 'EXCEPT'], true)) || ($kind === self::SYMBOL && $text === ';')) {
-                $top = $stack[count($stack) - 1];
-                $cut = strrpos($top, '/');
-                $stack[count($stack) - 1] = ($cut === false ? '' : substr($top, 0, $cut)) . '/' . ++$next;
-            }
-            $scopes[] = $stack[count($stack) - 1];
-        }
+        $words = array_flip(preg_split('/[^a-z0-9_]+/', strtolower($text)) ?: []);
 
-        return $scopes;
+        return array_values(array_filter($this->registry->platformTables(), static fn (string $t): bool => isset($words[$t])));
     }
 
     /**
-     * Every table named after FROM, JOIN, UPDATE or USING, and after a comma in
-     * a FROM list. A table the registry doesn't know has kind ''.
+     * The tables this statement uses without being allowed to; [] when it is
+     * fine. A statement outside what this class reads is refused for every
+     * platform table it names.
      *
-     * @param list<Token>  $tokens
-     * @param list<string> $scopes
-     * @return list<Ref>
+     * @return list<string>
      */
-    private function refs(array $tokens, array $scopes): array
+    public function unscoped(string $sql): array
     {
-        $refs = [];
-        $count = count($tokens);
-        for ($i = 0; $i < $count; $i++) {
-            [$kind, $text] = $tokens[$i];
-            if ($kind !== self::WORD || !in_array($text, ['FROM', 'JOIN', 'UPDATE', 'USING'], true)) {
+        $this->refs = $this->blocks = $this->equalities = [];
+        $this->into = null;
+        try {
+            $items = self::items($sql);
+            $this->statement($items);
+            $this->accounted($items);
+        } catch (\UnexpectedValueException) {
+            return $this->named($sql);
+        }
+
+        $reach = $this->reach();
+        // Naming the vendor as well doesn't help: an owner choosing a workspace
+        // is still an owner, and its books are still its own.
+        $wide = in_array(self::PLATFORM, $reach, true)
+            || array_filter($this->equalities, fn (array $e): bool => $e['to'] === null && self::bound($this->refs[$e['ref']]['kind'], $e['column']) === self::PLATFORM) !== [];
+        $refused = [];
+        foreach ($this->refs as $i => $ref) {
+            if ($ref['kind'] !== '' && (!isset($reach[$i]) || ($ref['kind'] === self::TENANT && $wide))) {
+                $refused[$ref['table']] = true;
+            }
+        }
+        if ($wide && $this->into !== null && $this->kindOf($this->into) === self::TENANT) {
+            $refused[$this->into] = true;
+        }
+
+        return array_keys($refused);
+    }
+
+    private static function refuse(): \UnexpectedValueException
+    {
+        return new \UnexpectedValueException('Not a form this reads');
+    }
+
+    // ---- words ----
+
+    /**
+     * The statement as words, names, bound values and symbols, with what is in
+     * brackets as one item. Any character with no place here refuses it, which
+     * covers comments, `;`, `$$`, E'' and operators of other kinds.
+     *
+     * @return list<Item>
+     */
+    private static function items(string $sql): array
+    {
+        $pattern = <<<'REGEX'
+            ~(?!--|/\*)(?:(?<skip>\s++)
+            |(?<text>'(?:[^']|'')*+')
+            |(?<name>"[^"]++")(?!")
+            |(?<cast>::\s*+[A-Za-z_][A-Za-z0-9_]*+)
+            |(?<bind>:[A-Za-z_][A-Za-z0-9_]*+|\?(?![?|&]))
+            |(?<word>[A-Za-z_][A-Za-z0-9_]*+)(?!['"$&])
+            |(?<number>\d++(?:\.\d++)?)(?![A-Za-z_])
+            |(?<symbol><>|!=|<=|>=|\|\||[-+*/%=<>,.()])
+            )~xA
+            REGEX;
+        $at = 0;
+        $length = strlen($sql);
+        /** @var non-empty-list<list<Item>> $open */
+        $open = [[]];
+        while ($at < $length) {
+            if (preg_match($pattern, $sql, $m, PREG_UNMATCHED_AS_NULL, $at) !== 1) {
+                throw self::refuse();
+            }
+            $at += strlen((string) $m[0]);
+            if (isset($m['skip'])) {
                 continue;
             }
-            if ($text === 'UPDATE' && in_array($tokens[$i - 1][1] ?? '', ['FOR', 'KEY', 'DO'], true)) {
-                continue; // A row lock or an upsert, not a table.
+            $level = count($open) - 1;
+            if (($m['symbol'] ?? '') === '(') {
+                $open[] = [];
+                continue;
             }
-            $join = $text === 'JOIN' ? self::joinKind($tokens, $i) : '';
-            $at = $i + 1;
-            while (true) {
-                while (($tokens[$at][1] ?? '') === 'ONLY' || ($tokens[$at][1] ?? '') === 'LATERAL') {
-                    $at++;
+            if (($m['symbol'] ?? '') === ')') {
+                if ($level === 0) {
+                    throw self::refuse();
                 }
-                $named = $tokens[$at] ?? null;
-                if ($named === null || $named[0] !== self::WORD || in_array($named[1], self::NOT_ALIAS, true)) {
-                    break;
-                }
-                $table = strtolower($named[1]);
-                $at++;
-                while (($tokens[$at][1] ?? '') === '.' && ($tokens[$at + 1][0] ?? '') === self::WORD) {
-                    $table = strtolower($tokens[$at + 1][1]);
-                    $at += 2;
-                }
-                $alias = $table;
-                if (($tokens[$at][1] ?? '') === 'AS') {
-                    $at++;
-                }
-                if (($tokens[$at][0] ?? '') === self::WORD && !in_array($tokens[$at][1], self::NOT_ALIAS, true)) {
-                    $alias = strtolower($tokens[$at][1]);
-                    $at++;
-                }
-                $refs[] = ['table' => $table, 'alias' => $alias, 'scope' => $scopes[$i], 'at' => $i, 'join' => $join, 'kind' => $this->kindOf($table)];
-                if (($tokens[$at][1] ?? '') !== ',' || $text === 'UPDATE') {
-                    break;
-                }
-                $at++;
+                $inside = array_pop($open);
+                $open[$level - 1][] = ['k' => self::GROUP, 't' => '()', 'in' => $inside];
+                continue;
+            }
+            $open[$level][] = match (true) {
+                isset($m['word']) => ['k' => self::WORD, 't' => strtoupper($m['word']), 'in' => []],
+                isset($m['name']) => ['k' => self::NAME, 't' => substr($m['name'], 1, -1), 'in' => []],
+                isset($m['bind']) => ['k' => self::BIND, 't' => $m['bind'], 'in' => []],
+                default => ['k' => self::SYMBOL, 't' => isset($m['text']) ? "''" : (string) $m[0], 'in' => []],
+            };
+            if (isset($m['word']) && in_array(strtoupper($m['word']), self::NEVER, true)) {
+                throw self::refuse();
+            }
+        }
+        if (count($open) !== 1) {
+            throw self::refuse();
+        }
+
+        return $open[0];
+    }
+
+    /** @param array<int, Item> $items */
+    private static function is(array $items, int $at, string ...$words): bool
+    {
+        return isset($items[$at]) && $items[$at]['k'] === self::WORD && in_array($items[$at]['t'], $words, true);
+    }
+
+    /** @param array<int, Item> $items */
+    private static function symbol(array $items, int $at, string $symbol): bool
+    {
+        return isset($items[$at]) && $items[$at]['k'] === self::SYMBOL && $items[$at]['t'] === $symbol;
+    }
+
+    /** @param Item $item */
+    private static function identifier(array $item): ?string
+    {
+        return match ($item['k']) {
+            self::WORD => strtolower($item['t']),
+            self::NAME => $item['t'],
+            default => null,
+        };
+    }
+
+    /**
+     * @param Item $item
+     * @return list<Item>
+     */
+    private static function in(array $item): array
+    {
+        /** @var list<Item> $in */
+        $in = $item['in'];
+
+        return $in;
+    }
+
+    // ---- statements ----
+
+    /** @param list<Item> $items */
+    private function statement(array $items): void
+    {
+        if (self::is($items, 0, 'SELECT')) {
+            $this->query($items, null);
+
+            return;
+        }
+        if (self::is($items, 0, 'INSERT') && self::is($items, 1, 'INTO')) {
+            $this->insert($items);
+
+            return;
+        }
+        $block = $this->block(null);
+        if (self::is($items, 0, 'UPDATE')) {
+            $next = $this->ref($items, 1, $block, ['SET']);
+            [$set, $where, $returning] = self::split(array_slice($items, $next + 1), 'WHERE', 'RETURNING');
+            self::setsNoOwner($set);
+            $this->inside($set, $block);
+        } elseif (self::is($items, 0, 'DELETE') && self::is($items, 1, 'FROM')) {
+            $next = $this->ref($items, 2, $block, ['WHERE']);
+            [$between, $where, $returning] = self::split(array_slice($items, $next), 'WHERE', 'RETURNING');
+            if ($between !== []) {
+                throw self::refuse();
+            }
+        } else {
+            throw self::refuse();
+        }
+        $this->conditions($where, $block, $this->blocks[$block]['refs']);
+        $this->inside($where, $block);
+        $this->inside($returning, $block);
+    }
+
+    /**
+     * A new row names its workspace and platform as values. What it reads, in an
+     * INSERT ... SELECT or a value, is checked like any other read.
+     *
+     * @param list<Item> $items
+     */
+    private function insert(array $items): void
+    {
+        $this->into = isset($items[2]) ? strtolower(self::identifier($items[2]) ?? '') : '';
+        if ($this->into === '' || ($items[3]['k'] ?? '') !== self::GROUP) {
+            throw self::refuse();
+        }
+        $block = $this->block(null);
+        [$rows, $conflict, $returning] = self::split(array_slice($items, 4), 'CONFLICT', 'RETURNING');
+        if ($conflict !== []) {
+            $on = array_pop($rows);
+            $last = count($conflict) - 1;
+            // DO UPDATE would change a row nothing here chose.
+            if ($on === null || !self::is([$on], 0, 'ON') || !self::is($conflict, $last, 'NOTHING') || !self::is($conflict, $last - 1, 'DO')) {
+                throw self::refuse();
+            }
+        }
+        if (self::is($rows, 0, 'SELECT')) {
+            $this->query($rows, null);
+        } elseif (self::is($rows, 0, 'VALUES')) {
+            $this->inside(array_slice($rows, 1), $block);
+        } else {
+            throw self::refuse();
+        }
+        $this->inside($conflict, $block);
+        $this->inside($returning, $block);
+    }
+
+    /**
+     * What comes before one word at this level, between it and another, and
+     * after that.
+     *
+     * @param list<Item> $items
+     * @return array{list<Item>, list<Item>, list<Item>}
+     */
+    private static function split(array $items, string $first, string $second): array
+    {
+        $parts = [[], [], []];
+        $part = 0;
+        foreach ($items as $item) {
+            $now = self::is([$item], 0, $first) ? 1 : (self::is([$item], 0, $second) ? 2 : 0);
+            if ($now === 0) {
+                $parts[$part][] = $item;
+            } elseif ($now <= $part) {
+                throw self::refuse();
+            } else {
+                $part = $now;
             }
         }
 
-        return $refs;
+        return $parts;
+    }
+
+    /**
+     * `column = value, column = value`, and no column says whose the row is.
+     *
+     * @param list<Item> $set
+     */
+    private static function setsNoOwner(array $set): void
+    {
+        $starts = true;
+        foreach ($set as $i => $item) {
+            if ($starts && (!self::symbol($set, $i + 1, '=') || in_array(strtolower(self::identifier($item) ?? 'tenant_id'), self::FIXED_COLUMNS, true))) {
+                throw self::refuse();
+            }
+            if (self::is($set, $i, 'FROM') && !self::is($set, $i - 1, 'DISTINCT')) {
+                throw self::refuse(); // UPDATE ... FROM another table.
+            }
+            $starts = self::symbol($set, $i, ',');
+        }
+    }
+
+    /**
+     * A SELECT, or several joined by UNION and the like, each checked by itself.
+     *
+     * @param list<Item> $items
+     */
+    private function query(array $items, ?int $outer): void
+    {
+        $sides = [[]];
+        foreach ($items as $i => $item) {
+            if (self::is($items, $i, ...self::SETS)) {
+                $sides[] = [];
+            } elseif (!(self::is($items, $i, 'ALL', 'DISTINCT') && self::is($items, $i - 1, ...self::SETS))) {
+                $sides[count($sides) - 1][] = $item;
+            }
+        }
+        foreach ($sides as $side) {
+            if (count($side) === 1 && $side[0]['k'] === self::GROUP) {
+                $this->query(self::in($side[0]), $outer);
+            } else {
+                $this->select($side, $outer);
+            }
+        }
+    }
+
+    /** @param list<Item> $items */
+    private function select(array $items, ?int $outer): void
+    {
+        if (!self::is($items, 0, 'SELECT')) {
+            throw self::refuse();
+        }
+        $parts = ['FROM' => [], 'WHERE' => []];
+        $clause = 'SELECT';
+        foreach ($items as $i => $item) {
+            if ($i === 0) {
+                continue;
+            }
+            $word = $item['k'] === self::WORD ? $item['t'] : '';
+            if (in_array($word, ['INTO', 'SET'], true)) {
+                throw self::refuse();
+            }
+            if (isset(self::CLAUSES[$word]) && !($word === 'FROM' && self::is($items, $i - 1, 'DISTINCT'))) {
+                // `AS where` names a column, and a clause out of its order is nothing this reads.
+                if (self::is($items, $i - 1, 'AS') || self::symbol($items, $i - 1, '.') || (self::CLAUSES[$clause] ?? 0) >= self::CLAUSES[$word]) {
+                    throw self::refuse();
+                }
+                $clause = $word;
+                continue;
+            }
+            $parts[$clause][] = $item;
+        }
+        $block = $this->block($outer);
+        $this->from($parts['FROM'], $block);
+        $this->conditions($parts['WHERE'], $block, $this->blocks[$block]['refs']);
+        unset($parts['FROM']);
+        foreach ($parts as $part) {
+            $this->inside($part, $block);
+        }
+    }
+
+    /** @param list<Item> $items */
+    private function from(array $items, int $block): void
+    {
+        if ($items === []) {
+            return;
+        }
+        $at = $this->ref($items, 0, $block, ['JOIN', 'INNER', 'LEFT']);
+        while (isset($items[$at])) {
+            $left = self::is($items, $at, 'LEFT');
+            $at += $left || self::is($items, $at, 'INNER') ? 1 : 0;
+            $at += $left && self::is($items, $at, 'OUTER') ? 1 : 0;
+            if (!self::is($items, $at, 'JOIN')) {
+                throw self::refuse();
+            }
+            $at = $this->ref($items, $at + 1, $block, ['ON']) + 1;
+            $on = [];
+            for (; isset($items[$at]); $at++) {
+                if (self::is($items, $at, 'JOIN', 'INNER') || (self::is($items, $at, 'LEFT') && self::is($items, $at + 1, 'JOIN', 'OUTER'))) {
+                    break;
+                }
+                if (self::is($items, $at, 'ON') || self::symbol($items, $at, ',')) {
+                    throw self::refuse();
+                }
+                $on[] = $items[$at];
+            }
+            // The ON of an inner join limits all that is joined so far; the ON of
+            // a LEFT JOIN limits only what it joins, the other side keeps every row.
+            $refs = $this->blocks[$block]['refs'];
+            $this->conditions($on, $block, $left ? array_slice($refs, -1) : $refs);
+            $this->inside($on, $block);
+        }
+    }
+
+    /**
+     * Read `table [AS] alias` or `(SELECT ...) alias`, up to one of `$then` or
+     * the end.
+     *
+     * @param list<Item>   $items
+     * @param list<string> $then what may follow
+     * @return int the item after it
+     */
+    private function ref(array $items, int $at, int $block, array $then): int
+    {
+        $item = $items[$at] ?? throw self::refuse();
+        $table = '';
+        if ($item['k'] === self::GROUP) {
+            $this->query(self::in($item), null);
+        } else {
+            $table = strtolower(self::identifier($item) ?? throw self::refuse());
+        }
+        $at++;
+        $as = self::is($items, $at, 'AS');
+        $at += $as ? 1 : 0;
+        $alias = $table;
+        if (isset($items[$at]) && ($as || !self::is($items, $at, ...$then))) {
+            $alias = self::identifier($items[$at]) ?? throw self::refuse();
+            $at++;
+        }
+        if (isset($items[$at]) ? !self::is($items, $at, ...$then) : $then === ['ON'] || $then === ['SET']) {
+            throw self::refuse();
+        }
+        foreach ($this->blocks[$block]['refs'] as $other) {
+            if ($this->refs[$other]['alias'] === $alias) {
+                throw self::refuse();
+            }
+        }
+        $this->refs[] = ['table' => $table, 'alias' => $alias, 'kind' => $table === '' ? '' : $this->kindOf($table)];
+        $this->blocks[$block]['refs'][] = count($this->refs) - 1;
+
+        return $at;
+    }
+
+    private function block(?int $outer): int
+    {
+        $this->blocks[] = ['refs' => [], 'outer' => $outer];
+
+        return count($this->blocks) - 1;
     }
 
     private function kindOf(string $table): string
@@ -267,253 +512,175 @@ final class PlatformPredicate
         return $this->registry->isTenantOwned($table) && !$this->registry->isGlobal($table) ? self::TENANT : '';
     }
 
-    /** @param list<Token> $tokens */
-    private static function joinKind(array $tokens, int $join): string
+    /**
+     * The sub-selects somewhere in an expression.
+     *
+     * @param list<Item> $items
+     */
+    private function inside(array $items, int $block): void
     {
-        for ($i = $join - 1; $i >= max(0, $join - 2); $i--) {
-            if ($tokens[$i][1] === 'LEFT') {
-                return 'LEFT';
+        foreach ($items as $i => $item) {
+            if (self::is($items, $i, 'SELECT', 'JOIN', 'INSERT', 'DELETE', 'VALUES', ...self::SETS)) {
+                throw self::refuse();
+            }
+            if ($item['k'] !== self::GROUP) {
+                continue;
+            }
+            $in = self::in($item);
+            $sides = array_filter($in, static fn (array $one): bool => self::is([$one], 0, ...self::SETS));
+            if (self::is($in, 0, 'SELECT') || $sides !== []) {
+                $this->query($in, $block);
+            } else {
+                $this->inside($in, $block);
             }
         }
-
-        return 'INNER';
     }
 
     /**
-     * The equalities that always hold where they stand, each for one side: which
-     * reference's column equals a bound value (`to` null) or another column.
+     * Nothing named a platform table where this class did not look.
      *
-     * @param list<Token>  $tokens
-     * @param list<string> $scopes
-     * @param list<Ref>    $refs
-     * @return list<array{ref: int, column: string, to: array{int, string}|null}>
+     * @param list<Item> $items
      */
-    private function equalities(array $tokens, array $scopes, array $refs): array
+    private function accounted(array $items): void
     {
-        $out = [];
-        foreach ($tokens as $i => [$kind, $text]) {
-            if ($kind !== self::SYMBOL || $text !== '=') {
-                continue;
-            }
-            [$left, $before] = self::operandBefore($tokens, $i);
-            [$right, $after] = self::operandAfter($tokens, $i);
-            if ($left === null || $right === null || !self::ends($tokens[$after] ?? null)) {
-                continue;
-            }
-            $clause = self::clause($tokens, $before);
-            if ($clause === null) {
-                continue;
-            }
-            foreach ([[$left, $right], [$right, $left]] as [$one, $other]) {
-                if ($one['bind']) {
+        $left = [];
+        $todo = [$items];
+        while ($todo !== []) {
+            $level = array_pop($todo);
+            foreach ($level as $i => $item) {
+                if ($item['k'] === self::GROUP) {
+                    $todo[] = self::in($item);
                     continue;
                 }
-                $ref = self::resolve($one, $scopes[$i], $refs, false);
-                if ($ref === null || !self::applies($clause, $tokens, $refs[$ref])) {
+                $name = strtolower(self::identifier($item) ?? '');
+                if ($this->registry->platformKind($name) !== null && !self::symbol($level, $i + 1, '.')) {
+                    $left[$name] = ($left[$name] ?? 0) + 1;
+                }
+            }
+        }
+        foreach ([...array_column($this->refs, 'table'), $this->into ?? ''] as $table) {
+            if (isset($left[$table])) {
+                $left[$table]--;
+            }
+        }
+        if (array_filter($left) !== []) {
+            throw self::refuse();
+        }
+    }
+
+    // ---- conditions ----
+
+    /**
+     * Note the equalities that hold for every row these conditions keep.
+     *
+     * @param list<Item> $items
+     * @param list<int>  $limits the references they limit
+     */
+    private function conditions(array $items, int $block, array $limits): void
+    {
+        foreach (self::conjuncts($items) as $one) {
+            if (count($one) === 1 && $one[0]['k'] === self::GROUP) {
+                $this->conditions(self::in($one[0]), $block, $limits);
+                continue;
+            }
+            $equals = array_keys(array_filter($one, static fn (array $item): bool => $item['k'] === self::SYMBOL && $item['t'] === '='));
+            if (count($equals) !== 1) {
+                continue;
+            }
+            $left = self::operand(array_slice($one, 0, $equals[0]));
+            $right = self::operand(array_slice($one, $equals[0] + 1));
+            if ($left === null || $right === null) {
+                continue;
+            }
+            foreach ([[$left, $right], [$right, $left]] as [$mine, $other]) {
+                $ref = $mine['bind'] ? null : $this->resolve($mine, $block, false);
+                if ($ref === null || !in_array($ref, $limits, true)) {
                     continue;
                 }
                 if ($other['bind']) {
-                    $out[] = ['ref' => $ref, 'column' => $one['column'], 'to' => null];
+                    $this->equalities[] = ['ref' => $ref, 'column' => $mine['column'], 'to' => null];
                     continue;
                 }
-                $to = self::resolve($other, $scopes[$i], $refs, true);
+                $to = $this->resolve($other, $block, true);
                 if ($to !== null && $to !== $ref) {
-                    $out[] = ['ref' => $ref, 'column' => $one['column'], 'to' => [$to, $other['column']]];
+                    $this->equalities[] = ['ref' => $ref, 'column' => $mine['column'], 'to' => [$to, $other['column']]];
                 }
             }
+        }
+    }
+
+    /**
+     * The conditions joined by AND at this level. None when there is an OR, a
+     * CASE (its WHENs have ANDs of their own) or a comma beside them.
+     *
+     * @param list<Item> $items
+     * @return list<list<Item>>
+     */
+    private static function conjuncts(array $items): array
+    {
+        $out = [[]];
+        $between = false;
+        foreach ($items as $i => $item) {
+            if (self::is($items, $i, 'OR', 'CASE', 'SELECT') || self::symbol($items, $i, ',')) {
+                return [];
+            }
+            if (self::is($items, $i, 'BETWEEN')) {
+                $between = true;
+            } elseif (self::is($items, $i, 'AND')) {
+                if (!$between) {
+                    $out[] = [];
+                    continue;
+                }
+                $between = false;
+            }
+            $out[count($out) - 1][] = $item;
         }
 
         return $out;
     }
 
     /**
-     * @param list<Token> $tokens
-     * @return array{0: array{bind: bool, alias: string, column: string}|null, 1: int} the operand, and the token before it
-     */
-    private static function operandBefore(array $tokens, int $at): array
-    {
-        $last = $tokens[$at - 1] ?? null;
-        if ($last === null || $last[0] === self::SYMBOL) {
-            return [null, $at - 1];
-        }
-        if ($last[0] === self::BIND) {
-            return [['bind' => true, 'alias' => '', 'column' => ''], $at - 2];
-        }
-        if (($tokens[$at - 2][1] ?? '') === '.' && ($tokens[$at - 3][0] ?? '') === self::WORD) {
-            return [['bind' => false, 'alias' => strtolower($tokens[$at - 3][1]), 'column' => strtolower($last[1])], $at - 4];
-        }
-
-        return [['bind' => false, 'alias' => '', 'column' => strtolower($last[1])], $at - 2];
-    }
-
-    /**
-     * @param list<Token> $tokens
-     * @return array{0: array{bind: bool, alias: string, column: string}|null, 1: int} the operand, and the token after it
-     */
-    private static function operandAfter(array $tokens, int $at): array
-    {
-        $first = $tokens[$at + 1] ?? null;
-        if ($first === null || $first[0] === self::SYMBOL) {
-            return [null, $at + 1];
-        }
-        if ($first[0] === self::BIND) {
-            return [['bind' => true, 'alias' => '', 'column' => ''], $at + 2];
-        }
-        if (($tokens[$at + 2][1] ?? '') === '.' && ($tokens[$at + 3][0] ?? '') === self::WORD) {
-            return [['bind' => false, 'alias' => strtolower($first[1]), 'column' => strtolower($tokens[$at + 3][1])], $at + 4];
-        }
-
-        return [['bind' => false, 'alias' => '', 'column' => strtolower($first[1])], $at + 2];
-    }
-
-    /**
-     * Whether an equality may end here, rather than go on as an expression.
+     * Exactly a bound value, a column or `alias.column`.
      *
-     * @param Token|null $next
+     * @param list<Item> $items
+     * @return array{bind: bool, alias: string, column: string}|null
      */
-    private static function ends(?array $next): bool
+    private static function operand(array $items): ?array
     {
-        if ($next === null || $next[0] === self::BIND) {
-            // A bind right after is the first key of the parameters, not SQL.
-            return true;
+        if (count($items) === 1 && $items[0]['k'] === self::BIND) {
+            return ['bind' => true, 'alias' => '', 'column' => ''];
         }
-        if ($next[0] === self::WORD) {
-            return !in_array($next[1], ['OR', 'IS', 'IN', 'NOT', 'LIKE', 'ILIKE', 'BETWEEN', 'COLLATE', 'AT'], true);
+        if (count($items) !== 1 && (count($items) !== 3 || !self::symbol($items, 1, '.'))) {
+            return null;
         }
+        $alias = count($items) === 3 ? self::identifier($items[0]) : '';
+        $column = self::identifier($items[count($items) - 1]);
 
-        return in_array($next[1], [')', ';', ',', "''"], true);
-    }
-
-    /**
-     * The WHERE or ON the condition starting after `$before` belongs to, when the
-     * condition holds for every row it keeps: joined only by AND at its own level
-     * and at each bracket around it. Null otherwise.
-     *
-     * @param list<Token> $tokens
-     * @return int|null the index of its WHERE or ON
-     */
-    private static function clause(array $tokens, int $before): ?int
-    {
-        $at = $before;
-        $opener = $tokens[$at] ?? null;
-        while ($opener !== null) {
-            if ($opener[0] === self::WORD && !in_array($opener[1], ['WHERE', 'ON', 'AND'], true)) {
-                return null;
-            }
-            if ($opener[0] !== self::WORD && $opener[1] !== '(') {
-                return null;
-            }
-            if ($opener[0] === self::WORD && $opener[1] !== 'AND') {
-                return self::onlyAnd($tokens, $at) ? $at : null;
-            }
-            $start = $at;
-            if ($opener[1] === 'AND') {
-                // Back to what opened this level: its WHERE or ON, or a bracket.
-                $depth = $opener[2];
-                for ($start = $at - 1; $start >= 0; $start--) {
-                    [$kind, $text, $here] = $tokens[$start];
-                    if ($here < $depth) {
-                        break;
-                    }
-                    if ($here === $depth && $kind === self::WORD && in_array($text, self::OPENS_CLAUSE, true)) {
-                        break;
-                    }
-                }
-                if ($start < 0) {
-                    return null;
-                }
-                if (in_array($tokens[$start][1], ['WHERE', 'ON'], true) && $tokens[$start][0] === self::WORD) {
-                    return self::onlyAnd($tokens, $start) ? $start : null;
-                }
-            }
-            // A bracket: everything in it is joined by AND, and so is what it stands in.
-            if ($tokens[$start][1] !== '(' || !self::onlyAnd($tokens, $start)) {
-                return null;
-            }
-            $at = $start - 1;
-            $opener = $tokens[$at] ?? null;
-        }
-
-        return null;
-    }
-
-    /**
-     * Whether the level that opens at `$start` (a WHERE, an ON or a bracket) has
-     * no OR in it. It reads a WHERE to the end of its level, since a word such as
-     * LEFT may be a function there; an ON stops at the next JOIN or the WHERE.
-     *
-     * @param list<Token> $tokens
-     */
-    private static function onlyAnd(array $tokens, int $start): bool
-    {
-        $opens = $tokens[$start][1];
-        $depth = $tokens[$start][2] + ($opens === '(' ? 1 : 0);
-        $count = count($tokens);
-        for ($i = $start + 1; $i < $count; $i++) {
-            [$kind, $text, $here] = $tokens[$i];
-            if ($here < $depth || ($here === $depth && $text === ';')) {
-                break;
-            }
-            if ($here > $depth || $kind !== self::WORD) {
-                continue;
-            }
-            if ($text === 'OR') {
-                return false;
-            }
-            if (in_array($text, ['UNION', 'INTERSECT', 'EXCEPT'], true) || ($opens === 'ON' && in_array($text, ['JOIN', 'WHERE'], true))) {
-                break;
-            }
-        }
-
-        return true;
+        return $alias === null || $column === null ? null : ['bind' => false, 'alias' => $alias, 'column' => $column];
     }
 
     /**
      * The reference a column belongs to: by its alias, or the only table of its
-     * scope. `$outer` also looks in the statements around a sub-select.
+     * statement. `$outer` also looks in the statements around a sub-select.
      *
      * @param array{bind: bool, alias: string, column: string} $operand
-     * @param list<Ref> $refs
      */
-    private static function resolve(array $operand, string $scope, array $refs, bool $outer): ?int
+    private function resolve(array $operand, int $block, bool $outer): ?int
     {
-        while (true) {
-            $here = array_keys(array_filter($refs, static fn (array $r): bool => $r['scope'] === $scope));
-            if ($operand['alias'] === '') {
-                return count($here) === 1 ? $here[0] : null;
-            }
-            $named = array_values(array_filter($here, static fn (int $i): bool => $refs[$i]['alias'] === $operand['alias']));
-            if ($named !== []) {
-                return count($named) === 1 ? $named[0] : null;
-            }
-            $cut = strrpos($scope, '/');
-            if (!$outer || $cut === false) {
-                return null;
-            }
-            $scope = substr($scope, 0, $cut);
-        }
-    }
+        if ($operand['alias'] === '') {
+            $refs = $this->blocks[$block]['refs'];
 
-    /**
-     * Whether a condition limits this table's rows. A WHERE always does, and the
-     * ON of an inner join limits what is joined so far. The ON of a LEFT JOIN
-     * limits only the table being joined: the other side keeps every row.
-     *
-     * @param list<Token> $tokens
-     * @param Ref $ref
-     */
-    private static function applies(int $clause, array $tokens, array $ref): bool
-    {
-        if ($tokens[$clause][1] === 'WHERE') {
-            return true;
+            return count($refs) === 1 ? $refs[0] : null;
         }
-        for ($i = $clause - 1; $i >= 0; $i--) {
-            if ($tokens[$i][1] === 'JOIN' && $tokens[$i][0] === self::WORD && $tokens[$i][2] === $tokens[$clause][2]) {
-                return $i === $ref['at'] || (self::joinKind($tokens, $i) === 'INNER' && $ref['at'] < $i && $tokens[$ref['at']][2] === $tokens[$i][2]);
+        for ($in = $block; $in !== null; $in = $outer ? $this->blocks[$in]['outer'] : null) {
+            foreach ($this->blocks[$in]['refs'] as $i) {
+                if ($this->refs[$i]['alias'] === $operand['alias']) {
+                    return $i;
+                }
             }
         }
 
-        return false;
+        return null;
     }
 
     // ---- what each table is scoped to ----
@@ -523,20 +690,18 @@ final class PlatformPredicate
      * platform's own rows from a membership. A reference missing here is
      * unscoped.
      *
-     * @param list<Ref> $refs
-     * @param list<array{ref: int, column: string, to: array{int, string}|null}> $equalities
      * @return array<int, string>
      */
-    private function reach(array $refs, array $equalities): array
+    private function reach(): array
     {
         /** @var array<int, string> $reach */
         $reach = [];
         do {
             $before = $reach;
-            foreach ($equalities as ['ref' => $i, 'column' => $column, 'to' => $to]) {
+            foreach ($this->equalities as ['ref' => $i, 'column' => $column, 'to' => $to]) {
                 $found = $to === null
-                    ? self::bound($refs[$i]['kind'], $column)
-                    : (isset($reach[$to[0]]) ? self::joined($refs[$i]['kind'], $column, $refs[$to[0]]['kind'], $to[1], $reach[$to[0]]) : null);
+                    ? self::bound($this->refs[$i]['kind'], $column)
+                    : (isset($reach[$to[0]]) ? self::joined($this->refs[$i]['kind'], $column, $this->refs[$to[0]]['kind'], $to[1], $reach[$to[0]]) : null);
                 // The narrowest wins: a vendor's row on one platform is still one workspace's.
                 if ($found !== null && ($reach[$i] ?? null) !== self::TENANT && ($found === self::TENANT || !isset($reach[$i]))) {
                     $reach[$i] = $found;
@@ -577,14 +742,5 @@ final class PlatformPredicate
         }
 
         return null;
-    }
-
-    /**
-     * @param array<int, Ref> $refs
-     * @return list<string>
-     */
-    private static function names(array $refs): array
-    {
-        return array_values(array_unique(array_map(static fn (array $r): string => $r['table'], $refs)));
     }
 }

@@ -12,12 +12,14 @@ use Whity\Database\Database;
  * vendor workspaces (WHIT-1519, design section 45 §4.1, register MK.2–MK.6).
  *
  * - `platforms`: one per owner workspace. It is found by the owner's @handle,
- *   so it has no handle of its own. `status` is draft, live or paused;
+ *   so it has no handle of its own, and its owner never changes: that would
+ *   hand its vendors to another workspace. `status` is draft, live or paused;
  *   `join_mode` is closed (invitations only), approval or open.
  * - `platform_rules`: rules for the whole platform, and the commission of a
  *   plan or a vendor. APPEND-ONLY: a change is a new row from a date on, so a
- *   past order can still show the rule it was made under. A trigger refuses
- *   UPDATE, and DELETE while the platform exists.
+ *   past order can still show the rule it was made under. Triggers refuse
+ *   UPDATE, TRUNCATE, and DELETE while the platform exists, and a rule can't
+ *   start before it was made.
  * - `platform_plans`: what a platform sells its vendors. A plan someone is on
  *   never changes its price; it is archived and a new one made.
  * - `platform_categories`: the browse tree.
@@ -28,6 +30,9 @@ use Whity\Database\Database;
  *   nobody accepted does not count.
  * - `platform_applications`: each time a workspace applied, with its form
  *   answers (a submission in the OWNER's workspace) and how it was decided.
+ *
+ * Deleting a workspace deletes the platform it owns with everything in it, and
+ * its own place and applications on another: nothing of it stays behind.
  *
  * ISOLATION. `platform_vendors` and `platform_applications` carry the vendor's
  * `tenant_id` AND the `platform_id` its owner reads them by, and are listed in
@@ -68,11 +73,13 @@ final class CreatePlatforms
                 effective_from          TIMESTAMP     NOT NULL,
                 -- @reference-lint-ignore: who made the rule, kept for the trail even after the person is gone; the row never changes
                 created_by_profile_id   INTEGER,
-                created_at              TIMESTAMP     NOT NULL DEFAULT NOW()
+                created_at              TIMESTAMP     NOT NULL DEFAULT NOW(),
+                UNIQUE (id, platform_id),
+                CHECK (effective_from >= created_at)
             )
         ');
         $db->exec('CREATE INDEX IF NOT EXISTS idx_platform_rules_key ON platform_rules(platform_id, key, effective_from, id)');
-        self::appendOnly($db);
+        self::fixed($db);
 
         $db->exec('
             CREATE TABLE IF NOT EXISTS platform_plans (
@@ -84,7 +91,7 @@ final class CreatePlatforms
                 currency                VARCHAR(3)    NOT NULL,
                 interval                VARCHAR(16)   NOT NULL DEFAULT \'month\',
                 limits                  TEXT          NOT NULL DEFAULT \'{}\',
-                commission_rule_id      INTEGER                REFERENCES platform_rules(id),
+                commission_rule_id      INTEGER,
                 sort                    INTEGER       NOT NULL DEFAULT 0,
                 archived_at             TIMESTAMP,
                 created_at              TIMESTAMP     NOT NULL DEFAULT NOW(),
@@ -92,7 +99,8 @@ final class CreatePlatforms
                 UNIQUE (id, platform_id),
                 UNIQUE (platform_id, key),
                 CHECK (price_minor >= 0),
-                CHECK (interval IN (\'month\', \'year\'))
+                CHECK (interval IN (\'month\', \'year\')),
+                FOREIGN KEY (commission_rule_id, platform_id) REFERENCES platform_rules(id, platform_id)
             )
         ');
 
@@ -100,7 +108,7 @@ final class CreatePlatforms
             CREATE TABLE IF NOT EXISTS platform_categories (
                 id                      SERIAL PRIMARY KEY,
                 platform_id             INTEGER       NOT NULL REFERENCES platforms(id) ON DELETE CASCADE,
-                parent_id               INTEGER                REFERENCES platform_categories(id),
+                parent_id               INTEGER,
                 key                     VARCHAR(60)   NOT NULL,
                 name                    TEXT          NOT NULL,
                 sort                    INTEGER       NOT NULL DEFAULT 0,
@@ -119,9 +127,9 @@ final class CreatePlatforms
                 platform_id             INTEGER       NOT NULL REFERENCES platforms(id) ON DELETE CASCADE,
                 tenant_id               INTEGER       NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
                 status                  VARCHAR(16)   NOT NULL,
-                plan_id                 INTEGER                REFERENCES platform_plans(id),
+                plan_id                 INTEGER,
                 category_ids            TEXT          NOT NULL DEFAULT \'[]\',
-                commission_rule_id      INTEGER                REFERENCES platform_rules(id),
+                commission_rule_id      INTEGER,
                 applied_at              TIMESTAMP,
                 decided_at              TIMESTAMP,
                 decided_by_profile_id   INTEGER                REFERENCES profiles(id) ON DELETE SET NULL,
@@ -132,7 +140,8 @@ final class CreatePlatforms
                 UNIQUE (id, platform_id, tenant_id),
                 CHECK (tenant_id <> 0),
                 CHECK (status IN (\'invited\', \'applied\', \'approved\', \'suspended\', \'refused\', \'left\')),
-                FOREIGN KEY (plan_id, platform_id) REFERENCES platform_plans(id, platform_id)
+                FOREIGN KEY (plan_id, platform_id) REFERENCES platform_plans(id, platform_id),
+                FOREIGN KEY (commission_rule_id, platform_id) REFERENCES platform_rules(id, platform_id)
             )
         ');
         $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_platform_vendors_one_platform ON platform_vendors(tenant_id) WHERE status IN (\'applied\', \'approved\', \'suspended\')');
@@ -158,6 +167,7 @@ final class CreatePlatforms
             )
         ');
         $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_platform_applications_waiting ON platform_applications(platform_vendor_id) WHERE outcome IS NULL');
+        $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_platform_applications_submission ON platform_applications(form_submission_id)');
         $db->exec('CREATE INDEX IF NOT EXISTS idx_platform_applications_vendor ON platform_applications(platform_id, platform_vendor_id, id)');
         $db->exec('CREATE INDEX IF NOT EXISTS idx_platform_applications_tenant ON platform_applications(tenant_id, id)');
     }
@@ -173,10 +183,13 @@ final class CreatePlatforms
             $db->exec('DROP FUNCTION IF EXISTS platform_rules_append_only()');
         }
         $db->exec('DROP TABLE IF EXISTS platforms');
+        if (self::isPostgres($db)) {
+            $db->exec('DROP FUNCTION IF EXISTS platforms_keep_owner()');
+        }
     }
 
-    /** A rule never changes; it goes only when its whole platform does. */
-    private static function appendOnly(Database $db): void
+    /** A rule never changes and goes only when its whole platform does; a platform keeps its owner. */
+    private static function fixed(Database $db): void
     {
         if (self::isPostgres($db)) {
             $db->exec(<<<'SQL'
@@ -191,6 +204,17 @@ final class CreatePlatforms
                 SQL);
             $db->exec('DROP TRIGGER IF EXISTS trg_platform_rules_append_only ON platform_rules');
             $db->exec('CREATE TRIGGER trg_platform_rules_append_only BEFORE UPDATE OR DELETE ON platform_rules FOR EACH ROW EXECUTE FUNCTION platform_rules_append_only()');
+            $db->exec('DROP TRIGGER IF EXISTS trg_platform_rules_no_truncate ON platform_rules');
+            $db->exec('CREATE TRIGGER trg_platform_rules_no_truncate BEFORE TRUNCATE ON platform_rules FOR EACH STATEMENT EXECUTE FUNCTION platform_rules_append_only()');
+            $db->exec(<<<'SQL'
+                CREATE OR REPLACE FUNCTION platforms_keep_owner() RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION 'platforms: a platform keeps its owner';
+                END;
+                $$ LANGUAGE plpgsql
+                SQL);
+            $db->exec('DROP TRIGGER IF EXISTS trg_platforms_keep_owner ON platforms');
+            $db->exec('CREATE TRIGGER trg_platforms_keep_owner BEFORE UPDATE ON platforms FOR EACH ROW WHEN (NEW.owner_tenant_id <> OLD.owner_tenant_id) EXECUTE FUNCTION platforms_keep_owner()');
 
             return;
         }
@@ -199,6 +223,9 @@ final class CreatePlatforms
         $db->exec("CREATE TRIGGER IF NOT EXISTS trg_platform_rules_no_delete BEFORE DELETE ON platform_rules
             WHEN EXISTS (SELECT 1 FROM platforms WHERE id = OLD.platform_id)
             BEGIN SELECT RAISE(ABORT, 'platform_rules: a rule never changes; add a new one from a date on'); END");
+        $db->exec("CREATE TRIGGER IF NOT EXISTS trg_platforms_keep_owner BEFORE UPDATE OF owner_tenant_id ON platforms
+            WHEN NEW.owner_tenant_id <> OLD.owner_tenant_id
+            BEGIN SELECT RAISE(ABORT, 'platforms: a platform keeps its owner'); END");
     }
 
     private static function isPostgres(Database $db): bool

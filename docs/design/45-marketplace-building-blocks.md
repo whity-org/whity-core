@@ -140,11 +140,12 @@ A platform is a row, not a new kind of tenant. Vendor data stays in vendor works
 | `platform_categories` | The platform's browse tree | `platform_id`, `parent_id`, `key`, `name` LocalizedText, `sort` |
 | `platform_applications` | A vendor's sign-up answers | `platform_vendor_id`, `form_submission_id`, `verification_request_id` |
 
-**As built (MK1, WHIT-1519).** Four differences from the table, none of which changes what people see:
+**As built (MK1, WHIT-1519).** Five differences from the table, none of which changes what people see:
 
 - `platforms` has no `handle` column. A platform is found at its owner workspace's @handle, so there is one set of handles, a renamed workspace keeps its links, and nobody can take a name by starting a platform.
 - `platform_vendors.status` also has `invited`, which closed sign-up needs. An invitation holds no place, so it can't keep a workspace off another platform.
 - `platform_applications` also carries `platform_id`, `tenant_id`, the answers to plugins' questions and how it was decided. `verification_request_id` comes with MK12, with a real foreign key.
+- A workspace joins an open platform at once only the first time. One that left, was refused or was removed applies and waits for a person, so leaving is no way out of a suspension. Whoever joins an open platform starts on no plan: the standard commission and no limits.
 - The commission of a plan or a vendor is kept in `platform_rules` too (`commission.plan.<id>`, `commission.vendor.<id>`), so a past order can show which one applied.
 
 **A workspace joins at most one platform** in the first version (Q10). The platform owner's own workspace may also sell, as a vendor of its own platform.

@@ -65,6 +65,9 @@ final class TenantTableRegistry
      */
     private array $platform;
 
+    /** Whether another registry was merged in, so its tables are settled. */
+    private bool $merged = false;
+
     /**
      * @param array<string, string> $tenantOwned table => provenance/rationale
      * @param array<string, string> $global      table => rationale
@@ -103,7 +106,7 @@ final class TenantTableRegistry
         $tenantOwned = $this->tenantOwned;
         $tenantOwned[strtolower($table)] = $reason;
 
-        return new self($tenantOwned, $this->global, $this->platform);
+        return $this->with($tenantOwned, $this->global, $this->platform);
     }
 
     /**
@@ -114,19 +117,25 @@ final class TenantTableRegistry
         $global = $this->global;
         $global[strtolower($table)] = $reason;
 
-        return new self($this->tenantOwned, $global, $this->platform);
+        return $this->with($this->tenantOwned, $global, $this->platform);
     }
 
     /**
      * Return a copy with one more table a platform's owner reads by `platform_id`
      * (SDK 1.194, design section 45 §4.1). Vendors' rows also need
-     * {@see self::withTenantOwned()}.
+     * {@see self::withTenantOwned()}. Call it before {@see self::merge()}: after
+     * that, a table either registry knows can't be opened to platform owners.
      *
      * @param string $kind {@see self::PLATFORM_ROWS} or {@see self::VENDOR_ROWS}
      */
     public function withPlatformTable(string $table, string $kind): self
     {
-        return new self($this->tenantOwned, $this->global, [strtolower($table) => $kind] + $this->platform);
+        $table = strtolower($table);
+        if ($this->merged && $this->platformKind($table) !== $kind && ($this->isTenantOwned($table) || $this->isGlobal($table) || $this->platformKind($table) !== null)) {
+            throw new \InvalidArgumentException("{$table}: say what a platform may read before merging another registry");
+        }
+
+        return $this->with($this->tenantOwned, $this->global, [$table => $kind] + $this->platform);
     }
 
     /**
@@ -136,17 +145,39 @@ final class TenantTableRegistry
      * against a HOST tenant table (not just the plugin's tables) is still
      * flagged. On a key collision the OTHER registry's entry wins for globals
      * (a host may sanction a table the plugin naively treated as owned) while
-     * tenant-owned membership is the union. A table the other registry knows is
-     * a platform table only if the OTHER registry says so: a plugin can't open a
-     * host table, such as the host's invoices, to platform owners.
+     * tenant-owned membership is the union. A table both registries know is a
+     * platform table only if BOTH say so, whichever is merged into which: a
+     * plugin can't open a host table, such as the host's invoices, to platform
+     * owners.
      */
     public function merge(self $other): self
     {
-        return new self(
-            [...$this->tenantOwned, ...$other->tenantOwned],
-            [...$this->global, ...$other->global],
-            [...array_diff_key($this->platform, $other->tenantOwned, $other->global), ...$other->platform],
-        );
+        $platform = [];
+        foreach ([[$this, $other], [$other, $this]] as [$one, $two]) {
+            foreach ($one->platform as $table => $kind) {
+                $known = isset($two->tenantOwned[$table]) || isset($two->global[$table]) || isset($two->platform[$table]);
+                if (!$known || ($two->platform[$table] ?? null) === $kind) {
+                    $platform[$table] = $kind;
+                }
+            }
+        }
+        $merged = new self([...$this->tenantOwned, ...$other->tenantOwned], [...$this->global, ...$other->global], $platform);
+        $merged->merged = true;
+
+        return $merged;
+    }
+
+    /**
+     * @param array<string, string> $tenantOwned
+     * @param array<string, string> $global
+     * @param array<string, string> $platform
+     */
+    private function with(array $tenantOwned, array $global, array $platform): self
+    {
+        $copy = new self($tenantOwned, $global, $platform);
+        $copy->merged = $this->merged;
+
+        return $copy;
     }
 
     /**

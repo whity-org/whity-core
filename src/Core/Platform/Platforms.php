@@ -120,7 +120,7 @@ final class Platforms
                     ':name' => LocalizedText::encode($name),
                     ':status' => array_key_exists('status', $changes) ? self::status($changes['status'], (string) $row['status']) : (string) $row['status'],
                     ':mode' => array_key_exists('join_mode', $changes) ? self::joinMode($changes['join_mode']) : (string) $row['join_mode'],
-                    ':currency' => array_key_exists('currency', $changes) ? $this->newCurrency($platform, $changes['currency']) : $platform->currency,
+                    ':currency' => array_key_exists('currency', $changes) ? $this->newCurrency($platform, $changes['currency'], (string) $row['currency']) : (string) $row['currency'],
                     ':settings' => PlatformInput::encode($this->settings($platform->ownerTenantId, $changes, PlatformInput::json($row['settings']))),
                     ':tenant_id' => $platform->ownerTenantId,
                 ]
@@ -208,10 +208,10 @@ final class Platforms
         return $value;
     }
 
-    private function newCurrency(OwnedPlatform $platform, mixed $value): string
+    private function newCurrency(OwnedPlatform $platform, mixed $value, string $now): string
     {
         $currency = self::currency($value);
-        if ($currency !== $platform->currency && $this->db->one('SELECT id FROM platform_plans WHERE platform_id = :platform_id LIMIT 1', [':platform_id' => $platform->id]) !== null) {
+        if ($currency !== $now && $this->db->one('SELECT id FROM platform_plans WHERE platform_id = :platform_id LIMIT 1', [':platform_id' => $platform->id]) !== null) {
             throw PlatformRejectedException::field('currency', 'The currency can\'t change once the platform has plans: their prices are in it.', 409);
         }
 

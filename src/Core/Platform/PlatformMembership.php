@@ -70,43 +70,76 @@ final class PlatformMembership
     }
 
     /**
-     * Apply to a live platform. Where it is open the workspace joins at once, and
-     * so does one it invited; otherwise the application waits for a person. The
-     * caller has checked that this person may speak for the workspace.
+     * Apply to the platform this workspace owns, which must be live. Where it is
+     * open a workspace joins at once, on no plan, the first time. One that was
+     * here before waits for a person like any other, so leaving is no way out of
+     * a suspension or of terms it agreed to. The caller has checked that this
+     * person may speak for the workspace.
      *
-     * @param array{id: int, join_mode: string} $platform from {@see Platforms::live()}
-     * @param array<string, mixed>              $answers  to what plugins asked, beside the form
+     * @param array<string, mixed> $answers          to what plugins asked, beside the form
+     * @param int|null             $formSubmissionId this person's answers to the platform's own form
      * @return array{vendor_id: int, status: string}
      */
-    public function apply(array $platform, int $tenantId, ?int $profileId, array $answers = [], ?int $formSubmissionId = null): array
+    public function apply(int $ownerTenantId, int $tenantId, ?int $profileId, array $answers = [], ?int $formSubmissionId = null): array
     {
-        $row = $this->db->one('SELECT status FROM platform_vendors WHERE tenant_id = :tenant_id AND platform_id = :platform_id', [':tenant_id' => $tenantId, ':platform_id' => $platform['id']]);
-        $invited = ($row['status'] ?? null) === 'invited';
-        if ($platform['join_mode'] === 'closed' && !$invited) {
-            throw PlatformRejectedException::conflict('not_open', 'This platform adds its vendors by invitation.');
+        $encoded = $answers === [] ? '{}' : PlatformInput::encode($answers);
+        if (strlen($encoded) > 20000) {
+            throw PlatformRejectedException::field('answers', 'The answers are too long');
         }
 
-        return $this->join($platform['id'], $tenantId, $profileId, $invited || $platform['join_mode'] === 'open', $answers, $formSubmissionId);
+        return $this->db->transaction(function () use ($ownerTenantId, $tenantId, $profileId, $encoded, $formSubmissionId): array {
+            $platform = $this->db->one(
+                'SELECT id, status, join_mode, settings FROM platforms WHERE owner_tenant_id = :owner' . ($this->db->isPostgres() ? ' FOR SHARE' : ''),
+                [':owner' => $ownerTenantId]
+            );
+            if ($platform === null || $platform['status'] !== Platforms::LIVE) {
+                throw PlatformRejectedException::notFound('Platform');
+            }
+            $platformId = (int) $platform['id'];
+            $was = $this->db->one('SELECT status FROM platform_vendors WHERE tenant_id = :tenant_id AND platform_id = :platform_id', [':tenant_id' => $tenantId, ':platform_id' => $platformId])['status'] ?? null;
+            if ($was === 'invited') {
+                throw PlatformRejectedException::conflict('invited', 'This platform has invited your workspace. Accept the invitation instead.');
+            }
+            if ($platform['join_mode'] === 'closed') {
+                throw PlatformRejectedException::conflict('not_open', 'This platform adds its vendors by invitation.');
+            }
+            if ($formSubmissionId !== null) {
+                $this->checkSubmission($ownerTenantId, PlatformInput::json($platform['settings'])['signup_form_id'] ?? null, $profileId, $formSubmissionId);
+            }
+
+            return $this->join($platformId, $tenantId, $profileId, $platform['join_mode'] === 'open' && $was === null, $encoded, $formSubmissionId, [null, 'refused', 'left']);
+        });
     }
 
     /**
-     * Accept an invitation. A platform that has not opened yet may gather its
-     * first vendors this way; a paused one takes nobody.
+     * Accept an invitation on the terms that were shown. A platform that has not
+     * opened yet may gather its first vendors this way; a paused one takes nobody.
      *
+     * @param string $terms the invitation's `terms`, from {@see of()}
      * @return array{vendor_id: int, status: string}
      */
-    public function accept(int $tenantId, int $vendorId, ?int $profileId): array
+    public function accept(int $tenantId, int $vendorId, string $terms, ?int $profileId): array
     {
-        $row = $this->db->one(
-            "SELECT v.platform_id, p.status AS platform_status FROM platform_vendors v JOIN platforms p ON p.id = v.platform_id
-              WHERE v.tenant_id = :tenant_id AND v.id = :id AND v.status = 'invited'",
-            [':tenant_id' => $tenantId, ':id' => $vendorId]
-        ) ?? throw PlatformRejectedException::notFound('Invitation');
-        if ($row['platform_status'] === Platforms::PAUSED) {
-            throw PlatformRejectedException::conflict('not_open', 'This platform is paused, so nobody can join it now.');
-        }
+        return $this->db->transaction(function () use ($tenantId, $vendorId, $terms, $profileId): array {
+            // The owner can't change the offer or take it back until this is done.
+            $platform = $this->db->one(
+                'SELECT p.id, p.status FROM platform_vendors v JOIN platforms p ON p.id = v.platform_id WHERE v.tenant_id = :tenant_id AND v.id = :id'
+                . ($this->db->isPostgres() ? ' FOR SHARE OF p' : ''),
+                [':tenant_id' => $tenantId, ':id' => $vendorId]
+            );
+            $invitation = array_column($this->of($tenantId)['invitations'], null, 'id')[$vendorId] ?? null;
+            if ($platform === null || $invitation === null) {
+                throw PlatformRejectedException::notFound('Invitation');
+            }
+            if ($platform['status'] === Platforms::PAUSED) {
+                throw PlatformRejectedException::conflict('not_open', 'This platform is paused, so nobody can join it now.');
+            }
+            if ($invitation['terms'] !== $terms) {
+                throw PlatformRejectedException::conflict('terms_changed', 'The platform has changed what it offers. Read the invitation again.');
+            }
 
-        return $this->join((int) $row['platform_id'], $tenantId, $profileId, true, [], null);
+            return $this->join((int) $platform['id'], $tenantId, $profileId, true, '{}', null, ['invited']);
+        });
     }
 
     /** Say no to an invitation. */
@@ -146,8 +179,10 @@ final class PlatformMembership
      * offered.
      *
      * @internal for this class and {@see PlatformVendors::invite()}, inside a transaction
+     *
+     * @param list<string|null> $from the statuses it may have now; null is no row yet
      */
-    public static function place(InventoryDb $db, PlatformRules $rules, int $platformId, int $tenantId, string $status, string $now): int
+    public static function place(InventoryDb $db, PlatformRules $rules, int $platformId, int $tenantId, string $status, string $now, array $from): int
     {
         if ($tenantId <= 0) {
             throw new PlatformRejectedException('The installation\'s own workspace can\'t be a vendor.', 409);
@@ -158,6 +193,9 @@ final class PlatformMembership
         ];
         try {
             $row = $db->one('SELECT id, status FROM platform_vendors WHERE tenant_id = :tenant_id AND platform_id = :platform_id', [':tenant_id' => $tenantId, ':platform_id' => $platformId]);
+            if (!in_array($row['status'] ?? null, $from, true)) {
+                throw self::taken($status);
+            }
             if ($row === null) {
                 return $db->insert(
                     'INSERT INTO platform_vendors (platform_id, tenant_id, status, applied_at, decided_at, created_at, updated_at)
@@ -165,7 +203,7 @@ final class PlatformMembership
                     $params + [':now2' => $now]
                 );
             }
-            $changed = in_array($row['status'], self::HOLDS_A_PLACE, true) ? 0 : $db->run(
+            $changed = $db->run(
                 'UPDATE platform_vendors SET status = :status, applied_at = :applied, decided_at = :decided, decided_by_profile_id = NULL, reason = NULL, updated_at = :now'
                 . ($row['status'] === 'invited' ? '' : ", plan_id = NULL, category_ids = '[]', commission_rule_id = NULL")
                 . ' WHERE tenant_id = :tenant_id AND platform_id = :platform_id AND status = :was',
@@ -188,31 +226,40 @@ final class PlatformMembership
     // ---- helpers ----
 
     /**
-     * @param array<string, mixed> $answers
+     * @param list<string|null> $from
      * @return array{vendor_id: int, status: string}
      */
-    private function join(int $platformId, int $tenantId, ?int $profileId, bool $approved, array $answers, ?int $formSubmissionId): array
+    private function join(int $platformId, int $tenantId, ?int $profileId, bool $approved, string $answers, ?int $formSubmissionId, array $from): array
     {
-        $encoded = $answers === [] ? '{}' : PlatformInput::encode($answers);
-        if (strlen($encoded) > 20000) {
-            throw PlatformRejectedException::field('answers', 'The answers are too long');
-        }
+        $now = $this->now();
         $status = $approved ? 'approved' : 'applied';
+        $id = self::place($this->db, $this->rules, $platformId, $tenantId, $status, $now, $from);
+        $this->db->run(
+            'INSERT INTO platform_applications (platform_id, tenant_id, platform_vendor_id, applicant_profile_id, form_submission_id, answers, outcome, decided_at, created_at)
+             VALUES (:platform_id, :tenant_id, :vendor, :profile, :submission, :answers, :outcome, :decided, :now)',
+            [
+                ':platform_id' => $platformId, ':tenant_id' => $tenantId, ':vendor' => $id, ':profile' => $profileId, ':submission' => $formSubmissionId,
+                ':answers' => $answers, ':outcome' => $approved ? 'approved' : null, ':decided' => $approved ? $now : null, ':now' => $now,
+            ]
+        );
 
-        return $this->db->transaction(function () use ($platformId, $tenantId, $profileId, $approved, $status, $encoded, $formSubmissionId): array {
-            $now = $this->now();
-            $id = self::place($this->db, $this->rules, $platformId, $tenantId, $status, $now);
-            $this->db->run(
-                'INSERT INTO platform_applications (platform_id, tenant_id, platform_vendor_id, applicant_profile_id, form_submission_id, answers, outcome, decided_at, created_at)
-                 VALUES (:platform_id, :tenant_id, :vendor, :profile, :submission, :answers, :outcome, :decided, :now)',
-                [
-                    ':platform_id' => $platformId, ':tenant_id' => $tenantId, ':vendor' => $id, ':profile' => $profileId, ':submission' => $formSubmissionId,
-                    ':answers' => $encoded, ':outcome' => $approved ? 'approved' : null, ':decided' => $approved ? $now : null, ':now' => $now,
-                ]
-            );
+        return ['vendor_id' => $id, 'status' => $status];
+    }
 
-            return ['vendor_id' => $id, 'status' => $status];
-        });
+    /** The answers are to this platform's form, from this person, and not used before. */
+    private function checkSubmission(int $ownerTenantId, mixed $formId, ?int $profileId, int $submissionId): void
+    {
+        $theirs = is_int($formId) && $profileId !== null ? $this->db->one(
+            'SELECT id FROM form_submissions WHERE tenant_id = :tenant_id AND id = :id AND form_id = :form AND submitted_by_profile_id = :profile',
+            [':tenant_id' => $ownerTenantId, ':id' => $submissionId, ':form' => $formId, ':profile' => $profileId]
+        ) : null;
+        $used = $this->db->one(
+            'SELECT a.id FROM platforms p JOIN platform_applications a ON a.platform_id = p.id WHERE p.owner_tenant_id = :owner AND a.form_submission_id = :id',
+            [':owner' => $ownerTenantId, ':id' => $submissionId]
+        );
+        if ($theirs === null || $used !== null) {
+            throw PlatformRejectedException::field('form_submission_id', 'Fill in this platform\'s form to apply');
+        }
     }
 
     private function end(int $tenantId, int $vendorId, string $was): bool
@@ -240,6 +287,7 @@ final class PlatformMembership
     private function present(array $row): array
     {
         $plan = InventoryDb::int($row['plan_id']);
+        $commission = $this->rules->commission((int) $row['platform_id'], (int) $row['id'], $plan);
 
         return [
             'id' => (int) $row['id'],
@@ -253,7 +301,9 @@ final class PlatformMembership
                 'name' => LocalizedText::decode($row['plan_name']), 'price_minor' => (int) $row['price_minor'], 'currency' => (string) $row['currency'],
                 'interval' => (string) $row['interval'], 'limits' => array_filter(PlatformInput::json($row['limits']), 'is_int'),
             ],
-            'commission_bp' => $this->rules->commission((int) $row['platform_id'], (int) $row['id'], $plan),
+            'commission_bp' => $commission,
+            // accept() compares it, so nobody accepts an offer that changed while they read it.
+            'terms' => substr(hash('sha256', (string) json_encode([$plan, $row['price_minor'], $row['currency'], $row['interval'], $row['limits'], $commission])), 0, 16),
             'applied_at' => PlatformInput::iso($row['applied_at']),
             'decided_at' => PlatformInput::iso($row['decided_at']),
             'reason' => $row['reason'] === null ? null : (string) $row['reason'],
