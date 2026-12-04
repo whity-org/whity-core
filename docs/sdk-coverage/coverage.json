@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.198.0",
+    "sdk_version": "1.199.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -122,7 +122,7 @@
             "has": [
                 {
                     "what": "Loyalty\\WalletPassIssuer: the contract for a customer's loyalty card in Apple Wallet or Google Wallet, with a fake and a contract test (Testing\\FakeWalletPassIssuer, Testing\\WalletPassIssuerContractTestCase)",
-                    "since": "1.198"
+                    "since": "1.199"
                 }
             ],
             "missing": [

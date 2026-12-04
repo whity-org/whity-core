@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Loyalty;
 
 /**
- * What a customer's loyalty card shows now (SDK 1.198). Names are by language:
+ * What a customer's loyalty card shows now (SDK 1.199). Names are by language:
  * `en`, `ar` or both.
  */
 final class WalletPass

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Sdk\Loyalty;
 
-/** A shop: near it, the phone may show the card by itself (SDK 1.198). */
+/** A shop: near it, the phone may show the card by itself (SDK 1.199). */
 final class WalletPlace
 {
     /** @param array<string, string> $names by language: `en`, `ar` or both */
