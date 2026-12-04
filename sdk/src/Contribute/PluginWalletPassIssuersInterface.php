@@ -15,7 +15,13 @@ use Whity\Sdk\Loyalty\WalletPassIssuer;
  * changes. Core calls it in the web app and in background workers, so build it
  * from {@see \Whity\app()} services only, and read nothing while loading.
  *
- * For a workspace that has the plugin off, core calls nothing.
+ * - **No issuer**, or none that has a wallet set up for the workspace: customers
+ *   see no button, and the loyalty programme works as before.
+ * - **More than one:** each wallet has one issuer. When two have the same wallet
+ *   set up for a workspace, the one offered first makes the cards.
+ * - **A key another plugin's issuer already has** is refused and logged, and so is
+ *   one without a name in English and Arabic. The plugin still loads.
+ * - **The plugin is off** for a workspace: core calls nothing for it.
  */
 interface PluginWalletPassIssuersInterface
 {
