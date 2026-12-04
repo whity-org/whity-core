@@ -24,7 +24,7 @@ use Whity\Sdk\Contribute\WorkspaceReports;
  * A branch (`ou_id`) is checked twice: it has to be a unit of this workspace,
  * and the caller has to hold the report's permission in it.
  */
-final class WorkspaceReportSource implements QueryableReportSource
+final class WorkspaceReportSource implements QueryableReportSource, TitledReportSource
 {
     private ?ReportSheet $sheet = null;
 
