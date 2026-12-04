@@ -35,7 +35,7 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 
 type Settings = components['schemas']['CustomerAreaSettings'];
-const TABS = ['bookings', 'bills', 'messages'] as const;
+const TABS = ['bookings', 'bills', 'loyalty', 'messages'] as const;
 type TabId = (typeof TABS)[number];
 type Screen = Settings['screens'][number];
 type Draft = Pick<Settings, 'enabled' | 'welcome_en' | 'welcome_ar' | 'how_to_pay_en' | 'how_to_pay_ar' | 'hidden_screens'> & { hidden_tabs: TabId[] };
@@ -66,6 +66,7 @@ export default function CustomerAreaSettingsPage() {
   const label: Record<(typeof TABS)[number], string> = {
     bookings: t('settings.customerArea.tab.bookings', 'Bookings'),
     bills: t('settings.customerArea.tab.bills', 'Bills: quotes, invoices and receipts'),
+    loyalty: t('settings.customerArea.tab.loyalty', 'Rewards: stamps and points'),
     messages: t('settings.customerArea.tab.messages', 'Messages'),
   };
   const screenName = (screen: Screen) => localizedText(screen.label as Record<string, string> | string, language, null, screen.id);
