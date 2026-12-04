@@ -200,6 +200,13 @@ final class ContactImportService
                             ['code' => 'in_the_books', 'contact_id' => $contactId]
                         );
                     }
+                    if ($this->collects($tenantId, $contactId)) {
+                        throw new ContactRejectedException(
+                            'A contact this import made collects stamps or points now, so the import can no longer be undone. Archive the contacts you don\'t need instead.',
+                            409,
+                            ['code' => 'in_loyalty', 'contact_id' => $contactId]
+                        );
+                    }
                     $this->contacts->delete($tenantId, $contactId);
                     continue;
                 }
@@ -239,6 +246,15 @@ final class ContactImportService
              LIMIT 1'
         );
         $stmt->execute([':tenant_id' => $tenantId, ':contact_id' => $contactId, ':tenant_id2' => $tenantId, ':contact_id2' => $contactId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** Whether a contact is in a loyalty programme, whose ledger is kept (WHIT-1522). */
+    private function collects(int $tenantId, int $contactId): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM loy_accounts WHERE tenant_id = :tenant_id AND contact_id = :contact_id LIMIT 1');
+        $stmt->execute([':tenant_id' => $tenantId, ':contact_id' => $contactId]);
 
         return $stmt->fetchColumn() !== false;
     }

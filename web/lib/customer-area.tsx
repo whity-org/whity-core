@@ -18,7 +18,7 @@ export type CustomerAreaData = Omit<components['schemas']['CustomerArea'], 'work
   workspace: { name: string; handle: string; brand: WorkspaceBrand };
 };
 /** A core tab, or `x:<screen id>` for a plugin's tab (SDK 1.174), or `more` on a phone. */
-export type CustomerTabId = 'home' | 'bookings' | 'bills' | 'messages' | 'account' | 'more' | `x:${string}`;
+export type CustomerTabId = 'home' | 'bookings' | 'bills' | 'loyalty' | 'messages' | 'account' | 'more' | `x:${string}`;
 
 export type CustomerAreaPhase =
   | { kind: 'loading' }

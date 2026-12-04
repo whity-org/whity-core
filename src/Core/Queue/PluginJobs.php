@@ -55,6 +55,9 @@ final class PluginJobs
      * @param (\Closure(string): bool)|null $killSwitch
      *                                      Which plugins a signed revocation list
      *                                      killed, so their code is never loaded (WHIT-1338).
+     * @param \Whity\Core\Loyalty\WalletIssuers|null $walletIssuers
+     *                                      The worker's, so a plugin's issuer can update
+     *                                      customers' loyalty cards (WHIT-1525).
      * @return PluginLoader|null The loader, or null when plugins couldn't load.
      */
     public static function register(
@@ -66,6 +69,7 @@ final class PluginJobs
         ?array $documentRegistries = null,
         ?\Whity\Core\Messaging\MessageChannelRegistry $messageChannels = null,
         ?\Closure $killSwitch = null,
+        ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null,
     ): ?PluginLoader {
         $pluginDir ??= dirname(__DIR__, 3) . '/plugins';
 
@@ -92,6 +96,10 @@ final class PluginJobs
             }
             if ($messageChannels !== null) {
                 $loader->setMessageChannels($messageChannels);
+            }
+            if ($walletIssuers !== null) {
+                $walletIssuers->setWorkspaceGate($loader);
+                $loader->setWalletIssuers($walletIssuers);
             }
             // WHIT-1338: a killed plugin's code doesn't run in the queue worker.
             if ($killSwitch !== null) {

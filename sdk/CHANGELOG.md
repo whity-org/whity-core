@@ -6,6 +6,18 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.201
+
+A PLUGIN'S LOYALTY CARDS REACH CUSTOMERS' WALLETS (design section 45 §11, MK.29): `Contribute\PluginWalletPassIssuersInterface` offers core a plugin's `Loyalty\WalletPassIssuer`. Core shows customers the wallets a workspace has set up, and tells the issuer from a background job when a balance, a programme or its rewards change. `Loyalty\WalletPassServer` is an issuer whose wallet calls back: core gives it a public address under `WalletPassServer::PATH`, where a phone fetches its card and asks for the latest one. `Loyalty\WalletPass::$programId` says which cards belong to the same programme (WHIT-1525).
+
+Purely additive: two new optional interfaces and one new field with a default.
+
+## 1.199
+
+LOYALTY CARDS IN A PHONE'S WALLET (design section 45 §11, MK.29): the contract `Loyalty\WalletPassIssuer` for Apple Wallet and Google Wallet, with `WalletPass` (what a customer's card shows), `WalletPlace` (a shop, near which the phone may show it) and `WalletPassException`. `Testing\FakeWalletPassIssuer` stands in for a wallet, and `Testing\WalletPassIssuerContractTestCase` checks yours. Core has no issuer and calls none yet. Core: stamps, points, tiers and rewards for one workspace, handed over at the counter (WHIT-1522).
+
+Purely additive: one new contract and its test kit.
+
 ## 1.192
 
 CONTACT EVENTS (design section 46 §4): `contacts.contact.created` and `contacts.contact.updated`, each with its `.async` twin, when a contact is added or changed by a person, an import, a plugin or a converted lead. Core: outgoing webhooks, which tell other programs about a declared list of events, signed the Standard Webhooks way (WHIT-1505).

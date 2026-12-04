@@ -823,10 +823,12 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'group' => 'operations',
         'order' => 3,
         // Quotes and, since WHIT-1452, deals (design section 42 §7.1): either
-        // opens it; /sales opens the first tab the person may see.
+        // opens it; /sales opens the first tab the person may see. Someone at
+        // the counter may have loyalty only (WHIT-1522).
         'requiredAnyPermission' => [
             \Whity\Core\RBAC\CorePermissions::DEALS_READ,
             \Whity\Core\RBAC\CorePermissions::QUOTES_READ,
+            \Whity\Core\RBAC\CorePermissions::LOYALTY_READ,
         ],
     ];
     $items[] = [
@@ -4304,6 +4306,8 @@ $router->register('POST', '/api/reports/{source:[a-z][a-z0-9_]*}/document', [$re
 // reports, documents:read for documents), and the handler checks it: a
 // workbook spends no render, so documents:render does not apply.
 $router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet', [$reportsHandler, 'spreadsheet'], null);
+// WHIT-1524. The same table for a screen, checked the same way.
+$router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/rows', [$reportsHandler, 'table'], null);
 
 // WHIT-1469, WHIT-1470 (design section 43, DF.1–DF.16): the data feed, OData
 // v4 for Power BI, Excel and other BI tools. Unversioned: `/v1` is the feed's
@@ -6395,6 +6399,37 @@ $router->register('GET',    '/api/crm/dashboard-card',                     [$crm
 $router->register('GET',    '/api/crm/people',                           [$crmHandler, 'people'],           null, null, CorePermissions::DEALS_READ);
 $router->register('GET',    '/api/crm/settings',                         [$crmHandler, 'showSettings'],     null, null, CorePermissions::DEALS_READ);
 $router->register('PATCH',  '/api/crm/settings',                         [$crmHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);
+// WHIT-1522: loyalty (design section 45 §11, MK.29): stamps, points and tiers,
+// and rewards handed over at the counter, with no order.
+$loyaltyZone = static fn (int $tenantId): string => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC');
+// WHIT-1525: the plugins that put a customer's card in their phone's wallet.
+$walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
+\Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);
+$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())));
+[$loyaltyPrograms, $loyaltyAccounts] = [$loyalty->programs, $loyalty->accounts];
+$walletCardsHandler = new \Whity\Api\WalletCardsApiHandler($walletIssuers, new DatabaseSharedStore($db->getPdo()));
+$router->register('GET',    '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
+$router->register('POST',   '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
+$router->register('DELETE', '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
+// WHIT-1524: how loyalty is doing, in Reports.
+foreach (\Whity\Core\Loyalty\LoyaltyReportSource::ALL as $loyaltyReport) {
+    $reportSourceRegistry->registerCoreSource($loyaltyReport, new \Whity\Core\Loyalty\LoyaltyReportSource($loyaltyReport, $inventoryDb, $serverLabels, $loyaltyZone));
+}
+$loyaltyHandler = new \Whity\Api\LoyaltyApiHandler($loyaltyPrograms, $loyaltyAccounts, $roleChecker, $auditLogger);
+$router->register('GET',   '/api/loyalty/programs',                             [$loyaltyHandler, 'programs'],       null, null, CorePermissions::LOYALTY_READ);
+$router->register('POST',  '/api/loyalty/programs',                             [$loyaltyHandler, 'createProgram'],  null, null, CorePermissions::LOYALTY_MANAGE);
+$router->register('GET',   '/api/loyalty/programs/{id:\d+}',                    [$loyaltyHandler, 'program'],        null, null, CorePermissions::LOYALTY_READ);
+$router->register('PATCH', '/api/loyalty/programs/{id:\d+}',                    [$loyaltyHandler, 'updateProgram'],  null, null, CorePermissions::LOYALTY_MANAGE);
+$router->register('POST',  '/api/loyalty/programs/{id:\d+}/rewards',            [$loyaltyHandler, 'addReward'],      null, null, CorePermissions::LOYALTY_MANAGE);
+$router->register('PATCH', '/api/loyalty/rewards/{id:\d+}',                     [$loyaltyHandler, 'updateReward'],   null, null, CorePermissions::LOYALTY_MANAGE);
+$router->register('GET',   '/api/loyalty/members',                              [$loyaltyHandler, 'accounts'],       null, null, CorePermissions::LOYALTY_READ);
+$router->register('GET',   '/api/loyalty/members/{id:\d+}',                     [$loyaltyHandler, 'account'],        null, null, CorePermissions::LOYALTY_READ);
+$router->register('GET',   '/api/loyalty/members/{id:\d+}/entries',             [$loyaltyHandler, 'entries'],        null, null, CorePermissions::LOYALTY_READ);
+$router->register('POST',  '/api/loyalty/members/{id:\d+}/adjust',              [$loyaltyHandler, 'adjust'],         null, null, CorePermissions::LOYALTY_MANAGE);
+$router->register('GET',   '/api/loyalty/contacts/{id:\d+}',                    [$loyaltyHandler, 'contact'],        null, null, CorePermissions::LOYALTY_READ);
+$router->register('POST',  '/api/loyalty/earn',                                 [$loyaltyHandler, 'earn'],           null, null, CorePermissions::LOYALTY_WRITE);
+$router->register('POST',  '/api/loyalty/redeem',                               [$loyaltyHandler, 'redeem'],         null, null, CorePermissions::LOYALTY_WRITE);
+$router->register('POST',  '/api/loyalty/entries/{id:\d+}/reverse',             [$loyaltyHandler, 'reverse'],        null, null, CorePermissions::LOYALTY_WRITE);
 // WHIT-1466: the time log (design section 44 §6): codes, entries, the timer.
 $timeLog = new \Whity\Core\TimeLog\TimeLog($inventoryDb, $hookManager, null, static function (int $tenantId) use ($settingsService): \DateTimeZone {
     try {
@@ -7559,6 +7594,8 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
     $jwtParser,
     $proposalAnswers,
+    $loyaltyAccounts,
+    $loyalty->wallets,
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
@@ -7589,6 +7626,9 @@ $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/m
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages',                           [$customerAreaHandler, 'startConversation'], null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages/{id:\d+}',                  [$customerAreaHandler, 'conversation'],      null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages/{id:\d+}',                  [$customerAreaHandler, 'sendMessage'],       null);
+$router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty',                            [$customerAreaHandler, 'loyalty'],           null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/{id:\d+}/join',             [$customerAreaHandler, 'joinLoyalty'],       null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/wallet',                     [$customerAreaHandler, 'loyaltyWallet'],     null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/account',                            [$customerAreaHandler, 'account'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/leave',                              [$customerAreaHandler, 'leave'],             null);
 // Invite to their account (WHIT-1428, design section 41 Q4): staff invite a
@@ -8559,6 +8599,9 @@ $agentPresetRegistry->setWorkspaceGate($pluginLoader);
 $calendarPlugins->setWorkspaceGate($pluginLoader);
 $inboxSourceRegistry->setWorkspaceGate($pluginLoader);
 $messageChannelRegistry->setWorkspaceGate($pluginLoader);
+// A plugin's loyalty card issuers (SDK 1.201, WHIT-1525).
+$pluginLoader->setWalletIssuers($walletIssuers);
+$walletIssuers->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the
 // trusted issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER) for a client on
 // SERVICE_TOKEN_CLIENTS. Off, so no service route opens, until both are set.

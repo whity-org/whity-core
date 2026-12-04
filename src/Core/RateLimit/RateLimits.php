@@ -145,6 +145,12 @@ final class RateLimits
         return RateLimitRule::keyed('inbound_messages.address', 120, self::MINUTE);
     }
 
+    /** Phones fetching loyalty cards, per address. A shop's Wi-Fi or a mobile network is one address for many of them. */
+    public static function walletCardsPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('wallet_cards.address', 600, self::MINUTE);
+    }
+
     /** Opening a public booking page, per address. */
     public static function publicBookingInfoPerAddress(): RateLimitRule
     {
