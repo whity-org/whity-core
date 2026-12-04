@@ -3523,5 +3523,109 @@
   "get_api_proposals_imports_options_id_skipped_csv": {
     "en": "Download the options an import skipped",
     "ar": "تنزيل البنود التي تخطاها الاستيراد"
+  },
+  "get_api_platform": {
+    "en": "Get your platform",
+    "ar": "عرض منصتك"
+  },
+  "post_api_platform": {
+    "en": "Start a platform",
+    "ar": "بدء منصة"
+  },
+  "patch_api_platform": {
+    "en": "Change, open or pause your platform",
+    "ar": "تغيير منصتك أو فتحها أو إيقافها مؤقتًا"
+  },
+  "get_api_platform_vendors": {
+    "en": "List the platform's vendors",
+    "ar": "عرض تجار المنصة"
+  },
+  "post_api_platform_vendors": {
+    "en": "Invite a workspace to sell on the platform",
+    "ar": "دعوة مساحة عمل إلى البيع على المنصة"
+  },
+  "get_api_platform_vendors_id": {
+    "en": "Get a vendor and what it sent to join",
+    "ar": "عرض تاجر وما أرسله للانضمام"
+  },
+  "patch_api_platform_vendors_id": {
+    "en": "Change a vendor's plan, categories or commission",
+    "ar": "تغيير خطة تاجر أو فئاته أو عمولته"
+  },
+  "post_api_platform_vendors_id_approve": {
+    "en": "Approve a vendor",
+    "ar": "قبول تاجر"
+  },
+  "post_api_platform_vendors_id_refuse": {
+    "en": "Refuse a vendor",
+    "ar": "رفض تاجر"
+  },
+  "post_api_platform_vendors_id_suspend": {
+    "en": "Suspend a vendor",
+    "ar": "إيقاف تاجر مؤقتًا"
+  },
+  "post_api_platform_vendors_id_resume": {
+    "en": "End a vendor's suspension",
+    "ar": "إنهاء إيقاف تاجر"
+  },
+  "post_api_platform_vendors_id_remove": {
+    "en": "End a vendor's membership",
+    "ar": "إنهاء عضوية تاجر"
+  },
+  "post_api_platform_vendors_id_withdraw": {
+    "en": "Take back an invitation to a vendor",
+    "ar": "سحب دعوة تاجر"
+  },
+  "get_api_platform_rules": {
+    "en": "List the platform's rules",
+    "ar": "عرض قواعد المنصة"
+  },
+  "put_api_platform_rules_key": {
+    "en": "Set a platform rule",
+    "ar": "ضبط قاعدة في المنصة"
+  },
+  "get_api_platform_rules_key_history": {
+    "en": "List every value a platform rule has had",
+    "ar": "عرض كل قيم قاعدة في المنصة"
+  },
+  "get_api_platform_plans": {
+    "en": "List the plans for vendors",
+    "ar": "عرض خطط التجار"
+  },
+  "post_api_platform_plans": {
+    "en": "Add a plan for vendors",
+    "ar": "إضافة خطة للتجار"
+  },
+  "patch_api_platform_plans_id": {
+    "en": "Change or archive a plan for vendors",
+    "ar": "تغيير خطة للتجار أو أرشفتها"
+  },
+  "get_api_platform_categories": {
+    "en": "List the platform's categories",
+    "ar": "عرض فئات المنصة"
+  },
+  "post_api_platform_categories": {
+    "en": "Add a platform category",
+    "ar": "إضافة فئة إلى المنصة"
+  },
+  "patch_api_platform_categories_id": {
+    "en": "Rename or move a platform category",
+    "ar": "إعادة تسمية فئة في المنصة أو نقلها"
+  },
+  "delete_api_platform_categories_id": {
+    "en": "Delete a platform category",
+    "ar": "حذف فئة من المنصة"
+  },
+  "get_api_platform_reports": {
+    "en": "List the platform's reports",
+    "ar": "عرض تقارير المنصة"
+  },
+  "get_api_platform_reports_key": {
+    "en": "Run a platform report",
+    "ar": "تشغيل تقرير للمنصة"
+  },
+  "get_api_platform_membership": {
+    "en": "Get the platform this workspace sells on",
+    "ar": "عرض المنصة التي تبيع عليها مساحة العمل هذه"
   }
 }

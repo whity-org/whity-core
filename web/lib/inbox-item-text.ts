@@ -24,6 +24,10 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
       const part = (key: string): string => (typeof meta[key] === 'string' || typeof meta[key] === 'number' ? String(meta[key]) : '');
       // Amounts and numbers stay left to right inside an Arabic sentence.
       const ltr = (key: string): string => `⁦${part(key)}⁩`;
+      const named = (): string => {
+        const names = (meta.names ?? {}) as Record<string, unknown>;
+        return typeof names[language] === 'string' && names[language] !== '' ? (names[language] as string) : part('name');
+      };
 
       switch (meta.text) {
         case 'next_step': {
@@ -62,8 +66,7 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
               : t('inbox.item.rateFirst', 'Costs and hours moved: {rate} an hour', { rate: ltr('rate') }),
           };
         case 'new_hours': {
-          const names = (meta.names ?? {}) as Record<string, unknown>;
-          const name = typeof names[language] === 'string' && names[language] !== '' ? (names[language] as string) : part('name');
+          const name = named();
           return {
             title: t('inbox.item.newHours', 'New usual hours for {name}?', { name }),
             subtitle: t('inbox.item.hoursMoved', '{count} finished projects took about {hours} hours, not {usual}', {
@@ -83,6 +86,10 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
                   ? t('inbox.item.webhookGone', '{host} said it no longer takes anything', { host: ltr('host') })
                   : t('inbox.item.webhookFailing', '{host} took nothing for 3 days', { host: ltr('host') }),
           };
+        case 'platform_applied':
+          return { title: t('inbox.item.platformApplied', '{name} wants to sell on your platform', { name: part('name') }), subtitle: ltr('handle') };
+        case 'platform_invited':
+          return { title: t('inbox.item.platformInvited', '{name} invites your workspace to sell there', { name: named() }), subtitle: ltr('handle') };
         case 'stock_no_cost':
           return {
             title: item.title,

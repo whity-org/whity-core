@@ -377,6 +377,10 @@ class EnforceTenantIsolation
         // the session cookie itself, as /api/v1/me does, and reads only the
         // caller's own profile; signed out, it answers null.
         '#^/api/v1/public/booking/[a-z0-9-]+/me$#',
+        // WHIT-1519: a platform's own page, where a workspace applies to sell.
+        // Its name, brand, words and categories, by @handle, throttled per IP;
+        // nothing of its vendors. Applying itself needs a signed-in person.
+        '#^/api/v1/public/platforms/[a-z0-9-]+$#',
         // WHIT-1445 (AP.24): the embed's frame-ancestors, by slug, throttled per IP.
         '#^/api/v1/public/booking/[a-z0-9-]+/embed$#',
         // Any single segment, so a mistyped link reaches the router and gets

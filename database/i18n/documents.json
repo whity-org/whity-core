@@ -760,6 +760,8 @@
         "inbox.item.newRate": "New hourly rate for {catalog}?",
         "inbox.item.nextStep": "Next step",
         "inbox.item.nextStepOn": "Next step on {about}",
+        "inbox.item.platformApplied": "{name} wants to sell on your platform",
+        "inbox.item.platformInvited": "{name} invites your workspace to sell there",
         "inbox.item.proposalAccepted": "Proposal accepted: mark {deal} as won?",
         "inbox.item.questionsAnswered": "{name} answered your questions",
         "inbox.item.quoteAccepted": "Quote accepted: mark {deal} as won?",
