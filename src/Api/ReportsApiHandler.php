@@ -11,6 +11,7 @@ use Whity\Core\RBAC\ScopedPermissionSet;
 use Whity\Core\Report\InvalidReportQueryException;
 use Whity\Core\Report\QueryableReportSource;
 use Whity\Core\Report\ReportAssembler;
+use Whity\Core\Report\ReportColumn;
 use Whity\Core\Report\ReportSourceInterface;
 use Whity\Core\Report\SpreadsheetWriter;
 use Whity\Core\Report\WorkspaceReportSource;
@@ -32,10 +33,12 @@ use Whity\Sdk\Render\RenderUnavailableException;
  *   GET  /api/reports/{source}/spreadsheet  — run one, as an Excel workbook
  *                                             (the source's own permission;
  *                                             WHIT-1461)
+ *   GET  /api/reports/{source}/rows         — run one, as rows for a screen
+ *                                             (the same; WHIT-1524)
  *
  * A source that takes the reader's choices ({@see QueryableReportSource}:
  * the money reports' dates, branch and basis) reads them from the body's
- * `query` object for a document and from the query string for a workbook.
+ * `query` object for a document and from the query string for a workbook or a screen.
  *
  * TWO GATES, AND BOTH MEAN SOMETHING DIFFERENT
  * ---------------------------------------------
@@ -185,6 +188,30 @@ final class ReportsApiHandler
     }
 
     /**
+     * Run a report and answer its rows, for a screen (WHIT-1524). The same table
+     * as the workbook, gated and bounded the same way, with the number of
+     * matching rows beside it so a screen can say when it was cut.
+     *
+     * @param array<string, string> $params
+     */
+    public function table(Request $request, array $params): Response
+    {
+        $run = $this->ran($request, $params);
+        if ($run instanceof Response) {
+            return $run;
+        }
+
+        return Response::json(['data' => [
+            'key' => $run['source']->key(),
+            'title' => $run['title'],
+            'columns' => array_map(static fn (ReportColumn $c): array => ['key' => $c->key, 'label' => $c->label, 'type' => $c->type], $run['columns']),
+            'rows' => array_map(static fn (array $row): object => (object) $row, $run['rows']),
+            'total_rows' => $run['total'],
+            'truncated' => count($run['rows']) < $run['total'],
+        ]]);
+    }
+
+    /**
      * Run a report and answer it as an Excel workbook (WHIT-1461).
      *
      * Gated on the source's own permission only: a workbook spends no render
@@ -196,6 +223,44 @@ final class ReportsApiHandler
      * @param array<string, string> $params
      */
     public function spreadsheet(Request $request, array $params): Response
+    {
+        $run = $this->ran($request, $params);
+        if ($run instanceof Response) {
+            return $run;
+        }
+        ['source' => $source, 'title' => $title, 'columns' => $columns, 'rows' => $rows, 'total' => $total] = $run;
+        if (count($rows) < $total && $columns !== []) {
+            $rows[] = [$columns[0]->key => strtr(
+                'Showing {shown} of {total} matching records. This report was limited; it is not the full set.',
+                ['{shown}' => (string) count($rows), '{total}' => (string) $total]
+            )];
+        }
+        try {
+            $bytes = SpreadsheetWriter::xlsx($title, $columns, $rows, $this->isRightToLeft($this->language()));
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[ReportsApiHandler] workbook for ' . $source->key() . ' failed', $e);
+
+            return Response::error('The report could not be run', 503);
+        }
+
+        $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', $source->key()) . '-' . gmdate('Y-m-d') . '.xlsx';
+
+        return new Response(200, $bytes, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="' . $name . '"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * A report run for its reader with the choices in the query string, or why
+     * it was not. The source's own permission is the gate.
+     *
+     * @param array<string, string> $params
+     * @return array{source: ReportSourceInterface, title: string, columns: list<ReportColumn>, rows: list<array<string, mixed>>, total: int}|Response
+     */
+    private function ran(Request $request, array $params): array|Response
     {
         $ctx = $this->context($request);
         if ($ctx instanceof Response) {
@@ -217,33 +282,21 @@ final class ReportsApiHandler
 
         try {
             $source = $this->bound($source, self::queryString($request), $language);
-            $rows = $source->rows($tenantId, $callerId, $can, $reach, $limit);
-            $total = $source->total($tenantId, $callerId, $can, $reach);
-            $columns = $source->columns($language);
-            $title = $source instanceof WorkspaceReportSource ? $source->title($language) : $source->label($language);
-            if (count($rows) < $total && $columns !== []) {
-                $rows[] = [$columns[0]->key => strtr(
-                    'Showing {shown} of {total} matching records. This report was limited; it is not the full set.',
-                    ['{shown}' => (string) count($rows), '{total}' => (string) $total]
-                )];
-            }
-            $bytes = SpreadsheetWriter::xlsx($title, $columns, $rows, $this->isRightToLeft($language));
+
+            return [
+                'source' => $source,
+                'rows' => $source->rows($tenantId, $callerId, $can, $reach, $limit),
+                'total' => $source->total($tenantId, $callerId, $can, $reach),
+                'columns' => $source->columns($language),
+                'title' => $source instanceof WorkspaceReportSource ? $source->title($language) : $source->label($language),
+            ];
         } catch (InvalidReportQueryException $e) {
             return Response::error($e->clientMessage, 422, ['field' => $e->field]);
         } catch (\Throwable $e) {
-            \Whity\Core\Log\ScrubbedErrorLog::failure('[ReportsApiHandler] workbook for ' . $source->key() . ' failed', $e);
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[ReportsApiHandler] running report ' . $source->key() . ' failed', $e);
 
             return Response::error('The report could not be run', 503);
         }
-
-        $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', $source->key()) . '-' . gmdate('Y-m-d') . '.xlsx';
-
-        return new Response(200, $bytes, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="' . $name . '"',
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
     }
 
     /**
