@@ -10,9 +10,7 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 
 PLATFORM TABLES IN THE ISOLATION KIT (design section 45 §4.1): `Tenant\TenantTableRegistry` takes the tables a platform's owner reads across its vendors, through `withPlatformTable()` with one of `PLATFORM_ROOT`, `PLATFORM_ROWS` and `VENDOR_ROWS`, and answers `platformKind()` and `platformTables()`. On those tables `platform_id = :platform_id` is a scope, checked for each table in a statement that is fixed text in plain SQL; everything else is refused. On every other table it scopes nothing, as before. A plugin can list its own tables and never one of the host's. `Platform\PlatformRule`: one typed rule of a platform, with its default, limits and labels in English and Arabic. Core: platforms, their rules, plans, categories and vendors (migration 406, WHIT-1519).
 
-Purely additive: an optional constructor parameter, new methods and constants, and one new class. A registry without platform tables scans as it did, but for one fix: a line break written as `
-` in a double-quoted string now separates two words, so `"SELECT *
-FROM contacts"` with no scope is found.
+Purely additive: an optional constructor parameter, new methods and constants, and one new class. A registry without platform tables scans as it did, but for one fix: a line break written as `\n` in a double-quoted string now separates two words, so `"SELECT *\nFROM contacts"` with no scope is found.
 
 ## 1.192
 
