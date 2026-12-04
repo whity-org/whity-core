@@ -13,6 +13,7 @@ use Whity\Core\Billing\External\SdkBillingPortalBridge;
 use Whity\Core\Billing\External\BillingPortalFactory;
 use Whity\Core\Billing\External\PluginBillingPortals;
 use Whity\Core\Billing\External\ResolvingBillingPortal;
+use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Http\FrontendUrls;
 use Whity\Core\i18n\LocalizedText;
@@ -437,9 +438,9 @@ final class VendorBilling
     private function present(array $row, int $ownerTenantId, bool $sells): ?array
     {
         // One that doesn't renew is over when its time is, told or not.
-        $paid = (bool) $row['paid'] && ((bool) $row['renews'] || $row['paid_until'] === null || (string) $row['paid_until'] > $this->now());
+        $paid = DbBool::of($row['paid']) && (DbBool::of($row['renews']) || $row['paid_until'] === null || (string) $row['paid_until'] > $this->now());
         // The owner may sell on its own platform, and pays itself nothing.
-        if ((int) $row['price_minor'] === 0 || (int) $row['tenant_id'] === $ownerTenantId || (!$sells && !$paid && !(bool) $row['renews'])) {
+        if ((int) $row['price_minor'] === 0 || (int) $row['tenant_id'] === $ownerTenantId || (!$sells && !$paid && !DbBool::of($row['renews']))) {
             return null;
         }
         $status = $row['status'] === 'past_due' ? 'past_due' : ($paid ? 'paid' : 'due');
@@ -447,8 +448,8 @@ final class VendorBilling
         return [
             'status' => $status,
             'paid_until' => $paid ? PlatformInput::iso($row['paid_until']) : null,
-            'renews' => (bool) $row['renews'],
-            'can_pay' => $status === 'due' && !(bool) $row['renews'] && $sells && $row['vendor_status'] === 'approved',
+            'renews' => DbBool::of($row['renews']),
+            'can_pay' => $status === 'due' && !DbBool::of($row['renews']) && $sells && $row['vendor_status'] === 'approved',
         ];
     }
 
