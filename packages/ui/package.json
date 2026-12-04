@@ -198,7 +198,7 @@
   },
   "devDependencies": {
     "@storybook/addon-docs": "^10.6.8",
-    "@storybook/react-vite": "^10.4.6",
+    "@storybook/react-vite": "^11.0.0",
     "@tabler/icons-react": "^3.52.0",
     "@tailwindcss/vite": "^4.3.4",
     "@types/katex": "^0.16.8",
