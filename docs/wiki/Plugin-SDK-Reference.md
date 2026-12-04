@@ -214,6 +214,7 @@ A plugin hands the host an object that does the work. The host decides when to c
 | `Mail\BillingEmails` purpose | `PluginBillingEmailsInterface` | Billing emails |
 | `Calendar\BookingPaymentStep` | `PluginBookingPaymentInterface` | Payment before a booking is confirmed |
 | busy times | `PluginCalendarBusyInterface` | External busy intervals on a person's calendar |
+| `Loyalty\WalletPassIssuer` | none yet (1.198): the contract only | A customer's [loyalty](Loyalty.md) card in Apple Wallet or Google Wallet |
 | `Messaging\MessageChannel` | `PluginMessageChannelsInterface` | A channel (WhatsApp, SMS) for customer messages |
 | `Notification\NotificationTransport` | core's `TransportRegistry` (no plugin registration path yet) | A delivery transport for notifications |
 | `Auth\ExternalAuthProvider` | core's OIDC engine (no plugin registration path yet, #1690) | A sign-in provider |

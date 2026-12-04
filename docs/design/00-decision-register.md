@@ -1321,7 +1321,7 @@ Specified in section 45 (`45-marketplace-building-blocks.md`, WHIT-1473): the co
 | MK.26 | Posts | Plugin-registered post types on `DataType` with fields, media, location, price, expiry and moderation; follows and a feed |
 | MK.27 | Search and reviews | One search index across workspaces with a Postgres backend (Q8); reviews on any object, buyers only if the platform says so |
 | MK.28 | Moderation | One queue for reports, pre-moderated posts and verification; Verified badges say what and until when; hiding is tier 2 for agents |
-| MK.29 | Loyalty | Points and stamps, append-only, funder recorded on each earn; redeeming is a promotion, never cash; wallet passes an adapter |
+| MK.29 | Loyalty | Points and stamps, append-only, funder recorded on each earn; redeeming is a promotion on an order, or a reward given at the counter and recorded in the ledger without an order, never cash; wallet passes an adapter |
 | MK.30 | Reports | Vendor and platform report sources; datasets added to the section 43 feed through `FeedDatasets`; section 43 unchanged |
 | MK.31 | Mobile shell | One Whity app with role modes and server-driven plugin screens; white-label builds are configuration; store ownership decided before client builds; client native modules wait for the business model (Q3) |
 | MK.32 | SDK | Every new contract additive in SDK 1.x, with a contract test and a fake; plugins declare running costs; build order MK1–MK15, each asking the orchestrator for migration numbers and an SDK minor |
