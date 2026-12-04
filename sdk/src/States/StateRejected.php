@@ -32,11 +32,15 @@ final class StateRejected extends \RuntimeException implements SdkException
     /** Someone else changed the state in between; read it again. */
     public const CONFLICT = 'conflict';
 
+    /** The message: written for people and safe to show them, never what broke inside. */
+    public readonly string $clientMessage;
+
     public function __construct(
         string $message,
         public readonly int $status,
         public readonly string $reason,
     ) {
         parent::__construct($message, $status);
+        $this->clientMessage = $message;
     }
 }
