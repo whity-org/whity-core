@@ -10,6 +10,7 @@ jest.mock('@/components/auth/public-shell', () => ({
   PublicShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
 
+import { DateDisplayProvider } from '@whity/features/datetime';
 import { PublicMenuScreen } from '@/components/catalogue/public-menu';
 import { isoWeekdayIn } from '@/lib/catalogue/public-menu';
 
@@ -117,4 +118,15 @@ it('knows which day it is where the shop is', () => {
   const now = new Date('2026-12-04T22:30:00Z');
   expect(isoWeekdayIn('Europe/London', now)).toBe(5);
   expect(isoWeekdayIn('Asia/Amman', now)).toBe(6);
+});
+
+it('leaves no half sentence when the workspace hides dates and times', async () => {
+  respond(200, { data: { ...menu, hours: { ...menu.hours, open_now: false, opens_at: '2026-12-05T07:00:00Z' } } });
+  render(
+    <DateDisplayProvider hidden>
+      <PublicMenuScreen workspace="example-bakery" />
+    </DateDisplayProvider>
+  );
+  expect((await screen.findByTestId('menu-open-now')).textContent).toBe('Closed now');
+  expect(screen.queryByText(/Christmas/)).toBeNull();
 });

@@ -95,7 +95,7 @@ export function CouponsTab({ basics, canWrite, adding, onAdding }: { basics: Men
       ),
     },
     { id: 'off', header: t('catalogue.coupon.off', 'What comes off'), cell: (row) => off(row) },
-    { id: 'when', header: t('catalogue.coupon.when', 'When'), cell: (row) => when(row) },
+    ...(dates.hidden ? [] : [{ id: 'when', header: t('catalogue.coupon.when', 'When'), cell: (row: Promotion) => when(row) }]),
     {
       id: 'used',
       header: t('catalogue.coupon.used', 'Used'),

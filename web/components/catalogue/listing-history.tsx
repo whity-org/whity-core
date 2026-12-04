@@ -35,7 +35,8 @@ export function ListingHistory({ id, label }: { id: number; label: (state: strin
                     {change.reason !== '' && <span className="text-muted-foreground"> · {change.reason}</span>}
                   </span>
                   <span className="text-muted-foreground">
-                    {change.by === 'system' ? t('catalogue.history.byItself', 'By itself') : (change.person ?? t('catalogue.history.someone', 'Someone who left'))} · {dates.dateTime(change.at)}
+                    {change.by === 'system' ? t('catalogue.history.byItself', 'By itself') : (change.person ?? t('catalogue.history.someone', 'Someone who left'))}
+                    {!dates.hidden && <> · {dates.dateTime(change.at)}</>}
                   </span>
                 </li>
               ))}

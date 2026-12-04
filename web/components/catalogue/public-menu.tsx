@@ -172,6 +172,7 @@ function Item({ workspace, listing }: { workspace: string; listing: PublicListin
   const starts = listing.priced_by_rule || (prices.length > 0 && Math.max(...prices) !== lowest);
   const unit = text(listing.unit.name, listing.unit.code);
   const notNow = listing.hours !== null && !listing.hours.open_now;
+  const nextTime = listing.hours?.opens_at ? dates.dateTime(listing.hours.opens_at) : null;
   // "At most 10" for things sold one by one, "At least 0.25 kg" by weight.
   const limitUnit = listing.sell_by === 'weight' ? unit : '';
   const limits = [
@@ -194,7 +195,7 @@ function Item({ workspace, listing }: { workspace: string; listing: PublicListin
             {listing.sold_out && <Badge variant="warning">{t('menu.soldOut', 'Sold out')}</Badge>}
             {!listing.sold_out && notNow && (
               <Badge variant="outline">
-                {listing.hours?.opens_at ? t('menu.notNowUntil', 'Not now, from {when}', { when: dates.dateTime(listing.hours.opens_at) ?? '' }) : t('menu.notNow', 'Not now')}
+                {nextTime ? t('menu.notNowUntil', 'Not now, from {when}', { when: nextTime }) : t('menu.notNow', 'Not now')}
               </Badge>
             )}
           </p>
@@ -264,12 +265,14 @@ function OpenNow({ hours }: { hours: PublicHours }) {
   const t = useTranslation('customer');
   const dates = useDateDisplay({ timeZone: hours.time_zone });
   if (!hours.is_set) return t('menu.title', 'Menu');
+  const time = hours.closes_at && dates.time(hours.closes_at);
+  const when = hours.opens_at && dates.dateTime(hours.opens_at);
   return (
     <span className="flex flex-wrap items-center gap-2" data-testid="menu-open-now">
       <Badge variant={hours.open_now ? 'success' : 'outline'}>{hours.open_now ? t('menu.open', 'Open now') : t('menu.shut', 'Closed now')}</Badge>
       {hours.open_now
-        ? hours.closes_at && t('menu.until', 'Until {time}', { time: dates.time(hours.closes_at) ?? '' })
-        : hours.opens_at && t('menu.opens', 'Opens {when}', { when: dates.dateTime(hours.opens_at) ?? '' })}
+        ? time && t('menu.until', 'Until {time}', { time })
+        : when && t('menu.opens', 'Opens {when}', { when })}
     </span>
   );
 }
@@ -303,9 +306,10 @@ function Week({ hours }: { hours: PublicHours }) {
             <dd className="m-0">{times([...hours.weekly.filter((w) => w.weekday === day)].sort((a, b) => a.opens.localeCompare(b.opens)))}</dd>
           </div>
         ))}
-        {hours.dates.map((d) => (
+        {(dates.hidden ? [] : hours.dates).map((d) => (
           <div key={d.date} className="flex justify-between gap-4 border-t border-divider pt-2">
             <dt className="min-w-0 text-foreground">
+              {/* @date-display-ignore: a calendar day, formatted by date() itself; noon UTC keeps it the same day */}
               {dates.date(`${d.date}T12:00:00Z`)}
               {d.note !== null && <span className="text-muted-foreground"> · {text(d.note)}</span>}
             </dt>

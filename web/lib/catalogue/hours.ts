@@ -30,6 +30,7 @@ export function draftOf(own: Hours['own']): HoursDraft {
   const week: HoursWeek = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
   for (const row of own.weekly) week[row.weekday].push(toRange(row));
   for (const ranges of Object.values(week)) ranges.sort((a, b) => a.start.localeCompare(b.start));
+  // @date-display-ignore: the value of a date field in the form, not a timestamp shown
   return { week, dates: own.dates.map((d, i) => ({ key: i, date: d.date, times: d.times.map(toRange), note: { ...(d.note ?? {}) } })) };
 }
 
@@ -38,6 +39,7 @@ export function requestOf(draft: HoursDraft): Required<HoursRequest> {
     weekly: Object.entries(draft.week).flatMap(([day, ranges]) => ranges.map((r) => ({ weekday: Number(day), ...toTime(r) }))),
     dates: draft.dates.map((d) => {
       const note = cleanLocalizedText(d.note);
+      // @date-display-ignore: the form's date on its way back to the API
       return { date: d.date, times: d.times.map(toTime), note: Object.keys(note).length === 0 ? null : note };
     }),
   };

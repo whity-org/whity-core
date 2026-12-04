@@ -157,8 +157,11 @@ function OpenNow({ hours }: { hours: Hours }) {
   const t = useTranslation('admin');
   const now = hours.in_force;
   const dates = useDateDisplay({ timeZone: now.time_zone });
-  if (now.open_now) return now.closes_at === null ? t('catalogue.hours.open', 'Open now') : t('catalogue.hours.openUntil', 'Open now, until {time}', { time: dates.time(now.closes_at) ?? '' });
-  return now.opens_at === null ? t('catalogue.hours.closed', 'Closed now') : t('catalogue.hours.closedUntil', 'Closed now, opens {when}', { when: dates.dateTime(now.opens_at) ?? '' });
+  // Null with no next change, and when the workspace hides dates and times.
+  const time = now.closes_at && dates.time(now.closes_at);
+  const when = now.opens_at && dates.dateTime(now.opens_at);
+  if (now.open_now) return time ? t('catalogue.hours.openUntil', 'Open now, until {time}', { time }) : t('catalogue.hours.open', 'Open now');
+  return when ? t('catalogue.hours.closedUntil', 'Closed now, opens {when}', { when }) : t('catalogue.hours.closed', 'Closed now');
 }
 
 const STARTS = timeOptions(15).map((v) => ({ value: v, label: v }));
@@ -172,6 +175,7 @@ function DateRow({ index, row, disabled, onChange, onRemove }: { index: number; 
     <div className="grid gap-3 rounded-card border border-border p-3" data-testid={id}>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <div className="w-44">
+          {/* @date-display-ignore: the value of a date field being edited, not a timestamp shown */}
           <Input id={`${id}-day`} type="date" label={t('catalogue.hours.day', 'Day')} value={row.date} disabled={disabled} onChange={(e) => onChange({ date: e.target.value })} />
         </div>
         <SwitchRow label={t('catalogue.hours.openThatDay', 'Open that day')} checked={row.times.length > 0} disabled={disabled} onChange={(on) => onChange({ times: on ? [{ start: '09:00', end: '17:00' }] : [] })} />
