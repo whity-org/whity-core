@@ -249,7 +249,7 @@ final class SdkPackageContractTest extends TestCase
         $this->assertSame(
             '1.201.0',
             \Whity\Sdk\Sdk::VERSION,
-            'SDK 1.199: the contract for loyalty cards in a phone\'s wallet (Loyalty\\WalletPassIssuer; WHIT-1522). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
+            'SDK 1.201: a plugin\'s loyalty cards reach customers\' wallets (Contribute\\PluginWalletPassIssuersInterface; WHIT-1525). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
         );
 
         $changelog = (string) file_get_contents(self::SDK_DIR . '/CHANGELOG.md');
