@@ -523,7 +523,7 @@ final class LoyaltyRealEngineTest extends TestCase
             return [$response->getStatusCode(), json_decode($response->getBody(), true)];
         };
         [$status, $body] = $get('loyalty_days', '?from=2026-12-01&to=2026-12-04');
-        self::assertSame([200, 'Loyalty by day', ['key' => 'day', 'label' => 'Day', 'type' => 'date'], 1, false], [$status, $body['data']['title'], $body['data']['columns'][0], $body['data']['total_rows'], $body['data']['truncated']]);
+        self::assertSame([200, 'Loyalty by day, 2026-12-01 – 2026-12-04', ['key' => 'day', 'label' => 'Day', 'type' => 'date'], 1, false], [$status, $body['data']['title'], $body['data']['columns'][0], $body['data']['total_rows'], $body['data']['truncated']]);
         self::assertSame(['2026-12-04', 4], [$body['data']['rows'][0]['day'], $body['data']['rows'][0]['given']]);
         self::assertSame(422, $get('loyalty_days', '?from=today')[0]);
         self::assertSame(404, $get('nothing')[0]);

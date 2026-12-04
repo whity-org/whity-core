@@ -14,6 +14,7 @@ use Whity\Core\Report\ReportAssembler;
 use Whity\Core\Report\ReportColumn;
 use Whity\Core\Report\ReportSourceInterface;
 use Whity\Core\Report\SpreadsheetWriter;
+use Whity\Core\Report\TitledReportSource;
 use Whity\Core\Report\WorkspaceReportSource;
 use Whity\Http\JsonBody;
 use Whity\Core\Report\ReportSourceRegistry;
@@ -154,7 +155,7 @@ final class ReportsApiHandler
 
         try {
             $issued = $this->assembler->issue(
-                $source instanceof WorkspaceReportSource ? $source->title($language) : $source->label($language),
+                $source instanceof TitledReportSource ? $source->title($language) : $source->label($language),
                 $source->columns($language),
                 $rows,
                 $total,
@@ -288,7 +289,7 @@ final class ReportsApiHandler
                 'rows' => $source->rows($tenantId, $callerId, $can, $reach, $limit),
                 'total' => $source->total($tenantId, $callerId, $can, $reach),
                 'columns' => $source->columns($language),
-                'title' => $source instanceof WorkspaceReportSource ? $source->title($language) : $source->label($language),
+                'title' => $source instanceof TitledReportSource ? $source->title($language) : $source->label($language),
             ];
         } catch (InvalidReportQueryException $e) {
             return Response::error($e->clientMessage, 422, ['field' => $e->field]);

@@ -14,6 +14,7 @@ use Whity\Core\Report\InvalidReportQueryException;
 use Whity\Core\Report\QueryableReportSource;
 use Whity\Core\Report\ReportColumn;
 use Whity\Core\Report\ReportSourceInterface;
+use Whity\Core\Report\TitledReportSource;
 
 /**
  * How loyalty is doing (WHIT-1524, design section 45 §12, MK.30): by programme,
@@ -62,7 +63,7 @@ use Whity\Core\Report\ReportSourceInterface;
  *
  * @phpstan-type Row array<string, mixed>
  */
-final class LoyaltyReportSource implements QueryableReportSource
+final class LoyaltyReportSource implements QueryableReportSource, TitledReportSource
 {
     public const PROGRAMS = 'loyalty_programs';
     public const DAYS = 'loyalty_days';
@@ -77,6 +78,9 @@ final class LoyaltyReportSource implements QueryableReportSource
 
     /** @var list<Row>|null a grouped report is small: worked out once, then cut and counted */
     private ?array $grouped = null;
+
+    /** The first and last day it covers, once it ran. */
+    private ?string $dates = null;
 
     /**
      * @param self::PROGRAMS|self::DAYS|self::BRANCHES|self::STAFF|self::REWARDS|self::CUSTOMERS|self::EXPIRING $report
@@ -136,6 +140,11 @@ final class LoyaltyReportSource implements QueryableReportSource
             self::CUSTOMERS => $this->t('customers', 'Customers who joined'),
             self::EXPIRING => $this->t('expiring', 'Stamps and points that expire'),
         };
+    }
+
+    public function title(string $language): string
+    {
+        return $this->label($language) . ($this->dates === null ? '' : ', ' . $this->dates);
     }
 
     public function columns(string $language): array
@@ -422,6 +431,8 @@ final class LoyaltyReportSource implements QueryableReportSource
         if ($from->diff($to)->days >= self::MOST_DAYS) {
             throw new InvalidReportQueryException('Choose at most a year', 'from');
         }
+
+        $this->dates = $from->format('Y-m-d') . ' – ' . $to->format('Y-m-d');
 
         return [$from, $to->modify('+1 day')];
     }
