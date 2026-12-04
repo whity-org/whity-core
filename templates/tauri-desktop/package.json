@@ -16,9 +16,9 @@
     "@whity/features": "file:../../packages/features",
     "@whity/tokens": "file:../../packages/tokens",
     "@whity/ui": "file:../../packages/ui",
-    "@hookform/resolvers": "^7.0.9",
-    "@tabler/icons-react": "^3.52.0",
-    "@tauri-apps/api": "^2.12.5",
+    "@hookform/resolvers": "^7.0.10",
+    "@tabler/icons-react": "^3.55.0",
+    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "katex": "^0.19.1",
     "radix-ui": "^1.8.1",
@@ -29,12 +29,12 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.4",
-    "@tauri-apps/cli": "^2.12.6",
-    "@types/react": "^19.3.0",
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
     "tailwindcss": "^4.3.0",
     "typescript": "~5.8.3",
-    "vite": "^8.3.8"
+    "vite": "^8.4.0"
   }
 }
