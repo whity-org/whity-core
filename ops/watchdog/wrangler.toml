@@ -33,7 +33,19 @@ id = "3c6d9867a58b4085a9d5b19f2d8d8f18"
 pattern = "health.whity.dev"
 custom_domain = true
 
+# EMAIL, next to Telegram, so one blocked service cannot silence every alert.
+# `alerts.whity.dev` is a sending domain of its own, which leaves the mail of
+# whity.dev with its provider. Set it up once, BEFORE deploying this:
+#   npx wrangler email sending enable alerts.whity.dev
+# and verify each person's address under Email Routing > Destination addresses:
+# sending to a verified address is free on every plan.
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["watchdog@alerts.whity.dev"]
+
 [vars]
+ALERT_EMAIL_FROM = "watchdog@alerts.whity.dev"
+
 # BOTH TIERS, deliberately. On 2026-09-09 the Next.js tier answered 200 for
 # three hours while every API call behind it failed, so a watchdog pointed only
 # at the homepage would have reported a healthy site throughout the outage.
@@ -122,10 +134,11 @@ BACKUP_MAX_AGE_HOURS = "26"
 SUMMARY_INTERVAL_HOURS = "168"
 
 # SECRETS ARE NOT SET HERE. `[vars]` is plaintext in the deployed config and in
-# this file, which is committed. Set these three with `wrangler secret put`:
+# this file, which is committed. Set these with `wrangler secret put`:
 #
 #   npx wrangler secret put TELEGRAM_BOT_TOKEN   # from @BotFather
 #   npx wrangler secret put TELEGRAM_CHAT_ID     # your chat's numeric id
+#   npx wrangler secret put ALERT_EMAIL_TO       # who gets the emails, separated by commas
 #   npx wrangler secret put HEARTBEAT_SECRET     # openssl rand -base64 32
 #
 # HEARTBEAT_SECRET authenticates POST /beat/<name>. Without it, anyone who

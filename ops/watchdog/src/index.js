@@ -595,7 +595,7 @@ async function handleRequest(request, env) {
     // judgement would drop the one message somebody needed.
     const result = await notify(env, `🚨 *${source}*\n${text}`);
 
-    // REPORT WHAT ACTUALLY HAPPENED. Answering "sent" whether or not Telegram
+    // REPORT WHAT ACTUALLY HAPPENED. Answering "sent" whether or not anything
     // accepted it would make this endpoint a thing that claims success without
     // checking — and a caller that trusted it would believe somebody had been
     // told when nobody had. The status code carries it too, so a shell script
@@ -1136,47 +1136,100 @@ function humanDuration(ms) {
 }
 
 /**
- * Send to Telegram.
+ * Send one alert through every channel that is set up.
+ *
+ * TWO CHANNELS, BECAUSE ONE CAN DISAPPEAR. Telegram was blocked in Jordan in
+ * November 2026: the notification still arrived, but opening it showed nothing,
+ * and nobody could read what was wrong. So email carries the same alert. They
+ * are sent side by side and neither waits for, or can fail, the other.
+ *
+ * The alert counts as delivered when at least one channel took it. A channel
+ * that is set up but refused it is named in `failed`, so a caller can see that
+ * half of the alerting is broken while the other half still works.
  *
  * A failure to deliver is logged and swallowed: an alert we could not send
  * must not abort the run and take the remaining checks — and the recording of
  * their state — down with it.
  */
 async function notify(env, text) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
-    console.error('watchdog: telegram is not configured; alert dropped:', text);
-    return { delivered: false, reason: 'telegram is not configured' };
+  const results = await Promise.all(
+    [['telegram', sendTelegram], ['email', sendEmail]].map(async ([channel, send]) => {
+      try {
+        return { channel, ...(await send(env, text)) };
+      } catch (error) {
+        return { channel, delivered: false, reason: String(error?.message || error) };
+      }
+    })
+  );
+
+  const used = results.filter((r) => !r.notConfigured);
+  const failed = used.filter((r) => !r.delivered).map(({ channel, reason }) => ({ channel, reason }));
+  for (const { channel, reason } of failed) {
+    console.error(`watchdog: ${channel} did not take the alert:`, reason);
   }
 
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: env.TELEGRAM_CHAT_ID,
-        text,
-        parse_mode: 'Markdown',
-        disable_web_page_preview: true,
-      }),
-    });
-
-    // TELEGRAM ANSWERS 200 WITH `ok: false`. A transport-level check alone
-    // would call a rejected message delivered — wrong chat id, a revoked
-    // token, a bot blocked by the user — which is the failure this component
-    // exists to end, reproduced inside it.
-    const body = await response.json().catch(() => null);
-    if (!response.ok || !body?.ok) {
-      const reason = body?.description || `HTTP ${response.status}`;
-      console.error('watchdog: telegram rejected the alert:', reason);
-      return { delivered: false, reason };
-    }
-
-    return { delivered: true };
-  } catch (error) {
-    const reason = String(error?.message || error);
-    console.error('watchdog: telegram unreachable', reason);
-    return { delivered: false, reason };
+  if (used.some((r) => r.delivered)) {
+    return failed.length ? { delivered: true, failed } : { delivered: true };
   }
+
+  const reason = failed.length
+    ? failed.map((f) => `${f.channel}: ${f.reason}`).join('; ')
+    : 'telegram and email are not configured';
+  console.error('watchdog: nobody was told:', reason, text);
+  return { delivered: false, reason };
+}
+
+async function sendTelegram(env, text) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return { notConfigured: true };
+
+  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: env.TELEGRAM_CHAT_ID,
+      text,
+      parse_mode: 'Markdown',
+      disable_web_page_preview: true,
+    }),
+  });
+
+  // TELEGRAM ANSWERS 200 WITH `ok: false`. A transport-level check alone
+  // would call a rejected message delivered — wrong chat id, a revoked
+  // token, a bot blocked by the user — which is the failure this component
+  // exists to end, reproduced inside it.
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body?.ok) {
+    return { delivered: false, reason: body?.description || `HTTP ${response.status}` };
+  }
+  return { delivered: true };
+}
+
+/**
+ * Send by email, through Cloudflare's own `send_email` binding.
+ *
+ * ONE MESSAGE PER PERSON, so an address that bounces or was never verified
+ * cannot take everyone else's copy with it.
+ */
+async function sendEmail(env, text) {
+  const recipients = String(env.ALERT_EMAIL_TO || '').split(',').map((a) => a.trim()).filter(Boolean);
+  if (!env.EMAIL || !env.ALERT_EMAIL_FROM || !recipients.length) return { notConfigured: true };
+
+  // The first line is the headline, and its stars are Telegram's bold.
+  const [first, ...rest] = text.split('\n');
+  const headline = first.replaceAll('*', '').trim();
+  const message = {
+    from: { email: env.ALERT_EMAIL_FROM, name: 'Whity alerts' },
+    subject: headline.slice(0, 150),
+    text: [headline, ...rest, '', 'Status page: https://health.whity.dev'].join('\n'),
+  };
+
+  const sends = await Promise.allSettled(recipients.map((to) => env.EMAIL.send({ ...message, to })));
+  // Numbered, never by address: the reason goes back to the caller and into CI logs.
+  const refused = sends.flatMap((s, i) =>
+    s.status === 'rejected' ? [`recipient ${i + 1}: ${s.reason?.code || 'send failed'}`] : []
+  );
+  if (refused.length) return { delivered: false, reason: refused.join(', ') };
+  return { delivered: true };
 }
 
 // Exported for the unit tests, which exercise the state machine directly
