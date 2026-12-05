@@ -783,6 +783,8 @@ final class TenantOwnedTables
         // prune() deletes log rows older than 30 days everywhere.
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        // The history of every record that goes through states (WHIT-1520, MK.10).
+        'state_changes' => '408_create_state_changes.php',
         // A workspace's earlier @handles, held 90 days (design section 36,
         // HD.4). ONE unpredicated read: Handles::heldBy() resolves an old
         // handle to the workspace still holding it, the same shape as the

@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.195
+
+STATE MACHINES (design section 45 §6.4, MK.10): `Contribute\StateMachineExtensions`, states and steps a plugin adds to a kind of core record, under its own namespace and permissions, as a detour on a step core has; `States\StateMachines`, a host service from the container, reads the machine as the workspace has it, a record's state, the steps a person may take and its history, and takes a step as a person, or as a job when the step is automatic. `States\Machine`, `State`, `Step` and `StateChange` are what it answers; refusals throw `States\StateRejected` with a stable reason. Every step may be refused by the record's own rule or by a listener to `<event>.transitioning`, and is told as `<event>.transitioned` with an `.async` twin. `Testing\FakeStateMachines` keeps the same rules in memory for a plugin's tests. Core: one append-only history, `state_changes`, for every subject (WHIT-1520).
+
+Purely additive: one new optional interface, one new interface only the host implements, and new classes.
+
 ## 1.192
 
 CONTACT EVENTS (design section 46 §4): `contacts.contact.created` and `contacts.contact.updated`, each with its `.async` twin, when a contact is added or changed by a person, an import, a plugin or a converted lead. Core: outgoing webhooks, which tell other programs about a declared list of events, signed the Standard Webhooks way (WHIT-1505).

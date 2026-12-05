@@ -260,7 +260,7 @@ Checkout (`POST /api/checkout`): price every line again, apply promotions, ask t
 | `ord_checkouts` | `platform_id` null, `profile_id`, `payment_intent_id`, `total_minor`, `currency` |
 | `ord_orders` | `tenant_id`, `platform_id` null, `checkout_id`, `contact_id`, `customer_profile_id`, `number` (gapless per vendor), `state`, `fulfilment`, `address_snapshot` json, `scheduled_for`, `subtotal_minor`, `discount_minor`, `fees_minor`, `tax_minor`, `tip_minor`, `total_minor`, `currency`, `placed_at`, `closed_at` |
 | `ord_lines` | `order_id`, `listing_id`, `item_id`, `variant_id`, `title_snapshot`, `qty`, `unit_price_minor`, `modifiers` json, `tax_code`, `line_total_minor` |
-| `ord_transitions` | `order_id`, `from`, `to`, `by` (profile, agent, system, plugin key), `reason`, `at`. Append-only |
+| `state_changes` | Every subject's history in one table (built in MK3, it replaces the `ord_transitions` this row first named): `tenant_id`, `platform_id` null, `subject`, `subject_id`, `from_state`, `to_state`, `by_kind` (person, customer, system), `profile_id`, `agent_id`, `reason`, `created_at`. Append-only |
 
 **The state machine is a core service, not an order feature** (MK.10). `StateMachines` holds definitions keyed by subject (`order`, `field_job`, `post`, `review`); each definition has states, transitions, who may make each, and guards. Core's order machine:
 
@@ -270,7 +270,7 @@ draft → placed → accepted → preparing → ready → completed
 completed → refunded | partly_refunded
 ```
 
-A plugin **adds** namespaced states and transitions between existing ones; it never removes core's. Delivery inserts `ready → delivery.assigned → delivery.picked_up → delivery.on_the_way → completed`. Every transition writes `ord_transitions`, fires `order.transitioning` (filter, may veto with a reason) and `order.transitioned` (event, with `.async` twin in the webhook catalogue). Existing per-module transition lists (forms, purchase orders, quotes) can move onto it later; nothing forces them.
+A plugin **adds** namespaced states and transitions between existing ones; it never removes core's. Delivery inserts `ready → delivery.assigned → delivery.picked_up → delivery.on_the_way → completed`. A plugin's states are a detour on a step core has: it can't skip one, and core's own steps stay open from the state the detour began at, so a record is never stuck when the plugin is turned off. Every transition writes `state_changes`, fires `order.transitioning` (filter, may veto with a reason) and `order.transitioned` (event, with `.async` twin in the webhook catalogue). Existing per-module transition lists (forms, purchase orders, quotes) can move onto it later; nothing forces them.
 
 **Inventory sales orders.** Section 31 plans sales orders as `inv_orders` kind `sale` (P5, not built). This section proposes that P5 builds them as `ord_orders` with fulfilment `stock`, and `inv_orders` stays purchase orders (Q5).
 

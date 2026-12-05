@@ -2269,6 +2269,47 @@ public function stock(Request $request): Response
 - A 4xx with a plain `error` sentence is shown to them, and what they typed stays in the box.
 - Up to ten commands. `task`, `remind`, `poll`, `away` and `meet` are Whity's. A bad command is dropped with a logged reason.
 
+## Step 12m — Add states to a core record (SDK 1.195)
+
+Some core records go through states: each kind has one machine, with its states, the steps between them, who may take each step, and a history nobody can change. A plugin can put states of its own between two of core's. Implement `Contribute\StateMachineExtensions`:
+
+```php
+public function getStateMachineExtensions(): array
+{
+    return ['order' => [
+        'states' => [
+            ['key' => 'delivery.on_the_way', 'label' => ['en' => 'On the way', 'ar' => 'في الطريق']],
+        ],
+        'steps' => [
+            ['from' => 'ready', 'to' => 'delivery.on_the_way', 'permission' => 'delivery:drive', 'label' => ['en' => 'Picked up', 'ar' => 'استلمها']],
+            ['from' => 'delivery.on_the_way', 'to' => 'completed', 'permission' => 'delivery:drive', 'label' => ['en' => 'Delivered', 'ar' => 'سُلّمت']],
+        ],
+    ]];
+}
+```
+
+(Orders arrive with section 45's MK4; the subjects a host has are in its release notes.)
+
+- **Keys** start with your plugin's namespace (`PluginNamespace::slug()`) and a dot. Each step's `permission` is one of your own. `customer: true` lets the customer take it, `automatic: true` lets a job take it with no person, `needs_reason: true` asks for a few words.
+- **You only add.** You can't remove or change core's states and steps, use another plugin's, or skip: from your state a record reaches a core state only where core has that step from the state your detour began at, or goes back to that one.
+- **A record is never stuck.** Core's own steps stay open while it is in your state, also after your plugin is turned off.
+- **A mistake** drops that record's extension whole, with a logged reason. The same check is `Machine::problemsWith()`, so a test finds it first.
+
+Take a step from your own code as a person, or with no person when the step is automatic:
+
+```php
+$states = \Whity\app(\Whity\Sdk\States\StateMachines::class);
+try {
+    $states?->take('order', $orderId, 'delivery.on_the_way', $courierProfileId);
+} catch (\Whity\Sdk\States\StateRejected $e) {
+    // $e->reason is stable: no_such_step, forbidden, vetoed, conflict…; the message is for people.
+}
+```
+
+To refuse a step of core's, listen to `order.transitioning` and throw `HookVetoException::forEvent()`; the person sees your reason. `order.transitioned` follows a step that was taken (with an `.async` twin that a queue delivers). Both carry `tenant_id`, `id`, `subject`, `from`, `to`, `reason`, `by` (`person`, `customer`, `system`), `acting_profile_id`, `agent_id` and what the record itself adds; the second also `change_id`.
+
+In tests, give `Testing\FakeStateMachines` a machine, your extension and a record, and take steps with no database.
+
 ## Step 13 — Declare it in `plugin.json` instead (SDK 1.47)
 
 Everything a plugin only *declares* can live in a JSON file instead of PHP methods: its identity and requirements, permissions, roles, `blocks` screens, owned tables, data types and limits. Put `plugin.json` next to an empty class:
