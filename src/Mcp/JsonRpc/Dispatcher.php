@@ -411,7 +411,7 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
             ($this->recordSignIn)($principal, $name);
         } catch (\Throwable $e) {
             // Bookkeeping, so it must never cost the caller the call.
-            error_log('[mcp] recording a sign-in failed (tenant ' . $principal->tenantId . '): ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[mcp] recording a sign-in failed (tenant ' . $principal->tenantId . ')', $e);
         }
     }
 
