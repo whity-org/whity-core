@@ -65,6 +65,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | Service | What for | Workspace | Since |
 |---|---|---|---|
 | `Contacts\Contacts` | List, get, find by field, create and update contacts as the acting person; refusals throw `ContactRejected`. From a plugin, use `$ctx->contacts()` (`Contacts\WorkspaceContacts`, 1.161). | argument | 1.119 |
+| `Platform\Platforms` | The marketplace this workspace is on or owns, its rules as they are or were, a vendor's commission, and what its plan limits. Reads only; refusals throw `PlatformRefused`. `Testing\FakePlatforms` stands in for it in your tests. | current | 1.198 |
 | `Crm\PipelineReports` | Read the pipeline's figures: open deals per stage, the forecast by expected close month and the win rate in a period, with money per currency. Reads only. | current | 1.182 |
 | `Proposals\Calibration` | Read estimated against logged hours: the options with enough finished work, with a suggested default when one is due, and one proposal's accepted options. Reads only; refusals throw `ProposalsRejected`. | current | 1.188 |
 | `Proposals\Proposals` | Draft a proposal from a template, an earlier one or a catalog, pick options with what they need, read its prices and phases, and send it as one quote per phase, as a person with `proposals:write`; refusals throw `ProposalsRejected`. | current | 1.187 |
@@ -191,6 +192,7 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `Health\PluginHealthProbesInterface` | Health probes | [Plugin-Operations](Plugin-Operations.md) |
 | `PluginMcpToolsInterface`, `PluginMcpToolsetsInterface`, `PluginMcpResourcesInterface`, `PluginMcpInterface` | MCP tools, toolsets, resources, and prompts (`PluginMcpInterface` declares prompts) | Plugin-Development |
 | `PluginAgentsInterface`, `PluginAgentPresetsInterface` | Agents (a persona, toolsets, where a person's grant starts) under your own root; agent presets | Plugin-Development |
+| `Contribute\PlatformRulesInterface`, `PlatformSignupInterface`, `PlatformCategoryFieldsInterface`, `PlatformReportsInterface`, `PlatformScreensInterface` | What your plugin adds to a marketplace while it is on in its owner's workspace: rules the owner sets, questions for workspaces that apply, fields of a category, reports and screens (1.198) | [Plugin-Development](Plugin-Development.md) |
 | `Contribute\PluginChatCommandsInterface` | Commands people type in team chat, each one of your POST routes under your own permission; the answer is shown to them only, with a button to send it (1.191) | [Plugin-Development](Plugin-Development.md) |
 | `PluginInboxSourcesInterface` | Inbox sources (`Inbox\InboxSource`, `Inbox\KeysetInboxSource`) | Plugin-Development |
 | `Contribute\CorePermissionRequestsInterface` | Core permissions your roles need, granted only when an operator approves them per role and workspace (1.130). Check with the host service `Contribute\CorePermissionGrants`. | this page |

@@ -761,6 +761,8 @@
         "inbox.item.newRate": "سعر ساعة جديد لـ {catalog}؟",
         "inbox.item.nextStep": "الخطوة التالية",
         "inbox.item.nextStepOn": "الخطوة التالية في {about}",
+        "inbox.item.platformApplied": "{name}: طلب بيع على منصتك",
+        "inbox.item.platformInvited": "دعوة إلى البيع على {name}",
         "inbox.item.proposalAccepted": "قُبل العرض: هل تسجّل أن {deal} تمت؟",
         "inbox.item.questionsAnswered": "وصلت إجابات {name} عن أسئلتك",
         "inbox.item.quoteAccepted": "قُبل عرض السعر: هل تسجّل أن {deal} تمت؟",
