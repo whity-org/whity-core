@@ -10,6 +10,7 @@ use PDO;
 use Throwable;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Payments\BookingDeposits;
 use Whity\Core\Queue\QueueService;
 use Whity\Sdk\Calendar\BookingDepositRefunds;
 use Whity\Sdk\Calendar\BookingPaymentStep;
@@ -393,7 +394,7 @@ final class BookingService
         // bookings names, which comes before any deposit.
         $baseRequest = $request['public'] && ($service['needs_approval'] || !$settings->instantBooking
             || $this->approvePolicyNames($tenantId, $settings, (string) $request['customer_email']));
-        $baseStep = $baseRequest ? null : $this->plugins?->paymentStep();
+        $baseStep = $baseRequest ? null : $this->plugins?->paymentStep($tenantId);
         // WHIT-1445 (AP.10): Ask for a deposit names this customer.
         $policyDeposit = $request['public'] && !$baseRequest && $this->depositPolicyNames($tenantId, $settings, (string) $request['customer_email']);
         $room = $this->roomLock($tenantId, $service);
@@ -535,7 +536,7 @@ final class BookingService
         // WHIT-1447 (AP.10): as for one service.
         $baseRequest = $public && ($needsApproval || !$settings->instantBooking
             || $this->approvePolicyNames($tenantId, $settings, (string) $request['customer_email']));
-        $baseStep = $baseRequest ? null : $this->plugins?->paymentStep();
+        $baseStep = $baseRequest ? null : $this->plugins?->paymentStep($tenantId);
         // WHIT-1445 (AP.10, AP.26): as for one service; the deposit is the sum of each service's.
         $policyDeposit = $public && !$baseRequest && $this->depositPolicyNames($tenantId, $settings, (string) $request['customer_email']);
         $why = null;
@@ -1373,15 +1374,17 @@ final class BookingService
     }
 
     /** WHIT-1445 (AP.26): a payment provider is connected to take deposits. */
-    public function depositsConnected(): bool
+    public function depositsConnected(int $tenantId): bool
     {
-        return $this->plugins?->paymentStep() !== null;
+        return $this->plugins?->paymentStep($tenantId) !== null;
     }
 
     /** WHIT-1445 (AP.26): the provider can also refund them from here. */
-    public function refundsConnected(): bool
+    public function refundsConnected(int $tenantId): bool
     {
-        return $this->plugins?->paymentStep() instanceof BookingDepositRefunds;
+        $step = $this->plugins?->paymentStep($tenantId);
+
+        return $step instanceof BookingDepositRefunds || ($step instanceof BookingDeposits && $step->canRefund($tenantId));
     }
 
     /**
@@ -1397,6 +1400,17 @@ final class BookingService
      */
     public function refundDeposit(int $tenantId, int $bookingId, int $actor, bool $outside): array
     {
+        // WHIT-1518: one taken with a gateway is a payment, which keeps its own
+        // refunds and locks. It marks the booking itself.
+        $row = $this->bookings->find($tenantId, $bookingId);
+        $deposits = $this->plugins?->deposits();
+        if ($row !== null && isset($row['payment_intent_id']) && $deposits !== null) {
+            $state = self::refundableState($row);
+            $deposits->giveBack($tenantId, $bookingId, (int) $row['payment_intent_id'], $actor, $outside);
+            $this->auditRefund($tenantId, $bookingId, $actor, $row, $state, $outside);
+
+            return $this->bookingOrFail($tenantId, $bookingId);
+        }
         $ownTx = !$this->db->inTransaction();
         if ($ownTx) {
             $this->db->beginTransaction();
@@ -1410,16 +1424,8 @@ final class BookingService
                 $lock->fetchColumn();
             }
             $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
-            $state = Deposits::state($row);
-            if (!in_array($state, Deposits::REFUNDABLE, true)) {
-                throw new CalendarRejectedException(match ($state) {
-                    Deposits::REFUNDED => 'This deposit was already refunded.',
-                    Deposits::APPLIED => 'They came, so the deposit counts toward the bill.',
-                    Deposits::PAID => 'The visit is still to come. Cancel it first.',
-                    default => 'There is no paid deposit to refund.',
-                }, 422, ['state' => $state]);
-            }
-            $step = $this->plugins?->paymentStep();
+            $state = self::refundableState($row);
+            $step = $this->plugins?->pluginPaymentStep();
             $ref = 'outside';
             if (!$outside) {
                 if (!$step instanceof BookingDepositRefunds) {
@@ -1444,6 +1450,30 @@ final class BookingService
             }
             throw $e;
         }
+        $this->auditRefund($tenantId, $bookingId, $actor, $row, $state, $outside);
+
+        return $this->bookingOrFail($tenantId, $bookingId);
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function refundableState(array $row): string
+    {
+        $state = Deposits::state($row);
+        if (!in_array($state, Deposits::REFUNDABLE, true)) {
+            throw new CalendarRejectedException(match ($state) {
+                Deposits::REFUNDED => 'This deposit was already refunded.',
+                Deposits::APPLIED => 'They came, so the deposit counts toward the bill.',
+                Deposits::PAID => 'The visit is still to come. Cancel it first.',
+                default => 'There is no paid deposit to refund.',
+            }, 422, ['state' => $state]);
+        }
+
+        return $state;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function auditRefund(int $tenantId, int $bookingId, int $actor, array $row, string $state, bool $outside): void
+    {
         try {
             $this->audit?->record('calendar.deposit.refunded', [
                 'tenant_id' => $tenantId,
@@ -1455,8 +1485,6 @@ final class BookingService
         } catch (Throwable $e) {
             \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] could not audit a deposit refund', $e);
         }
-
-        return $this->bookingOrFail($tenantId, $bookingId);
     }
 
     /**

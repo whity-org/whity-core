@@ -1719,8 +1719,8 @@ final class CalendarApiHandler
         $out['booking_page_url'] = $slug !== null && $slug !== '' && $base !== '' ? $base . '/book/' . rawurlencode($slug) : null;
         // WHIT-1445 (AP.24, AP.26): the widget's script tag, and whether a payment provider takes and refunds deposits.
         $out['embed_script'] = $slug !== null && $slug !== '' && $base !== '' ? '<script src="' . $base . '/embed.js" data-workspace="' . htmlspecialchars($slug, ENT_QUOTES) . '" async></script>' : null;
-        $out['deposits_connected'] = $this->booking->depositsConnected();
-        $out['refunds_connected'] = $this->booking->refundsConnected();
+        $out['deposits_connected'] = $this->booking->depositsConnected($tenantId);
+        $out['refunds_connected'] = $this->booking->refundsConnected($tenantId);
 
         return $out;
     }
