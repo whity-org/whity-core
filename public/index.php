@@ -6102,6 +6102,18 @@ $router->register('GET',    '/api/contacts/imports/{id:\d+}/skipped.csv',  [$con
 // `inventory.item`); the plan's `inventory.items.max` counts live variants and
 // only warns, on Billing and the plan banner (IV.24).
 $inventoryDb = new \Whity\Core\Inventory\InventoryDb($db->getPdo());
+// WHIT-1520: one state machine service for every kind of record that goes
+// through states (design section 45 §6.4, MK.10), with what plugins add.
+// Each module registers its own subject before the plugins load.
+$stateMachines = new \Whity\Core\States\StateMachines(
+    $inventoryDb,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    $hookManager,
+    $pluginLoader->getStateMachineExtensions(...),
+);
+$pluginLoader->useStateMachines($stateMachines->coreMachine(...));
+\Whity\register_service(\Whity\Core\States\StateMachines::class, $stateMachines); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\States\StateMachines::class, new \Whity\Core\States\HostStateMachines($stateMachines)); // @phpstan-ignore-line
 $inventoryWorkspace = new \Whity\Core\Inventory\InventoryWorkspace($inventoryDb);
 $inventoryUnits = new \Whity\Core\Inventory\UnitCatalog($inventoryDb, $inventoryWorkspace);
 $inventoryItems = new \Whity\Core\Inventory\ItemService(
@@ -6396,6 +6408,105 @@ $router->register('GET',    '/api/crm/dashboard-card',                     [$crm
 $router->register('GET',    '/api/crm/people',                           [$crmHandler, 'people'],           null, null, CorePermissions::DEALS_READ);
 $router->register('GET',    '/api/crm/settings',                         [$crmHandler, 'showSettings'],     null, null, CorePermissions::DEALS_READ);
 $router->register('PATCH',  '/api/crm/settings',                         [$crmHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);
+// WHIT-1520: what a workspace sells and when it is open (design section 45
+// §6.1). A listing makes an inventory item sellable; its states are the first
+// subject of the state machines, and a plugin may add a way to price.
+$workspaceZone = static function (int $tenantId) use ($settingsService): \DateTimeZone {
+    try {
+        return new \DateTimeZone((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'));
+    } catch (\Throwable) {
+        return new \DateTimeZone('UTC');
+    }
+};
+$openingHours = new \Whity\Core\Hours\OpeningHours($inventoryDb, $workspaceZone, [
+    \Whity\Sdk\Hours\OpeningHours::WORKSPACE => static fn (int $tenantId, int $id): bool => $id === 0,
+    \Whity\Sdk\Hours\OpeningHours::BRANCH => static fn (int $tenantId, int $id): bool => $inventoryDb->one('SELECT id FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]) !== null,
+    \Whity\Sdk\Hours\OpeningHours::LISTING => static fn (int $tenantId, int $id): bool => $inventoryDb->one('SELECT id FROM cat_listings WHERE tenant_id = :tenant_id AND id = :id AND archived_at IS NULL', [':tenant_id' => $tenantId, ':id' => $id]) !== null,
+]);
+$catalogueCategories = new \Whity\Core\Catalogue\Categories($inventoryDb);
+$catalogueAddOns = new \Whity\Core\Catalogue\AddOns($inventoryDb, $inventoryItems);
+$catalogueMedia = new \Whity\Core\Catalogue\ListingMedia($inventoryDb, $storageDriver);
+$catalogueListings = new \Whity\Core\Catalogue\Listings(
+    $inventoryDb,
+    $inventoryItems,
+    $catalogueCategories,
+    $catalogueAddOns,
+    $catalogueMedia,
+    $openingHours,
+    $pluginLoader->getListingPricing(...),
+    $customFieldService,
+    $hookManager,
+);
+$stateMachines->register(new \Whity\Core\Catalogue\ListingSubject($inventoryDb));
+$hookManager->listen(\Whity\Sdk\Hooks\Events::CATALOGUE_LISTING_TRANSITIONED, static function ($data) use ($catalogueListings) {
+    if (is_array($data)) {
+        $catalogueListings->onTransitioned($data);
+    }
+
+    return $data;
+});
+$customFieldRecordTypes->register(new \Whity\Core\CustomFields\CustomFieldRecordType(
+    \Whity\Core\Catalogue\Listings::RECORD_TYPE,
+    'Menu',
+    'القائمة',
+    CorePermissions::CATALOGUE_READ,
+    CorePermissions::CATALOGUE_WRITE,
+    $catalogueListings->exists(...),
+    \Whity\Core\Catalogue\Listings::RESERVED_KEYS,
+));
+\Whity\register_service(\Whity\Core\Catalogue\Listings::class, $catalogueListings); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Core\Hours\OpeningHours::class, $openingHours); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Hours\OpeningHours::class, new \Whity\Core\Hours\HostOpeningHours($openingHours)); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Catalogue\Listings::class, new \Whity\Core\Catalogue\HostListings( // @phpstan-ignore-line
+    $catalogueListings,
+    $inventoryDb,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+));
+$cataloguePromotions = new \Whity\Core\Catalogue\Promotions($inventoryDb, $catalogueListings, $catalogueCategories, $inventoryItems->currencyFor(...), $pluginLoader->getPromotionConditions(...));
+\Whity\register_service(\Whity\Core\Catalogue\Promotions::class, $cataloguePromotions); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Promotions\Promotions::class, new \Whity\Core\Catalogue\HostPromotions($cataloguePromotions)); // @phpstan-ignore-line
+$cataloguePromotionsHandler = new \Whity\Api\CataloguePromotionsApiHandler($cataloguePromotions);
+$router->register('GET',    '/api/catalogue/promotions',                                  [$cataloguePromotionsHandler, 'list'],   null, null, CorePermissions::PROMOTIONS_READ);
+$router->register('POST',   '/api/catalogue/promotions',                                  [$cataloguePromotionsHandler, 'create'], null, null, CorePermissions::PROMOTIONS_WRITE);
+$router->register('GET',    '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'show'],   null, null, CorePermissions::PROMOTIONS_READ);
+$router->register('PATCH',  '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'update'], null, null, CorePermissions::PROMOTIONS_WRITE);
+$router->register('DELETE', '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'delete'], null, null, CorePermissions::PROMOTIONS_WRITE);
+$catalogueHandler = new \Whity\Api\CatalogueApiHandler(
+    $catalogueListings,
+    $catalogueCategories,
+    $catalogueAddOns,
+    $catalogueMedia,
+    $openingHours,
+    $stateMachines,
+    $settingsService,
+    $roleChecker,
+    $inventoryItems->currencyFor(...),
+    new \Whity\Core\Branding\TenantHostRepository($db->getPdo()),
+    $frontendUrls->base(),
+);
+$router->register('GET',    '/api/catalogue/listings',                                    [$catalogueHandler, 'listings'],         null, null, CorePermissions::CATALOGUE_READ);
+$router->register('POST',   '/api/catalogue/listings',                                    [$catalogueHandler, 'createListing'],    null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('GET',    '/api/catalogue/listings/{id:\d+}',                           [$catalogueHandler, 'listing'],          null, null, CorePermissions::CATALOGUE_READ);
+$router->register('PATCH',  '/api/catalogue/listings/{id:\d+}',                           [$catalogueHandler, 'updateListing'],    null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('DELETE', '/api/catalogue/listings/{id:\d+}',                           [$catalogueHandler, 'deleteListing'],    null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('POST',   '/api/catalogue/listings/{id:\d+}/status',                    [$catalogueHandler, 'stepListing'],      null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('GET',    '/api/catalogue/listings/{id:\d+}/history',                   [$catalogueHandler, 'listingHistory'],   null, null, CorePermissions::CATALOGUE_READ);
+$router->register('POST',   '/api/catalogue/listings/{id:\d+}/photos',                    [$catalogueHandler, 'addPhoto'],         null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('PATCH',  '/api/catalogue/listings/{id:\d+}/photos/{photo_id:\d+}',     [$catalogueHandler, 'updatePhoto'],      null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('DELETE', '/api/catalogue/listings/{id:\d+}/photos/{photo_id:\d+}',     [$catalogueHandler, 'deletePhoto'],      null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('GET',    '/api/catalogue/photos/{id:\d+}',                             [$catalogueHandler, 'photo'],            null, null, CorePermissions::CATALOGUE_READ);
+$router->register('GET',    '/api/catalogue/categories',                                  [$catalogueHandler, 'categories'],       null, null, CorePermissions::CATALOGUE_READ);
+$router->register('POST',   '/api/catalogue/categories',                                  [$catalogueHandler, 'createCategory'],   null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('PATCH',  '/api/catalogue/categories/{id:\d+}',                         [$catalogueHandler, 'updateCategory'],   null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('DELETE', '/api/catalogue/categories/{id:\d+}',                         [$catalogueHandler, 'deleteCategory'],   null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('GET',    '/api/catalogue/addon-groups',                                [$catalogueHandler, 'addOnGroups'],      null, null, CorePermissions::CATALOGUE_READ);
+$router->register('POST',   '/api/catalogue/addon-groups',                                [$catalogueHandler, 'createAddOnGroup'], null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('PATCH',  '/api/catalogue/addon-groups/{id:\d+}',                       [$catalogueHandler, 'updateAddOnGroup'], null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('DELETE', '/api/catalogue/addon-groups/{id:\d+}',                       [$catalogueHandler, 'deleteAddOnGroup'], null, null, CorePermissions::CATALOGUE_WRITE);
+$router->register('GET',    '/api/catalogue/settings',                                    [$catalogueHandler, 'showSettings'],     null, null, CorePermissions::CATALOGUE_READ);
+$router->register('PATCH',  '/api/catalogue/settings',                                    [$catalogueHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('GET',    '/api/opening-hours/{type:[a-z_]+}/{id:\d+}',                 [$catalogueHandler, 'openingHours'],     null, null, CorePermissions::CATALOGUE_READ);
+$router->register('PUT',    '/api/opening-hours/{type:[a-z_]+}/{id:\d+}',                 [$catalogueHandler, 'replaceOpeningHours'], null, null, CorePermissions::CATALOGUE_WRITE);
 // WHIT-1466: the time log (design section 44 §6): codes, entries, the timer.
 $timeLog = new \Whity\Core\TimeLog\TimeLog($inventoryDb, $hookManager, null, static function (int $tenantId) use ($settingsService): \DateTimeZone {
     try {
@@ -7192,6 +7303,18 @@ $publicBookingHandler = new \Whity\Api\PublicBookingApiHandler(
         $db->getPdo(),
     ),
 );
+// WHIT-1520: the menu page (design section 45 §6.5), public as the booking page is.
+$publicMenuHandler = new \Whity\Api\PublicMenuApiHandler(
+    new \Whity\Core\Catalogue\Menu($catalogueListings, $catalogueCategories, $openingHours),
+    $catalogueMedia,
+    $settingsService,
+    $brandingHostRepo,
+    $hostResolver,
+    new DatabaseSharedStore($db->getPdo()),
+    $brandingService,
+);
+$router->register('GET',  '/api/public/menu/{workspace}',                          [$publicMenuHandler, 'menu'],           null);
+$router->register('GET',  '/api/public/menu/{workspace}/photos/{id:\d+}',          [$publicMenuHandler, 'photo'],          null);
 $router->register('GET',  '/api/public/booking/{workspace}',                       [$publicBookingHandler, 'page'],        null);
 $router->register('GET',  '/api/public/booking/{workspace}/slots',                 [$publicBookingHandler, 'slots'],       null);
 $router->register('GET',  '/api/public/booking/{workspace}/me',                    [$publicBookingHandler, 'visitor'],     null);

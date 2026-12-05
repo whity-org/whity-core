@@ -174,6 +174,16 @@ final class CoreTables
         'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
         // Outgoing webhooks (WHIT-1505, design section 46 §4).
         'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        // The history of every record that goes through states (WHIT-1520, MK.10).
+        'state_changes' => '408_create_state_changes.php',
+        // What a business sells and when it is open (WHIT-1520, design section 45 §6.1).
+        'cat_addon_groups' => '409_create_catalogue.php',
+        'cat_addons' => '409_create_catalogue.php',
+        'cat_categories' => '409_create_catalogue.php',
+        'cat_listing_groups' => '409_create_catalogue.php',
+        'cat_listings' => '409_create_catalogue.php',
+        'cat_media' => '409_create_catalogue.php',
+        'opening_hours' => '409_create_catalogue.php',
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
@@ -291,6 +301,8 @@ final class CoreTables
         'plan_prices' => '140_create_plan_prices.php',
         'plans' => '055_create_plans.php',
         'profile_emails' => '029_create_profile_emails.php',
+        'promo_redemptions' => '410_create_shop_promotions.php',
+        'promo_rules' => '410_create_shop_promotions.php',
         'promotion_plans' => '141_create_promotions.php',
         'promotion_redemptions' => '141_create_promotions.php',
         'promotions' => '141_create_promotions.php',
