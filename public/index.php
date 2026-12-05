@@ -3454,13 +3454,14 @@ $billingAccessRecorder = new \Whity\Core\Billing\External\AccessRecorder(
 // Any plugin may ask the host to re-read one workspace's access through the
 // active portal (SDK 1.86, WHIT-1013): only a subject goes in, never a state,
 // throttled per subject and audited, the same path as a verified notification.
-\Whity\register_service(\Whity\Sdk\Billing\AccessRefresh::class, new \Whity\Core\Billing\External\HostAccessRefresh(
+$billingAccessRefresh = new \Whity\Core\Billing\External\HostAccessRefresh(
     $billingPortal,
     $billingAccessRecorder,
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
     $logger,
-));
+);
+\Whity\register_service(\Whity\Sdk\Billing\AccessRefresh::class, $billingAccessRefresh);
 
 $externalBillingHandler = new \Whity\Api\ExternalBillingApiHandler(
     $billingPortal,
@@ -6333,6 +6334,115 @@ $crmReports = new \Whity\Core\Crm\PipelineReports(
 $crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker, $crmActivities, $crmLinks, $crmLeads, $crmReports);
 \Whity\register_service(\Whity\Sdk\Crm\Activities::class, new \Whity\Core\Crm\Host\HostActivities($crmActivities, $crmGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Crm\Leads::class, new \Whity\Core\Crm\Host\HostLeads($crmLeads, $crmGuard)); // @phpstan-ignore-line
+// WHIT-1519 (design section 45): platforms, for the workspace that owns one and
+// for its vendors. What plugins add comes from the loader, which loads later.
+$platformParts = static fn (int $tenantId): array => $pluginLoader->getPlatformParts($tenantId);
+$platformRules = new \Whity\Core\Platform\PlatformRules($inventoryDb, new \Whity\Core\Platform\PlatformRuleRegistry($pluginLoader->getPlatformParts(...)));
+$platforms = new \Whity\Core\Platform\Platforms(
+    $inventoryDb,
+    static fn (int $tenantId): string => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::BILLING_DEFAULT_CURRENCY] ?? 'USD'),
+    static function (int $tenantId, int $formId) use ($formRepository): bool {
+        $form = $formRepository->find($tenantId, $formId);
+
+        return $form !== null && \Whity\Core\Form\FormStatus::acceptsSubmissions((string) $form['status']);
+    },
+);
+$platformPlans = new \Whity\Core\Platform\PlatformPlans($inventoryDb, $platformRules);
+$platformCategories = new \Whity\Core\Platform\PlatformCategories($inventoryDb);
+$platformVendors = new \Whity\Core\Platform\PlatformVendors($inventoryDb, $platformPlans, $platformCategories, $platformRules);
+$platformMembership = new \Whity\Core\Platform\PlatformMembership($inventoryDb, $platformRules);
+$platformEvents = new \Whity\Core\Platform\VendorEvents($hookManager);
+// What a vendor pays its platform for a plan, through the payment plugin in use.
+$vendorBilling = new \Whity\Core\Platform\VendorBilling(
+    $inventoryDb,
+    static fn (): ?\Whity\Core\Billing\External\SdkBillingPortalBridge => $billingPortal->pluginBridge(),
+    $frontendUrls->base() . \Whity\Core\Platform\VendorNotifier::PAGE,
+    $logger,
+);
+$externalBillingHandler->useVendorBilling($vendorBilling);
+$billingAccessRefresh->useVendorBilling($vendorBilling);
+$vendorBilling->subscribe($hookManager);
+$vendorLifecycle = new \Whity\Core\Platform\VendorLifecycle(
+    $platformVendors,
+    $platformMembership,
+    $platformEvents,
+    new \Whity\Core\Platform\VendorNotifier($inventoryDb, $frontendUrls, $notificationDispatcher, $brandedEmailSender, $profileEmailRepository),
+    $auditLogger,
+    $vendorBilling,
+);
+$platformHandler = new \Whity\Api\PlatformApiHandler(
+    $platforms,
+    $platformVendors,
+    $vendorLifecycle,
+    $platformRules,
+    $platformPlans,
+    $platformCategories,
+    new \Whity\Core\Platform\PlatformReports($inventoryDb, $platformParts),
+    $platformEvents,
+    $platformParts,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    new DatabaseSharedStore($db->getPdo()),
+    $auditLogger,
+    $vendorBilling,
+);
+$platformMembershipHandler = new \Whity\Api\PlatformMembershipApiHandler(
+    $platformMembership,
+    $vendorLifecycle,
+    new \Whity\Core\Platform\PlatformSignup($platforms, $platformMembership, $vendorLifecycle, $formRepository, $formFieldRepository, $submissionIssuer, $formUploadStore, $platformParts),
+    new \Whity\Core\Branding\TenantHostRepository($db->getPdo()),
+    new DatabaseSharedStore($db->getPdo()),
+    $vendorBilling,
+);
+\Whity\register_service(\Whity\Sdk\Platform\Platforms::class, new \Whity\Core\Platform\Host\HostPlatforms( // @phpstan-ignore-line
+    $inventoryDb,
+    $platformRules,
+    $platformMembership,
+    new \Whity\Core\Platform\PlatformEntitlements($inventoryDb),
+));
+// Applications and invitations wait in Waiting for you.
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Platform\PlatformInboxSource::KEY,
+    new \Whity\Core\Platform\PlatformInboxSource(
+        $platforms,
+        $platformVendors,
+        $platformMembership,
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
+);
+$router->register('GET',    '/api/platform',                                     [$platformHandler, 'show'],           null, null, CorePermissions::PLATFORM_READ);
+$router->register('POST',   '/api/platform',                                     [$platformHandler, 'create'],         null, null, CorePermissions::PLATFORM_RULES);
+$router->register('PATCH',  '/api/platform',                                     [$platformHandler, 'update'],         null, null, CorePermissions::PLATFORM_RULES);
+$router->register('GET',    '/api/platform/vendors',                             [$platformHandler, 'vendors'],        null, null, CorePermissions::PLATFORM_READ);
+$router->register('POST',   '/api/platform/vendors',                             [$platformHandler, 'invite'],         null, null, CorePermissions::PLATFORM_VENDORS);
+$router->register('GET',    '/api/platform/vendors/{id:\d+}',                    [$platformHandler, 'vendor'],         null, null, CorePermissions::PLATFORM_READ);
+$router->register('PATCH',  '/api/platform/vendors/{id:\d+}',                    [$platformHandler, 'updateVendor'],   null, null, CorePermissions::PLATFORM_VENDORS);
+$router->register('POST',   '/api/platform/vendors/{id:\d+}/approve',            [$platformHandler, 'approve'],        null, null, CorePermissions::PLATFORM_VENDORS);
+$router->register('POST',   '/api/platform/vendors/{id:\d+}/refuse',             [$platformHandler, 'refuse'],         null, null, CorePermissions::PLATFORM_VENDORS);
+$router->register('POST',   '/api/platform/vendors/{id:\d+}/suspend',            [$platformHandler, 'suspend'],        null, null, CorePermissions::PLATFORM_VENDORS);
+$router->register('POST',   '/api/platform/vendors/{id:\d+}/resume',             [$platformHandler, 'resume'],         null, null, CorePermissions::PLATFORM_VENDORS);
+$router->register('POST',   '/api/platform/vendors/{id:\d+}/remove',             [$platformHandler, 'remove'],         null, null, CorePermissions::PLATFORM_VENDORS);
+$router->register('POST',   '/api/platform/vendors/{id:\d+}/withdraw',           [$platformHandler, 'withdraw'],       null, null, CorePermissions::PLATFORM_VENDORS);
+$router->register('GET',    '/api/platform/rules',                               [$platformHandler, 'rules'],          null, null, CorePermissions::PLATFORM_READ);
+$router->register('PUT',    '/api/platform/rules/{key:[a-z0-9_.]+}',             [$platformHandler, 'setRule'],        null, null, CorePermissions::PLATFORM_RULES);
+$router->register('GET',    '/api/platform/rules/{key:[a-z0-9_.]+}/history',     [$platformHandler, 'ruleHistory'],    null, null, CorePermissions::PLATFORM_READ);
+$router->register('GET',    '/api/platform/plans',                               [$platformHandler, 'plans'],          null, null, CorePermissions::PLATFORM_READ);
+$router->register('POST',   '/api/platform/plans',                               [$platformHandler, 'createPlan'],     null, null, CorePermissions::PLATFORM_RULES);
+$router->register('PATCH',  '/api/platform/plans/{id:\d+}',                      [$platformHandler, 'updatePlan'],     null, null, CorePermissions::PLATFORM_RULES);
+$router->register('GET',    '/api/platform/categories',                          [$platformHandler, 'categories'],     null, null, CorePermissions::PLATFORM_READ);
+$router->register('POST',   '/api/platform/categories',                          [$platformHandler, 'createCategory'], null, null, CorePermissions::PLATFORM_RULES);
+$router->register('PATCH',  '/api/platform/categories/{id:\d+}',                 [$platformHandler, 'updateCategory'], null, null, CorePermissions::PLATFORM_RULES);
+$router->register('DELETE', '/api/platform/categories/{id:\d+}',                 [$platformHandler, 'deleteCategory'], null, null, CorePermissions::PLATFORM_RULES);
+$router->register('GET',    '/api/platform/reports',                             [$platformHandler, 'reports'],        null, null, CorePermissions::PLATFORM_READ);
+$router->register('GET',    '/api/platform/reports/{key:[a-z0-9_.]+}',           [$platformHandler, 'report'],         null, null, CorePermissions::PLATFORM_READ);
+$router->register('GET',    '/api/platform/membership',                          [$platformMembershipHandler, 'show'],    null, null, CorePermissions::PLATFORM_MEMBERSHIP);
+$router->register('POST',   '/api/platform/membership/{id:\d+}/accept',          [$platformMembershipHandler, 'accept'],  null, null, CorePermissions::PLATFORM_MEMBERSHIP);
+$router->register('POST',   '/api/platform/membership/{id:\d+}/decline',         [$platformMembershipHandler, 'decline'], null, null, CorePermissions::PLATFORM_MEMBERSHIP);
+$router->register('POST',   '/api/platform/leave',                               [$platformMembershipHandler, 'leave'],   null, null, CorePermissions::PLATFORM_MEMBERSHIP);
+$router->register('POST',   '/api/platform/membership/payment',                  [$platformMembershipHandler, 'pay'],     null, null, CorePermissions::PLATFORM_MEMBERSHIP);
+$router->register('POST',   '/api/platform/membership/payment/refresh',          [$platformMembershipHandler, 'refreshPayment'], null, null, CorePermissions::PLATFORM_MEMBERSHIP);
+$router->register('GET',    '/api/platform/signup/{handle:[a-z0-9-]+}',          [$platformMembershipHandler, 'signup'],  null, null, CorePermissions::PLATFORM_MEMBERSHIP);
+$router->register('POST',   '/api/platform/signup/{handle:[a-z0-9-]+}',          [$platformMembershipHandler, 'apply'],   null, null, CorePermissions::PLATFORM_MEMBERSHIP);
+$router->register('POST',   '/api/platform/signup/{handle:[a-z0-9-]+}/uploads',  [$platformMembershipHandler, 'upload'],  null, null, CorePermissions::PLATFORM_MEMBERSHIP);
 // WHIT-1505: webhooks Whity had to pause wait in Waiting for you.
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Webhooks\WebhooksInboxSource::KEY,
@@ -7210,6 +7320,11 @@ $router->register('POST', '/api/public/bookings/{token:[a-f0-9]{64}}/accept',   
 $router->register('POST', '/api/public/bookings/{token:[a-f0-9]{64}}/coming',      [$publicBookingHandler, 'coming'],      null);
 $router->register('GET',  '/api/public/bookings/{token:[a-f0-9]{64}}/ics',         [$publicBookingHandler, 'ics'],         null);
 $router->register('GET',  '/api/public/calendar/feeds/{token:[a-f0-9]{64}\.ics}', [$publicBookingHandler, 'feed'],        null);
+// WHIT-1519: a platform's own page, where a workspace applies to sell.
+$router->register('GET',  '/api/public/platforms/{handle}', [
+    new \Whity\Api\PublicPlatformApiHandler($platforms, $platformCategories, $brandingHostRepo, $hostResolver, new DatabaseSharedStore($db->getPdo()), $brandingService),
+    'show',
+], null);
 $brandingHandler = new \Whity\Api\BrandingApiHandler(
     $brandingService,
     $hostResolver,

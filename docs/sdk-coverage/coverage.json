@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.192.0",
+    "sdk_version": "1.200.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -146,6 +146,36 @@
                 "$ctx->crm() binding writes to the plugin"
             ],
             "security": "Deals hold customers' personal data and the business's figures. Reads are trusted to the plugin; writes check the acting person's permissions and the workspace's own-deals-only switch like the routes do.",
+            "plan": "later"
+        },
+        {
+            "id": "platforms",
+            "group": "workflow",
+            "name": "Marketplaces (platforms and their vendors)",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Platform\\Platforms host service: the platform the workspace is on or owns, a rule as it is or was, a vendor's commission and what its plan limits (reads only), with Testing\\FakePlatforms for a plugin's tests",
+                    "since": "1.198"
+                },
+                {
+                    "what": "What a plugin adds to a platform: typed rules, sign-up questions, category fields, reports and screens (Contribute\\PlatformRulesInterface, PlatformSignupInterface, PlatformCategoryFieldsInterface, PlatformReportsInterface, PlatformScreensInterface)",
+                    "since": "1.198"
+                },
+                {
+                    "what": "Events platform.vendor.approving (veto), platform.vendor.applied, approved, refused, suspended and left, and platform.rule.changed, all in the owner's workspace",
+                    "since": "1.198"
+                },
+                {
+                    "what": "Tables a platform's owner reads across its vendors, in the isolation kit (Tenant\\TenantTableRegistry::withPlatformTable)",
+                    "since": "1.194"
+                }
+            ],
+            "missing": [
+                "Orders, the ledger and payouts of a platform (MK4, MK7)",
+                "Deciding about vendors from a plugin"
+            ],
+            "security": null,
             "plan": "later"
         },
         {
@@ -1329,6 +1359,10 @@
                 {
                     "what": "TrialCheckout: take a card now and charge when a workspace's free trial ends",
                     "since": "1.118"
+                },
+                {
+                    "what": "SellerCheckout: a billing plugin sells a subscription for a workspace, such as a platform's plan to a vendor",
+                    "since": "1.200"
                 }
             ],
             "missing": [
@@ -1419,6 +1453,10 @@
                 {
                     "what": "Migrations",
                     "since": "1.0"
+                },
+                {
+                    "what": "Tenant-isolation conformance kit: tables a platform's owner reads across its vendors, with TenantTableRegistry::withPlatformTable()",
+                    "since": "1.194"
                 },
                 {
                     "what": "Tenant-isolation conformance kit",

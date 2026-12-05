@@ -6,6 +6,24 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.200
+
+SELLING FOR A WORKSPACE (design section 45 §4.3): `Billing\SellerCheckout`, an optional interface beside `Billing\BillingPortal`, for a subscription whose money is a workspace's and not the installation's: a platform's plans, sold by its owner to its vendors. `sellerIsReady()`, `priceRefForSeller()`, `startCheckoutForSeller()` and `endForSeller()`, which stops a subject from renewing. Its subjects are `platform-…`; `accessFor()` and `verifyNotification()` answer for them as for any other, and `Billing\AccessRefresh` takes them too. Core: what a vendor pays its platform (migration 413, WHIT-1519).
+
+Purely additive: one optional interface. A portal without it is never asked to sell for anyone but the installation.
+
+## 1.198
+
+MARKETPLACES (design section 45 §4.4, §4.5): `Platform\Platforms`, a host service that says which platform the workspace the call runs in is on (`Platform\Membership`) or owns, reads a rule as it is or was, the commission of a vendor, and what a vendor's plan limits; refusals throw `Platform\PlatformRefused`. Five optional interfaces in `Contribute` for what a plugin adds to a platform while it is on in the owner's workspace: `PlatformRulesInterface`, `PlatformSignupInterface` (questions when a workspace applies) and `PlatformCategoryFieldsInterface` (both of `Platform\PlatformField`), `PlatformReportsInterface` (`Platform\PlatformReport`) and `PlatformScreensInterface`. New events `platform.vendor.applied`, `approved`, `refused`, `suspended` and `left` and `platform.rule.changed`, each with its `.async` twin, and the veto `platform.vendor.approving`; all of them run in the workspace that owns the platform, whoever acted. `Testing\FakePlatforms`: the service in memory, for plugins' tests. Core: the API of platforms and their vendors, sign-up with a form, and both sides in Waiting for you (migration 407, WHIT-1519).
+
+Purely additive: one new host service, five optional interfaces, new events and new classes.
+
+## 1.194
+
+PLATFORM TABLES IN THE ISOLATION KIT (design section 45 §4.1): `Tenant\TenantTableRegistry` takes the tables a platform's owner reads across its vendors, through `withPlatformTable()` with one of `PLATFORM_ROOT`, `PLATFORM_ROWS` and `VENDOR_ROWS`, and answers `platformKind()` and `platformTables()`. On those tables `platform_id = :platform_id` is a scope, checked for each table in a statement that is fixed text in plain SQL; everything else is refused. On every other table it scopes nothing, as before. A plugin can list its own tables and never one of the host's. `Platform\PlatformRule`: one typed rule of a platform, with its default, limits and labels in English and Arabic. Core: platforms, their rules, plans, categories and vendors (migration 406, WHIT-1519).
+
+Purely additive: an optional constructor parameter, new methods and constants, and one new class. A registry without platform tables scans as it did, but for one fix: a line break written as `\n` in a double-quoted string now separates two words, so `"SELECT *\nFROM contacts"` with no scope is found.
+
 ## 1.192
 
 CONTACT EVENTS (design section 46 §4): `contacts.contact.created` and `contacts.contact.updated`, each with its `.async` twin, when a contact is added or changed by a person, an import, a plugin or a converted lead. Core: outgoing webhooks, which tell other programs about a declared list of events, signed the Standard Webhooks way (WHIT-1505).

@@ -119,6 +119,11 @@ final class CoreToolsets
             'titleAr'     => 'مسار المبيعات',
             'description' => 'Deals and their pipelines: adding, moving through stages, winning and losing, and the stages and lost reasons.',
         ],
+        'core.marketplace' => [
+            'title' => 'Marketplace',
+            'titleAr' => 'المنصة',
+            'description' => 'The platform this workspace runs: vendors and their applications, rules, plans, categories and reports; and the platform it sells on.',
+        ],
         'core.convening' => [
             'title'       => 'Meetings',
             'titleAr'     => 'الاجتماعات',
@@ -204,6 +209,7 @@ final class CoreToolsets
         'inventory'                => 'core.inventory',
         'sales'                    => 'core.sales',
         'crm'                      => 'core.crm',
+        'marketplace'              => 'core.marketplace',
         'accounting'               => 'core.accounting',
         'chat'                     => 'core.chat',
         'taxonomy'                 => 'core.taxonomy',
