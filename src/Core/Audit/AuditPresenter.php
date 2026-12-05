@@ -35,6 +35,10 @@ final class AuditPresenter
         'agent' => ['audit.target.agent', 'an agent'],
         'api_key' => ['audit.target.api_key', 'an API key'],
         'webhook' => ['audit.target.webhook', 'a webhook'],
+        'platform' => ['audit.target.platform', 'the platform'],
+        'platform_vendor' => ['audit.target.platform_vendor', 'a vendor'],
+        'platform_plan' => ['audit.target.platform_plan', 'a plan'],
+        'platform_category' => ['audit.target.platform_category', 'a category'],
     ];
 
     public function __construct(

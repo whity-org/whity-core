@@ -756,6 +756,30 @@
       "since": "0.2.29"
     },
     {
+      "path": "/admin/settings/platform",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "selling"
+      ],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/admin/settings/platform/apply/:handle",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "selling"
+      ],
+      "since": "0.2.32"
+    },
+    {
       "path": "/admin/settings/public-forms",
       "kind": "page",
       "area": "protected",
@@ -1697,6 +1721,86 @@
       "since": "0.2.29"
     },
     {
+      "path": "/platform",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "platform"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/platform/categories",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "platform"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/platform/plans",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "platform"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/platform/reports",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "platform"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/platform/rules",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "platform"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/platform/settings",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "platform"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/platform/vendors",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "platform"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/platform/vendors/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "platform"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/proposal-questions/:token",
       "kind": "page",
       "area": "public",
@@ -1959,6 +2063,14 @@
       "nav_ids": [
         "sales"
       ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sell/:handle",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.32"
     },

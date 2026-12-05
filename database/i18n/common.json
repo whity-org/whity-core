@@ -312,6 +312,7 @@
         "sidebar.item.notifications": "Notification log",
         "sidebar.item.ous": "Organizational Units",
         "sidebar.item.plansPricing": "Plans and pricing",
+        "sidebar.item.platform": "Platform",
         "sidebar.item.platformEmail": "Email",
         "sidebar.item.platformFeatureFlags": "Feature flags",
         "sidebar.item.platformStorage": "Storage",

@@ -783,6 +783,12 @@ final class TenantOwnedTables
         // prune() deletes log rows older than 30 days everywhere.
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        // A vendor's place on a platform and its applications (WHIT-1519, design
+        // section 45 §4). Its own `tenant_id`, and the `platform_id` the
+        // platform's owner reads it by: see PlatformSharedTables.
+        'platform_vendors' => '406_create_platforms.php',
+        'platform_applications' => '406_create_platforms.php',
+        'platform_subscriptions' => '413_create_platform_subscriptions.php',
         // A workspace's earlier @handles, held 90 days (design section 36,
         // HD.4). ONE unpredicated read: Handles::heldBy() resolves an old
         // handle to the workspace still holding it, the same shape as the

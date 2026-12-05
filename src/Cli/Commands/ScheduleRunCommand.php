@@ -368,6 +368,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1519: what vendors pay their platforms, asked again once a day at 03:00 UTC.
+        if ((int) $now->format('G') === 3 && (int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Platform\VendorPaymentsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'platform-vendor-payments-' . $now->format('Ymd'),
+            ]);
+        }
+
         // WHIT-1484: the hourly rate and the usual hours of proposals, on the fifth at 05:00 UTC.
         if ($now->format('j G') === '5 5' && (int) $now->format('i') === 0) {
             $this->queue->dispatch(\Whity\Core\Proposals\ProposalsMonthlyJob::NAME, [], [
