@@ -446,6 +446,16 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `contacts.contact.updated` | `CONTACTS_CONTACT_UPDATED` | observe | 1.192 | `tenant_id`, `contact_id`, `acting_profile_id` | A contact was changed, archived or brought back. |
 | `contacts.contact.updated.async` | `CONTACTS_CONTACT_UPDATED_ASYNC` | queued | 1.192 |  |  |
 
+### Catalogue
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `catalogue.listing.transitioning` | `CATALOGUE_LISTING_TRANSITIONING` | veto | 1.196 | `tenant_id`, `id`, `subject`, `from`, `to`, `reason`, `by`, `acting_profile_id`, `agent_id`, `item_id`, `platform_id` | Before something sold changes state (`to`: `live`, `sold_out`, `hidden`, or a plugin's). Throw `HookVetoException` to refuse it (409 with your reason). |
+| `catalogue.listing.transitioned` | `CATALOGUE_LISTING_TRANSITIONED` | observe | 1.196 | `change_id`, `tenant_id`, `id`, `subject`, `from`, `to`, `reason`, `by`, `acting_profile_id`, `agent_id`, `item_id`, `platform_id` | Its state changed. |
+| `catalogue.listing.transitioned.async` | `CATALOGUE_LISTING_TRANSITIONED_ASYNC` | queued | 1.196 |  |  |
+| `catalogue.listing.published` | `CATALOGUE_LISTING_PUBLISHED` | observe | 1.196 | `tenant_id`, `id`, `item_id`, `platform_id`, `acting_profile_id`, `agent_id` | Something went on sale that wasn't on the menu; coming back from sold out isn't this. |
+| `catalogue.listing.published.async` | `CATALOGUE_LISTING_PUBLISHED_ASYNC` | queued | 1.196 |  |  |
+
 ### Time log
 
 | Event | Constant | Kind | Since | Payload | Notes |

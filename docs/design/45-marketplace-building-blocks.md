@@ -224,12 +224,15 @@ A listing makes an existing `inv_items` item or variant sellable. Stock, units, 
 
 | Table | Holds | Key columns |
 | --- | --- | --- |
-| `cat_listings` | A sellable item | `tenant_id`, `platform_id` null, `item_id`, `variant_id` null, `title`/`description` LocalizedText, `price_minor`, `currency`, `tax_code`, `status` (draft, live, hidden, sold_out), `sell_by` (unit, weight), `min_qty`, `max_qty`, `category_id`, `sort` |
-| `cat_media` | Photos and video per listing | `listing_id`, `file_id`, `sort`, `alt` LocalizedText |
-| `cat_modifier_groups` | Add-ons and choices | `listing_id` or shared `tenant_id`, `name`, `min`, `max`, `required` |
-| `cat_modifiers` | One choice | `group_id`, `name`, `price_minor`, `item_id` null (to take stock), `default` |
-| `cat_substitutions` | What may replace an item if out of stock | `listing_id`, `rule` (ask, similar, refund) |
-| `opening_hours` | Weekly hours and exceptions for a branch or a listing | `tenant_id`, `subject_type` (ou, listing, zone), `subject_id`, `weekday`, `opens`, `closes`, `date` null for exceptions |
+| `cat_listings` | A sellable item | `tenant_id`, `platform_id` null, `item_id`, `variant_id` null, `names`/`description` LocalizedText null (the item's own when null), `price_minor`, `currency`, `tax_code`, `status` (draft, live, hidden, sold_out, or a plugin's), `sell_by` (unit, weight), `min_steps`, `max_steps`, `when_out` (ask, similar, refund), `pricing_key` null (a plugin's rule), `category_id`, `position`, `published_at`, `archived_at` |
+| `cat_categories` | The menu's headings | `tenant_id`, `names`, `position` |
+| `cat_media` | Photos per listing | `listing_id`, `stored_file_id`, `position`, `alt` LocalizedText |
+| `cat_addon_groups` | Add-ons and choices, shared by the workspace's listings | `tenant_id`, `names`, `currency`, `min_choices`, `max_choices` null |
+| `cat_listing_groups` | Which listing asks which group | `listing_id`, `group_id`, `position` |
+| `cat_addons` | One choice | `group_id`, `names`, `price_minor`, `variant_id` null and `variant_steps` (to take stock), `is_default`, `available` |
+| `opening_hours` | Weekly hours and dates that differ, for the workspace, a branch or a listing | `tenant_id`, `subject_type` (workspace, ou, listing; zone with MK6), `subject_id`, `weekday` or `on_date`, `opens`, `closes` (both null: closed that date), `note` |
+
+Built in MK3 with three changes from the first draft: categories are their own table, add-on groups are always shared, and "what may replace it" is one column (`when_out`) instead of `cat_substitutions`. Video waits for a need.
 
 `opening_hours` is generic (MK.8): a shop's hours, a listing's breakfast-only window and a zone's delivery hours are the same table. Price lists come from inventory's planned `WorkspacePriceList` and are used, not reinvented.
 
@@ -239,8 +242,10 @@ Workspace and platform promotions are one engine. The existing `promotions` tabl
 
 | Table | Key columns |
 | --- | --- |
-| `promo_rules` | `tenant_id` or `platform_id`, `kind` (code, automatic, free_delivery, sponsored), `code` null, `percent_bp` or `amount_minor`, `applies_to` json (listings, categories, vendors, first order), `min_subtotal_minor`, `starts_at`, `ends_at`, `max_uses`, `max_per_customer`, `funded_by` (vendor, platform, split bp) |
-| `promo_redemptions` | `rule_id`, `order_id`, `profile_id`, `amount_minor` |
+| `promo_rules` | `tenant_id` (the owner: a platform's own rule belongs to the platform's workspace), `platform_id` null, `kind` (code, automatic, free_delivery, sponsored), `names`, `code` null, `percent_bp` or `amount_minor`, `currency`, `applies_to` json (listings, categories, first order, plugins' conditions; vendors come with platforms), `min_subtotal_minor`, `starts_at`, `ends_at` (exclusive), `max_uses`, `max_per_customer`, `funded_by` (vendor, platform, split) and `vendor_share_bp`, `paused` |
+| `promo_redemptions` | `rule_id`, `subject_type` and `subject_id` (`order`, or a plugin's `rentals.booking`), `profile_id`, `contact_id`, `guest_hash`, `amount_minor`, `currency`, `voided_at` |
+
+Built in MK3. A use names what was bought rather than an order, so bookings count too and MK4 adds nothing to the table. On one order at most one promotion takes money off and one pays for delivery, whichever takes most off; a typed code wins a tie.
 
 `funded_by` is what makes the ledger right: a platform coupon is the platform's cost, not the vendor's (section 7.3). **Sponsored places** are a promotion of kind `sponsored` that the search index (section 10.2) ranks first and labels **Sponsored / مُموَّل**.
 
@@ -260,7 +265,7 @@ Checkout (`POST /api/checkout`): price every line again, apply promotions, ask t
 | `ord_checkouts` | `platform_id` null, `profile_id`, `payment_intent_id`, `total_minor`, `currency` |
 | `ord_orders` | `tenant_id`, `platform_id` null, `checkout_id`, `contact_id`, `customer_profile_id`, `number` (gapless per vendor), `state`, `fulfilment`, `address_snapshot` json, `scheduled_for`, `subtotal_minor`, `discount_minor`, `fees_minor`, `tax_minor`, `tip_minor`, `total_minor`, `currency`, `placed_at`, `closed_at` |
 | `ord_lines` | `order_id`, `listing_id`, `item_id`, `variant_id`, `title_snapshot`, `qty`, `unit_price_minor`, `modifiers` json, `tax_code`, `line_total_minor` |
-| `ord_transitions` | `order_id`, `from`, `to`, `by` (profile, agent, system, plugin key), `reason`, `at`. Append-only |
+| `state_changes` | Every subject's history in one table (built in MK3, it replaces the `ord_transitions` this row first named): `tenant_id`, `platform_id` null, `subject`, `subject_id`, `from_state`, `to_state`, `by_kind` (person, customer, system), `profile_id`, `agent_id`, `reason`, `created_at`. Append-only |
 
 **The state machine is a core service, not an order feature** (MK.10). `StateMachines` holds definitions keyed by subject (`order`, `field_job`, `post`, `review`); each definition has states, transitions, who may make each, and guards. Core's order machine:
 
@@ -270,15 +275,15 @@ draft → placed → accepted → preparing → ready → completed
 completed → refunded | partly_refunded
 ```
 
-A plugin **adds** namespaced states and transitions between existing ones; it never removes core's. Delivery inserts `ready → delivery.assigned → delivery.picked_up → delivery.on_the_way → completed`. Every transition writes `ord_transitions`, fires `order.transitioning` (filter, may veto with a reason) and `order.transitioned` (event, with `.async` twin in the webhook catalogue). Existing per-module transition lists (forms, purchase orders, quotes) can move onto it later; nothing forces them.
+A plugin **adds** namespaced states and transitions between existing ones; it never removes core's. Delivery inserts `ready → delivery.assigned → delivery.picked_up → delivery.on_the_way → completed`. A plugin's states are a detour on a step core has: it can't skip one, and core's own steps stay open from the state the detour began at, so a record is never stuck when the plugin is turned off. Every transition writes `state_changes`, fires `order.transitioning` (filter, may veto with a reason) and `order.transitioned` (event, with `.async` twin in the webhook catalogue). Existing per-module transition lists (forms, purchase orders, quotes) can move onto it later; nothing forces them.
 
 **Inventory sales orders.** Section 31 plans sales orders as `inv_orders` kind `sale` (P5, not built). This section proposes that P5 builds them as `ord_orders` with fulfilment `stock`, and `inv_orders` stays purchase orders (Q5).
 
 ### 6.5 API and events
 
-- `/api/catalogue/listings` (CRUD, media, modifiers), `/api/opening-hours`, `/api/promotions`, `/api/cart`, `/api/checkout`, `/api/orders` (list, get, transition, refund), `/api/me/orders`.
-- Public: `/api/public/{handle}/menu`, `/api/public/platforms/{handle}/browse`.
-- Permissions: `catalogue:read/write`, `orders:read/write/refund`, `promotions:write`.
+- `/api/catalogue/listings` (CRUD, media, modifiers), `/api/opening-hours`, `/api/catalogue/promotions` (`/api/promotions` is the operator's, on plans), `/api/cart`, `/api/checkout`, `/api/orders` (list, get, transition, refund), `/api/me/orders`.
+- Public: `/api/public/menu/{workspace}` (the pattern booking and the help centre use), `/api/public/platforms/{handle}/browse`.
+- Permissions: `catalogue:read/write`, `orders:read/write/refund`, `promotions:read/write`.
 - Events: `catalogue.listing.published`, `cart.checked_out`, `order.placed`, `order.transitioned`, `order.refunded`. Filter hooks `order.transitioning`, `checkout.pricing` (a plugin adds a fee line, such as a bag fee).
 
 ### 6.6 Plugins can

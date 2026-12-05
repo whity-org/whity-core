@@ -373,6 +373,11 @@ class EnforceTenantIsolation
         '#^/api/v1/public/booking/[a-z0-9-]+/waitlist$#',
         '#^/api/v1/public/waitlist-offers/[^/]+$#',
         '#^/api/v1/public/waitlist-offers/[^/]+/accept$#',
+        // WHIT-1520: a workspace's menu and its photos, read-only, by slug
+        // checked against the host. PublicMenuApiHandler throttles per IP
+        // before looking anything up.
+        '#^/api/v1/public/menu/[a-z0-9-]+$#',
+        '#^/api/v1/public/menu/[a-z0-9-]+/photos/\d+$#',
         // WHIT-1179: the visitor's own name and email. The handler validates
         // the session cookie itself, as /api/v1/me does, and reads only the
         // caller's own profile; signed out, it answers null.

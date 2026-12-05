@@ -691,6 +691,27 @@ final class Events
     public const CRM_LEAD_DISQUALIFIED = 'crm.lead.disqualified';
     public const CRM_LEAD_DISQUALIFIED_ASYNC = 'crm.lead.disqualified.async';
 
+    // ---- what a workspace sells (SDK 1.196, WHIT-1520, design section 45) ----
+    /**
+     * Before a listing changes state: goes on sale, sells out, is hidden.
+     * Refuse with {@see HookVetoException}; the caller gets 409 and your
+     * reason. Payload: `tenant_id`, `id`, `subject` (`listing`), `from`, `to`
+     * (`draft`, `live`, `sold_out`, `hidden`, or a plugin's), `reason`, `by`
+     * (`person`, `customer`, `system`), `acting_profile_id`, `agent_id`,
+     * `item_id`, `platform_id`.
+     */
+    public const CATALOGUE_LISTING_TRANSITIONING = 'catalogue.listing.transitioning';
+    /** It changed. The same, with `change_id`. */
+    public const CATALOGUE_LISTING_TRANSITIONED = 'catalogue.listing.transitioned';
+    public const CATALOGUE_LISTING_TRANSITIONED_ASYNC = 'catalogue.listing.transitioned.async';
+    /**
+     * Something went on sale that wasn't on the menu; coming back from sold
+     * out isn't this. Payload: `tenant_id`, `id`, `item_id`, `platform_id`,
+     * `acting_profile_id`, `agent_id`.
+     */
+    public const CATALOGUE_LISTING_PUBLISHED = 'catalogue.listing.published';
+    public const CATALOGUE_LISTING_PUBLISHED_ASYNC = 'catalogue.listing.published.async';
+
     // ---- time log (SDK 1.185, WHIT-1466, design section 44 §6) ----
     /**
      * Someone logged time, or stopped a timer (SDK 1.185). Payload:
