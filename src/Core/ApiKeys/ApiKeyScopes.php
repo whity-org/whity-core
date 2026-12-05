@@ -87,6 +87,14 @@ final class ApiKeyScopes
                 CorePermissions::STOCK_TRANSFER, CorePermissions::PURCHASES_WRITE,
             ],
         ],
+        'catalogue' => [
+            'en' => 'Menu and opening hours',
+            'ar' => 'القائمة وأوقات العمل',
+            'paths' => '#^/(?:catalogue|opening-hours)(?:/|$)#',
+            'except' => null,
+            'read' => [CorePermissions::CATALOGUE_READ],
+            'write' => [CorePermissions::CATALOGUE_WRITE],
+        ],
         'calendar' => [
             'en' => 'Calendar',
             'ar' => 'التقويم',

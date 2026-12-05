@@ -6,6 +6,18 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.196
+
+CATALOGUE AND OPENING HOURS (design section 45 §6.1, §6.6, MK.8, MK.9): `Catalogue\Listings`, a host service from the container, reads what a workspace sells, says what one choice costs now with its add-ons, and adds or changes a listing as a person who may. `Contribute\ListingPricingInterface` and `Catalogue\ListingPricing` let a plugin price a listing its own way, such as by the day. `Catalogue\PriceCalculator` is the arithmetic, the same one core uses; refusals throw `Catalogue\CatalogueRejected` with a stable reason. `Hours\OpeningHours` reads the hours of the workspace, a branch or a listing as an `Hours\Schedule`, a value that answers open now, closes at and opens next in its own time zone, past midnight and through clock changes. Events `catalogue.listing.transitioning` (may be refused), `catalogue.listing.transitioned` and `catalogue.listing.published`, the last two with `.async` twins. The states subject `listing` (1.195) is the first a plugin can add states to. `Testing\FakeListings` and `Testing\FakeOpeningHours` for a plugin's tests (WHIT-1520).
+
+Purely additive: one new optional interface, two new interfaces only the host implements, one a plugin's rule implements, new classes and five new event names.
+
+## 1.195
+
+STATE MACHINES (design section 45 §6.4, MK.10): `Contribute\StateMachineExtensions`, states and steps a plugin adds to a kind of core record, under its own namespace and permissions, as a detour on a step core has; `States\StateMachines`, a host service from the container, reads the machine as the workspace has it, a record's state, the steps a person may take and its history, and takes a step as a person, or as a job when the step is automatic. `States\Machine`, `State`, `Step` and `StateChange` are what it answers; refusals throw `States\StateRejected` with a stable reason. Every step may be refused by the record's own rule or by a listener to `<event>.transitioning`, and is told as `<event>.transitioned` with an `.async` twin. `Testing\FakeStateMachines` keeps the same rules in memory for a plugin's tests. Core: one append-only history, `state_changes`, for every subject (WHIT-1520).
+
+Purely additive: one new optional interface, one new interface only the host implements, and new classes.
+
 ## 1.192
 
 CONTACT EVENTS (design section 46 §4): `contacts.contact.created` and `contacts.contact.updated`, each with its `.async` twin, when a contact is added or changed by a person, an import, a plugin or a converted lead. Core: outgoing webhooks, which tell other programs about a declared list of events, signed the Standard Webhooks way (WHIT-1505).
