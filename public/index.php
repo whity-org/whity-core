@@ -8344,6 +8344,12 @@ $mcpRecordTokenUse = static function (\Whity\Mcp\Auth\McpPrincipal $principal) u
         $agentAssignments->recordActivity($principal->agentPrincipalId(), $principal->tenantId);
     }
 };
+// WHIT-1528: an app that signs in has no token row, so its handshake is counted
+// for the wizard that is waiting for it.
+$mcpSignIns = new \Whity\Mcp\Connect\SignInConnections(new DatabaseSharedStore($db->getPdo()), $db->getPdo());
+$mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {
+    $mcpSignIns->record($principal, $clientName);
+};
 // WHIT-707, WHIT-750: /mcp?tools=discover answers tools/list with
 // search_operations and call_operation, which search and call the real
 // catalogue through the handlers above. Everything else -- auth, the tenant switch, rate limits, resources,
@@ -8471,7 +8477,7 @@ $mcpSplitsHandler = new \Whity\Mcp\Connect\McpSplitsHandler(
 );
 $router->register('GET', '/api/mcp/splits', [$mcpSplitsHandler, 'list'], null);
 $mcpTransportHandler = new McpTransportHandler(
-    new Dispatcher($mcpHandlers, $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse),
+    new Dispatcher($mcpHandlers, $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn),
     enabled: $mcpServerEnabled,
     discoveryDispatcher: new Dispatcher(
         array_merge($mcpHandlers, [
@@ -8486,6 +8492,7 @@ $mcpTransportHandler = new McpTransportHandler(
         $mcpRateLimiter,
         $tenantMcpEnabled,
         recordTokenUse: $mcpRecordTokenUse,
+        recordSignIn: $mcpRecordSignIn,
     ),
     protectedResource: $mcpProtectedResource,
     splits: $mcpSplits,
@@ -8505,6 +8512,7 @@ $mcpTransportHandler = new McpTransportHandler(
         $mcpRateLimiter,
         $tenantMcpEnabled,
         recordTokenUse: $mcpRecordTokenUse,
+        recordSignIn: $mcpRecordSignIn,
     ),
 );
 $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource', [$mcpProtectedResource, 'metadata']);
@@ -8538,9 +8546,11 @@ $mcpConnectHandler = new McpConnectHandler(
     $tenantMcpEnabled,
     $mcpServerEnabled,
     McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
+    $mcpOAuthVerifier !== null ? $mcpSignIns : null,
 );
 $router->register('GET',  '/api/mcp/connect',         [$mcpConnectHandler, 'info']);
 $router->register('POST', '/api/mcp/connect/preview', [$mcpConnectHandler, 'preview']);
+$router->register('GET',  '/api/mcp/connect/sign-ins/{app:[a-z]+}', [$mcpConnectHandler, 'signIns']);
 
 // Load plugins AFTER every core route (WC-169): the Router refuses duplicate
 // method+path registrations (first wins), so core routes can never be

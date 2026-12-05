@@ -37,7 +37,7 @@ function json(body: unknown, status = 200): Response {
 
 /** A fake API. `used` flips the issued token to "last used" for the poll. */
 function api(info: McpConnectInfo = INFO, toolCount: number | null = null) {
-  const state = { used: false, previews: [] as string[][], issued: [] as unknown[], revoked: [] as string[], polls: 0 };
+  const state = { used: false, signedIn: false, previews: [] as string[][], issued: [] as unknown[], revoked: [] as string[], polls: 0 };
   mockApiClient.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === '/api/v1/mcp/connect') return json(info);
     if (path === '/api/v1/mcp/connect/preview') {
@@ -53,6 +53,14 @@ function api(info: McpConnectInfo = INFO, toolCount: number | null = null) {
               { name: 'get_api_users', description: 'List users' },
               { name: 'delete_api_users_id', description: 'Delete a user' },
             ],
+      });
+    }
+    if (path === '/api/v1/mcp/connect/sign-ins/gemini') {
+      return json({
+        workspaces: [
+          { id: 3, name: 'Example Bakery', count: 4 },
+          { id: 7, name: 'Olive Grove', count: state.signedIn ? 1 : 0 },
+        ],
       });
     }
     if (path === '/api/v1/mcp/tokens' && init?.method === 'POST') {
@@ -72,10 +80,10 @@ function api(info: McpConnectInfo = INFO, toolCount: number | null = null) {
   return state;
 }
 
-function renderWizard(renew: { jti: string; name: string; scope: string[] } | null = null) {
+function renderWizard(renew: { jti: string; name: string; scope: string[] } | null = null, initialApp: 'gemini' | null = null) {
   const onConnected = jest.fn();
-  render(<ConnectWizard isOpen onOpenChange={jest.fn()} onConnected={onConnected} renew={renew} />);
-  return { onConnected };
+  const { unmount } = render(<ConnectWizard isOpen onOpenChange={jest.fn()} onConnected={onConnected} renew={renew} initialApp={initialApp} />);
+  return { onConnected, unmount };
 }
 
 beforeEach(() => {
@@ -165,6 +173,49 @@ describe('ConnectWizard', () => {
 
     expect(await screen.findByRole('button', { name: /Claude Coming soon/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /ChatGPT/ })).toBeDisabled();
+  });
+
+  it('walks through Gemini: copies the address, opens its page, and names the workspace once signed in', async () => {
+    const state = api({ ...INFO, signIn: true });
+    const user = userEvent.setup();
+    const copied = jest.spyOn(navigator.clipboard, 'writeText');
+    renderWizard();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gemini' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Gemini' }));
+
+    const open = screen.getByRole('link', { name: 'Copy the address and open Gemini' });
+    expect(open).toHaveAttribute('href', 'https://gemini.google.com/apps');
+    expect(open).toHaveAttribute('target', '_blank');
+    await user.click(open);
+    expect(copied).toHaveBeenCalledWith('https://api.acme.test/mcp');
+    // No key is made, and sign-ins from before this opened don't count.
+    expect(state.issued).toEqual([]);
+    expect(screen.getByText('Waiting for Gemini to connect…')).toBeInTheDocument();
+
+    state.signedIn = true;
+    expect(await screen.findByText('Gemini is connected to Olive Grove', {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+  }, 15_000);
+
+  it('opens on Gemini from a link, but not where sign-in is off', async () => {
+    api({ ...INFO, signIn: true });
+    const { unmount } = renderWizard(null, 'gemini');
+    expect(await screen.findByRole('link', { name: 'Copy the address and open Gemini' })).toBeInTheDocument();
+    unmount();
+
+    api(INFO);
+    renderWizard(null, 'gemini');
+    expect(await screen.findByRole('button', { name: /Gemini Sign-in is not set up/ })).toBeDisabled();
+    expect(screen.queryByRole('link', { name: /open Gemini/ })).not.toBeInTheDocument();
+  });
+
+  it('leaves Gemini out of a renewal, which replaces a key', async () => {
+    api({ ...INFO, signIn: true });
+    renderWizard({ jti: 'old-jti', name: 'Work laptop', scope: ['tools:call'] });
+
+    expect(await screen.findByRole('button', { name: 'Cursor' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Gemini' })).not.toBeInTheDocument();
   });
 
   it('refuses a custom choice with no area, which would otherwise mean everything', async () => {
