@@ -38,7 +38,8 @@ import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { moneyText } from '@whity/ui/money/currency';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { Code, accountName } from '@/components/money/ledger-bits';
 import { percentText } from '@/lib/sales/api';
 import {
   BILLS_READ,
@@ -326,17 +327,24 @@ export function InvoiceRecord({ side, id }: { side: Side; id: number }) {
 
 function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
   const t = useTranslation('admin');
+  const language = useLanguageCode();
   const dates = useDateDisplay();
   const lines = invoice.lines ?? [];
   const settled = invoice.allocations ?? [];
   const buying = side === 'purchase';
   const isCredit = invoice.kind === 'sale_credit' || invoice.kind === 'purchase_credit';
   const recordBase = buying ? '/money/bills' : '/money/invoices';
+  // An expense claim is a bill from a member of staff: it names them as who
+  // claimed it, not as a supplier, and a claim with no tax on its receipts
+  // shows no tax split (WHIT-1537).
+  const isClaim = buying && invoice.claimant_profile_id != null;
+  const showTax = !(isClaim && invoice.tax_minor === 0);
+  const span = (buying ? 6 : 5) - (showTax ? 0 : 1);
 
   return (
     <div className="space-y-6">
       <section className="grid gap-4 rounded-lg border border-border p-5 sm:grid-cols-2 lg:grid-cols-4" data-testid="invoice-facts">
-        <Fact label={buying ? t('money.form.supplier', 'Supplier') : t('money.form.customer', 'Customer')}>
+        <Fact label={isClaim ? t('money.bill.claimedBy', 'Claimed by') : buying ? t('money.form.supplier', 'Supplier') : t('money.form.customer', 'Customer')}>
           <Link href={`/contacts/${invoice.contact_id}`} className="text-primary hover:underline">
             <UserText>{invoice.contact_name ?? ''}</UserText>
           </Link>
@@ -373,7 +381,7 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
               <th className="px-4 py-3 text-end font-medium">{t('money.form.quantity', 'Quantity')}</th>
               <th className="px-4 py-3 text-end font-medium">{t('money.form.price', 'Price of one')}</th>
               <th className="px-4 py-3 text-end font-medium">{t('money.form.discount', 'Discount %')}</th>
-              <th className="px-4 py-3 text-end font-medium">{t('money.form.tax', 'Sales tax')}</th>
+              {showTax && <th className="px-4 py-3 text-end font-medium">{t('money.form.tax', 'Sales tax')}</th>}
               <th className="px-4 py-3 text-end font-medium">{t('money.column.total', 'Total')}</th>
             </tr>
           </thead>
@@ -384,11 +392,16 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
                   <UserText>{line.description}</UserText>
                 </td>
                 {buying && (
-                  <td className="px-4">
-                    <bdi dir="ltr" className="me-2 font-mono text-muted-foreground">
-                      {line.account_code ?? ''}
-                    </bdi>
-                    <UserText>{line.account_name ?? ''}</UserText>
+                  <td className="px-4" data-testid="bill-line-account">
+                    {/* The gap sits on a wrapper in the page's direction: on the
+                        left-to-right code itself, "end" is its far side, and in
+                        Arabic the name ran into the code (WHIT-1537). */}
+                    {line.account_code ? (
+                      <span className="me-3">
+                        <Code>{line.account_code}</Code>
+                      </span>
+                    ) : null}
+                    <span>{line.account_name ? accountName({ name: line.account_name, names: line.account_names }, language) : ''}</span>
                   </td>
                 )}
                 <td className="px-4 text-end">
@@ -406,14 +419,18 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
                     </bdi>
                   ) : null}
                 </td>
-                <td className="px-4 text-end">
-                  <Money minor={line.tax_minor} currency={invoice.currency} />
-                  {line.tax_rate_bp !== undefined && (
-                    <bdi dir="ltr" className="ms-1 font-mono text-muted-foreground">
-                      ({percentText(line.tax_rate_bp)}%)
-                    </bdi>
-                  )}
-                </td>
+                {showTax && (
+                  <td className="px-4 text-end">
+                    <Money minor={line.tax_minor} currency={invoice.currency} />
+                    {line.tax_rate_bp !== undefined && (
+                      <span className="ms-1">
+                        <bdi dir="ltr" className="font-mono text-muted-foreground">
+                          ({percentText(line.tax_rate_bp)}%)
+                        </bdi>
+                      </span>
+                    )}
+                  </td>
+                )}
                 <td className="px-4 text-end">
                   <Money minor={line.total_minor} currency={invoice.currency} />
                 </td>
@@ -421,12 +438,12 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
             ))}
           </tbody>
           <tfoot className="border-t border-border">
-            <TotalRow span={buying ? 6 : 5} label={t('money.invoice.subtotal', 'Before tax')} minor={invoice.subtotal_minor} currency={invoice.currency} />
+            {showTax && <TotalRow span={span} label={t('money.invoice.subtotal', 'Before tax')} minor={invoice.subtotal_minor} currency={invoice.currency} />}
             {(invoice.discount_minor ?? 0) > 0 && (
-              <TotalRow span={buying ? 6 : 5} label={t('money.invoice.discount', 'Discount')} minor={-(invoice.discount_minor ?? 0)} currency={invoice.currency} />
+              <TotalRow span={span} label={t('money.invoice.discount', 'Discount')} minor={-(invoice.discount_minor ?? 0)} currency={invoice.currency} />
             )}
-            <TotalRow span={buying ? 6 : 5} label={t('money.invoice.tax', 'Sales tax')} minor={invoice.tax_minor} currency={invoice.currency} />
-            <TotalRow span={buying ? 6 : 5} label={t('money.invoice.total', 'Total')} minor={invoice.total_minor} currency={invoice.currency} strong />
+            {showTax && <TotalRow span={span} label={t('money.invoice.tax', 'Sales tax')} minor={invoice.tax_minor} currency={invoice.currency} />}
+            <TotalRow span={span} label={t('money.invoice.total', 'Total')} minor={invoice.total_minor} currency={invoice.currency} strong />
           </tfoot>
         </table>
       </section>

@@ -78,6 +78,22 @@ final class MoneyReports implements WorkspaceReports
         };
     }
 
+    /**
+     * "Profit and loss, 2026-12-01 – 2026-12-06": the report's name and its
+     * dates. In Arabic the dates are a left-to-right run inside right-to-left
+     * text, so they sit between Unicode isolates (LRI ... PDI); without them the
+     * bidi algorithm reorders the two dates around the dash and the range
+     * reads backwards on the PDF (WHIT-1537). Arabic also takes its own comma.
+     */
+    public static function heading(string $label, string $dates, string $language): string
+    {
+        if (!str_starts_with(strtolower($language), 'ar')) {
+            return $label . ', ' . $dates;
+        }
+
+        return $label . '، ' . "\u{2066}" . $dates . "\u{2069}";
+    }
+
     public function permission(string $key): string
     {
         return match ($key) {
@@ -151,7 +167,7 @@ final class MoneyReports implements WorkspaceReports
             'amount' => self::decimal($net, $currency),
         ];
 
-        return new ReportSheet($this->label(self::PROFIT_AND_LOSS, $language) . ', ' . $d['from'] . ' – ' . $d['to'], $this->accountColumns(), $rows, $currency);
+        return new ReportSheet(self::heading($this->label(self::PROFIT_AND_LOSS, $language), $d['from'] . ' – ' . $d['to'], $language), $this->accountColumns(), $rows, $currency);
     }
 
     private function balanceSheet(int $tenantId, string $asOf, ?int $ouId, string $language): ReportSheet
@@ -169,7 +185,7 @@ final class MoneyReports implements WorkspaceReports
             'amount' => self::decimal((int) $d['totals']['liabilities_and_equity'], $currency),
         ];
 
-        return new ReportSheet($this->label(self::BALANCE_SHEET, $language) . ', ' . $d['as_of'], $this->accountColumns(), $rows, $currency);
+        return new ReportSheet(self::heading($this->label(self::BALANCE_SHEET, $language), (string) $d['as_of'], $language), $this->accountColumns(), $rows, $currency);
     }
 
     private function cashFlow(int $tenantId, string $from, string $to, ?int $ouId, string $language): ReportSheet
@@ -194,7 +210,7 @@ final class MoneyReports implements WorkspaceReports
             'end' => self::decimal((int) $d['closing_minor'], $currency),
         ];
 
-        return new ReportSheet($this->label(self::CASH_FLOW, $language) . ', ' . $d['from'] . ' – ' . $d['to'], [
+        return new ReportSheet(self::heading($this->label(self::CASH_FLOW, $language), $d['from'] . ' – ' . $d['to'], $language), [
             ['key' => 'month', 'label' => $this->t('money.report.month', 'Month'), 'type' => 'text'],
             ['key' => 'start', 'label' => $this->t('money.report.start', 'At the start'), 'type' => 'amount'],
             ['key' => 'in', 'label' => $this->t('money.overview.in', 'In'), 'type' => 'amount'],
@@ -234,7 +250,7 @@ final class MoneyReports implements WorkspaceReports
         $rows[] = $line($this->t('money.invoice.total', 'Total'), $d['totals']);
         $basisWords = $byInvoiceDate ? $this->t('money.aged.byInvoiceDate', 'by invoice date') : $this->t('money.aged.byDueDate', 'by due date');
 
-        return new ReportSheet($this->label($side === 'sale' ? self::AGED_RECEIVABLES : self::AGED_PAYABLES, $language) . ', ' . $d['as_of'] . ' (' . $basisWords . ')', $columns, $rows, $currency);
+        return new ReportSheet(self::heading($this->label($side === 'sale' ? self::AGED_RECEIVABLES : self::AGED_PAYABLES, $language), (string) $d['as_of'], $language) . ' (' . $basisWords . ')', $columns, $rows, $currency);
     }
 
     private function trialBalance(int $tenantId, string $from, string $to, ?int $ouId, string $language): ReportSheet
@@ -256,7 +272,7 @@ final class MoneyReports implements WorkspaceReports
         }
         $rows[] = $total;
 
-        return new ReportSheet($this->label(self::TRIAL_BALANCE, $language) . ', ' . $d['from'] . ' – ' . $d['to'], [
+        return new ReportSheet(self::heading($this->label(self::TRIAL_BALANCE, $language), $d['from'] . ' – ' . $d['to'], $language), [
             ['key' => 'code', 'label' => $this->t('money.column.code', 'Code'), 'type' => 'text'],
             ['key' => 'account', 'label' => $this->t('money.accounts.account', 'Account'), 'type' => 'text'],
             ['key' => 'opening_debit', 'label' => $this->t('money.trialBalance.openingDebit', 'Opening debit'), 'type' => 'amount'],

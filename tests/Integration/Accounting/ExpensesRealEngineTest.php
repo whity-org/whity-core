@@ -139,6 +139,30 @@ final class ExpensesRealEngineTest extends TestCase
         }
     }
 
+    /**
+     * A receipt with no tax on it (WHIT-1537): the claim screen sends the
+     * workspace's no-tax purchase code, and nothing is split out as
+     * reclaimable tax. Its lines carry the account's name in each language,
+     * so an Arabic bill page shows the Arabic name.
+     */
+    public function testAClaimWithNoTaxOnTheReceiptSplitsNoTax(): void
+    {
+        $claim = $this->expenses->claim(1, self::EMAD, [
+            'date' => '2026-11-20',
+            'lines' => [['description' => 'Taxi', 'amount' => '7.500', 'tax_code' => 'JO-EXEMPT-IN', 'account_code' => '6600']],
+        ]);
+        self::assertSame(7500, $claim['total_minor']);
+        self::assertSame(0, $claim['tax_minor'], 'no tax split out of a taxi fare');
+        self::assertSame(7500, $this->balance('6600'));
+        self::assertSame(0, $this->balance('1400'));
+
+        $line = $this->invoices->get(1, $claim['id'])['lines'][0];
+        self::assertSame('6600', $line['account_code']);
+        self::assertIsArray($line['account_names']);
+        self::assertNotSame('', $line['account_names']['ar'] ?? '', 'the account has an Arabic name');
+        self::assertNotSame($line['account_name'], $line['account_names']['ar']);
+    }
+
     public function testAClaimWaitsOnTheBillRoute(): void
     {
         $this->invoices->useApprovals(new class implements InvoiceApprovals {

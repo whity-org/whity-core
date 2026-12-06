@@ -1202,6 +1202,7 @@ final class AccountingApiSchemas
                 'account_id' => self::int(),
                 'account_code' => self::str(),
                 'account_name' => self::str(),
+                'account_names' => $names,
                 'ou_id' => self::int(true),
                 'credits_line_id' => self::int(true),
             ], ['id', 'line_no', 'description', 'quantity', 'quantity_decimals', 'unit_price_minor', 'net_minor', 'tax_code_id', 'tax_minor', 'total_minor', 'account_id']),
