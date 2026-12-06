@@ -477,6 +477,19 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `proposals.rate.proposed` | `PROPOSALS_RATE_PROPOSED` | observe | 1.188 | `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`, `current_rate_minor`, `period_from`, `period_to` | The monthly look found the hourly rate moved more than 5%, and a new one waits for a person (SDK 1.188). |
 | `proposals.rate.proposed.async` | `PROPOSALS_RATE_PROPOSED_ASYNC` | queued | 1.188 |  |  |
 
+### Payments
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `payment.authorised` | `PAYMENT_AUTHORISED` | observe | 1.193 | `id`, `tenant_id`, `reference`, `gateway`, `subject_type`, `subject_id`, `currency`, `amount_minor` | A customer's money was reserved, or promised in cash, and not taken yet (SDK 1.193). |
+| `payment.authorised.async` | `PAYMENT_AUTHORISED_ASYNC` | queued | 1.193 |  |  |
+| `payment.captured` | `PAYMENT_CAPTURED` | observe | 1.193 | `id`, `tenant_id`, `reference`, `gateway`, `subject_type`, `subject_id`, `currency`, `amount_minor` | A customer's money was taken (SDK 1.193). |
+| `payment.captured.async` | `PAYMENT_CAPTURED_ASYNC` | queued | 1.193 |  |  |
+| `payment.failed` | `PAYMENT_FAILED` | observe | 1.193 | `id`, `tenant_id`, `reference`, `gateway`, `subject_type`, `subject_id`, `currency`, `amount_minor` | A customer didn't pay: it failed or ran out. It can still be paid after a failure (SDK 1.193). |
+| `payment.failed.async` | `PAYMENT_FAILED_ASYNC` | queued | 1.193 |  |  |
+| `payment.refunded` | `PAYMENT_REFUNDED` | observe | 1.193 | `id`, `tenant_id`, `reference`, `gateway`, `subject_type`, `subject_id`, `currency`, `amount_minor` | Money went back to a customer; `amount_minor` is this refund's (SDK 1.193). |
+| `payment.refunded.async` | `PAYMENT_REFUNDED_ASYNC` | queued | 1.193 |  |  |
+
 ### Accounting
 
 | Event | Constant | Kind | Since | Payload | Notes |

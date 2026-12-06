@@ -780,6 +780,28 @@ final class Events
     public const PROPOSALS_RATE_PROPOSED = 'proposals.rate.proposed';
     public const PROPOSALS_RATE_PROPOSED_ASYNC = 'proposals.rate.proposed.async';
 
+    // ---- customers' payments (SDK 1.193, WHIT-1518, design section 45 §7.6) ----
+    /**
+     * A customer's money was reserved, or promised in cash, and not taken yet.
+     * Fired after it is saved. Payload: `id` (the payment), `tenant_id`,
+     * `reference`, `gateway`, `subject_type` and `subject_id` (what it is for,
+     * such as `booking`; null when nobody said), `currency`, `amount_minor`.
+     *
+     * A payment of another amount or currency than was asked for is not told
+     * about: a person looks at it first.
+     */
+    public const PAYMENT_AUTHORISED = 'payment.authorised';
+    public const PAYMENT_AUTHORISED_ASYNC = 'payment.authorised.async';
+    /** The money was taken. As `payment.authorised`; `amount_minor` is what was taken. */
+    public const PAYMENT_CAPTURED = 'payment.captured';
+    public const PAYMENT_CAPTURED_ASYNC = 'payment.captured.async';
+    /** The customer didn't pay: it failed or ran out. As `payment.authorised`. It can still be paid after a failure. */
+    public const PAYMENT_FAILED = 'payment.failed';
+    public const PAYMENT_FAILED_ASYNC = 'payment.failed.async';
+    /** Money went back. As `payment.authorised`; `amount_minor` is this refund's, not the total. */
+    public const PAYMENT_REFUNDED = 'payment.refunded';
+    public const PAYMENT_REFUNDED_ASYNC = 'payment.refunded.async';
+
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**
      * An owner closed a commission period: its totals are frozen. Payload:

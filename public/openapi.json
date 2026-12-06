@@ -92313,6 +92313,1444 @@
                 ]
             }
         },
+        "/api/v1/payments/gateways": {
+            "get": {
+                "operationId": "get_api_v1_payments_gateways",
+                "summary": "List the ways of paying this workspace can offer",
+                "tags": [
+                    "payments"
+                ],
+                "description": "`webhook_url` is only given to people who may change them.",
+                "responses": {
+                    "200": {
+                        "description": "The gateways",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PaymentGateway"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/payments/gateways/{gateway}": {
+            "patch": {
+                "operationId": "patch_api_v1_payments_gateways_gateway",
+                "summary": "Turn a way of paying on or off, or take booking deposits with it",
+                "tags": [
+                    "payments"
+                ],
+                "description": "What you leave out stays as it is. One gateway at a time takes the deposits.",
+                "parameters": [
+                    {
+                        "name": "gateway",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PaymentGatewayUpdateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The gateway",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentGateway"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such gateway here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It is not set up",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/payments/intents": {
+            "get": {
+                "operationId": "get_api_v1_payments_intents",
+                "summary": "List the payments customers made",
+                "tags": [
+                    "payments"
+                ],
+                "description": "Money asked for through a gateway or in cash, newest first. Payments recorded by hand are in `/api/accounting/payments`.",
+                "parameters": [
+                    {
+                        "name": "state",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only payments here now.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "created",
+                                "requires_action",
+                                "authorised",
+                                "captured",
+                                "partly_refunded",
+                                "refunded",
+                                "voided",
+                                "failed",
+                                "expired"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "gateway",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only payments with this gateway.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "problem",
+                        "in": "query",
+                        "required": false,
+                        "description": "`1`: only those a person has to look at.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "description": "Part of the customer's name, the description or a reference.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "subject_type",
+                        "in": "query",
+                        "required": false,
+                        "description": "What it is for, such as `booking`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "subject_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Its number.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "contact_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only this customer's.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "Up to 100.",
+                        "schema": {
+                            "type": "integer",
+                            "default": 25
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "description": "How many to skip.",
+                        "schema": {
+                            "type": "integer",
+                            "default": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The payments",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PaymentIntent"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "total": {
+                                                    "type": "integer"
+                                                },
+                                                "limit": {
+                                                    "type": "integer"
+                                                },
+                                                "offset": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "total",
+                                                "limit",
+                                                "offset"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_payments_intents",
+                "summary": "Ask a customer for money",
+                "tags": [
+                    "payments"
+                ],
+                "description": "With a gateway the workspace turned on. Send the customer to `pay_url`, or show them `instructions`, when there are any.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PaymentIntentRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The payment",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentIntentDetail"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The gateway couldn't start it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/payments/intents/{id}": {
+            "get": {
+                "operationId": "get_api_v1_payments_intents_id",
+                "summary": "Get a payment, its refunds and what happened to it",
+                "tags": [
+                    "payments"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The payment",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentIntentDetail"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such payment in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/payments/intents/{id}/capture": {
+            "post": {
+                "operationId": "post_api_v1_payments_intents_id_capture",
+                "summary": "Take reserved money, or mark cash as paid",
+                "tags": [
+                    "payments"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PaymentAmountRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The payment",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentIntentDetail"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such payment in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The provider refused it or didn't answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/payments/intents/{id}/check": {
+            "post": {
+                "operationId": "post_api_v1_payments_intents_id_check",
+                "summary": "Ask the provider where a payment is",
+                "tags": [
+                    "payments"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The payment",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentIntentDetail"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such payment in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The provider refused it or didn't answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/payments/intents/{id}/dealt-with": {
+            "post": {
+                "operationId": "post_api_v1_payments_intents_id_dealt_with",
+                "summary": "Say a payment's problem was dealt with",
+                "tags": [
+                    "payments"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The payment",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentIntentDetail"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such payment in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/payments/intents/{id}/refunds": {
+            "post": {
+                "operationId": "post_api_v1_payments_intents_id_refunds",
+                "summary": "Give a customer their money back",
+                "tags": [
+                    "payments"
+                ],
+                "description": "The way it came, by a person only. The same `request_key` is the same refund, however often it is sent.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PaymentRefundRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Given back",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentIntentDetail"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "Asked for; the provider hasn't confirmed it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentIntentDetail"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such payment in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The provider refused it or didn't answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/payments/intents/{id}/refunds/{refund}/settle": {
+            "post": {
+                "operationId": "post_api_v1_payments_intents_id_refunds_refund_settle",
+                "summary": "Say what became of a refund the provider never confirmed",
+                "tags": [
+                    "payments"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "refund",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PaymentRefundSettleRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The payment",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentIntentDetail"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such payment in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/payments/intents/{id}/void": {
+            "post": {
+                "operationId": "post_api_v1_payments_intents_id_void",
+                "summary": "Let reserved money go, or stop a payment nobody made yet",
+                "tags": [
+                    "payments"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The payment",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PaymentIntentDetail"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such payment in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The provider refused it or didn't answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/payments/webhook/{provider}": {
             "post": {
                 "operationId": "post_api_v1_payments_webhook_provider",
@@ -130715,6 +132153,114 @@
                 ]
             }
         },
+        "/api/v1/webhooks/payments/{gateway}": {
+            "post": {
+                "operationId": "post_api_v1_webhooks_payments_gateway",
+                "summary": "A payment provider's notification",
+                "tags": [
+                    "payments"
+                ],
+                "description": "Verified by the provider's signature over the raw body, with the workspace's own secret. Each one is applied once.",
+                "parameters": [
+                    {
+                        "name": "gateway",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "key",
+                        "in": "query",
+                        "required": true,
+                        "description": "Which workspace it is for, from `webhook_url`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Taken, or nothing to do",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "received": {
+                                                    "type": "boolean",
+                                                    "description": "Whether it was about a payment here."
+                                                }
+                                            },
+                                            "required": [
+                                                "received"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not provably the provider's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Send it again in a moment",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/workspace-plugins": {
             "get": {
                 "operationId": "get_api_v1_workspace_plugins",
@@ -141788,6 +143334,15 @@
                         "type": "string",
                         "nullable": true,
                         "description": "The provider's reference, or `outside` when it was refunded in the provider's own dashboard."
+                    },
+                    "payment_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Its payment in `/api/payments/intents` (WHIT-1518); null when a plugin took it."
+                    },
+                    "held": {
+                        "type": "boolean",
+                        "description": "Reserved, not taken yet."
                     }
                 },
                 "required": [
@@ -141838,7 +143393,7 @@
                             "not_yet",
                             "none"
                         ],
-                        "description": "`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer's credit; `not_yet`: paid, the visit is still to come; `none`: no deposit to apply (none, kept or refunded)."
+                        "description": "`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer's credit; `not_yet`: the visit is still to come, or the deposit is reserved and not taken yet; `none`: no deposit to apply (none, kept or refunded)."
                     }
                 },
                 "required": [
@@ -171128,6 +172683,134 @@
                     "provider"
                 ]
             },
+            "PaymentAmountRequest": {
+                "type": "object",
+                "properties": {
+                    "amount_minor": {
+                        "nullable": true,
+                        "type": "integer",
+                        "description": "Leave out for all of it. In minor units: JOD 5.000 is 5000."
+                    }
+                }
+            },
+            "PaymentGateway": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "en",
+                            "ar"
+                        ]
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "ready": {
+                        "type": "boolean",
+                        "description": "Set up in its plugin."
+                    },
+                    "deposits": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "now",
+                            "hold",
+                            null
+                        ],
+                        "description": "Takes the booking deposits, or reserves them until the visit."
+                    },
+                    "webhook_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Where the provider sends its notifications. Null when the gateway has its own address for them."
+                    },
+                    "can": {
+                        "type": "object",
+                        "properties": {
+                            "redirect": {
+                                "type": "boolean",
+                                "description": "The customer pays on the provider's page."
+                            },
+                            "push_payment": {
+                                "type": "boolean",
+                                "description": "The customer sends the money from their bank's app."
+                            },
+                            "holds": {
+                                "type": "boolean"
+                            },
+                            "hold_days": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "partial_capture": {
+                                "type": "boolean"
+                            },
+                            "refunds": {
+                                "type": "boolean"
+                            },
+                            "partial_refund": {
+                                "type": "boolean"
+                            },
+                            "currencies": {
+                                "type": "array",
+                                "nullable": true,
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "Null takes any."
+                            }
+                        },
+                        "required": [
+                            "redirect",
+                            "push_payment",
+                            "holds",
+                            "hold_days",
+                            "partial_capture",
+                            "refunds",
+                            "partial_refund",
+                            "currencies"
+                        ]
+                    }
+                },
+                "required": [
+                    "key",
+                    "label",
+                    "enabled",
+                    "ready",
+                    "deposits",
+                    "webhook_url",
+                    "can"
+                ]
+            },
+            "PaymentGatewayUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "deposits": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "now",
+                            "hold",
+                            null
+                        ]
+                    }
+                }
+            },
             "PaymentInstruction": {
                 "type": "object",
                 "properties": {
@@ -171171,6 +172854,379 @@
                     "data"
                 ]
             },
+            "PaymentIntent": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "reference": {
+                        "type": "string",
+                        "description": "Whity's own reference, which the provider has too."
+                    },
+                    "gateway": {
+                        "type": "string"
+                    },
+                    "gateway_label": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "en",
+                            "ar"
+                        ]
+                    },
+                    "gateway_ref": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The provider's reference."
+                    },
+                    "subject_type": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "subject_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "contact_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "customer": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "amount_minor": {
+                        "type": "integer",
+                        "description": "What was asked for. In minor units: JOD 5.000 is 5000."
+                    },
+                    "captured_minor": {
+                        "type": "integer",
+                        "description": "What was taken. In minor units: JOD 5.000 is 5000."
+                    },
+                    "refunded_minor": {
+                        "type": "integer",
+                        "description": "What was given back. In minor units: JOD 5.000 is 5000."
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "capture": {
+                        "type": "string",
+                        "enum": [
+                            "now",
+                            "later"
+                        ]
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "created",
+                            "requires_action",
+                            "authorised",
+                            "captured",
+                            "partly_refunded",
+                            "refunded",
+                            "voided",
+                            "failed",
+                            "expired"
+                        ],
+                        "description": "`requires_action`: the customer hasn't paid. `authorised`: reserved, or promised in cash."
+                    },
+                    "problem": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "amount",
+                            "currency",
+                            "late",
+                            "hold",
+                            "refund",
+                            null
+                        ],
+                        "description": "What a person has to look at: another amount or currency was paid, it came too late, the reservation was lost, or a refund went wrong."
+                    },
+                    "capture_by": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the reservation runs out.",
+                        "nullable": true
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Until when the customer can pay.",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it was asked for."
+                    }
+                },
+                "required": [
+                    "id",
+                    "reference",
+                    "gateway",
+                    "gateway_label",
+                    "gateway_ref",
+                    "subject_type",
+                    "subject_id",
+                    "contact_id",
+                    "customer",
+                    "description",
+                    "amount_minor",
+                    "captured_minor",
+                    "refunded_minor",
+                    "currency",
+                    "capture",
+                    "state",
+                    "problem",
+                    "capture_by",
+                    "expires_at",
+                    "created_at"
+                ]
+            },
+            "PaymentIntentDetail": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PaymentIntent"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "pay_url": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Where the customer pays, while they can."
+                            },
+                            "instructions": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                },
+                                "description": "What the customer needs to pay by themselves."
+                            },
+                            "can": {
+                                "type": "object",
+                                "properties": {
+                                    "capture": {
+                                        "type": "boolean"
+                                    },
+                                    "capture_part": {
+                                        "type": "boolean"
+                                    },
+                                    "void": {
+                                        "type": "boolean"
+                                    },
+                                    "check": {
+                                        "type": "boolean"
+                                    },
+                                    "refund_minor": {
+                                        "type": "integer",
+                                        "description": "What can still be given back. In minor units: JOD 5.000 is 5000."
+                                    },
+                                    "refund_here": {
+                                        "type": "boolean",
+                                        "description": "False: do it at the provider, and record it here."
+                                    },
+                                    "refund_part": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "capture",
+                                    "capture_part",
+                                    "void",
+                                    "check",
+                                    "refund_minor",
+                                    "refund_here",
+                                    "refund_part"
+                                ]
+                            },
+                            "refunds": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "amount_minor": {
+                                            "type": "integer",
+                                            "description": "This refund. In minor units: JOD 5.000 is 5000."
+                                        },
+                                        "reason": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "string",
+                                            "enum": [
+                                                "pending",
+                                                "done",
+                                                "failed"
+                                            ]
+                                        },
+                                        "outside": {
+                                            "type": "boolean",
+                                            "description": "Made at the provider."
+                                        },
+                                        "by": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "gateway_ref": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "created_at": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "When."
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "amount_minor",
+                                        "reason",
+                                        "state",
+                                        "outside",
+                                        "by",
+                                        "gateway_ref",
+                                        "created_at"
+                                    ]
+                                }
+                            },
+                            "events": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string"
+                                        },
+                                        "amount_minor": {
+                                            "type": "integer",
+                                            "nullable": true
+                                        },
+                                        "by": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "from_provider": {
+                                            "type": "boolean"
+                                        },
+                                        "at": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "When."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "amount_minor",
+                                        "by",
+                                        "from_provider",
+                                        "at"
+                                    ]
+                                },
+                                "description": "What happened to it, oldest first."
+                            }
+                        },
+                        "required": [
+                            "pay_url",
+                            "instructions",
+                            "can",
+                            "refunds",
+                            "events"
+                        ]
+                    }
+                ]
+            },
+            "PaymentIntentRequest": {
+                "type": "object",
+                "properties": {
+                    "gateway": {
+                        "type": "string",
+                        "description": "A key from `GET /api/payments/gateways`."
+                    },
+                    "amount_minor": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "What to ask for. In minor units: JOD 5.000 is 5000."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 3
+                    },
+                    "capture": {
+                        "type": "string",
+                        "enum": [
+                            "now",
+                            "later"
+                        ],
+                        "description": "`later` reserves the money; `capture` takes it."
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "What the customer reads."
+                    },
+                    "contact_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "nullable": true,
+                        "description": "The customer's; the contact's when left out."
+                    },
+                    "subject_type": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "nullable": true,
+                        "description": "What it is for in your own words, such as `ticket`."
+                    },
+                    "subject_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "return_url": {
+                        "type": "string",
+                        "maxLength": 2000,
+                        "nullable": true,
+                        "description": "Where the customer comes back to; a page that says thank you when left out."
+                    },
+                    "cancel_url": {
+                        "type": "string",
+                        "maxLength": 2000,
+                        "nullable": true
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Until when they can pay; a week when left out.",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "gateway",
+                    "amount_minor",
+                    "currency"
+                ]
+            },
             "PaymentMethodListResponse": {
                 "type": "object",
                 "properties": {
@@ -171206,6 +173262,44 @@
                 },
                 "required": [
                     "provider"
+                ]
+            },
+            "PaymentRefundRequest": {
+                "type": "object",
+                "properties": {
+                    "request_key": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                        "description": "New for each refund, and the same when you send it again."
+                    },
+                    "amount_minor": {
+                        "nullable": true,
+                        "type": "integer",
+                        "description": "Leave out for all that is left. In minor units: JOD 5.000 is 5000."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true
+                    },
+                    "outside": {
+                        "type": "boolean",
+                        "description": "Only record one made at the provider."
+                    }
+                },
+                "required": [
+                    "request_key"
+                ]
+            },
+            "PaymentRefundSettleRequest": {
+                "type": "object",
+                "properties": {
+                    "happened": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "happened"
                 ]
             },
             "PaymentTransaction": {
@@ -178305,6 +180399,10 @@
                             },
                             "state": {
                                 "$ref": "#/components/schemas/CalendarDepositState"
+                            },
+                            "held": {
+                                "type": "boolean",
+                                "description": "Reserved, not taken yet (WHIT-1518)."
                             }
                         },
                         "required": [

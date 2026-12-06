@@ -32,6 +32,7 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Contribute\WorkspaceEInvoicing;
+use Whity\Sdk\Hooks\Events;
 
 /**
  * Make invoice from a booking (WHIT-1449, design section 39 §9.3, AP.26,
@@ -52,6 +53,7 @@ final class CalendarBookingInvoiceRealEngineTest extends TestCase
     private BookingInvoices $bookingInvoices;
     private Invoices $invoices;
     private Payments $payments;
+    private HookManager $hooks;
     private int $cake;
     private DateTimeImmutable $now;
 
@@ -83,7 +85,7 @@ final class CalendarBookingInvoiceRealEngineTest extends TestCase
         $calendar->replaceHours(1, self::AMRO, array_map(static fn (int $d): array => ['weekday' => $d, 'start_time' => '09:00', 'end_time' => '17:00'], [1, 2, 3, 4, 5, 6, 7]));
 
         $db = new AccountingDb($this->pdo);
-        $hooks = new HookManager();
+        $hooks = $this->hooks = new HookManager();
         $books = new AccountingWorkspace($db, static fn (int $t): string => 'JOD');
         $ledger = new Ledger($db, $books, new Periods($db, $books), new SequenceCounters($this->pdo));
         $invDb = new InventoryDb($this->pdo);
@@ -169,6 +171,26 @@ final class CalendarBookingInvoiceRealEngineTest extends TestCase
         $this->pdo->exec("UPDATE calendar_bookings SET attendance = 'attended' WHERE id = {$id}");
         self::assertSame(BookingInvoices::DEPOSIT_ON_INVOICE, $this->bookingInvoices->make(1, $id, self::AMRO)['deposit']);
         self::assertSame(3125, $this->invoices->get(1, $made['invoice']['id'])['paid_minor']);
+    }
+
+    public function testAReservedDepositIsOnTheInvoiceOnlyOnceItIsTaken(): void
+    {
+        $id = $this->booking();
+        $this->deposit($id, attended: true);
+        $this->pdo->exec("INSERT INTO pay_intents (id, tenant_id, reference, gateway, subject_type, subject_id, amount_minor, currency, capture_mode, state, created_at, updated_at)
+            VALUES (7, 1, 'pi_7', 'fake', 'booking', {$id}, 3125, 'JOD', 'later', 'authorised', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("UPDATE calendar_bookings SET payment_intent_id = 7 WHERE id = {$id}");
+        $made = $this->bookingInvoices->make(1, $id, self::AMRO);
+        $this->invoices->issue(1, $made['invoice']['id'], self::AMRO);
+        self::assertSame(BookingInvoices::DEPOSIT_NOT_YET, $made['deposit']);
+        self::assertSame(0, $this->rows('acc_payments'), 'nothing was taken yet');
+
+        $this->pdo->exec("UPDATE pay_intents SET state = 'captured', captured_minor = 3000 WHERE id = 7");
+        $news = ['tenant_id' => 1, 'payment_id' => 7, 'subject_type' => 'booking', 'subject_id' => $id];
+        $this->hooks->dispatch(Events::PAYMENT_CAPTURED, $news);
+        $this->hooks->dispatch(Events::PAYMENT_CAPTURED, $news);
+        self::assertSame(1, $this->rows('acc_payments'));
+        self::assertSame(3000, $this->invoices->get(1, $made['invoice']['id'])['paid_minor'], 'as much as was taken');
     }
 
     public function testAKeptOrRefundedDepositNeverGoesOnTheInvoice(): void

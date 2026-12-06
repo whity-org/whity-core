@@ -205,6 +205,7 @@ final class CoreToolsets
         'sales'                    => 'core.sales',
         'crm'                      => 'core.crm',
         'accounting'               => 'core.accounting',
+        'payments'                 => 'core.accounting',
         'chat'                     => 'core.chat',
         'taxonomy'                 => 'core.taxonomy',
         'data-types'               => 'core.taxonomy',

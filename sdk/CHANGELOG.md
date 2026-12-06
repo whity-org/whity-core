@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.193
+
+PAYMENT GATEWAYS (design section 45 §7, MK.12): `Contribute\PluginPaymentGatewaysInterface` gives workspaces a way to take their customers' money, one `Payments\PaymentGateway` per provider: ask for a payment, capture now or later, void, refund, read where it is, and verify the provider's notifications. Host service `Payments\GatewayNotifications` for a gateway with an address of its own. Events `payment.authorised`, `payment.captured`, `payment.failed` and `payment.refunded`, each with its `.async` twin. `Testing\PaymentGatewayContractTestCase` checks a gateway and `Testing\FakePaymentGateway` stands in for one. Core: cash, Money › Takings, and booking deposits taken or reserved through the gateway a workspace chose (WHIT-1518).
+
+Purely additive: new types and four events. `PluginBookingPaymentInterface` works as before.
+
 ## 1.192
 
 CONTACT EVENTS (design section 46 §4): `contacts.contact.created` and `contacts.contact.updated`, each with its `.async` twin, when a contact is added or changed by a person, an import, a plugin or a converted lead. Core: outgoing webhooks, which tell other programs about a declared list of events, signed the Standard Webhooks way (WHIT-1505).
