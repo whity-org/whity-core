@@ -343,6 +343,7 @@ final class CoreTables
         // The Whity events each channel posts (WHIT-1504).
         'chat_channel_events' => '402_create_chat_channel_events.php',
         'mcp_workspace_choices' => '414_create_mcp_workspace_choices.php',
+        'acc_invoice_sends' => '415_create_accounting_invoice_sends.php',
         // The threads each person follows, and how far they read them (WHIT-1498).
         'chat_thread_follows' => '396_add_chat_threads_and_unread.php',
         // Who has Whity open now (WHIT-1495).
