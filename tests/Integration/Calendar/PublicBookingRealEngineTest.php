@@ -136,6 +136,7 @@ final class PublicBookingRealEngineTest extends TestCase
             new DatabaseSharedStore($this->pdo),
             new BrandingService($this->settings),
             new BookingVisitor(fn (): ?array => $this->claims, $this->pdo),
+            new \Whity\Core\Calendar\CustomerPrices($this->pdo, static fn (): string => '2026-11-16'),
         );
     }
 
@@ -239,6 +240,30 @@ final class PublicBookingRealEngineTest extends TestCase
         $shown = self::data($this->handler->showBooking(self::request('GET', '/x', [], '198.51.100.1'), ['token' => (string) $made['manage_token']]))['data'];
         self::assertSame('#00792f', $shown['brand']['main_color']);
         self::assertSame('Example Bakery', $shown['brand']['name']);
+    }
+
+    /**
+     * WHIT-1535 (owner, 6 Dec 2026): the page and the booking show prices as
+     * the workspace chose, "plus tax" by default; what is stored stays.
+     */
+    public function testPricesShowPlusTaxOrWithTaxInAsTheWorkspaceChose(): void
+    {
+        $this->pdo->exec("INSERT INTO acc_tax_codes (tenant_id, code, name, direction, rate_bp, category) VALUES (1, 'S16', 'S16', 'output', 1600, 'standard')");
+        $page = fn (): array => self::data($this->handler->page(self::request('GET', '/x'), ['workspace' => 'example-bakery']))['data']['services'][0];
+
+        $plus = $page();
+        // The handler lives for many requests: a change shows on the next one.
+        self::assertSame([12500, 12500, 'plus'], [$plus['price_minor'], $plus['price_shown_minor'], $plus['price_tax']]);
+        self::assertSame([12500, 'plus'], [$plus['staff'][0]['price_shown_minor'], $plus['staff'][0]['price_tax']]);
+
+        $this->settings->setTenant(1, 'accounting.customer_prices', 'include_tax');
+        $included = $page();
+        self::assertSame([12500, 14500, 'included'], [$included['price_minor'], $included['price_shown_minor'], $included['price_tax']]);
+
+        $response = $this->handler->book(self::request('POST', '/x', $this->bookingBody()), ['workspace' => 'example-bakery']);
+        $booking = self::data($response)['data'];
+        self::assertSame([12500, 14500, 'included'], [$booking['price_minor'], $booking['price_shown_minor'], $booking['price_tax']]);
+        self::assertSame(12500, (int) $this->scalar('SELECT price_minor FROM calendar_bookings'), 'display only');
     }
 
     public function testABookingIsMadeConfirmedAndEmailedWithItsLink(): void

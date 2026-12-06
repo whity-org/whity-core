@@ -7191,6 +7191,8 @@ $publicBookingHandler = new \Whity\Api\PublicBookingApiHandler(
         static fn (): ?array => $tokenValidator->validateAccessToken(),
         $db->getPdo(),
     ),
+    // WHIT-1535: prices as each workspace shows them to its customers.
+    new \Whity\Core\Calendar\CustomerPrices($db->getPdo()),
 );
 $router->register('GET',  '/api/public/booking/{workspace}',                       [$publicBookingHandler, 'page'],        null);
 $router->register('GET',  '/api/public/booking/{workspace}/slots',                 [$publicBookingHandler, 'slots'],       null);

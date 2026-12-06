@@ -266,7 +266,7 @@ final class CustomerAreaApiHandler
         return $this->ownBooking($request, $params, false, function (int $tenantId, int $id): Response {
             $booking = $this->booking->bookingOrFail($tenantId, $id);
 
-            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking) + [
+            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId) + [
                 'room_name' => is_string($booking['room_name'] ?? null) ? $booking['room_name'] : null,
                 'can_change' => in_array($booking['status'], \Whity\Core\Calendar\BookingRepository::LIVE, true)
                     && (string) $booking['starts_at'] > Interval::toApi($this->booking->now()),
@@ -306,7 +306,7 @@ final class CustomerAreaApiHandler
                 ?? throw new CalendarRejectedException('Choose a time', 422);
             $booking = $this->booking->moveByCustomer($tenantId, $id, $start);
 
-            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking)]);
+            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId)]);
         });
     }
 
@@ -317,7 +317,7 @@ final class CustomerAreaApiHandler
             $checked = FieldValidator::check(JsonBody::parsed($request), ['reason' => Field::text()->truncate(500)]);
             $booking = $this->booking->cancel($tenantId, $id, 'customer', $checked->value('reason'));
 
-            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking)]);
+            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId)]);
         });
     }
 

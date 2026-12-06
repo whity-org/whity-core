@@ -19840,6 +19840,11 @@ export interface components {
             invoice_route_template_id?: number | null;
             /** @description Days from issue to due on a new invoice, 0 to 365. */
             invoice_payment_terms_days?: number;
+            /**
+             * @description How prices show to customers on the booking page and in the customer area (WHIT-1535): `plus_tax` (the default) before tax with "plus tax", `include_tax` with the tax in. Display only.
+             * @enum {string}
+             */
+            customer_prices?: "plus_tax" | "include_tax";
             /** @description Whether a new invoice's prices include tax. */
             prices_include_tax?: boolean;
         };
@@ -24593,6 +24598,13 @@ export interface components {
             staff_name?: string;
             price_minor?: number | null;
             currency?: string | null;
+            /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+            price_shown_minor?: number | null;
+            /**
+             * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+             * @enum {string|null}
+             */
+            price_tax?: "plus" | "included" | null;
             customer?: {
                 name?: string;
                 email?: string;
@@ -24616,6 +24628,13 @@ export interface components {
             price_minor?: number | null;
             currency?: string | null;
             checked_in?: boolean;
+            /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+            price_shown_minor?: number | null;
+            /**
+             * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+             * @enum {string|null}
+             */
+            price_tax?: "plus" | "included" | null;
         };
         CustomerAreaCancelRequest: {
             /** @description Why, optional. */
@@ -32168,6 +32187,13 @@ export interface components {
             };
             staff_name: string;
             price_minor: number | null;
+            /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+            price_shown_minor?: number | null;
+            /**
+             * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+             * @enum {string|null}
+             */
+            price_tax?: "plus" | "included" | null;
             currency: string;
             customer: {
                 name: string;
@@ -32197,6 +32223,13 @@ export interface components {
                 ends_at: string;
                 duration_minutes: number;
                 price_minor: number | null;
+                /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+                price_shown_minor?: number | null;
+                /**
+                 * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+                 * @enum {string|null}
+                 */
+                price_tax?: "plus" | "included" | null;
             }[];
             /** @description The deposit and what happened to it (WHIT-1445); null for none. */
             deposit?: {
@@ -32238,6 +32271,13 @@ export interface components {
                 description?: components["schemas"]["LocalizedLabel"];
                 duration_minutes: number;
                 price_minor: number | null;
+                /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+                price_shown_minor?: number | null;
+                /**
+                 * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+                 * @enum {string|null}
+                 */
+                price_tax?: "plus" | "included" | null;
                 currency: string;
                 staff_profile_ids: number[];
                 /** @description Each person's own length and price (WHIT-1440): theirs, or the service's. */
@@ -32245,6 +32285,13 @@ export interface components {
                     profile_id: number;
                     duration_minutes: number;
                     price_minor: number | null;
+                    /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+                    price_shown_minor?: number | null;
+                    /**
+                     * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+                     * @enum {string|null}
+                     */
+                    price_tax?: "plus" | "included" | null;
                     /** @description The deposit with this person, in minor units, from their price; null for none (WHIT-1445). */
                     deposit_minor?: number | null;
                 }[];

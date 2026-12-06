@@ -1076,6 +1076,11 @@ final class SettingsRegistry
     public const ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID = 'accounting.invoice_route_template_id';
     public const ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS = 'accounting.invoice_payment_terms_days';
     public const ACCOUNTING_PRICES_INCLUDE_TAX = 'accounting.prices_include_tax';
+    //   - customer_prices (WHIT-1535, owner 6 Dec 2026): how prices SHOW to
+    //     customers on the booking page and in the customer area: `plus_tax`
+    //     ("$28.00 plus tax") or `include_tax` ($32.48). Display only; what is
+    //     stored and how invoices work out tax don't change.
+    public const ACCOUNTING_CUSTOMER_PRICES = 'accounting.customer_prices';
     //   - bill_route_template_id: the route a supplier bill travels before it
     //     is posted (WHIT-1318 A3a); 0 means none.
     public const ACCOUNTING_BILL_ROUTE_TEMPLATE_ID = 'accounting.bill_route_template_id';
@@ -1151,6 +1156,7 @@ final class SettingsRegistry
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID,
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS,
         self::ACCOUNTING_PRICES_INCLUDE_TAX,
+        self::ACCOUNTING_CUSTOMER_PRICES,
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
         self::FEED_ENABLED,
         self::CUSTOMER_AREA_ENABLED,
@@ -1402,6 +1408,7 @@ final class SettingsRegistry
      * @var array<string, list<string>>
      */
     private const ENUM_OPTIONS = [
+        self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
         self::SIGNUP_MODE => ['off', 'approval', 'open'],
         self::MAIL_TRANSPORT => ['none', 'log', 'smtp'],
         self::MAIL_SMTP_ENCRYPTION => ['none', 'tls', 'ssl'],
@@ -1743,6 +1750,7 @@ final class SettingsRegistry
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID => '0',
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => '0',
         self::ACCOUNTING_PRICES_INCLUDE_TAX => 'false',
+        self::ACCOUNTING_CUSTOMER_PRICES => 'plus_tax',
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID => '0',
         self::FEED_ENABLED => 'true',
         self::CUSTOMER_AREA_ENABLED => 'true',
@@ -2306,6 +2314,7 @@ final class SettingsRegistry
                 : $key . ' must be a route template id, or 0 for none.',
             self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => self::validateWholeNumberBetween($value, $key, 0, 365),
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
+            self::ACCOUNTING_CUSTOMER_PRICES => self::validateEnum($key, $value),
             self::FEED_ENABLED => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_ENABLED => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),

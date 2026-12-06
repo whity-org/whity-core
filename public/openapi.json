@@ -136461,6 +136461,14 @@
                         "type": "integer",
                         "description": "Days from issue to due on a new invoice, 0 to 365."
                     },
+                    "customer_prices": {
+                        "type": "string",
+                        "enum": [
+                            "plus_tax",
+                            "include_tax"
+                        ],
+                        "description": "How prices show to customers on the booking page and in the customer area (WHIT-1535): `plus_tax` (the default) before tax with \"plus tax\", `include_tax` with the tax in. Display only."
+                    },
                     "prices_include_tax": {
                         "type": "boolean",
                         "description": "Whether a new invoice's prices include tax."
@@ -152275,6 +152283,21 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "price_shown_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                    },
+                    "price_tax": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "plus",
+                            "included",
+                            null
+                        ],
+                        "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
+                    },
                     "customer": {
                         "type": "object",
                         "properties": {
@@ -152350,6 +152373,21 @@
                     },
                     "checked_in": {
                         "type": "boolean"
+                    },
+                    "price_shown_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                    },
+                    "price_tax": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "plus",
+                            "included",
+                            null
+                        ],
+                        "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
                     }
                 },
                 "required": [
@@ -178144,6 +178182,21 @@
                         "type": "integer",
                         "nullable": true
                     },
+                    "price_shown_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                    },
+                    "price_tax": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "plus",
+                            "included",
+                            null
+                        ],
+                        "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
+                    },
                     "currency": {
                         "type": "string"
                     },
@@ -178236,6 +178289,21 @@
                                 "price_minor": {
                                     "type": "integer",
                                     "nullable": true
+                                },
+                                "price_shown_minor": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                                },
+                                "price_tax": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "enum": [
+                                        "plus",
+                                        "included",
+                                        null
+                                    ],
+                                    "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
                                 }
                             },
                             "required": [
@@ -178393,6 +178461,21 @@
                                     "type": "integer",
                                     "nullable": true
                                 },
+                                "price_shown_minor": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                                },
+                                "price_tax": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "enum": [
+                                        "plus",
+                                        "included",
+                                        null
+                                    ],
+                                    "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
+                                },
                                 "currency": {
                                     "type": "string"
                                 },
@@ -178417,6 +178500,21 @@
                                             "price_minor": {
                                                 "type": "integer",
                                                 "nullable": true
+                                            },
+                                            "price_shown_minor": {
+                                                "type": "integer",
+                                                "nullable": true,
+                                                "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                                            },
+                                            "price_tax": {
+                                                "type": "string",
+                                                "nullable": true,
+                                                "enum": [
+                                                    "plus",
+                                                    "included",
+                                                    null
+                                                ],
+                                                "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
                                             },
                                             "deposit_minor": {
                                                 "type": "integer",
