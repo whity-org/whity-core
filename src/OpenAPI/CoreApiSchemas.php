@@ -13341,6 +13341,14 @@ final class CoreApiSchemas
                     'properties' => ['url' => self::str(), 'label' => self::str()],
                     'required' => ['url', 'label'],
                 ],
+                // The operator's credit beside "Built on Whity".
+                'credit' => [
+                    'type' => 'object',
+                    'nullable' => true,
+                    'description' => 'The operator credit shown beside "Built on Whity" on public pages, such as "Enabled by Example Partner" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text.',
+                    'properties' => ['label' => self::str(), 'url' => self::str(true)],
+                    'required' => ['label', 'url'],
+                ],
             ], ['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable']),
             // GET /api/branding — the standard data envelope around Branding.
             'BrandingResponse' => self::dataEnvelope(SchemaBuilder::ref('Branding')),

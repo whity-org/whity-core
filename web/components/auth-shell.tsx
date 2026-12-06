@@ -18,6 +18,7 @@ import { Mark } from '@whity/ui/mark';
 import { Lockup } from '@whity/ui/lockup';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
+import { OperatorCreditLine } from '@/components/operator-credit';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
 import { useBranding } from '@/lib/branding-context';
 import type { Branding } from '@/lib/branding';
@@ -89,9 +90,10 @@ export function AuthShell({
             </div>
           </div>
           {/* WHIT-932: the workspace's plan may remove the credit. */}
-          {partner && branding.builtOnWhity ? (
-            <footer className="flex justify-center">
-              <BuiltOnWhity label={t('join.builtOn', 'Built on Whity')} />
+          {partner && (branding.builtOnWhity || branding.credit) ? (
+            <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+              {branding.builtOnWhity ? <BuiltOnWhity label={t('join.builtOn', 'Built on Whity')} /> : null}
+              <OperatorCreditLine credit={branding.credit} />
             </footer>
           ) : null}
         </main>
