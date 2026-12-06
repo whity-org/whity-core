@@ -310,6 +310,10 @@
     "en": "Show an invoice",
     "ar": "عرض فاتورة"
   },
+  "get_api_accounting_invoices_id_sends": {
+    "en": "See who an invoice was sent to",
+    "ar": "عرض من أُرسلت إليه الفاتورة"
+  },
   "get_api_accounting_journals": {
     "en": "List the journals",
     "ar": "عرض دفاتر اليومية"
@@ -1702,6 +1706,14 @@
   "post_api_accounting_invoices_id_issue": {
     "en": "Issue an invoice",
     "ar": "إصدار فاتورة"
+  },
+  "post_api_accounting_invoices_id_print": {
+    "en": "Print an invoice",
+    "ar": "طباعة فاتورة"
+  },
+  "post_api_accounting_invoices_id_send": {
+    "en": "Send an invoice by email",
+    "ar": "إرسال فاتورة بالبريد الإلكتروني"
   },
   "post_api_accounting_manual_entries": {
     "en": "Draft a journal entry",

@@ -172,7 +172,7 @@ final class AccountingInvoicePapersApiHandler
         } catch (AccountingRejectedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
-            error_log('[AccountingInvoicePapersApiHandler] ' . $area . ' failed: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[AccountingInvoicePapersApiHandler] ' . $area . ' failed', $e);
 
             return Response::error('Something went wrong with the invoice. Try again.', 500);
         }

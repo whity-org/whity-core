@@ -148,7 +148,7 @@ final class InvoiceDocuments
                     return $printed['pdf'] + ['number' => $number];
                 }
             } catch (\Throwable $e) {
-                error_log('[InvoiceDocuments] a new copy of invoice ' . $invoiceId . ' for its customer could not be made: ' . $e->getMessage());
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[InvoiceDocuments] a new copy of invoice ' . $invoiceId . ' for its customer could not be made', $e);
             }
         }
         $kept = $this->kept($tenantId, $invoiceId);
