@@ -31,6 +31,26 @@
     "en": "Remove time off or extra hours",
     "ar": "حذف إجازة أو ساعات إضافية"
   },
+  "delete_api_catalogue_addon_groups_id": {
+    "en": "Delete a group of add-ons",
+    "ar": "حذف مجموعة إضافات"
+  },
+  "delete_api_catalogue_categories_id": {
+    "en": "Delete a section",
+    "ar": "حذف قسم"
+  },
+  "delete_api_catalogue_listings_id": {
+    "en": "Take something off the menu for good",
+    "ar": "إزالة صنف من القائمة نهائيًا"
+  },
+  "delete_api_catalogue_listings_id_photos_photo_id": {
+    "en": "Remove a photo from the menu",
+    "ar": "إزالة صورة من القائمة"
+  },
+  "delete_api_catalogue_promotions_id": {
+    "en": "Remove a coupon or offer",
+    "ar": "حذف قسيمة أو عرض"
+  },
   "delete_api_convening_bodies_id": {
     "en": "Delete a body that holds meetings",
     "ar": "حذف هيئة"
@@ -530,6 +550,70 @@
   "get_api_calendar_today": {
     "en": "Today at a glance",
     "ar": "نظرة على اليوم"
+  },
+  "get_api_catalogue_addon_groups": {
+    "en": "List the add-ons",
+    "ar": "عرض الإضافات على الأصناف"
+  },
+  "get_api_catalogue_categories": {
+    "en": "List the menu’s sections",
+    "ar": "عرض أقسام القائمة"
+  },
+  "get_api_catalogue_listings": {
+    "en": "List what is sold",
+    "ar": "عرض ما يُباع"
+  },
+  "get_api_catalogue_listings_id": {
+    "en": "Get something on the menu",
+    "ar": "عرض صنف من القائمة"
+  },
+  "get_api_catalogue_listings_id_history": {
+    "en": "Show what happened to something on the menu",
+    "ar": "عرض سجل صنف في القائمة"
+  },
+  "get_api_catalogue_photos_id": {
+    "en": "Get a photo from the menu",
+    "ar": "عرض صورة من القائمة"
+  },
+  "get_api_catalogue_promotions": {
+    "en": "List coupons and offers on the menu",
+    "ar": "عرض القسائم والعروض على القائمة"
+  },
+  "get_api_catalogue_promotions_id": {
+    "en": "Get a coupon or offer",
+    "ar": "عرض قسيمة أو عرض"
+  },
+  "get_api_catalogue_settings": {
+    "en": "Show the menu’s settings",
+    "ar": "عرض إعدادات القائمة"
+  },
+  "get_api_opening_hours_type_id": {
+    "en": "Show opening hours",
+    "ar": "عرض أوقات العمل"
+  },
+  "patch_api_catalogue_addon_groups_id": {
+    "en": "Change a group of add-ons",
+    "ar": "تعديل مجموعة إضافات"
+  },
+  "patch_api_catalogue_categories_id": {
+    "en": "Rename or move a section",
+    "ar": "إعادة تسمية قسم أو نقله"
+  },
+  "patch_api_catalogue_listings_id": {
+    "en": "Change something on the menu",
+    "ar": "تعديل صنف في القائمة"
+  },
+  "patch_api_catalogue_listings_id_photos_photo_id": {
+    "en": "Describe or move a photo",
+    "ar": "وصف صورة أو نقلها"
+  },
+  "patch_api_catalogue_promotions_id": {
+    "en": "Change a coupon or offer",
+    "ar": "تعديل قسيمة أو عرض"
+  },
+  "patch_api_catalogue_settings": {
+    "en": "Put the menu online or take it down",
+    "ar": "نشر القائمة على الإنترنت أو إيقافها"
   },
   "post_api_calendar_bookings_id_attendance": {
     "en": "Mark whether the customer came",
@@ -1093,6 +1177,18 @@
   "get_api_password_resets_pending": {
     "en": "List password reset requests waiting for approval",
     "ar": "عرض طلبات إعادة تعيين كلمة المرور المعلقة"
+  },
+  "get_api_payments_gateways": {
+    "en": "List the ways to pay",
+    "ar": "عرض طرق الدفع"
+  },
+  "get_api_payments_intents": {
+    "en": "List what customers paid",
+    "ar": "عرض مقبوضات العملاء"
+  },
+  "get_api_payments_intents_id": {
+    "en": "Get a customer's payment and what happened to it",
+    "ar": "عرض دفعة عميل وما حدث لها"
   },
   "get_api_permissions": {
     "en": "List all available permissions",
@@ -1873,6 +1969,30 @@
   "post_api_calendar_time_off": {
     "en": "Add time off or extra hours",
     "ar": "إضافة إجازة أو ساعات إضافية"
+  },
+  "post_api_catalogue_addon_groups": {
+    "en": "Add a group of add-ons",
+    "ar": "إنشاء مجموعة إضافات"
+  },
+  "post_api_catalogue_categories": {
+    "en": "Add a section to the menu",
+    "ar": "إضافة قسم إلى القائمة"
+  },
+  "post_api_catalogue_listings": {
+    "en": "Add something to the menu",
+    "ar": "إضافة صنف إلى القائمة"
+  },
+  "post_api_catalogue_listings_id_photos": {
+    "en": "Add a photo to the menu",
+    "ar": "إضافة صورة إلى القائمة"
+  },
+  "post_api_catalogue_listings_id_status": {
+    "en": "Put on sale, mark sold out or hide",
+    "ar": "عرض للبيع أو نفاد الكمية أو إخفاء"
+  },
+  "post_api_catalogue_promotions": {
+    "en": "Make a coupon or an offer",
+    "ar": "إنشاء قسيمة أو عرض"
   },
   "post_api_chat_chats_id_messages": {
     "en": "Write in a team chat",
@@ -2667,6 +2787,10 @@
   "put_api_notification_settings_channel_credentials": {
     "en": "Set or clear the sign-in details of a notification channel",
     "ar": "ضبط بيانات دخول قناة إشعارات أو مسحها"
+  },
+  "put_api_opening_hours_type_id": {
+    "en": "Set opening hours",
+    "ar": "تحديد أوقات العمل"
   },
   "put_api_plans_id_entitlements": {
     "en": "Set what a plan includes",
@@ -3627,5 +3751,61 @@
   "get_api_platform_membership": {
     "en": "Get the platform this workspace sells on",
     "ar": "عرض المنصة التي تبيع عليها مساحة العمل هذه"
+  },
+  "get_api_loyalty_programs": {
+    "en": "List loyalty programmes",
+    "ar": "عرض برامج الولاء"
+  },
+  "post_api_loyalty_programs": {
+    "en": "Make a loyalty programme",
+    "ar": "إنشاء برنامج ولاء"
+  },
+  "get_api_loyalty_programs_id": {
+    "en": "Get a loyalty programme",
+    "ar": "عرض برنامج ولاء"
+  },
+  "patch_api_loyalty_programs_id": {
+    "en": "Change a loyalty programme",
+    "ar": "تعديل برنامج ولاء"
+  },
+  "post_api_loyalty_programs_id_rewards": {
+    "en": "Add a loyalty reward",
+    "ar": "إضافة مكافأة ولاء"
+  },
+  "patch_api_loyalty_rewards_id": {
+    "en": "Change or remove a loyalty reward",
+    "ar": "تعديل مكافأة ولاء أو إزالتها"
+  },
+  "get_api_loyalty_members": {
+    "en": "List who collects stamps or points",
+    "ar": "عرض من يجمعون الأختام أو النقاط"
+  },
+  "get_api_loyalty_members_id": {
+    "en": "Get what a customer collected",
+    "ar": "عرض ما جمعه عميل"
+  },
+  "get_api_loyalty_members_id_entries": {
+    "en": "List a customer's loyalty entries",
+    "ar": "عرض حركات الولاء لعميل"
+  },
+  "post_api_loyalty_members_id_adjust": {
+    "en": "Correct a customer's loyalty balance",
+    "ar": "تصحيح رصيد الولاء لعميل"
+  },
+  "get_api_loyalty_contacts_id": {
+    "en": "Get what a customer has in every loyalty programme",
+    "ar": "عرض ما لدى عميل في كل برامج الولاء"
+  },
+  "post_api_loyalty_earn": {
+    "en": "Add stamps or points",
+    "ar": "إضافة أختام أو نقاط"
+  },
+  "post_api_loyalty_redeem": {
+    "en": "Hand over a loyalty reward",
+    "ar": "تسليم مكافأة ولاء"
+  },
+  "post_api_loyalty_entries_id_reverse": {
+    "en": "Undo a loyalty entry",
+    "ar": "التراجع عن حركة ولاء"
   }
 }

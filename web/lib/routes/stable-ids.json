@@ -8,6 +8,7 @@
     "time": "/time",
     "contacts": "/contacts",
     "inventory": "/inventory",
+    "catalogue": "/catalogue",
     "sales": "/sales",
     "money": "/money",
     "platform": "/platform",

@@ -35,9 +35,13 @@ use Whity\Mcp\Auth\McpScope;
  * once with the same provider, and from then on their token resolves.
  *
  * Which workspace: the tenant claim (`tenant_id` unless configured) when the
- * token carries one, else the profile's only active membership, else refused.
- * Either way an ACTIVE membership is required, so suspension takes effect
- * immediately. The system tenant (id 0) is never reachable this way: its
+ * token carries one, else the profile's only active membership. A token that
+ * names none, held by a person with several workspaces, covers all of them
+ * (WHIT-1532, "One connection, all workspaces"): it acts in the workspace the
+ * person last chose for that app with the choose_workspace tool, and until
+ * they choose, only the workspace tools work ({@see WorkspaceChoices},
+ * {@see \Whity\Mcp\Tools\WorkspaceTools}). Either way an ACTIVE membership
+ * is required, checked on every call, so suspension takes effect immediately. The system tenant (id 0) is never reachable this way: its
  * authority needs no membership row, so an outside server naming it would
  * otherwise grant cross-tenant power to any linked account.
  *
@@ -85,6 +89,9 @@ final class OAuthAccessTokenVerifier
         private readonly PDO $db,
         ?string $jwksUri = null,
         private readonly string $tenantClaim = self::DEFAULT_TENANT_CLAIM,
+        // WHIT-1532: null keeps the old refusal of a token that names no
+        // workspace for a person with several.
+        private readonly ?WorkspaceChoices $choices = null,
     ) {
         $this->jwt = new IssuerJwtVerifier($issuer, $http, $jwks, $jwksUri);
     }
@@ -93,7 +100,7 @@ final class OAuthAccessTokenVerifier
      * Built when {@see ProtectedResource} is on, from MCP_OAUTH_JWKS_URI
      * (optional; discovered otherwise) and MCP_OAUTH_TENANT_CLAIM.
      */
-    public static function fromEnv(ProtectedResource $resource, HttpClient $http, JwksProvider $jwks, PDO $db): ?self
+    public static function fromEnv(ProtectedResource $resource, HttpClient $http, JwksProvider $jwks, PDO $db, ?WorkspaceChoices $choices = null): ?self
     {
         if (!$resource->enabled()) {
             return null;
@@ -108,6 +115,7 @@ final class OAuthAccessTokenVerifier
             $db,
             $jwksUri,
             $claim ?? self::DEFAULT_TENANT_CLAIM,
+            $choices,
         );
     }
 
@@ -146,7 +154,10 @@ final class OAuthAccessTokenVerifier
             );
         }
         $profileId = (int) $link['profile_id'];
-        $tenantId  = $this->tenantFor($profileId, $claims);
+        // WHIT-1532: a workspace agent's own resource stays in one workspace.
+        $agentSplit = $split !== null && str_starts_with($split, self::AGENT_RESOURCE_PREFIX);
+        [$tenantId, $allWorkspaces, $chosen] = $this->tenantFor($profileId, $claims, !$agentSplit);
+        $clientKey = $allWorkspaces ? WorkspaceChoices::clientKeyOf($claims) : null;
 
         $guard = new ActiveTenantMembershipGuard($this->db);
         if (!$guard->allows(['profile_id' => $profileId, 'active_tenant_id' => $tenantId])) {
@@ -158,7 +169,7 @@ final class OAuthAccessTokenVerifier
         // WHIT-819: a token for /mcp/agents/<slug> acts as that workspace agent
         // for the person, under their grant, whichever client holds it. No
         // assignment is a 403 with what to do: signing in again wouldn't help.
-        if ($split !== null && str_starts_with($split, self::AGENT_RESOURCE_PREFIX)) {
+        if ($agentSplit) {
             $assignments = new AgentAssignmentRepository($this->db);
             $slug        = substr($split, strlen(self::AGENT_RESOURCE_PREFIX));
             $active      = $assignments->activeScopeBySlug($slug, $tenantId, $profileId);
@@ -198,6 +209,9 @@ final class OAuthAccessTokenVerifier
                 // `client_name` for agent clients), else the client id.
                 agentName: is_string($claims['client_name'] ?? null) && $claims['client_name'] !== '' ? $claims['client_name'] : self::clientOf($claims),
                 subject: $subject,
+                allWorkspaces: $allWorkspaces,
+                workspaceChosen: $chosen,
+                clientKey: $clientKey,
             );
         }
 
@@ -212,6 +226,9 @@ final class OAuthAccessTokenVerifier
             // A stable per-token handle for notification bookkeeping. Prefixed so
             // it can never collide with an MCP token's jti.
             jti: 'oauth:' . (is_string($jti) && $jti !== '' ? $jti : substr(hash('sha256', $token), 0, 32)),
+            allWorkspaces: $allWorkspaces,
+            workspaceChosen: $chosen,
+            clientKey: $clientKey,
         );
     }
 
@@ -266,12 +283,14 @@ final class OAuthAccessTokenVerifier
     }
 
     /**
-     * The workspace the token acts in.
+     * The workspace the token acts in: [tenant id, covers all the person's
+     * workspaces, the person has chosen one].
      *
      * @param array<string, mixed> $claims
+     * @return array{0: int, 1: bool, 2: bool}
      * @throws OAuthTokenRefusedException
      */
-    private function tenantFor(int $profileId, array $claims): int
+    private function tenantFor(int $profileId, array $claims, bool $allowAll): array
     {
         if (array_key_exists($this->tenantClaim, $claims)) {
             $value = $claims[$this->tenantClaim];
@@ -282,7 +301,7 @@ final class OAuthAccessTokenVerifier
                     $this->tenantClaim,
                 ));
             }
-            return $tenantId;
+            return [$tenantId, false, true];
         }
 
         // Resolves which tenant a signed-in profile acts in, so there is no tenant yet to scope by; the result is re-checked by ActiveTenantMembershipGuard
@@ -293,15 +312,28 @@ final class OAuthAccessTokenVerifier
         $tenants = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
         if (count($tenants) === 1) {
-            return (int) $tenants[0];
+            return [(int) $tenants[0], false, true];
         }
         if ($tenants === []) {
             throw new OAuthTokenRefusedException('This account is not an active member of any workspace.');
         }
-        throw new OAuthTokenRefusedException(sprintf(
-            'This account belongs to several workspaces and the token does not say which. The sign-in server must add a "%s" claim.',
-            $this->tenantClaim,
-        ));
+        if ($this->choices === null || !$allowAll) {
+            throw new OAuthTokenRefusedException(sprintf(
+                'This account belongs to several workspaces and the token does not say which. The sign-in server must add a "%s" claim.',
+                $this->tenantClaim,
+            ));
+        }
+
+        // WHIT-1532: all the person's workspaces. Their last choice for this
+        // app when they may still work there; else the first they may, held
+        // only until they choose.
+        $available = $this->choices->available($profileId);
+        if ($available === []) {
+            throw new OAuthTokenRefusedException('AI apps are turned off in all of your workspaces. Ask an admin to turn them on in one of them.');
+        }
+        $chosen = $this->choices->current($profileId, WorkspaceChoices::clientKeyOf($claims), $available);
+
+        return $chosen !== null ? [$chosen, true, true] : [$available[0]['id'], true, false];
     }
 
     /**

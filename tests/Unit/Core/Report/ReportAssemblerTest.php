@@ -208,6 +208,20 @@ final class ReportAssemblerTest extends TestCase
         self::assertSame('ar', $payload['lang']);
     }
 
+    public function testAPhoneNumberKeepsItsPlusInFrontInArabic(): void
+    {
+        $payload = $this->assembler->build(
+            'العملاء',
+            [ReportColumn::text('mobile', 'الجوال'), ReportColumn::text('name', 'الاسم')],
+            [['mobile' => '+962791112223', 'name' => '+ Emad']],
+            1,
+            'ar',
+            true,
+        )->toPayload();
+
+        self::assertSame([["\u{2066}+962791112223\u{2069}", '+ Emad']], $this->tableIn($payload)['rows']);
+    }
+
     public function testCaptionsTheTableSoItReachesTheGeneratedListOfTables(): void
     {
         // The renderer only lists CAPTIONED tables. An uncaptioned report table

@@ -2,7 +2,7 @@
 
 One workspace can run a **platform** that other workspaces sell on (design section 45, WHIT-1519). The workspace that runs it is its **owner**; the ones that sell on it are its **vendors**. A vendor keeps its own workspace, stock, money and customers. This page is how the platform and its vendors work, for operators and for whoever calls the API.
 
-Related: [TENANT_ISOLATION](TENANT_ISOLATION.md) · [PERMISSION_SYSTEM](PERMISSION_SYSTEM.md) · [HOOK_SYSTEM](HOOK_SYSTEM.md) · [Plugin-Development](Plugin-Development.md) (Step 12m)
+Related: [TENANT_ISOLATION](TENANT_ISOLATION.md) · [PERMISSION_SYSTEM](PERMISSION_SYSTEM.md) · [HOOK_SYSTEM](HOOK_SYSTEM.md) · [Plugin-Development](Plugin-Development.md) (Step 12p)
 
 ## The rules that hold everywhere
 
