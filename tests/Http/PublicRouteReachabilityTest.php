@@ -43,6 +43,7 @@ final class PublicRouteReachabilityTest extends TestCase
     {
         yield 'a bank posting a settlement callback' => ['/api/v1/payments/webhook/cliq'];
         yield 'any payment provider, by name' => ['/api/v1/payments/webhook/anything'];
+        yield 'a provider telling a workspace about a customer\'s payment' => ['/api/v1/webhooks/payments/whity-pay'];
         yield 'a citizen verifying a printed document' => ['/api/v1/document-verifications/sometoken'];
         yield 'a browser fetching the UI language before login' => ['/api/v1/translations/ar/admin'];
         yield 'a student redeeming an activation code' => ['/api/v1/public/licensing/redeem'];
@@ -99,6 +100,8 @@ final class PublicRouteReachabilityTest extends TestCase
     public static function pathsThatMustStayPrivate(): iterable
     {
         yield 'anything deeper than the provider name' => ['/api/v1/payments/webhook/cliq/replay'];
+        yield 'anything deeper than the gateway' => ['/api/v1/webhooks/payments/whity-pay/replay'];
+        yield 'a workspace\'s payments' => ['/api/v1/payments/intents'];
         yield 'the payments root' => ['/api/v1/payments'];
         yield 'a sibling under payments' => ['/api/v1/payments/methods'];
         yield 'anything deeper under public licensing' => ['/api/v1/public/licensing/redeem/replay'];

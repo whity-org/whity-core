@@ -104,8 +104,29 @@ final class CustomerAreaApiHandler
         private readonly ?\Whity\Auth\JwtParser $jwt = null,
         private readonly ?ProposalAnswers $proposals = null,
         private readonly ?LoyaltyAccounts $loyalty = null,
+        /** @var (\Closure(int): string)|null the language a profile reads, `en` when absent (WHIT-1526) */
+        private readonly ?\Closure $languageOf = null,
         private readonly ?LoyaltyWallets $wallets = null,
     ) {
+    }
+
+    /**
+     * A plugin screen's blocks in the reader's language (WHIT-1526): a plugin may
+     * write its text as {en, ar}, and the block renderer draws plain strings only.
+     * Read from the customer's own profile: these paths skip tenant isolation, so
+     * the request's language was never set to theirs.
+     *
+     * @param array<string, mixed> $screen
+     * @return list<array<string, mixed>>
+     */
+    private function blocksOf(array $screen, int $profileId): array
+    {
+        $language = $this->languageOf !== null ? ($this->languageOf)($profileId) : 'en';
+
+        return array_values(array_map(
+            static fn (array $block): array => \Whity\Sdk\Frontend\Blocks\BlockText::resolve($block, $language),
+            $screen['blocks'] ?? [],
+        ));
     }
 
     // ---- The area itself ----
@@ -214,10 +235,10 @@ final class CustomerAreaApiHandler
                 $latest = ['id' => (int) $c['id'], 'last_message_at' => (string) $c['last_message_at'], 'message' => $last];
             }
 
-            $cards = array_map(static fn (array $sc): array => [
+            $cards = array_map(fn (array $sc): array => [
                 'id' => $sc['id'],
                 'label' => $sc['label'],
-                'blocks' => $sc['blocks'] ?? [],
+                'blocks' => $this->blocksOf($sc, $me['profile_id']),
                 'api_paths' => \Whity\Core\Plugin\PluginCustomerRoutes::pathsOf((string) $sc['namespace']),
             ], $this->visibleScreens($tenantId, $me['profile_id'], 'home'));
 
@@ -687,7 +708,7 @@ final class CustomerAreaApiHandler
                 'api_paths' => \Whity\Core\Plugin\PluginCustomerRoutes::pathsOf((string) $screen['namespace']),
             ];
             if ($screen['screen'] === 'blocks') {
-                $out['blocks'] = $screen['blocks'] ?? [];
+                $out['blocks'] = $this->blocksOf($screen, $me['profile_id']);
             } else {
                 $out['embed'] = $screen['embed'] ?? [];
             }

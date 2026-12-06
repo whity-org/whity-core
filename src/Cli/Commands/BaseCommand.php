@@ -729,6 +729,8 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         $pluginLoader->setKillSwitch(static fn (string $name): bool => $killList->isKilled($name));
         $pluginLoader->setDocumentRegistries($templateSlotRegistry, $documentFieldRegistry, $documentBlockRegistry);
         $pluginLoader->load();
+        // WHIT-1519: `tenant delete` ends what the workspace pays platforms, as the app does.
+        \Whity\Core\Platform\VendorBilling::outsideTheApp($db->getPdo(), $pluginLoader->getPlugins(...))->subscribe($hookManager);
 
 
         // Register API handlers (copied from public/index.php)

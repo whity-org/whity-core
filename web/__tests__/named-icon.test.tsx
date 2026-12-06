@@ -5,6 +5,7 @@
 import React from 'react';
 import { render, waitFor } from '@testing-library/react';
 import { IconFile, IconUsers } from '@tabler/icons-react';
+import { Icon, type IconName } from '@whity/ui/icon';
 import { ICONS } from '@whity/ui/icon-map';
 import { curatedIcon, namedIcon, tablerComponentName } from '@/lib/named-icon';
 
@@ -16,6 +17,15 @@ jest.mock(
   () => ({ __esModule: true, default: jest.requireActual('@tabler/icons-react').IconUfo }),
   { virtual: true },
 );
+
+describe('Icon', () => {
+  it('draws the plugin icon for a name outside the set, instead of failing (WHIT-1526)', () => {
+    for (const name of ['graduation-hat', 'constructor', '']) {
+      const { container } = render(<Icon name={name as IconName} />);
+      expect(container.querySelector('svg')).toHaveClass('tabler-icon-puzzle');
+    }
+  });
+});
 
 describe('namedIcon', () => {
   it('normalises kebab, snake and Pascal names to the Tabler export name', () => {

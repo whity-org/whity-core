@@ -55,6 +55,9 @@ final class PluginJobs
      * @param (\Closure(string): bool)|null $killSwitch
      *                                      Which plugins a signed revocation list
      *                                      killed, so their code is never loaded (WHIT-1338).
+     * @param \Whity\Core\Settings\PluginSettingsRegistry|null $pluginSettings
+     *                                      Where the plugins' declared settings go, so a
+     *                                      job can read its own plugin's (WHIT-1526).
      * @param \Whity\Core\Loyalty\WalletIssuers|null $walletIssuers
      *                                      The worker's, so a plugin's issuer can update
      *                                      customers' loyalty cards (WHIT-1525).
@@ -69,6 +72,7 @@ final class PluginJobs
         ?array $documentRegistries = null,
         ?\Whity\Core\Messaging\MessageChannelRegistry $messageChannels = null,
         ?\Closure $killSwitch = null,
+        ?\Whity\Core\Settings\PluginSettingsRegistry $pluginSettings = null,
         ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null,
     ): ?PluginLoader {
         $pluginDir ??= dirname(__DIR__, 3) . '/plugins';
@@ -88,7 +92,7 @@ final class PluginJobs
                 null,
                 null,
                 null,
-                null,
+                $pluginSettings,
                 $auditLogger
             );
             if ($documentRegistries !== null) {

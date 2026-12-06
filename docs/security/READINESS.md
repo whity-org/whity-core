@@ -299,6 +299,7 @@ Every request first passes the pre-auth limiter: platform 100000/min and per IP 
 | POST /public/messages/inbound/{channel}/{ws} | Yes (120/min/IP) | `src/Api/InboundMessagesApiHandler.php:47` |
 | POST /public/licensing/redeem | Yes (30/h/IP) | `src/Api/LicensingApiHandler.php:358` |
 | POST /payments/webhook/{provider}, /billing/webhook, /billing/provider-webhook | No (global only). Signatures are verified. | `src/Api/ExternalBillingApiHandler.php:333`, `:655`; `src/Api/PaymentWebhookApiHandler.php` |
+| POST /webhooks/payments/{gateway} | No (global only). The gateway verifies the signature over the raw body; each notification is applied once (WHIT-1518). | `src/Api/PaymentNotificationsApiHandler.php` |
 | GET /billing/checkout-page | No (global only) | `public/index.php:3439` |
 | GET /public/plans, /branding, /branding/asset/..., /languages, /translations/{l}/{d}, /status, /signing-keys, /ui/preferences | No (global only; reads) | `public/index.php:2466`, `:2874`, `:2905`, `:4524`, `:6252-6253`, `:6501`, `:6559` |
 | GET /api/health, /api/build, /api/version, /api/openapi.json | **Exempt even from the global limit** | `public/index.php:1497`; see CE-10 |

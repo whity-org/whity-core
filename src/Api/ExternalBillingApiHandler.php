@@ -268,12 +268,31 @@ final class ExternalBillingApiHandler
         // would read as "and now it is gone", silently walling a paying customer
         // because somebody cleared an environment variable. There is nothing to
         // confirm here, so nothing is read and nothing is written.
-        if (!$this->portal->isConfigured()) {
-            return Response::error('This deployment does not sell subscriptions.', 404);
-        }
-
+        //
+        // The Billing page asks this with no checkout reference on every visit,
+        // just to learn the state (WHIT-1537): that is an ordinary question on
+        // a deployment that sells nothing, so it gets an ordinary answer, not a
+        // 404 in every browser console. A payer coming BACK from a checkout
+        // (a reference given) still hears that nothing is sold here.
         $query = self::queryParams($request);
         $reference = $query['checkout'] ?? '';
+
+        if (!$this->portal->isConfigured()) {
+            if ($reference === '') {
+                return Response::json(['data' => [
+                    'has_access' => false,
+                    'status' => null,
+                    'plan' => null,
+                    'plan_name' => null,
+                    'access_until' => null,
+                    'cancel_at_period_end' => false,
+                    'checkout_status' => null,
+                    'sells_subscriptions' => false,
+                ]]);
+            }
+
+            return Response::error('This deployment does not sell subscriptions.', 404);
+        }
 
         $checkoutStatus = null;
         // No second isConfigured() check — the guard above already returned.
@@ -310,6 +329,7 @@ final class ExternalBillingApiHandler
             // From the billing service when it could be reached, null otherwise
             // — never the query string's copy of it.
             'checkout_status' => $checkoutStatus,
+            'sells_subscriptions' => true,
         ]]);
     }
 
@@ -387,9 +407,23 @@ final class ExternalBillingApiHandler
     {
         $tenantId = BillingSubject::tenantIdFrom($subjectRef);
         if ($tenantId === null) {
-            // A subject that is not a tenant of this deployment. Once seats or a
-            // tenant's own customers can pay, this will be an ordinary event
-            // about something else.
+            // Not a tenant of this deployment: perhaps what a vendor pays its
+            // platform (WHIT-1519), otherwise an event about something else.
+            try {
+                $this->vendorBilling?->reread($subjectRef);
+            } catch (BillingPortalException $e) {
+                if ($e->isTransient()) {
+                    $this->ledger->release($eventId);
+
+                    return Response::error('Try again shortly.', 503);
+                }
+                $this->logger->error('A vendor payment notification could not be acted on', ['reason' => $e->reason]);
+            } catch (\Throwable $e) {
+                $this->ledger->release($eventId);
+
+                throw $e;
+            }
+
             return Response::json(self::ACK);
         }
 
@@ -841,6 +875,14 @@ final class ExternalBillingApiHandler
     public function useCashPayments(\Whity\Core\Billing\Cash\CashPayments $cash): void
     {
         $this->cashPayments = $cash;
+    }
+
+    private ?\Whity\Core\Platform\VendorBilling $vendorBilling = null;
+
+    /** WHIT-1519: what vendors pay their platforms, told through the same notifications. */
+    public function useVendorBilling(\Whity\Core\Platform\VendorBilling $billing): void
+    {
+        $this->vendorBilling = $billing;
     }
 
     /** Plugins sold per seat (SDK 1.110): the count a checkout buys. */

@@ -129,6 +129,26 @@ final class AuditSentences
      *   audit.sentence.ou_role_removed = {actor} took a role from unit {target}
      *   audit.sentence.ou_updated = {actor} changed unit {target}
      *   audit.sentence.plan_subscriber_moved = {actor} moved a workspace to another plan
+     *   audit.sentence.platform_applied = {actor} applied to sell on {target}
+     *   audit.sentence.platform_category_changed = {actor} changed platform category {target}
+     *   audit.sentence.platform_category_created = {actor} added platform category {target}
+     *   audit.sentence.platform_category_deleted = {actor} deleted platform category {target}
+     *   audit.sentence.platform_changed = {actor} changed platform {target}
+     *   audit.sentence.platform_created = {actor} started platform {target}
+     *   audit.sentence.platform_declined = {actor} declined the invitation of {target}
+     *   audit.sentence.platform_invitation_withdrawn = {actor} took back the invitation of {target}
+     *   audit.sentence.platform_joined = {actor} joined the platform {target}
+     *   audit.sentence.platform_left = {actor} left the platform {target}
+     *   audit.sentence.platform_plan_changed = {actor} changed platform plan {target}
+     *   audit.sentence.platform_plan_created = {actor} added platform plan {target}
+     *   audit.sentence.platform_rule_changed = {actor} changed a platform rule: {target}
+     *   audit.sentence.platform_vendor_approved = {actor} approved vendor {target}
+     *   audit.sentence.platform_vendor_changed = {actor} changed the plan, categories or commission of vendor {target}
+     *   audit.sentence.platform_vendor_invited = {actor} invited {target} to sell on the platform
+     *   audit.sentence.platform_vendor_refused = {actor} refused vendor {target}
+     *   audit.sentence.platform_vendor_removed = {actor} removed vendor {target} from the platform
+     *   audit.sentence.platform_vendor_resumed = {actor} ended the suspension of vendor {target}
+     *   audit.sentence.platform_vendor_suspended = {actor} suspended vendor {target}
      *   audit.sentence.plugin_enable = {actor} turned on a plugin
      *   audit.sentence.plugin_enable_migrate_failed = A plugin could not be turned on
      *   audit.sentence.plugin_secret_deleted = {actor} removed a plugin secret
@@ -177,6 +197,11 @@ final class AuditSentences
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
      *   audit.sentence.user_membership_removed = {actor} removed {target} from the workspace
      *   audit.sentence.user_updated = {actor} changed {target}
+     *   audit.sentence.payment_captured = {actor} took the money of a payment
+     *   audit.sentence.payment_dealt_with = {actor} dealt with a payment's problem
+     *   audit.sentence.payment_refunded = {actor} gave a customer money back
+     *   audit.sentence.payment_settings_changed = {actor} changed how the workspace takes payments
+     *   audit.sentence.payment_voided = {actor} let a payment go
      *   audit.sentence.webhook_changed = {actor} changed webhook {target}
      *   audit.sentence.webhook_created = {actor} made webhook {target}
      *   audit.sentence.webhook_deleted = {actor} deleted webhook {target}
@@ -186,9 +211,14 @@ final class AuditSentences
      *   audit.target.api_key = an API key
      *   audit.target.agent = an agent
      *   audit.target.person = a person
+     *   audit.target.platform = the platform
+     *   audit.target.platform_category = a category
+     *   audit.target.platform_plan = a plan
+     *   audit.target.platform_vendor = a vendor
      *   audit.target.record = a record
      *   audit.target.role = a role
      *   audit.target.unit = a unit
+     *   audit.target.payment = a payment
      *   audit.target.webhook = a webhook
      *   audit.target.workspace = a workspace
      *
@@ -287,6 +317,26 @@ final class AuditSentences
         'ou.role_removed' => '{actor} took a role from unit {target}',
         'ou.updated' => '{actor} changed unit {target}',
         'plan.subscriber.moved' => '{actor} moved a workspace to another plan',
+        'platform.applied' => '{actor} applied to sell on {target}',
+        'platform.category_changed' => '{actor} changed platform category {target}',
+        'platform.category_created' => '{actor} added platform category {target}',
+        'platform.category_deleted' => '{actor} deleted platform category {target}',
+        'platform.changed' => '{actor} changed platform {target}',
+        'platform.created' => '{actor} started platform {target}',
+        'platform.declined' => '{actor} declined the invitation of {target}',
+        'platform.invitation_withdrawn' => '{actor} took back the invitation of {target}',
+        'platform.joined' => '{actor} joined the platform {target}',
+        'platform.left' => '{actor} left the platform {target}',
+        'platform.plan_changed' => '{actor} changed platform plan {target}',
+        'platform.plan_created' => '{actor} added platform plan {target}',
+        'platform.rule_changed' => '{actor} changed a platform rule: {target}',
+        'platform.vendor_approved' => '{actor} approved vendor {target}',
+        'platform.vendor_changed' => '{actor} changed the plan, categories or commission of vendor {target}',
+        'platform.vendor_invited' => '{actor} invited {target} to sell on the platform',
+        'platform.vendor_refused' => '{actor} refused vendor {target}',
+        'platform.vendor_removed' => '{actor} removed vendor {target} from the platform',
+        'platform.vendor_resumed' => '{actor} ended the suspension of vendor {target}',
+        'platform.vendor_suspended' => '{actor} suspended vendor {target}',
         'plugin.enable' => '{actor} turned on a plugin',
         'plugin.enable.migrate_failed' => 'A plugin could not be turned on',
         'plugin.secret.deleted' => '{actor} removed a plugin secret',
@@ -336,6 +386,11 @@ final class AuditSentences
         'user.membership.removed' => '{actor} removed {target} from the workspace',
         'user.updated' => '{actor} changed {target}',
         'user_group.deleted' => '{actor} deleted a group',
+        'payment.captured' => '{actor} took the money of a payment',
+        'payment.dealt_with' => '{actor} dealt with a payment\'s problem',
+        'payment.refunded' => '{actor} gave a customer money back',
+        'payment.settings_changed' => '{actor} changed how the workspace takes payments',
+        'payment.voided' => '{actor} let a payment go',
         'webhook.changed' => '{actor} changed webhook {target}',
         'webhook.created' => '{actor} made webhook {target}',
         'webhook.deleted' => '{actor} deleted webhook {target}',
@@ -357,7 +412,7 @@ final class AuditSentences
         'agents' => ['agent.', 'mcp.'],
         'plugins' => ['plugin.'],
         'billing' => ['billing.', 'plan.', 'subscription.'],
-        'workspace' => ['tenant.', 'taxonomy.', 'settings.', 'audit.', 'notification.'],
+        'workspace' => ['tenant.', 'taxonomy.', 'settings.', 'audit.', 'notification.', 'platform.'],
     ];
 
     public static function template(string $action): ?string

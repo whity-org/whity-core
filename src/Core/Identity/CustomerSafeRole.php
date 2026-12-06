@@ -57,7 +57,7 @@ final class CustomerSafeRole
         'security', 'notifications', 'notification_settings', 'password_resets',
         'two_factor_recovery', 'languages', 'translations', 'stats', 'migrations',
         'public_form_keys', 'signup', 'groups', 'route_templates', 'time_windows',
-        'jobs', 'mcp', 'api_keys', 'webhooks',
+        'jobs', 'mcp', 'api_keys', 'webhooks', 'platform',
     ];
 
     public function __construct(

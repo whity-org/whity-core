@@ -328,6 +328,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1518: customers' payments that ran out, reservations to take or let
+        // go, and refunds nobody answered about, every five minutes.
+        if ((int) $now->format('i') % 5 === 0) {
+            $this->queue->dispatch(\Whity\Core\Payments\PaymentSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'payments-sweep-' . $bucket,
+            ]);
+        }
+
         // WHIT-1339: settled audit rows into the hash chain, every five minutes.
         if ((int) $now->format('i') % 5 === 0) {
             $this->queue->dispatch(\Whity\Core\Audit\AuditSealJob::NAME, [], [
@@ -374,6 +383,14 @@ final class ScheduleRunCommand implements CliCommand
             $this->queue->dispatch(\Whity\Core\Crm\DealsQuietJob::NAME, [], [
                 'tenant_id' => 0,
                 'idempotency_key' => 'crm-deals-quiet-' . $now->format('Ymd'),
+            ]);
+        }
+
+        // WHIT-1519: what vendors pay their platforms, asked again once a day at 03:00 UTC.
+        if ((int) $now->format('G') === 3 && (int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Platform\VendorPaymentsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'platform-vendor-payments-' . $now->format('Ymd'),
             ]);
         }
 

@@ -25,8 +25,10 @@ export function useNavItemLabels(): Record<string, string> {
       time: t('sidebar.item.time', 'My time'),
       contacts: t('sidebar.item.contacts', 'Contacts'),
       inventory: t('sidebar.item.inventory', 'Inventory'),
+      catalogue: t('sidebar.item.catalogue', 'Menu'),
       sales: t('sidebar.item.sales', 'Sales'),
       money: t('sidebar.item.money', 'Money'),
+      platform: t('sidebar.item.platform', 'Platform'),
       approvals: t('sidebar.item.approvals', 'Approvals'),
       // Settings › Chat (design 3.5): Messages became part of Chat.
       messages: t('sidebar.item.messages', 'Chat'),

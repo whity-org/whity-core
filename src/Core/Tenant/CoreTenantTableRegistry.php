@@ -14,7 +14,8 @@ use Whity\Sdk\Tenant\TenantTableRegistry;
  * source of truth for the scan logic, but it is schema-agnostic: it is told
  * which tables are tenant-owned / global per call. This factory supplies the
  * HOST's answer — derived from {@see TenantOwnedTables} and
- * {@see SanctionedGlobalTables}, which remain the canonical, migration-pinned
+ * {@see SanctionedGlobalTables}, with {@see PlatformSharedTables} beside them,
+ * which remain the canonical, migration-pinned
  * lists for core — so the core CI guard and any plugin merging the host
  * registry see exactly core's schema.
  *
@@ -45,6 +46,6 @@ final class CoreTenantTableRegistry
             $global[$table] = SanctionedGlobalTables::reasonFor($table) ?? 'sanctioned global';
         }
 
-        return new TenantTableRegistry($tenantOwned, $global);
+        return new TenantTableRegistry($tenantOwned, $global, PlatformSharedTables::all());
     }
 }

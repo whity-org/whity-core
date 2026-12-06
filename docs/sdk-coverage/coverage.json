@@ -171,6 +171,36 @@
             "plan": "later"
         },
         {
+            "id": "platforms",
+            "group": "workflow",
+            "name": "Marketplaces (platforms and their vendors)",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Platform\\Platforms host service: the platform the workspace is on or owns, a rule as it is or was, a vendor's commission and what its plan limits (reads only), with Testing\\FakePlatforms for a plugin's tests",
+                    "since": "1.198"
+                },
+                {
+                    "what": "What a plugin adds to a platform: typed rules, sign-up questions, category fields, reports and screens (Contribute\\PlatformRulesInterface, PlatformSignupInterface, PlatformCategoryFieldsInterface, PlatformReportsInterface, PlatformScreensInterface)",
+                    "since": "1.198"
+                },
+                {
+                    "what": "Events platform.vendor.approving (veto), platform.vendor.applied, approved, refused, suspended and left, and platform.rule.changed, all in the owner's workspace",
+                    "since": "1.198"
+                },
+                {
+                    "what": "Tables a platform's owner reads across its vendors, in the isolation kit (Tenant\\TenantTableRegistry::withPlatformTable)",
+                    "since": "1.194"
+                }
+            ],
+            "missing": [
+                "Orders, the ledger and payouts of a platform (MK4, MK7)",
+                "Deciding about vendors from a plugin"
+            ],
+            "security": null,
+            "plan": "later"
+        },
+        {
             "id": "timelog",
             "group": "workflow",
             "name": "Time log",
@@ -388,6 +418,37 @@
                 "A costing-method extension point (FIFO, standard cost): core keeps the moving average only"
             ],
             "security": "Reads are trusted to the plugin. Writes check the acting person's permissions like the routes do, and a plugin's moves are named by the host, never by the plugin.",
+            "plan": "later"
+        },
+        {
+            "id": "catalogue",
+            "group": "workflow",
+            "name": "Menu, opening hours and coupons",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Catalogue\\Listings host service: what is on sale, the price of one choice with its add-ons, adding and changing a listing as a person; Catalogue\\PriceCalculator; catalogue.listing.* events, one that may refuse; Testing\\FakeListings",
+                    "since": "1.196"
+                },
+                {
+                    "what": "Contribute\\ListingPricingInterface: a plugin's own way to price a listing, such as by the day",
+                    "since": "1.196"
+                },
+                {
+                    "what": "Hours\\OpeningHours host service and the Hours\\Schedule value: open now, closes at, opens next; Testing\\FakeOpeningHours",
+                    "since": "1.196"
+                },
+                {
+                    "what": "Promotions\\Promotions host service: what coupons and offers take off a basket, counting a use and freeing it; Contribute\\PromotionConditionsInterface for a plugin's own condition; Testing\\FakePromotions",
+                    "since": "1.197"
+                }
+            ],
+            "missing": [
+                "Carts and orders, and choosing a rental period on a public page (design section 45, MK4)",
+                "Writing photos, categories, add-on groups and opening hours from a plugin; use the API as the person",
+                "Making a coupon from a plugin; use the API as the person"
+            ],
+            "security": null,
             "plan": "later"
         },
         {
@@ -965,6 +1026,23 @@
             "plan": "later"
         },
         {
+            "id": "states",
+            "group": "workflow",
+            "name": "State machines",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Contribute\\StateMachineExtensions: a plugin's own states and steps on a core record, as a detour on a step core has; States\\StateMachines host service: the machine, a record's state, steps and history, and taking a step as a person or a job; vetoes and events per step; Testing\\FakeStateMachines",
+                    "since": "1.195"
+                }
+            ],
+            "missing": [
+                "Only listings use it so far (subject listing, 1.196): orders, field jobs, posts and reviews come with their own milestones (design section 45)"
+            ],
+            "security": null,
+            "plan": "later"
+        },
+        {
             "id": "reports",
             "group": "workflow",
             "name": "Reports",
@@ -1351,10 +1429,19 @@
                 {
                     "what": "TrialCheckout: take a card now and charge when a workspace's free trial ends",
                     "since": "1.118"
+                },
+                {
+                    "what": "PluginPaymentGatewaysInterface and Payments\\PaymentGateway: a way for a workspace to take its customers' money (now or later, void, refund, signed notifications), with a contract test and a fake; events payment.authorised, captured, failed and refunded",
+                    "since": "1.193"
+                },
+                {
+                    "what": "SellerCheckout: a billing plugin sells a subscription for a workspace, such as a platform's plan to a vendor",
+                    "since": "1.200"
                 }
             ],
             "missing": [
                 "Reading entitlements and consuming meters through the SDK",
+                "Asking a customer for a payment from a plugin, and learning what became of it by subject",
                 "requiredEntitlement on routes",
                 "Plan, subscription and seat events",
                 "Charging through Whity Pay"
@@ -1441,6 +1528,10 @@
                 {
                     "what": "Migrations",
                     "since": "1.0"
+                },
+                {
+                    "what": "Tenant-isolation conformance kit: tables a platform's owner reads across its vendors, with TenantTableRegistry::withPlatformTable()",
+                    "since": "1.194"
                 },
                 {
                     "what": "Tenant-isolation conformance kit",

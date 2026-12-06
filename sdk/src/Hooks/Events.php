@@ -691,6 +691,62 @@ final class Events
     public const CRM_LEAD_DISQUALIFIED = 'crm.lead.disqualified';
     public const CRM_LEAD_DISQUALIFIED_ASYNC = 'crm.lead.disqualified.async';
 
+    // ---- what a workspace sells (SDK 1.196, WHIT-1520, design section 45) ----
+    /**
+     * Before a listing changes state: goes on sale, sells out, is hidden.
+     * Refuse with {@see HookVetoException}; the caller gets 409 and your
+     * reason. Payload: `tenant_id`, `id`, `subject` (`listing`), `from`, `to`
+     * (`draft`, `live`, `sold_out`, `hidden`, or a plugin's), `reason`, `by`
+     * (`person`, `customer`, `system`), `acting_profile_id`, `agent_id`,
+     * `item_id`, `platform_id`.
+     */
+    public const CATALOGUE_LISTING_TRANSITIONING = 'catalogue.listing.transitioning';
+    /** It changed. The same, with `change_id`. */
+    public const CATALOGUE_LISTING_TRANSITIONED = 'catalogue.listing.transitioned';
+    public const CATALOGUE_LISTING_TRANSITIONED_ASYNC = 'catalogue.listing.transitioned.async';
+    /**
+     * Something went on sale that wasn't on the menu; coming back from sold
+     * out isn't this. Payload: `tenant_id`, `id`, `item_id`, `platform_id`,
+     * `acting_profile_id`, `agent_id`.
+     */
+    public const CATALOGUE_LISTING_PUBLISHED = 'catalogue.listing.published';
+    public const CATALOGUE_LISTING_PUBLISHED_ASYNC = 'catalogue.listing.published.async';
+    // ---- platforms (SDK 1.198, WHIT-1519, design section 45 §4.4) ----
+    /**
+     * FILTER hook, before a vendor is approved (SDK 1.198). Every `platform.*`
+     * event runs in the workspace that OWNS the platform, whoever acted, so a
+     * plugin hears it while it is on there. Payload: `tenant_id` (the owner's),
+     * `platform_id`, `vendor_id`, `way` (`applied`: a person approves it;
+     * `open`: it joins an open platform; `invited`: it accepts an invitation, so
+     * it was asked nothing), `answers` (to plugins' questions, by
+     * `<plugin>.<key>`), `form_submission_id` and `acting_profile_id`. Return the
+     * payload unchanged; refuse with {@see HookVetoException} and your reason is
+     * shown. A workspace refused on an open platform waits for a person instead.
+     */
+    public const PLATFORM_VENDOR_APPROVING = 'platform.vendor.approving';
+    /**
+     * A workspace applied. This and every `platform.vendor.*` notification below
+     * carry `tenant_id` (the owner's), `platform_id`, `vendor_id` and
+     * `acting_profile_id`.
+     */
+    public const PLATFORM_VENDOR_APPLIED = 'platform.vendor.applied';
+    public const PLATFORM_VENDOR_APPLIED_ASYNC = 'platform.vendor.applied.async';
+    /** A vendor may sell: approved, let in, an invitation accepted, or a suspension ended. Also carries `way`: `applied`, `open`, `invited` or `resumed`. */
+    public const PLATFORM_VENDOR_APPROVED = 'platform.vendor.approved';
+    public const PLATFORM_VENDOR_APPROVED_ASYNC = 'platform.vendor.approved.async';
+    /** An application was refused. Also carries `reason`. */
+    public const PLATFORM_VENDOR_REFUSED = 'platform.vendor.refused';
+    public const PLATFORM_VENDOR_REFUSED_ASYNC = 'platform.vendor.refused.async';
+    /** A vendor can't sell for now. Also carries `reason`. */
+    public const PLATFORM_VENDOR_SUSPENDED = 'platform.vendor.suspended';
+    public const PLATFORM_VENDOR_SUSPENDED_ASYNC = 'platform.vendor.suspended.async';
+    /** A vendor left, or the owner ended its membership (`removed`, with a `reason`). Also carries `was`, its status before. */
+    public const PLATFORM_VENDOR_LEFT = 'platform.vendor.left';
+    public const PLATFORM_VENDOR_LEFT_ASYNC = 'platform.vendor.left.async';
+    /** A platform rule was set. Payload: `tenant_id`, `platform_id`, `key`, `value`, `from` (the moment it counts from) and `acting_profile_id`. */
+    public const PLATFORM_RULE_CHANGED = 'platform.rule.changed';
+    public const PLATFORM_RULE_CHANGED_ASYNC = 'platform.rule.changed.async';
+
     // ---- time log (SDK 1.185, WHIT-1466, design section 44 §6) ----
     /**
      * Someone logged time, or stopped a timer (SDK 1.185). Payload:
@@ -779,6 +835,28 @@ final class Events
      */
     public const PROPOSALS_RATE_PROPOSED = 'proposals.rate.proposed';
     public const PROPOSALS_RATE_PROPOSED_ASYNC = 'proposals.rate.proposed.async';
+
+    // ---- customers' payments (SDK 1.193, WHIT-1518, design section 45 §7.6) ----
+    /**
+     * A customer's money was reserved, or promised in cash, and not taken yet.
+     * Fired after it is saved. Payload: `id` (the payment), `tenant_id`,
+     * `reference`, `gateway`, `subject_type` and `subject_id` (what it is for,
+     * such as `booking`; null when nobody said), `currency`, `amount_minor`.
+     *
+     * A payment of another amount or currency than was asked for is not told
+     * about: a person looks at it first.
+     */
+    public const PAYMENT_AUTHORISED = 'payment.authorised';
+    public const PAYMENT_AUTHORISED_ASYNC = 'payment.authorised.async';
+    /** The money was taken. As `payment.authorised`; `amount_minor` is what was taken. */
+    public const PAYMENT_CAPTURED = 'payment.captured';
+    public const PAYMENT_CAPTURED_ASYNC = 'payment.captured.async';
+    /** The customer didn't pay: it failed or ran out. As `payment.authorised`. It can still be paid after a failure. */
+    public const PAYMENT_FAILED = 'payment.failed';
+    public const PAYMENT_FAILED_ASYNC = 'payment.failed.async';
+    /** Money went back. As `payment.authorised`; `amount_minor` is this refund's, not the total. */
+    public const PAYMENT_REFUNDED = 'payment.refunded';
+    public const PAYMENT_REFUNDED_ASYNC = 'payment.refunded.async';
 
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**
