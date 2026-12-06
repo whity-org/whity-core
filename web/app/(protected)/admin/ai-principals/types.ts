@@ -41,12 +41,22 @@ export interface McpConnectInfo {
   endpoint: string | null;
   serverEnabled: boolean;
   tenantEnabled: boolean;
+  /** Whether apps can connect by signing in here (WHIT-1528). Absent on an older server. */
+  signIn?: boolean;
   presets: {
     everything: string[];
     /** Null when no read permission exists to narrow to. */
     readOnly: string[] | null;
   };
   areas: { area: string; permissions: string[] }[];
+}
+
+/** One of the caller's workspaces in `GET /api/v1/mcp/connect/sign-ins/{app}`. */
+export interface McpSignInWorkspace {
+  id: number;
+  name: string;
+  /** Sign-ins by the app within the last hour. */
+  count: number;
 }
 
 /** One entry of `POST /api/v1/mcp/connect/preview`. */

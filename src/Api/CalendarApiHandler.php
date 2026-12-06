@@ -77,6 +77,7 @@ final class CalendarApiHandler
         private readonly ?\Whity\Core\Calendar\CalendarFeed $feed = null,
         private readonly string $feedUrlBase = '',
         private ?RoomRepository $rooms = null,
+        private readonly ?\Whity\Core\Plugin\PublicForm\BotCheck $bot = null,
     ) {
         $this->rooms ??= new RoomRepository($this->calendar->db());
     }
@@ -1721,6 +1722,10 @@ final class CalendarApiHandler
         $out['embed_script'] = $slug !== null && $slug !== '' && $base !== '' ? '<script src="' . $base . '/embed.js" data-workspace="' . htmlspecialchars($slug, ENT_QUOTES) . '" async></script>' : null;
         $out['deposits_connected'] = $this->booking->depositsConnected();
         $out['refunds_connected'] = $this->booking->refundsConnected();
+        // WHIT-1535: false while the public booking page refuses everyone because
+        // the instance has no bot check (WHIT-1298), so Calendar settings can say
+        // so. Only whether it is ready, never the provider or its keys.
+        $out['bot_check_ready'] = $this->bot?->isReady() ?? true;
 
         return $out;
     }

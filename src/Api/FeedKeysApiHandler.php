@@ -65,7 +65,9 @@ final class FeedKeysApiHandler
         $enabled = ($this->workspaceFeedOn)($tenantId);
 
         return Response::json(['data' => [
-            'address' => ODataFeedHandler::baseUrl($request) . '/',
+            // No trailing slash: the web tier answers `/odata/v1/` with a 308 to
+            // `/odata/v1`, so show the address that answers directly (WHIT-1537).
+            'address' => ODataFeedHandler::baseUrl($request),
             'enabled' => $enabled && $this->deploymentEnabled,
             'deployment_enabled' => $this->deploymentEnabled,
             'can_turn_off' => $can(CorePermissions::SETTINGS_WRITE),
@@ -166,7 +168,9 @@ final class FeedKeysApiHandler
 
         return Response::json(['data' => $this->present($made['key']) + [
             'secret' => $made['secret'],
-            'address' => ODataFeedHandler::baseUrl($request) . '/',
+            // No trailing slash: the web tier answers `/odata/v1/` with a 308 to
+            // `/odata/v1`, so show the address that answers directly (WHIT-1537).
+            'address' => ODataFeedHandler::baseUrl($request),
         ]], 201);
     }
 
@@ -212,7 +216,9 @@ final class FeedKeysApiHandler
         return Response::json(['data' => $this->present($key) + [
             'usage' => $usage,
             'datasets_now' => $readable,
-            'address' => ODataFeedHandler::baseUrl($request) . '/',
+            // No trailing slash: the web tier answers `/odata/v1/` with a 308 to
+            // `/odata/v1`, so show the address that answers directly (WHIT-1537).
+            'address' => ODataFeedHandler::baseUrl($request),
         ]]);
     }
 

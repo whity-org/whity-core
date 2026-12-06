@@ -106,6 +106,10 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
      *                                                            gate, so "last used" can show an app is
      *                                                            connected (WHIT-697). Session bearers are
      *                                                            not recorded: they are not a connection.
+     * @param (\Closure(McpPrincipal, ?string): void)|null $recordSignIn When provided, called with the principal
+     *                                                            and the client's name when an app a person
+     *                                                            signed in with makes its handshake. It has no
+     *                                                            token row to mark as used (WHIT-1528).
      */
     public function __construct(
         private readonly array $handlers,
@@ -114,6 +118,7 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
         private readonly ?\Closure $tenantMcpEnabled        = null,
         private readonly ?ListChangedNotifier $listChangedNotifier = null,
         private readonly ?\Closure $recordTokenUse          = null,
+        private readonly ?\Closure $recordSignIn            = null,
     ) {}
 
     /** The split this request came in on, as the transport read it; null on `/mcp`. */
@@ -355,6 +360,10 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
             return $isNotification ? null : $this->makeError($id, ErrorCode::FORBIDDEN, 'Forbidden');
         }
 
+        if ($this->recordSignIn !== null && $principal?->principalKind === 'oauth') {
+            $this->noteSignIn($principal, $method, $modern, $params ?? []);
+        }
+
         // Every handler sees the version in params._meta, where 2026 clients put
         // it themselves; earlier ones get it written there from the header.
         $params ??= [];
@@ -382,6 +391,28 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
         }
 
         return $isNotification ? null : $this->makeSuccess($id, McpProtocol::adaptResult($method, $result, $version));
+    }
+
+    /**
+     * A signed-in app's handshake. 2026-07-28 has none, so there it is the first
+     * thing such a client asks for: what the server is, or its tools.
+     *
+     * @param array<string, mixed> $params
+     */
+    private function noteSignIn(McpPrincipal $principal, string $method, bool $modern, array $params): void
+    {
+        if (!in_array($method, $modern ? ['server/discover', 'tools/list'] : ['initialize'], true) || $this->recordSignIn === null) {
+            return;
+        }
+        $meta   = is_array($params['_meta'] ?? null) ? $params['_meta'] : [];
+        $client = $params['clientInfo'] ?? $meta[McpProtocol::META_CLIENT_INFO] ?? null;
+        $name   = is_array($client) && is_string($client['name'] ?? null) ? $client['name'] : null;
+        try {
+            ($this->recordSignIn)($principal, $name);
+        } catch (\Throwable $e) {
+            // Bookkeeping, so it must never cost the caller the call.
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[mcp] recording a sign-in failed (tenant ' . $principal->tenantId . ')', $e);
+        }
     }
 
     // ── Server-initiated notifications (#952) ─────────────────────────────────

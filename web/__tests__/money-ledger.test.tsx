@@ -300,6 +300,21 @@ it('will not close a month while a blocking line is open', async () => {
   expect(within(dialog).getByTestId('month-close-confirm')).toBeDisabled();
 });
 
+it('says "1 draft", not "1 drafts", for a single waiting draft (WHIT-1537)', async () => {
+  routes({
+    '/api/v1/accounting/periods': [{ id: 11, starts_on: '2026-11-01', ends_on: '2026-11-30', status: 'open' }],
+    '/api/v1/accounting/periods/{id}/checklist': {
+      period: { id: 11, starts_on: '2026-11-01', ends_on: '2026-11-30', status: 'open' },
+      items: [{ key: 'drafts', ok: false, blocking: true, count: 1 }],
+      can_close: false,
+    },
+  });
+  await renderAsync(<MonthsPage />);
+  fireEvent.click(await screen.findByTestId('month-close-11'));
+  const dialog = await screen.findByTestId('month-close-dialog');
+  expect(await within(dialog).findByTestId('check-drafts')).toHaveTextContent('1 draft dated in it is still waiting');
+});
+
 it('shows settings read-only without accounting:settings', async () => {
   permissions = ['accounting:read', 'invoices:read'];
   routes({

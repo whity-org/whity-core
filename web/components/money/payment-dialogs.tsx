@@ -71,6 +71,45 @@ function Problem({ text }: { text: string | null }) {
   );
 }
 
+/**
+ * Money going out of the workspace's cash or bank (WHIT-1537): when the
+ * amount is more than the books show there, say so, and what it would leave.
+ * It warns and never blocks: the money may have come from a till or an
+ * account the books don't hold yet. A cheque that waits takes nothing today,
+ * so it gets no warning; nor does a reader who can't see the overview.
+ */
+export function useMoneyOutWarning(
+  enabled: boolean
+): (method: PaymentMethod, minor: number | null, currency: string, chequeWaits?: boolean) => { kind: 'cash' | 'bank'; leftMinor: number; currency: string } | null {
+  const overview = useFetch(() => (enabled ? accountingApi.overview().catch(() => null) : Promise.resolve(null)), [enabled]);
+  return (method, minor, currency, chequeWaits = false) => {
+    const o = overview.data;
+    if (!o?.money || minor === null || minor <= 0 || o.currency !== currency) return null;
+    if (method === 'whity_pay' || (method === 'cheque' && chequeWaits)) return null;
+    const kind = method === 'cash' ? 'cash' : 'bank';
+    const have = kind === 'cash' ? o.money.cash_minor : o.money.bank_minor;
+    if (minor <= have) return null;
+    return { kind, leftMinor: have - minor, currency };
+  };
+}
+
+export function MoneyOutWarning({ warning }: { warning: { kind: 'cash' | 'bank'; leftMinor: number; currency: string } | null }) {
+  const t = useTranslation('admin');
+  if (warning === null) return null;
+  return (
+    <Alert variant="warning" data-testid="money-out-warning">
+      <AlertDescription>
+        {warning.kind === 'cash'
+          ? t('money.pay.cashShort', 'This is more than the books show in cash. Cash would be at')
+          : t('money.pay.bankShort', 'This is more than the books show in the bank. The bank would be at')}{' '}
+        <Money minor={warning.leftMinor} currency={warning.currency} />
+        {'. '}
+        {t('money.pay.shortStill', 'You can still record it; check that the money really came from there.')}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /** Record money a customer paid; from an invoice it settles that invoice first. */
 export function RecordPaymentDialog({
   currency,
@@ -109,6 +148,15 @@ export function RecordPaymentDialog({
   const [key] = useState(idempotencyKey);
   const { busy, problem, setProblem, run } = useBusy();
   const money = invoice?.currency ?? currency;
+  const moneyOut = useMoneyOutWarning(paying);
+  const amountMinor = (() => {
+    try {
+      return amount.trim() === '' ? null : parseMoney(amount, money);
+    } catch {
+      return null;
+    }
+  })();
+  const outWarning = paying ? moneyOut(method, amountMinor, money, method === 'cheque' && chequeDue !== null && chequeDue > paidOn) : null;
 
   const record = () =>
     run(async () => {
@@ -255,6 +303,7 @@ export function RecordPaymentDialog({
             onChange={(e) => setReference(e.target.value)}
           />
         </div>
+        <MoneyOutWarning warning={outWarning} />
         <Problem text={problem} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
@@ -696,6 +745,7 @@ export function ReimburseDialog({ claim, onOpenChange, onDone }: { claim: Invoic
   const [on, setOn] = useState(today());
   const [reference, setReference] = useState('');
   const { busy, problem, run } = useBusy();
+  const outWarning = useMoneyOutWarning(true)(method, claim.due_minor, claim.currency);
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent data-testid="reimburse-dialog">
@@ -726,6 +776,7 @@ export function ReimburseDialog({ claim, onOpenChange, onDone }: { claim: Invoic
           <DatePicker label={t('money.pay.paidOn', 'Paid on')} value={on} onChange={(d) => setOn(d ? isoDay(d) : today())} />
         </div>
         <Input id="reimburse-reference" dir="auto" label={t('money.pay.reference', 'Reference (optional)')} value={reference} onChange={(e) => setReference(e.target.value)} />
+        <MoneyOutWarning warning={outWarning} />
         <Problem text={problem} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
