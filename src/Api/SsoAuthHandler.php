@@ -794,7 +794,7 @@ final class SsoAuthHandler
                 try {
                     $this->whityIdEmails->sync($profileId, $others);
                 } catch (\Throwable $e) {
-                    error_log('[SsoAuthHandler] whity_emails: ' . $e->getMessage());
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[SsoAuthHandler] whity_emails', $e);
                 }
             }
         }

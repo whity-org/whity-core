@@ -114,7 +114,7 @@ final class WhityIdEmails
                 try {
                     $this->domainPolicy->applyToVerifiedEmail($email, $profileId);
                 } catch (\Throwable $e) {
-                    error_log('[whity-id emails] domain policy failed for profile ' . $profileId . ': ' . $e->getMessage());
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[whity-id emails] domain policy failed for profile ' . $profileId, $e);
                 }
             }
         }
@@ -215,7 +215,7 @@ final class WhityIdEmails
                     'metadata' => ['profile_id' => $profileId, 'reason' => 'removed_from_whity_id'],
                 ]);
             } catch (\Throwable $e) {
-                error_log('[whity-id emails] audit failed: ' . $e->getMessage());
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[whity-id emails] audit failed', $e);
             }
         }
     }
