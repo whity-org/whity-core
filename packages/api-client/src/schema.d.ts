@@ -2590,7 +2590,7 @@ export interface paths {
         };
         /**
          * The payer is back — what actually happened?
-         * @description THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only — so "your card was declined" can be shown instead of a silent redirect — and is null when the billing service could not be asked. Access is decided by `has_access` alone.
+         * @description THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only — so "your card was declined" can be shown instead of a silent redirect — and is null when the billing service could not be asked. Access is decided by `has_access` alone. On a deployment that sells no subscriptions, a request without `checkout` answers 200 with `sells_subscriptions: false`; one with `checkout` answers 404.
          */
         get: operations["get_api_v1_billing_return"];
         put?: never;
@@ -21035,6 +21035,7 @@ export interface components {
                 access_until?: string | null;
                 cancel_at_period_end?: boolean;
                 checkout_status?: string | null;
+                sells_subscriptions?: boolean;
             };
         };
         BillingChangePlanRequest: {
@@ -49078,7 +49079,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not found */
+            /** @description A checkout came back to a deployment that sells no subscriptions */
             404: {
                 headers: {
                     [name: string]: unknown;
