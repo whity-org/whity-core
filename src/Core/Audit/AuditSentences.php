@@ -172,6 +172,11 @@ final class AuditSentences
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
      *   audit.sentence.user_membership_removed = {actor} removed {target} from the workspace
      *   audit.sentence.user_updated = {actor} changed {target}
+     *   audit.sentence.payment_captured = {actor} took the money of a payment
+     *   audit.sentence.payment_dealt_with = {actor} dealt with a payment's problem
+     *   audit.sentence.payment_refunded = {actor} gave a customer money back
+     *   audit.sentence.payment_settings_changed = {actor} changed how the workspace takes payments
+     *   audit.sentence.payment_voided = {actor} let a payment go
      *   audit.sentence.webhook_changed = {actor} changed webhook {target}
      *   audit.sentence.webhook_created = {actor} made webhook {target}
      *   audit.sentence.webhook_deleted = {actor} deleted webhook {target}
@@ -184,6 +189,7 @@ final class AuditSentences
      *   audit.target.record = a record
      *   audit.target.role = a role
      *   audit.target.unit = a unit
+     *   audit.target.payment = a payment
      *   audit.target.webhook = a webhook
      *   audit.target.workspace = a workspace
      *
@@ -326,6 +332,11 @@ final class AuditSentences
         'user.membership.removed' => '{actor} removed {target} from the workspace',
         'user.updated' => '{actor} changed {target}',
         'user_group.deleted' => '{actor} deleted a group',
+        'payment.captured' => '{actor} took the money of a payment',
+        'payment.dealt_with' => '{actor} dealt with a payment\'s problem',
+        'payment.refunded' => '{actor} gave a customer money back',
+        'payment.settings_changed' => '{actor} changed how the workspace takes payments',
+        'payment.voided' => '{actor} let a payment go',
         'webhook.changed' => '{actor} changed webhook {target}',
         'webhook.created' => '{actor} made webhook {target}',
         'webhook.deleted' => '{actor} deleted webhook {target}',

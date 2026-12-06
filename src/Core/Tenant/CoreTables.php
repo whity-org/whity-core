@@ -172,6 +172,11 @@ final class CoreTables
         // API keys (WHIT-1497, design section 46 §3).
         'api_keys' => '393_create_api_keys.php',
         'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
+        // Customers' payments (WHIT-1518, design section 45 §7.1).
+        'pay_events' => '405_create_payment_intents.php',
+        'pay_gateways' => '405_create_payment_intents.php',
+        'pay_intents' => '405_create_payment_intents.php',
+        'pay_refunds' => '405_create_payment_intents.php',
         // Outgoing webhooks (WHIT-1505, design section 46 §4).
         'webhook_deliveries' => '404_create_webhook_deliveries.php',
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',

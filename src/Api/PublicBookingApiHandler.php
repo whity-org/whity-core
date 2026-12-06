@@ -103,7 +103,7 @@ final class PublicBookingApiHandler
             $bookable = array_map(static fn (array $s): int => $s['profile_id'], $staff);
             $services = [];
             // WHIT-1445 (AP.26): a deposit needs a payment provider; without one the booking is a request.
-            $depositsConnected = $this->booking->depositsConnected();
+            $depositsConnected = $this->booking->depositsConnected($tenantId);
             foreach ($this->services->list($tenantId, true, true) as $service) {
                 $offered = array_values(array_intersect($service['staff_profile_ids'], $bookable));
                 if ($offered === []) {
@@ -517,6 +517,7 @@ final class PublicBookingApiHandler
                 'amount_minor' => $booking['deposit']['amount_minor'],
                 'currency' => $booking['deposit']['currency'],
                 'state' => $booking['deposit']['state'],
+                'held' => ($booking['deposit']['held'] ?? false) === true,
             ] : null,
         ];
     }

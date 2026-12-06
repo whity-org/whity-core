@@ -434,9 +434,9 @@ final class ProfileLoginRealEngineTest extends TestCase
         self::assertSame([self::TENANT_A, self::TENANT_B], $tenantIds);
         self::assertArrayHasKey('tenant_name', $body['data']['memberships'][0]);
         self::assertArrayHasKey('role', $body['data']['memberships'][0]);
-        // #821: the workspace's name in every language rides with it.
+        // #821: the workspace's name in every language rides with it; WHIT-1534: and its @handle.
         self::assertSame(
-            ['tenant_id', 'tenant_name', 'tenant_name_language', 'tenant_names', 'role', 'roles', 'kind', 'is_owner'],
+            ['tenant_id', 'tenant_name', 'tenant_name_language', 'tenant_names', 'tenant_slug', 'role', 'roles', 'kind', 'is_owner'],
             array_keys($body['data']['memberships'][0])
         );
         self::assertNull($this->jwtParser->lastPayloadOfType('access'), 'Reading the choice must not mint a session.');

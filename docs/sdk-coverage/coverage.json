@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.192.0",
+    "sdk_version": "1.193.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -1329,10 +1329,15 @@
                 {
                     "what": "TrialCheckout: take a card now and charge when a workspace's free trial ends",
                     "since": "1.118"
+                },
+                {
+                    "what": "PluginPaymentGatewaysInterface and Payments\\PaymentGateway: a way for a workspace to take its customers' money (now or later, void, refund, signed notifications), with a contract test and a fake; events payment.authorised, captured, failed and refunded",
+                    "since": "1.193"
                 }
             ],
             "missing": [
                 "Reading entitlements and consuming meters through the SDK",
+                "Asking a customer for a payment from a plugin, and learning what became of it by subject",
                 "requiredEntitlement on routes",
                 "Plan, subscription and seat events",
                 "Charging through Whity Pay"

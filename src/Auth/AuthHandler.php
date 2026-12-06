@@ -1276,7 +1276,7 @@ class AuthHandler
             // no column, and every row there is staff (WHIT-915).
             // @tenant-guard-ignore: login flow — enumerates all tenant memberships for one profile (ADR 0005 §6)
             $stmt = $this->db->prepare(
-                "SELECT m.*, t.name AS tenant_name, t.name_language AS tenant_name_language, r.name AS role
+                "SELECT m.*, t.name AS tenant_name, t.name_language AS tenant_name_language, t.slug AS tenant_slug, r.name AS role
                  FROM memberships m
                  JOIN tenants t ON t.id = m.tenant_id
                  LEFT JOIN roles r ON r.id = m.role_id
@@ -1331,6 +1331,9 @@ class AuthHandler
                     'tenant_name' => $tenantName,
                     'tenant_name_language' => $nameLanguage,
                     'tenant_names' => $names === [] ? new \stdClass() : $names,
+                    // WHIT-1534: the workspace's @handle, so a customer lands in
+                    // its customer area (`/@handle`) instead of the staff home.
+                    'tenant_slug' => is_string($row['tenant_slug'] ?? null) && $row['tenant_slug'] !== '' ? $row['tenant_slug'] : null,
                     // The primary row's role, kept for older clients.
                     'role'        => $role,
                     // Every role held here, the primary one first.

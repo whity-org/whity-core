@@ -26,6 +26,7 @@ import { brandThemeCss } from '@/lib/brand-theme-css';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath } from '@/lib/home-path';
+import { parseOperatorCredit } from '@/lib/operator-credit';
 
 const FALLBACK: Branding = {
   siteName: 'Whity',
@@ -35,6 +36,7 @@ const FALLBACK: Branding = {
   builtOnWhity: true,
   homePath: DEFAULT_HOME_PATH,
   backToProduct: null,
+  credit: null,
 };
 
 const BrandingContext = createContext<Branding>(FALLBACK);
@@ -58,6 +60,7 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
       currency: typeof r.currency === 'string' && /^[A-Z]{3}$/.test(r.currency) ? r.currency : undefined,
       homePath: safeHomePath(r.homePath),
       backToProduct: parseBackToProduct(r.backToProduct),
+      credit: parseOperatorCredit(r.credit),
     },
     themeCss: brandThemeCss(r.theme, r.themeHigh),
   };

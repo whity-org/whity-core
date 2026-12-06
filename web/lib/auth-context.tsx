@@ -35,6 +35,8 @@ export interface Membership {
   /** The original name's language, and the name in every language it has (#821). */
   tenant_name_language?: string;
   tenant_names?: Record<string, string>;
+  /** WHIT-1534: the workspace's @handle (its customer area is `/@handle`); null when it has none. */
+  tenant_slug?: string | null;
   role: string;
   /** Every role held in the workspace, the primary one first. */
   roles?: string[];
