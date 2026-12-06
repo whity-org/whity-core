@@ -55,6 +55,9 @@ final class PluginJobs
      * @param (\Closure(string): bool)|null $killSwitch
      *                                      Which plugins a signed revocation list
      *                                      killed, so their code is never loaded (WHIT-1338).
+     * @param \Whity\Core\Settings\PluginSettingsRegistry|null $pluginSettings
+     *                                      Where the plugins' declared settings go, so a
+     *                                      job can read its own plugin's (WHIT-1526).
      * @return PluginLoader|null The loader, or null when plugins couldn't load.
      */
     public static function register(
@@ -66,6 +69,7 @@ final class PluginJobs
         ?array $documentRegistries = null,
         ?\Whity\Core\Messaging\MessageChannelRegistry $messageChannels = null,
         ?\Closure $killSwitch = null,
+        ?\Whity\Core\Settings\PluginSettingsRegistry $pluginSettings = null,
     ): ?PluginLoader {
         $pluginDir ??= dirname(__DIR__, 3) . '/plugins';
 
@@ -84,7 +88,7 @@ final class PluginJobs
                 null,
                 null,
                 null,
-                null,
+                $pluginSettings,
                 $auditLogger
             );
             if ($documentRegistries !== null) {

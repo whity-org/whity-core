@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Button } from '@whity/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { TechnicalDetails } from '@whity/ui/display-preferences';
@@ -10,6 +11,7 @@ import { AccessDeniedPanel, AreaError, EmptyFirstTime, LoadingRows } from '@whit
 import { SearchField } from '@whity/ui/search-field';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
+import { MCP_CLIENTS, type McpClientId } from '@whity/features/mcp';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useAuth } from '@/lib/auth-context';
 import { api, apiFetch } from '@/lib/api/client';
@@ -41,7 +43,12 @@ export default function AiPrincipalsPage() {
   const dates = useDateDisplay();
   const canManage = hasPermission(MCP_TOKENS_MANAGE);
 
-  const [isWizardOpen, setIsWizardOpen] = useState(false);
+  // `?connect=gemini` opens that app's setup, so a message or a help page can link straight to it.
+  const requested = useSearchParams()?.get('connect') ?? null;
+  const [linkedApp, setLinkedApp] = useState<McpClientId | null>(
+    () => MCP_CLIENTS.find((client) => client.id === requested && client.signIn !== undefined)?.id ?? null,
+  );
+  const [isWizardOpen, setIsWizardOpen] = useState(linkedApp !== null);
   const [renewing, setRenewing] = useState<AiPrincipal | null>(null);
   const [revoking, setRevoking] = useState<AiPrincipal | null>(null);
   const [query, setQuery] = useState('');
@@ -289,9 +296,13 @@ export default function AiPrincipalsPage() {
         isOpen={isWizardOpen || renewing !== null}
         onOpenChange={(open) => {
           setIsWizardOpen(open);
-          if (!open) setRenewing(null);
+          if (!open) {
+            setRenewing(null);
+            setLinkedApp(null);
+          }
         }}
         onConnected={refetch}
+        initialApp={linkedApp}
         renew={renewing === null ? null : { jti: renewing.jti, name: renewing.name, scope: renewing.scope }}
       />
 

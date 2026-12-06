@@ -297,7 +297,7 @@ final class AccountingApiSchemas
             ]),
             self::route('POST', '/api/accounting/expense-claims', 'expenses:submit', [
                 'summary' => 'Claim back money you spent',
-                'description' => 'Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made.',
+                'description' => 'Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made. A line that names no tax_code or tax_category has no tax.',
                 'tags' => $tags,
                 'request' => 'AccountingExpenseClaimRequest',
                 'responses' => [201 => self::json('The claim', $claim)] + $refused + self::auth(),
@@ -324,7 +324,7 @@ final class AccountingApiSchemas
             ]),
             self::route('POST', '/api/accounting/petty-cash/spends', 'payments:write', [
                 'summary' => 'Record money spent from petty cash',
-                'description' => 'A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included.',
+                'description' => 'A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included. A line that names no tax_code or tax_category has no tax.',
                 'tags' => $tags,
                 'request' => 'AccountingExpenseClaimRequest',
                 'responses' => [201 => self::json('The bill and its payment', self::data(self::object([
@@ -1202,6 +1202,7 @@ final class AccountingApiSchemas
                 'account_id' => self::int(),
                 'account_code' => self::str(),
                 'account_name' => self::str(),
+                'account_names' => $names,
                 'ou_id' => self::int(true),
                 'credits_line_id' => self::int(true),
             ], ['id', 'line_no', 'description', 'quantity', 'quantity_decimals', 'unit_price_minor', 'net_minor', 'tax_code_id', 'tax_minor', 'total_minor', 'account_id']),

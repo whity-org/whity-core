@@ -13,6 +13,7 @@ import { userEvent } from '@testing-library/user-event';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
 import type { Block } from '@/lib/plugin-features';
 import { apiFetch as apiClient } from '@/lib/api/client';
+import { ToastContainer } from '@/components/ui/toast-container';
 import { ToastProvider } from '@/lib/toast-context';
 
 jest.mock('@/lib/api/client', () => ({ apiFetch: jest.fn() }));
@@ -71,6 +72,24 @@ describe('BlockRenderer — WC-532 A1 dataTable rowActions', () => {
         expect.objectContaining({ method: 'DELETE' })
       )
     );
+  });
+
+  it("shows the server's reason when the answer is a report of issues (WHIT-1526)", async () => {
+    renderWrapped(
+      <>
+        <BlockRenderer blocks={[tableWithActions]} />
+        <ToastContainer />
+      </>
+    );
+    const delButtons = await screen.findAllByRole('button', { name: 'Delete' });
+
+    mockApiClient.mockResolvedValueOnce(
+      stubResponse(false, 422, { issues: [{ severity: 'error', message: 'Ada still has two open orders.' }] })
+    );
+    await userEvent.click(delButtons[0]);
+
+    expect(await screen.findByText('Ada still has two open orders.')).toBeInTheDocument();
+    expect(screen.queryByText('Request failed')).not.toBeInTheDocument();
   });
 
   it('a plain dataTable without rowActions renders no Actions column', async () => {

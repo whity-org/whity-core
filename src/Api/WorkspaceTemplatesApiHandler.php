@@ -76,7 +76,7 @@ final class WorkspaceTemplatesApiHandler
             if ($template === null) {
                 continue;
             }
-            $entry = TemplateSetup::onboarding($template, $this->rawOffer($template), \Whity\Core\RBAC\CorePermissions::SETTINGS_WRITE);
+            $entry = TemplateSetup::onboarding($template, $this->rawOffer($template), \Whity\Core\RBAC\CorePermissions::SETTINGS_WRITE, $this->bookingPageReady === null || ($this->bookingPageReady)() === true);
             if ($entry !== null) {
                 $out[] = $entry;
             }
@@ -284,6 +284,9 @@ final class WorkspaceTemplatesApiHandler
     /** @var (\Closure(): array<string, array{en: string, ar: string}>)|null */
     private ?\Closure $displayNames = null;
 
+    /** @var (\Closure(): bool)|null WHIT-1535 */
+    private ?\Closure $bookingPageReady = null;
+
     /**
      * The names people see for plugins (SDK 1.117).
      *
@@ -292,6 +295,18 @@ final class WorkspaceTemplatesApiHandler
     public function useDisplayNames(\Closure $displayNames): void
     {
         $this->displayNames = $displayNames;
+    }
+
+    /**
+     * WHIT-1535: whether the public booking page can take bookings at all
+     * (this Whity's bot check is ready), so the guide's booking steps can say
+     * so when it can't.
+     *
+     * @param \Closure(): bool $ready
+     */
+    public function useBookingPageReady(\Closure $ready): void
+    {
+        $this->bookingPageReady = $ready;
     }
 
     /** @return array{en: string, ar: string} the plugin's display name, its id when it has none */

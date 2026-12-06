@@ -1033,9 +1033,13 @@ function DataRecordRenderer({ block }: { block: DataRecordBlock }) {
     [fetched, block.fields],
   )
 
+  // The facts THIS block last put in the context: a record left there by an
+  // overlay that closed is not the one being opened (WHIT-1526).
+  const [published, setPublished] = React.useState<Record<string, unknown> | null>(null)
   React.useEffect(() => {
     if (facts === null) return
     publishRecord(block.id, facts, block.fields)
+    setPublished(facts)
   }, [facts, publishRecord, block.id, block.fields])
 
   // Nothing has named a record yet — a record page before its route resolves,
@@ -1055,7 +1059,8 @@ function DataRecordRenderer({ block }: { block: DataRecordBlock }) {
   // `defaultFrom` is exactly that: seeded once, when the input mounts (see
   // `collectDefaults`). Holding the loading state for one extra frame is what
   // makes "a record page is a form WITH its record" true instead of nearly true.
-  if (rows[block.id] === undefined) return <Skeleton className="h-24 w-full" />
+  if (rows[block.id] === undefined || facts === null || published === null || !shallowEqualRecords(published, facts))
+    return <Skeleton className="h-24 w-full" />
 
   return (
     <div className="space-y-4">
