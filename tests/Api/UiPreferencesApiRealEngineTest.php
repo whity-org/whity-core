@@ -317,7 +317,10 @@ final class UiPreferencesApiRealEngineTest extends TestCase
         return $decoded['data'];
     }
 
-    /** @return array<string, mixed> The whole payload, zone included. */
+    /**
+     * @param array<string, string> $headers
+     * @return array<string, mixed> The whole payload, zone included.
+     */
     private function getAll(array $headers = []): array
     {
         $response = $this->handler->get(new Request('GET', '/api/ui/preferences', $headers, ''));

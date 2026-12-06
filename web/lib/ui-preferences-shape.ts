@@ -25,6 +25,7 @@ export function readUiPreferences(body: unknown): UiPreferences {
 
 function validZone(zone: string): boolean {
   try {
+    // @date-display-ignore: only checks that the runtime knows the zone's name; nothing is formatted or shown.
     new Intl.DateTimeFormat('en', { timeZone: zone });
     return true;
   } catch {
