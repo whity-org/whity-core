@@ -6126,6 +6126,18 @@ $router->register('GET',    '/api/contacts/imports/{id:\d+}/skipped.csv',  [$con
 // `inventory.item`); the plan's `inventory.items.max` counts live variants and
 // only warns, on Billing and the plan banner (IV.24).
 $inventoryDb = new \Whity\Core\Inventory\InventoryDb($db->getPdo());
+// WHIT-1520: one state machine service for every kind of record that goes
+// through states (design section 45 §6.4, MK.10), with what plugins add.
+// Each module registers its own subject before the plugins load.
+$stateMachines = new \Whity\Core\States\StateMachines(
+    $inventoryDb,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    $hookManager,
+    $pluginLoader->getStateMachineExtensions(...),
+);
+$pluginLoader->useStateMachines($stateMachines->coreMachine(...));
+\Whity\register_service(\Whity\Core\States\StateMachines::class, $stateMachines); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\States\StateMachines::class, new \Whity\Core\States\HostStateMachines($stateMachines)); // @phpstan-ignore-line
 $inventoryWorkspace = new \Whity\Core\Inventory\InventoryWorkspace($inventoryDb);
 $inventoryUnits = new \Whity\Core\Inventory\UnitCatalog($inventoryDb, $inventoryWorkspace);
 $inventoryItems = new \Whity\Core\Inventory\ItemService(
