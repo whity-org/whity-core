@@ -185,9 +185,12 @@ final class CoreApiSchemas
             ImportApiSchemas::routes(),
             SalesApiSchemas::routes(),
             CrmApiSchemas::routes(),
+            CatalogueApiSchemas::routes(),
+            PlatformApiSchemas::routes(),
             LoyaltyApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
+            PaymentsApiSchemas::routes(),
             ProposalsApiSchemas::routes(),
             CustomerAreaApiSchemas::routes(),
             AccountingApiSchemas::routes(),
@@ -11550,6 +11553,7 @@ final class CoreApiSchemas
                     'amount_minor' => self::int(),
                     'currency' => self::str(),
                     'state' => SchemaBuilder::ref('CalendarDepositState'),
+                    'held' => self::bool() + ['description' => 'Reserved, not taken yet (WHIT-1518).'],
                 ], 'required' => ['amount_minor', 'currency', 'state']],
                 'policy' => ['type' => 'object', 'description' => 'Only on the manage link (WHIT-1445, AP.25): free to cancel or move until `free_until`; after it a cancel is late and the deposit is kept, and a move is allowed once online.', 'properties' => [
                     'free_until' => self::str(true),
@@ -11571,6 +11575,8 @@ final class CoreApiSchemas
                 'refunded_at' => self::str(true),
                 'refunded_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']],
                 'refund_ref' => self::str(true) + ['description' => 'The provider\'s reference, or `outside` when it was refunded in the provider\'s own dashboard.'],
+                'payment_id' => self::int(true) + ['description' => 'Its payment in `/api/payments/intents` (WHIT-1518); null when a plugin took it.'],
+                'held' => self::bool() + ['description' => 'Reserved, not taken yet.'],
             ], 'required' => ['amount_minor', 'currency', 'state']],
             'CalendarDepositRefundRequest' => self::object([
                 'outside' => self::bool() + ['description' => 'True: it was refunded in the payment provider\'s own dashboard; only record it. Default false: refund it through the provider.'],
@@ -11875,7 +11881,7 @@ final class CoreApiSchemas
             'CalendarBookingInvoiceMade' => self::object([
                 'invoice' => SchemaBuilder::ref('CalendarBookingInvoice'),
                 'repeated' => self::bool() + ['description' => 'True when the booking already had this invoice.'],
-                'deposit' => self::str() + ['enum' => ['on_invoice', 'when_issued', 'credit', 'not_yet', 'none'], 'description' => '`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer\'s credit; `not_yet`: paid, the visit is still to come; `none`: no deposit to apply (none, kept or refunded).'],
+                'deposit' => self::str() + ['enum' => ['on_invoice', 'when_issued', 'credit', 'not_yet', 'none'], 'description' => '`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer\'s credit; `not_yet`: the visit is still to come, or the deposit is reserved and not taken yet; `none`: no deposit to apply (none, kept or refunded).'],
             ], ['invoice', 'repeated', 'deposit']),
             'CalendarBooking' => self::object([
                 'id' => self::int(),
@@ -14128,7 +14134,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + LoyaltyApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
