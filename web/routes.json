@@ -1223,6 +1223,26 @@
       "since": "0.2.32"
     },
     {
+      "path": "/catalogue",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "catalogue"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/catalogue/items/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "catalogue"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/chat",
       "kind": "page",
       "area": "protected",
@@ -1437,6 +1457,14 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.21"
+    },
+    {
+      "path": "/menu/:workspace",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.32"
     },
     {
       "path": "/messages",
