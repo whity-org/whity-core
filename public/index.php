@@ -2219,6 +2219,9 @@ $router->register('DELETE', '/api/users/{id:\d+}',  [$usersHandler, 'delete'], n
 $router->register('GET',    '/api/users/{id:\d+}/memberships',                      [$usersHandler, 'listMemberships'],  null, null, CorePermissions::USERS_READ);
 $router->register('POST',   '/api/users/{id:\d+}/memberships',                      [$usersHandler, 'addMembership'],    null, null, CorePermissions::USERS_WRITE);
 $router->register('DELETE', '/api/users/{id:\d+}/memberships/{membershipId:\d+}',   [$usersHandler, 'removeMembership'], null, null, CorePermissions::USERS_WRITE);
+// A customer (joined through the join link, WHIT-915) made staff with a role:
+// kind and role change together. A grant, so the same gate as one.
+$router->register('POST',   '/api/users/{id:\d+}/make-staff',                       [$usersHandler, 'makeStaff'],        null, null, CorePermissions::USERS_WRITE);
 
 // #910: the role record page gates its REGIONS separately — who may see a
 // role's permissions and who may change them are different questions — and the
@@ -3111,6 +3114,7 @@ $seatService = new \Whity\Core\Seat\SeatService($db->getPdo(), $entitlementServi
 $invitationsHandler->useSeats($seatService);
 $invitationService->useSeats($seatService);
 $usersHandler->useSeats($seatService);
+$usersHandler->useAudit($auditLogger);
 $emailDomainPolicy->useSeats($seatService);
 // WHIT-1129 (SDK 1.108): packs set a workspace up through core's own routes,
 // as the person acting there, limited to WorkspaceSetup::ROUTES.
@@ -7884,6 +7888,7 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
 );
 // Public list of ENABLED providers for the current tenant, so the login page can
 // render "Sign in with …" buttons (display-safe fields only; no secrets).
+$ssoAuthHandler->useSignUpHint(new \Whity\Core\Signup\SignInSignUpHint($db->getPdo(), $settingsService));
 $router->register('GET', '/api/auth/sso/providers',                      [$ssoAuthHandler, 'providers'], null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/start',    [$ssoAuthHandler, 'start'],    null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/callback', [$ssoAuthHandler, 'callback'], null);

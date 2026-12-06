@@ -35,6 +35,27 @@ export interface SsoSignInInfo {
   providers: SsoProvider[];
   /** False when the server signs people in only through its identity provider (WHIT-1168). */
   passwordSignIn: boolean;
+  /**
+   * What "New here?" may offer: workspace sign-up only when the operator opened
+   * it, or the one workspace's join link. A server that does not say keeps
+   * "Create a workspace".
+   */
+  signUp: SignUpHint;
+}
+
+export interface SignUpHint {
+  workspace: boolean;
+  joinSlug: string | null;
+}
+
+function readSignUpHint(body: unknown): SignUpHint {
+  const raw = body && typeof body === 'object' ? (body as { sign_up?: unknown }).sign_up : undefined;
+  if (!raw || typeof raw !== 'object') return { workspace: true, joinSlug: null };
+  const hint = raw as { workspace?: unknown; join_slug?: unknown };
+  return {
+    workspace: hint.workspace !== false,
+    joinSlug: typeof hint.join_slug === 'string' && hint.join_slug !== '' ? hint.join_slug : null,
+  };
 }
 
 export function ProviderIcon({ providerKey }: { providerKey: string }) {
@@ -89,7 +110,7 @@ export function SsoLoginButtons({
         if (!cancelled) {
           setProviders(valid);
           setPasswordSignIn(passwords);
-          onLoaded?.({ providers: valid, passwordSignIn: passwords });
+          onLoaded?.({ providers: valid, passwordSignIn: passwords, signUp: readSignUpHint(body) });
         }
       } catch {
         // Fail closed: no buttons rendered if the listing is unavailable.

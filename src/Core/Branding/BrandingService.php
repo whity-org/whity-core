@@ -118,7 +118,12 @@ final class BrandingService
      * shared host should read the bakery's name, not the operator's. Logos and
      * the colour resolve as everywhere else (workspace, then global default).
      *
-     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null}
+     * `built_on_whity` is false when the workspace's plan removes the credit
+     * (`brand.remove_badge`, WHIT-932), so a page shown in the workspace's
+     * brand on any host (verify, join, booking) drops it as the workspace's
+     * own host does.
+     *
+     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null, built_on_whity: bool}
      */
     public function forPublicPage(int $tenantId, string $workspaceName): array
     {
@@ -132,6 +137,7 @@ final class BrandingService
             'logo_square_url' => $effective->logoSquareUrl,
             'main_color' => $effective->mainColor,
             'theme' => $effective->theme,
+            'built_on_whity' => $effective->builtOnWhity,
         ];
     }
 

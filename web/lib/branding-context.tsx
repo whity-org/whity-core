@@ -118,6 +118,8 @@ export interface WorkspaceBrand {
   logo_square_url: string | null;
   /** The token sets derived from the main colour (TenantTheme), or null for the default. */
   theme?: unknown;
+  /** False when the workspace's plan removes "Built on Whity" (WHIT-932). Absent: the host's. */
+  built_on_whity?: boolean;
 }
 
 /**
@@ -136,11 +138,13 @@ export function WorkspaceBrandProvider({ brand, children }: { brand: WorkspaceBr
     siteName: brand.name || outer.siteName,
     logoWideUrl: brand.logo_wide_url,
     logoSquareUrl: brand.logo_square_url,
+    // The workspace's own plan decides the credit, not the host it is seen on.
+    builtOnWhity: typeof brand.built_on_whity === 'boolean' ? brand.built_on_whity : outer.builtOnWhity,
   };
   const themeCss = brandThemeCss(brand.theme);
   // Keyed: BrandingProvider takes `initial` once, so a different brand starts afresh.
   return (
-    <BrandingProvider key={`${branding.siteName}|${branding.logoWideUrl}|${branding.logoSquareUrl}|${themeCss}`} initial={branding} initialThemeCss={themeCss}>
+    <BrandingProvider key={`${branding.siteName}|${branding.logoWideUrl}|${branding.logoSquareUrl}|${branding.builtOnWhity}|${themeCss}`} initial={branding} initialThemeCss={themeCss}>
       {children}
     </BrandingProvider>
   );
