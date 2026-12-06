@@ -172,8 +172,23 @@ final class CoreTables
         // API keys (WHIT-1497, design section 46 §3).
         'api_keys' => '393_create_api_keys.php',
         'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
+        // Customers' payments (WHIT-1518, design section 45 §7.1).
+        'pay_events' => '405_create_payment_intents.php',
+        'pay_gateways' => '405_create_payment_intents.php',
+        'pay_intents' => '405_create_payment_intents.php',
+        'pay_refunds' => '405_create_payment_intents.php',
         // Outgoing webhooks (WHIT-1505, design section 46 §4).
         'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        // The history of every record that goes through states (WHIT-1520, MK.10).
+        'state_changes' => '408_create_state_changes.php',
+        // What a business sells and when it is open (WHIT-1520, design section 45 §6.1).
+        'cat_addon_groups' => '409_create_catalogue.php',
+        'cat_addons' => '409_create_catalogue.php',
+        'cat_categories' => '409_create_catalogue.php',
+        'cat_listing_groups' => '409_create_catalogue.php',
+        'cat_listings' => '409_create_catalogue.php',
+        'cat_media' => '409_create_catalogue.php',
+        'opening_hours' => '409_create_catalogue.php',
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
@@ -297,6 +312,8 @@ final class CoreTables
         'platforms' => '406_create_platforms.php',
         'plans' => '055_create_plans.php',
         'profile_emails' => '029_create_profile_emails.php',
+        'promo_redemptions' => '410_create_shop_promotions.php',
+        'promo_rules' => '410_create_shop_promotions.php',
         'promotion_plans' => '141_create_promotions.php',
         'promotion_redemptions' => '141_create_promotions.php',
         'promotions' => '141_create_promotions.php',
@@ -348,6 +365,7 @@ final class CoreTables
         'chat_reminders' => '401_create_chat_reminders.php',
         // The Whity events each channel posts (WHIT-1504).
         'chat_channel_events' => '402_create_chat_channel_events.php',
+        'mcp_workspace_choices' => '414_create_mcp_workspace_choices.php',
         // The threads each person follows, and how far they read them (WHIT-1498).
         'chat_thread_follows' => '396_add_chat_threads_and_unread.php',
         // Who has Whity open now (WHIT-1495).

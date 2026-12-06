@@ -546,6 +546,16 @@ final class CorePermissions
     public const DEALS_REPORTS = 'deals:reports';
     public const LEADS_READ = 'leads:read';
     public const LEADS_WRITE = 'leads:write';
+    // What a business sells (migration 409, WHIT-1520, design section 45 §6.5):
+    // the menu, its add-ons and opening hours. Read goes to the roles that see
+    // inventory, write to those that change it; putting the menu online is
+    // settings:write, as the booking page is.
+    public const CATALOGUE_READ = 'catalogue:read';
+    public const CATALOGUE_WRITE = 'catalogue:write';
+    // Coupons and offers on it (migration 410, §6.2). The operator's own
+    // promotions on plans are plans:manage.
+    public const PROMOTIONS_READ = 'promotions:read';
+    public const PROMOTIONS_WRITE = 'promotions:write';
     // Time log (WHIT-1466, design section 44 §6, PQ.10).
     public const TIME_LOG = 'time:log';
     public const TIME_READ_ALL = 'time:read:all';
@@ -571,6 +581,12 @@ final class CorePermissions
     // granted like the invoice slugs.
     public const PAYMENTS_READ = 'payments:read';
     public const PAYMENTS_WRITE = 'payments:write';
+    // Taking customers' money through a gateway (migration 405, WHIT-1518,
+    // design section 45 §7.6). `payments:write` asks for it and takes it; giving
+    // it back and choosing the gateways are their own. Granted to the roles
+    // holding payments:write and settings:write.
+    public const PAYMENTS_REFUND = 'payments:refund';
+    public const PAYMENTS_SETTINGS = 'payments:settings';
     // Supplier bills and supplier credits (migration 352, WHIT-1318 A3a),
     // granted like the invoice slugs.
     public const BILLS_READ = 'bills:read';
@@ -765,6 +781,10 @@ final class CorePermissions
             self::DEALS_REPORTS,
             self::LEADS_READ,
             self::LEADS_WRITE,
+            self::CATALOGUE_READ,
+            self::CATALOGUE_WRITE,
+            self::PROMOTIONS_READ,
+            self::PROMOTIONS_WRITE,
             self::TIME_LOG,
             self::TIME_READ_ALL,
             self::PROPOSALS_READ,
@@ -779,6 +799,8 @@ final class CorePermissions
             self::INVOICES_WRITE,
             self::PAYMENTS_READ,
             self::PAYMENTS_WRITE,
+            self::PAYMENTS_REFUND,
+            self::PAYMENTS_SETTINGS,
             self::BILLS_READ,
             self::BILLS_WRITE,
             self::FEED_USE,

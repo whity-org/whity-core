@@ -691,6 +691,26 @@ final class Events
     public const CRM_LEAD_DISQUALIFIED = 'crm.lead.disqualified';
     public const CRM_LEAD_DISQUALIFIED_ASYNC = 'crm.lead.disqualified.async';
 
+    // ---- what a workspace sells (SDK 1.196, WHIT-1520, design section 45) ----
+    /**
+     * Before a listing changes state: goes on sale, sells out, is hidden.
+     * Refuse with {@see HookVetoException}; the caller gets 409 and your
+     * reason. Payload: `tenant_id`, `id`, `subject` (`listing`), `from`, `to`
+     * (`draft`, `live`, `sold_out`, `hidden`, or a plugin's), `reason`, `by`
+     * (`person`, `customer`, `system`), `acting_profile_id`, `agent_id`,
+     * `item_id`, `platform_id`.
+     */
+    public const CATALOGUE_LISTING_TRANSITIONING = 'catalogue.listing.transitioning';
+    /** It changed. The same, with `change_id`. */
+    public const CATALOGUE_LISTING_TRANSITIONED = 'catalogue.listing.transitioned';
+    public const CATALOGUE_LISTING_TRANSITIONED_ASYNC = 'catalogue.listing.transitioned.async';
+    /**
+     * Something went on sale that wasn't on the menu; coming back from sold
+     * out isn't this. Payload: `tenant_id`, `id`, `item_id`, `platform_id`,
+     * `acting_profile_id`, `agent_id`.
+     */
+    public const CATALOGUE_LISTING_PUBLISHED = 'catalogue.listing.published';
+    public const CATALOGUE_LISTING_PUBLISHED_ASYNC = 'catalogue.listing.published.async';
     // ---- platforms (SDK 1.198, WHIT-1519, design section 45 §4.4) ----
     /**
      * FILTER hook, before a vendor is approved (SDK 1.198). Every `platform.*`
@@ -815,6 +835,28 @@ final class Events
      */
     public const PROPOSALS_RATE_PROPOSED = 'proposals.rate.proposed';
     public const PROPOSALS_RATE_PROPOSED_ASYNC = 'proposals.rate.proposed.async';
+
+    // ---- customers' payments (SDK 1.193, WHIT-1518, design section 45 §7.6) ----
+    /**
+     * A customer's money was reserved, or promised in cash, and not taken yet.
+     * Fired after it is saved. Payload: `id` (the payment), `tenant_id`,
+     * `reference`, `gateway`, `subject_type` and `subject_id` (what it is for,
+     * such as `booking`; null when nobody said), `currency`, `amount_minor`.
+     *
+     * A payment of another amount or currency than was asked for is not told
+     * about: a person looks at it first.
+     */
+    public const PAYMENT_AUTHORISED = 'payment.authorised';
+    public const PAYMENT_AUTHORISED_ASYNC = 'payment.authorised.async';
+    /** The money was taken. As `payment.authorised`; `amount_minor` is what was taken. */
+    public const PAYMENT_CAPTURED = 'payment.captured';
+    public const PAYMENT_CAPTURED_ASYNC = 'payment.captured.async';
+    /** The customer didn't pay: it failed or ran out. As `payment.authorised`. It can still be paid after a failure. */
+    public const PAYMENT_FAILED = 'payment.failed';
+    public const PAYMENT_FAILED_ASYNC = 'payment.failed.async';
+    /** Money went back. As `payment.authorised`; `amount_minor` is this refund's, not the total. */
+    public const PAYMENT_REFUNDED = 'payment.refunded';
+    public const PAYMENT_REFUNDED_ASYNC = 'payment.refunded.async';
 
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**

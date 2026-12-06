@@ -446,6 +446,16 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `contacts.contact.updated` | `CONTACTS_CONTACT_UPDATED` | observe | 1.192 | `tenant_id`, `contact_id`, `acting_profile_id` | A contact was changed, archived or brought back. |
 | `contacts.contact.updated.async` | `CONTACTS_CONTACT_UPDATED_ASYNC` | queued | 1.192 |  |  |
 
+### Catalogue
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `catalogue.listing.transitioning` | `CATALOGUE_LISTING_TRANSITIONING` | veto | 1.196 | `tenant_id`, `id`, `subject`, `from`, `to`, `reason`, `by`, `acting_profile_id`, `agent_id`, `item_id`, `platform_id` | Before something sold changes state (`to`: `live`, `sold_out`, `hidden`, or a plugin's). Throw `HookVetoException` to refuse it (409 with your reason). |
+| `catalogue.listing.transitioned` | `CATALOGUE_LISTING_TRANSITIONED` | observe | 1.196 | `change_id`, `tenant_id`, `id`, `subject`, `from`, `to`, `reason`, `by`, `acting_profile_id`, `agent_id`, `item_id`, `platform_id` | Its state changed. |
+| `catalogue.listing.transitioned.async` | `CATALOGUE_LISTING_TRANSITIONED_ASYNC` | queued | 1.196 |  |  |
+| `catalogue.listing.published` | `CATALOGUE_LISTING_PUBLISHED` | observe | 1.196 | `tenant_id`, `id`, `item_id`, `platform_id`, `acting_profile_id`, `agent_id` | Something went on sale that wasn't on the menu; coming back from sold out isn't this. |
+| `catalogue.listing.published.async` | `CATALOGUE_LISTING_PUBLISHED_ASYNC` | queued | 1.196 |  |  |
+
 ### Platforms
 
 | Event | Constant | Kind | Since | Payload | Notes |
@@ -494,6 +504,19 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `proposals.rate.approved.async` | `PROPOSALS_RATE_APPROVED_ASYNC` | queued | 1.187 |  |  |
 | `proposals.rate.proposed` | `PROPOSALS_RATE_PROPOSED` | observe | 1.188 | `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`, `current_rate_minor`, `period_from`, `period_to` | The monthly look found the hourly rate moved more than 5%, and a new one waits for a person (SDK 1.188). |
 | `proposals.rate.proposed.async` | `PROPOSALS_RATE_PROPOSED_ASYNC` | queued | 1.188 |  |  |
+
+### Payments
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `payment.authorised` | `PAYMENT_AUTHORISED` | observe | 1.193 | `id`, `tenant_id`, `reference`, `gateway`, `subject_type`, `subject_id`, `currency`, `amount_minor` | A customer's money was reserved, or promised in cash, and not taken yet (SDK 1.193). |
+| `payment.authorised.async` | `PAYMENT_AUTHORISED_ASYNC` | queued | 1.193 |  |  |
+| `payment.captured` | `PAYMENT_CAPTURED` | observe | 1.193 | `id`, `tenant_id`, `reference`, `gateway`, `subject_type`, `subject_id`, `currency`, `amount_minor` | A customer's money was taken (SDK 1.193). |
+| `payment.captured.async` | `PAYMENT_CAPTURED_ASYNC` | queued | 1.193 |  |  |
+| `payment.failed` | `PAYMENT_FAILED` | observe | 1.193 | `id`, `tenant_id`, `reference`, `gateway`, `subject_type`, `subject_id`, `currency`, `amount_minor` | A customer didn't pay: it failed or ran out. It can still be paid after a failure (SDK 1.193). |
+| `payment.failed.async` | `PAYMENT_FAILED_ASYNC` | queued | 1.193 |  |  |
+| `payment.refunded` | `PAYMENT_REFUNDED` | observe | 1.193 | `id`, `tenant_id`, `reference`, `gateway`, `subject_type`, `subject_id`, `currency`, `amount_minor` | Money went back to a customer; `amount_minor` is this refund's (SDK 1.193). |
+| `payment.refunded.async` | `PAYMENT_REFUNDED_ASYNC` | queued | 1.193 |  |  |
 
 ### Accounting
 

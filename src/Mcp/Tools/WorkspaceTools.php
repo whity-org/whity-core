@@ -1,0 +1,321 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Mcp\Tools;
+
+use Whity\Auth\TokenValidator;
+use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Mcp\Auth\McpPrincipal;
+use Whity\Mcp\Auth\OAuth\WorkspaceChoices;
+use Whity\Mcp\JsonRpc\ErrorCode;
+use Whity\Mcp\JsonRpc\McpException;
+use Whity\Mcp\JsonRpc\MethodHandler;
+use Whity\Mcp\Protocol\McpProtocol;
+
+/**
+ * One connection, all workspaces (WHIT-1532, owner decision 6 Dec 2026).
+ *
+ * An app signed in with a token that covers all of a person's workspaces
+ * ({@see McpPrincipal::$allWorkspaces}) gets two more tools:
+ *
+ *   list_workspaces   the workspaces it may work in, and the current one
+ *   choose_workspace  the one to work in from now on, remembered for this
+ *                     person and app
+ *
+ * Until the person chooses, every other tool answers with the list and asks
+ * for a choice, and resources are not read: nothing is done in a workspace
+ * nobody picked. Once chosen, every tool result says which workspace it acted
+ * in, in words the model reads and in `_meta`.
+ *
+ * Wraps the tools/list, tools/call and resources/read handlers of every tool
+ * surface (full, default, discover), so a surface cannot miss it. Anything
+ * else, every single-workspace token and every MCP token included, passes
+ * through untouched.
+ *
+ * Membership is not checked here: the principal is re-verified on each call,
+ * which checks the active membership of the workspace it acts in, and a choice
+ * is only ever one of {@see WorkspaceChoices::available()} for that call.
+ *
+ * Worker-safe: dependencies only.
+ */
+final class WorkspaceTools
+{
+    public const LIST   = 'list_workspaces';
+    public const CHOOSE = 'choose_workspace';
+
+    /** Where a tool result names the workspace it acted in. */
+    public const META_WORKSPACE = 'whity/workspace';
+
+    public function __construct(
+        private readonly TokenValidator $tokenValidator,
+        private readonly WorkspaceChoices $choices,
+        private readonly ?AuditLoggerInterface $auditLogger = null,
+    ) {}
+
+    /** @return list<array<string, mixed>> */
+    public static function definitions(): array
+    {
+        return [
+            [
+                'name'        => self::LIST,
+                'title'       => 'List workspaces',
+                'description' => 'List the Whity workspaces you can work in through this connection, and which one you are working in now. Call this first, then choose_workspace.',
+                'inputSchema' => ['type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false],
+                'annotations' => ['title' => 'List workspaces', 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+            [
+                'name'        => self::CHOOSE,
+                'title'       => 'Choose workspace',
+                'description' => 'Choose the Whity workspace to work in. Every other tool then works there, and this app remembers the choice next time. Ask the person which one when it is not clear.',
+                'inputSchema' => [
+                    'type'       => 'object',
+                    'properties' => [
+                        'workspace' => [
+                            'type'        => ['integer', 'string'],
+                            'description' => 'The workspace\'s id, @handle or name, as list_workspaces gives them.',
+                        ],
+                    ],
+                    'required'             => ['workspace'],
+                    'additionalProperties' => false,
+                ],
+                'annotations' => ['title' => 'Choose workspace', 'readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+            ],
+        ];
+    }
+
+    public function wrapList(MethodHandler $inner): MethodHandler
+    {
+        $self = $this;
+        return new class ($self, $inner) implements MethodHandler {
+            public function __construct(private readonly WorkspaceTools $tools, private readonly MethodHandler $inner) {}
+
+            /** @param array<string, mixed>|null $params */
+            public function __invoke(?array $params, ?string $bearerToken): mixed
+            {
+                $result = ($this->inner)($params, $bearerToken);
+                if ($this->tools->principalFor($bearerToken)?->allWorkspaces !== true || !is_array($result) || !is_array($result['tools'] ?? null)) {
+                    return $result;
+                }
+                $result['tools'] = [...WorkspaceTools::definitions(), ...$result['tools']];
+                return $result;
+            }
+        };
+    }
+
+    public function wrapCall(MethodHandler $inner): MethodHandler
+    {
+        $self = $this;
+        return new class ($self, $inner) implements MethodHandler {
+            public function __construct(private readonly WorkspaceTools $tools, private readonly MethodHandler $inner) {}
+
+            /** @param array<string, mixed>|null $params */
+            public function __invoke(?array $params, ?string $bearerToken): mixed
+            {
+                $principal = $this->tools->principalFor($bearerToken);
+                if ($principal === null || !$principal->allWorkspaces) {
+                    return ($this->inner)($params, $bearerToken);
+                }
+                return $this->tools->call($principal, $params, fn (): mixed => ($this->inner)($params, $bearerToken));
+            }
+        };
+    }
+
+    public function wrapRead(MethodHandler $inner): MethodHandler
+    {
+        $self = $this;
+        return new class ($self, $inner) implements MethodHandler {
+            public function __construct(private readonly WorkspaceTools $tools, private readonly MethodHandler $inner) {}
+
+            /** @param array<string, mixed>|null $params */
+            public function __invoke(?array $params, ?string $bearerToken): mixed
+            {
+                $principal = $this->tools->principalFor($bearerToken);
+                if ($principal !== null && $principal->allWorkspaces && !$principal->workspaceChosen) {
+                    throw new McpException(ErrorCode::INVALID_PARAMS, 'Choose a workspace first: call list_workspaces, then choose_workspace.');
+                }
+                return ($this->inner)($params, $bearerToken);
+            }
+        };
+    }
+
+    /** @internal for the wrapped handlers */
+    public function principalFor(?string $bearerToken): ?McpPrincipal
+    {
+        return $bearerToken !== null ? $this->tokenValidator->validateBearerForMcp($bearerToken) : null;
+    }
+
+    /**
+     * A tools/call for a principal covering all workspaces.
+     *
+     * @internal for the wrapped handler
+     * @param array<string, mixed>|null $params
+     * @param \Closure(): mixed $next the call as any other principal makes it
+     */
+    public function call(McpPrincipal $principal, ?array $params, \Closure $next): mixed
+    {
+        $name      = $params['name'] ?? null;
+        $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
+        $available = $this->choices->available($principal->profileId);
+        $current   = $principal->workspaceChosen ? $principal->tenantId : null;
+
+        if ($name === self::LIST) {
+            return $this->listResult($available, $current);
+        }
+        if ($name === self::CHOOSE) {
+            return $this->choose($principal, $available, $arguments['workspace'] ?? null);
+        }
+        if ($current === null) {
+            return self::error(
+                "Choose which workspace to work in first. Ask the person if it is not clear, then call choose_workspace.\n"
+                . self::describe($available, null),
+                ['workspaces' => self::rows($available, null), 'current' => null],
+            );
+        }
+
+        $result = $next();
+        $workspace = self::find($available, $current);
+        if (!is_array($result) || !is_array($result['content'] ?? null) || $workspace === null) {
+            return $result;
+        }
+        $meta    = is_array($params['_meta'] ?? null) ? $params['_meta'] : [];
+        $version = is_string($meta[McpProtocol::META_VERSION] ?? null) ? $meta[McpProtocol::META_VERSION] : '';
+        $result  = McpProtocol::withStructuredContentFor($result, $version);
+        $result['content'][] = ['type' => 'text', 'text' => sprintf('Workspace: %s', self::label($workspace))];
+        $result['_meta'] = (is_array($result['_meta'] ?? null) ? $result['_meta'] : []) + [
+            self::META_WORKSPACE => ['id' => $workspace['id'], 'name' => $workspace['name'], 'handle' => $workspace['slug']],
+        ];
+        return $result;
+    }
+
+    /**
+     * @param list<array{id: int, name: string, slug: ?string}> $available
+     * @return array<string, mixed>
+     */
+    private function choose(McpPrincipal $principal, array $available, mixed $wanted): array
+    {
+        $workspace = self::match($available, $wanted);
+        if ($workspace === null) {
+            return self::error(
+                "That is not one of the workspaces you can work in here. Choose one of these:\n" . self::describe($available, null),
+                ['workspaces' => self::rows($available, null), 'current' => null],
+            );
+        }
+
+        $this->choices->choose($principal->profileId, (string) $principal->clientKey, $workspace['id']);
+        $this->auditLogger?->record('mcp.workspace.chosen', [
+            'tenant_id'     => $workspace['id'],
+            'actor_user_id' => $principal->userId,
+            'target_type'   => 'workspace',
+            'target_id'     => $workspace['id'],
+            'metadata'      => ['principal_kind' => $principal->principalKind],
+        ]);
+
+        $text = sprintf('Now working in %s. Every tool works there until you choose another, and this app will remember it.', self::label($workspace));
+        return [
+            'content'           => [['type' => 'text', 'text' => $text]],
+            'structuredContent' => ['current' => self::row($workspace, $workspace['id'])],
+            '_meta'             => [self::META_WORKSPACE => ['id' => $workspace['id'], 'name' => $workspace['name'], 'handle' => $workspace['slug']]],
+        ];
+    }
+
+    /**
+     * @param list<array{id: int, name: string, slug: ?string}> $available
+     * @return array<string, mixed>
+     */
+    private function listResult(array $available, ?int $current): array
+    {
+        $intro = $current === null
+            ? 'No workspace is chosen yet. Ask the person which one to work in, then call choose_workspace.'
+            : sprintf('Working in %s now. Call choose_workspace to work in another.', self::label((array) self::find($available, $current)));
+        return [
+            'content'           => [['type' => 'text', 'text' => $intro . "\n" . self::describe($available, $current)]],
+            'structuredContent' => ['workspaces' => self::rows($available, $current), 'current' => $current],
+        ];
+    }
+
+    /**
+     * @param list<array{id: int, name: string, slug: ?string}> $available
+     * @return array{id: int, name: string, slug: ?string}|null
+     */
+    private static function match(array $available, mixed $wanted): ?array
+    {
+        if (is_string($wanted) && ctype_digit(trim($wanted))) {
+            $wanted = (int) trim($wanted);
+        }
+        if (is_int($wanted)) {
+            return self::find($available, $wanted);
+        }
+        if (!is_string($wanted) || trim($wanted) === '') {
+            return null;
+        }
+        $needle = mb_strtolower(ltrim(trim($wanted), '@'));
+        foreach ($available as $workspace) {
+            if ($workspace['slug'] !== null && mb_strtolower($workspace['slug']) === $needle) {
+                return $workspace;
+            }
+        }
+        $byName = array_values(array_filter($available, static fn (array $w): bool => mb_strtolower(trim($w['name'])) === $needle));
+        // Two workspaces of one name: the id or handle must say which.
+        return count($byName) === 1 ? $byName[0] : null;
+    }
+
+    /**
+     * @param list<array{id: int, name: string, slug: ?string}> $available
+     * @return array{id: int, name: string, slug: ?string}|null
+     */
+    private static function find(array $available, int $id): ?array
+    {
+        foreach ($available as $workspace) {
+            if ($workspace['id'] === $id) {
+                return $workspace;
+            }
+        }
+        return null;
+    }
+
+    /** @param array{id?: int, name?: string, slug?: ?string} $workspace */
+    private static function label(array $workspace): string
+    {
+        $name = (string) ($workspace['name'] ?? '');
+        $slug = $workspace['slug'] ?? null;
+        return $slug !== null && $slug !== '' ? sprintf('%s (@%s)', $name, $slug) : $name;
+    }
+
+    /** @param list<array{id: int, name: string, slug: ?string}> $available */
+    private static function describe(array $available, ?int $current): string
+    {
+        $lines = array_map(
+            static fn (array $w): string => sprintf('- %s, id %d%s', self::label($w), $w['id'], $w['id'] === $current ? ' (current)' : ''),
+            $available,
+        );
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param list<array{id: int, name: string, slug: ?string}> $available
+     * @return list<array<string, mixed>>
+     */
+    private static function rows(array $available, ?int $current): array
+    {
+        return array_map(static fn (array $w): array => self::row($w, $current), $available);
+    }
+
+    /**
+     * @param array{id: int, name: string, slug: ?string} $workspace
+     * @return array<string, mixed>
+     */
+    private static function row(array $workspace, ?int $current): array
+    {
+        return ['id' => $workspace['id'], 'name' => $workspace['name'], 'handle' => $workspace['slug'], 'current' => $workspace['id'] === $current];
+    }
+
+    /**
+     * @param array<string, mixed> $structured
+     * @return array<string, mixed>
+     */
+    private static function error(string $text, array $structured): array
+    {
+        return ['content' => [['type' => 'text', 'text' => $text]], 'structuredContent' => $structured, 'isError' => true];
+    }
+}

@@ -25,6 +25,7 @@ export function useNavItemLabels(): Record<string, string> {
       time: t('sidebar.item.time', 'My time'),
       contacts: t('sidebar.item.contacts', 'Contacts'),
       inventory: t('sidebar.item.inventory', 'Inventory'),
+      catalogue: t('sidebar.item.catalogue', 'Menu'),
       sales: t('sidebar.item.sales', 'Sales'),
       money: t('sidebar.item.money', 'Money'),
       approvals: t('sidebar.item.approvals', 'Approvals'),

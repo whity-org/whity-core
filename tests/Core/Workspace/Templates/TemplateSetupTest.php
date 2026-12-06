@@ -53,6 +53,44 @@ final class TemplateSetupTest extends TestCase
         self::assertStringContainsString('/api/v1/workspace/templates/bakery/setup/offer/close', $offer);
     }
 
+    /**
+     * WHIT-1535: with no bot check the booking page refuses everyone
+     * (WHIT-1298), so the booking steps say so and where it is set up. The
+     * other steps, and a Whity whose check is ready, are unchanged.
+     */
+    public function testTheBookingStepsSayWhenNoBotCheckKeepsThePageShut(): void
+    {
+        $template = ExampleBakeryTemplate::manifest();
+        $template['setup']['steps'] = [
+            ['id' => 'about', 'kind' => 'business', 'title' => ['en' => 'You', 'ar' => 'أنت']],
+            ['id' => 'rules', 'kind' => 'booking', 'title' => ['en' => 'Rules', 'ar' => 'القواعد']],
+            ['id' => 'share', 'kind' => 'link', 'title' => ['en' => 'Share', 'ar' => 'شارك']],
+        ];
+
+        $shut = TemplateSetup::onboarding($template, null, 'settings:write', false);
+        self::assertNotNull($shut);
+        $steps = array_column($shut['steps'], 'blocks', 'id');
+        foreach (['rules', 'share'] as $id) {
+            self::assertSame('alert', $steps[$id][0]['type'], $id);
+            self::assertSame('warning', $steps[$id][0]['variant']);
+            self::assertStringContainsString('Settings › Public forms', $steps[$id][0]['body']['en']);
+            self::assertStringContainsString('الإعدادات › النماذج العامة', $steps[$id][0]['body']['ar']);
+            self::assertSame('/admin/settings/public-forms', $steps[$id][1]['href']);
+            $result = BlockValidator::validate($steps[$id]);
+            self::assertTrue($result['ok'], $id . ': ' . implode('; ', $result['errors']));
+        }
+        // The booking rules can still be saved: the form stays.
+        self::assertContains('form', array_column($steps['rules'], 'type'));
+        self::assertNotContains('alert', array_column($steps['about'], 'type'));
+
+        $ready = TemplateSetup::onboarding($template, null, 'settings:write', true);
+        self::assertNotNull($ready);
+        foreach ($ready['steps'] as $step) {
+            self::assertNotContains('alert', array_column($step['blocks'], 'type'), $step['id']);
+        }
+        self::assertEquals($ready, TemplateSetup::onboarding($template, null, 'settings:write'));
+    }
+
     public function testNoOfferWithoutAPaidPluginAndNoSetupWithoutSteps(): void
     {
         $setup = TemplateSetup::onboarding(ExampleBakeryTemplate::manifest(), null, 'settings:write');

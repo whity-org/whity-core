@@ -228,6 +228,33 @@ describe('PluginsPage per-action gating (matching perms)', () => {
     expect(within(menu).getByRole('menuitem', { name: /Reload plugins/i })).toBeInTheDocument();
   });
 
+  it('says why a plugin was refused, and offers no second try (WHIT-1526)', async () => {
+    const user = userEvent.setup();
+    setCapabilities(['plugins:read', 'plugins:enable', 'plugins:disable']);
+    // What the API answers for a plugin the loader refused: it never loaded, so
+    // `status` is only "the file is there" and `state` carries the failure.
+    const refused = {
+      ...ACTIVE_PLUGIN,
+      status: 'enabled',
+      state: 'failed',
+      consecutive_errors: 0,
+      last_error: { type: 'quarantine', message: "requires plugin SDK '^1.300', but the host provides 1.192.0", trace: '' },
+    };
+    mockPluginList([refused]);
+
+    render(<PluginsPage />);
+    await screen.findByText('HelloWorld');
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /More actions for HelloWorld/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Turn on' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Try again' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('menuitem', { name: 'Details' }));
+
+    expect((await screen.findAllByText(/requires plugin SDK/))[0]).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('offers Turn on for a turned-off plugin only with plugins:enable', async () => {
     const user = userEvent.setup();
     setCapabilities(['plugins:read', 'plugins:disable']);

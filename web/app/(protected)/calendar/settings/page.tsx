@@ -27,7 +27,7 @@ import { useCalendarAccess } from '@/components/calendar/use-calendar-basics';
 import { useCalendarWords } from '@/components/calendar/use-calendar-words';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { Alert, AlertDescription } from '@whity/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@whity/ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { SaveBar, ChangedField } from '@whity/ui/save-bar';
 import { Skeleton } from '@whity/ui/skeleton';
@@ -256,6 +256,24 @@ export default function CalendarSettingsPage() {
             onEnabled={refetch}
             shareOnOpen={typeof window !== 'undefined' && window.location.hash === '#share'}
           />
+          {/* WHIT-1535: with no bot check the booking page refuses everyone
+              (WHIT-1298), so say so here instead of leaving a closed page. */}
+          {data.bot_check_ready === false && (
+            <Alert variant="warning" data-testid="calendar-settings-no-bot-check">
+              <AlertTitle>{t('settings.noBotCheck.title', 'Your booking page won’t take bookings yet')}</AlertTitle>
+              <AlertDescription className="space-y-1">
+                <span className="block">
+                  {t(
+                    'settings.noBotCheck.description',
+                    'This Whity needs a bot check first, so robots can’t fill your calendar with fake bookings. Until then, customers see that you aren’t taking bookings online yet. The person who runs this Whity sets it up in Settings, Public forms.'
+                  )}
+                </span>
+                <Link href="/admin/settings/public-forms" className="block font-medium underline" data-testid="calendar-settings-bot-check-link">
+                  {t('settings.noBotCheck.link', 'Bot check settings (for the operator)')}
+                </Link>
+              </AlertDescription>
+            </Alert>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>{t('settings.card.booking', 'Booking')}</CardTitle>

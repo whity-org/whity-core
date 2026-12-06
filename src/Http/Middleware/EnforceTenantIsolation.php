@@ -293,6 +293,12 @@ class EnforceTenantIsolation
         // GET to this path is a 404 from the router rather than an
         // unauthenticated read that got this far.
         '#^/api/v1/payments/webhook/[^/]+$#',
+        // WHIT-1518: a provider telling a WORKSPACE about one of its customers'
+        // payments. Public for the same reason and as safe for the same one: the
+        // gateway verifies the raw body with that workspace's own secret before
+        // anything is read. The `key` in the query only names the workspace.
+        // Exactly one segment, for the same reason again.
+        '#^/api/v1/webhooks/payments/[^/]+$#',
         // Migration 149: the EXTERNAL billing service's notification endpoint.
         // Same reasoning as the callback above and the same non-negotiable
         // consequence: without this entry the route 401s before it is routed, so
@@ -373,6 +379,11 @@ class EnforceTenantIsolation
         '#^/api/v1/public/booking/[a-z0-9-]+/waitlist$#',
         '#^/api/v1/public/waitlist-offers/[^/]+$#',
         '#^/api/v1/public/waitlist-offers/[^/]+/accept$#',
+        // WHIT-1520: a workspace's menu and its photos, read-only, by slug
+        // checked against the host. PublicMenuApiHandler throttles per IP
+        // before looking anything up.
+        '#^/api/v1/public/menu/[a-z0-9-]+$#',
+        '#^/api/v1/public/menu/[a-z0-9-]+/photos/\d+$#',
         // WHIT-1179: the visitor's own name and email. The handler validates
         // the session cookie itself, as /api/v1/me does, and reads only the
         // caller's own profile; signed out, it answers null.

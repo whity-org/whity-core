@@ -12,11 +12,33 @@ MARKETPLACES (design section 45 §4.4, §4.5): `Platform\Platforms`, a host serv
 
 Purely additive: one new host service, five optional interfaces, new events and new classes.
 
+## 1.197
+
+PROMOTIONS (design section 45 §6.2, §6.6): `Promotions\Promotions`, a host service from the container, says what a workspace's coupons and offers take off a basket, counts them as used when it is bought and frees them when it is cancelled, safely when many people use the last ones at once. `Promotions\PromotionRules` is the arithmetic, the same one core uses: at most one promotion takes money off and one pays for delivery, whichever takes most off. A code that doesn't count says why with a stable reason (`Promotions\PromotionRejected`). `Contribute\PromotionConditionsInterface` and `Promotions\PromotionCondition` add a condition of your own, such as only for members. `Testing\FakePromotions` for a plugin's tests (WHIT-1520).
+
+Purely additive: one new optional interface, one new interface only the host implements, one a plugin's condition implements, and new classes.
+
+## 1.196
+
+CATALOGUE AND OPENING HOURS (design section 45 §6.1, §6.6, MK.8, MK.9): `Catalogue\Listings`, a host service from the container, reads what a workspace sells, says what one choice costs now with its add-ons, and adds or changes a listing as a person who may. `Contribute\ListingPricingInterface` and `Catalogue\ListingPricing` let a plugin price a listing its own way, such as by the day. `Catalogue\PriceCalculator` is the arithmetic, the same one core uses; refusals throw `Catalogue\CatalogueRejected` with a stable reason. `Hours\OpeningHours` reads the hours of the workspace, a branch or a listing as an `Hours\Schedule`, a value that answers open now, closes at and opens next in its own time zone, past midnight and through clock changes. Events `catalogue.listing.transitioning` (may be refused), `catalogue.listing.transitioned` and `catalogue.listing.published`, the last two with `.async` twins. The states subject `listing` (1.195) is the first a plugin can add states to. `Testing\FakeListings` and `Testing\FakeOpeningHours` for a plugin's tests (WHIT-1520).
+
+Purely additive: one new optional interface, two new interfaces only the host implements, one a plugin's rule implements, new classes and five new event names.
+
+## 1.195
+
+STATE MACHINES (design section 45 §6.4, MK.10): `Contribute\StateMachineExtensions`, states and steps a plugin adds to a kind of core record, under its own namespace and permissions, as a detour on a step core has; `States\StateMachines`, a host service from the container, reads the machine as the workspace has it, a record's state, the steps a person may take and its history, and takes a step as a person, or as a job when the step is automatic. `States\Machine`, `State`, `Step` and `StateChange` are what it answers; refusals throw `States\StateRejected` with a stable reason. Every step may be refused by the record's own rule or by a listener to `<event>.transitioning`, and is told as `<event>.transitioned` with an `.async` twin. `Testing\FakeStateMachines` keeps the same rules in memory for a plugin's tests. Core: one append-only history, `state_changes`, for every subject (WHIT-1520).
+
+Purely additive: one new optional interface, one new interface only the host implements, and new classes.
 ## 1.194
 
 PLATFORM TABLES IN THE ISOLATION KIT (design section 45 §4.1): `Tenant\TenantTableRegistry` takes the tables a platform's owner reads across its vendors, through `withPlatformTable()` with one of `PLATFORM_ROOT`, `PLATFORM_ROWS` and `VENDOR_ROWS`, and answers `platformKind()` and `platformTables()`. On those tables `platform_id = :platform_id` is a scope, checked for each table in a statement that is fixed text in plain SQL; everything else is refused. On every other table it scopes nothing, as before. A plugin can list its own tables and never one of the host's. `Platform\PlatformRule`: one typed rule of a platform, with its default, limits and labels in English and Arabic. Core: platforms, their rules, plans, categories and vendors (migration 406, WHIT-1519).
 
 Purely additive: an optional constructor parameter, new methods and constants, and one new class. A registry without platform tables scans as it did, but for one fix: a line break written as `\n` in a double-quoted string now separates two words, so `"SELECT *\nFROM contacts"` with no scope is found.
+## 1.193
+
+PAYMENT GATEWAYS (design section 45 §7, MK.12): `Contribute\PluginPaymentGatewaysInterface` gives workspaces a way to take their customers' money, one `Payments\PaymentGateway` per provider: ask for a payment, capture now or later, void, refund, read where it is, and verify the provider's notifications. Host service `Payments\GatewayNotifications` for a gateway with an address of its own. Events `payment.authorised`, `payment.captured`, `payment.failed` and `payment.refunded`, each with its `.async` twin. `Testing\PaymentGatewayContractTestCase` checks a gateway and `Testing\FakePaymentGateway` stands in for one. Core: cash, Money › Takings, and booking deposits taken or reserved through the gateway a workspace chose (WHIT-1518).
+
+Purely additive: new types and four events. `PluginBookingPaymentInterface` works as before.
 
 ## 1.192
 
