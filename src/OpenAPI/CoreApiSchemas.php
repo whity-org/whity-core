@@ -188,6 +188,7 @@ final class CoreApiSchemas
             CatalogueApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
+            PaymentsApiSchemas::routes(),
             ProposalsApiSchemas::routes(),
             CustomerAreaApiSchemas::routes(),
             AccountingApiSchemas::routes(),
@@ -6519,6 +6520,9 @@ final class CoreApiSchemas
                 'access_until' => self::str(true),
                 'cancel_at_period_end' => self::bool(),
                 'checkout_status' => self::str(true),
+                // False on a deployment with no billing service: nothing is
+                // sold, so there is nothing to subscribe to (WHIT-1537).
+                'sells_subscriptions' => self::bool(),
             ], ['has_access'])),
 
             'PlanPriceListResponse' => self::listEnvelope('PlanPrice'),
@@ -11547,6 +11551,7 @@ final class CoreApiSchemas
                     'amount_minor' => self::int(),
                     'currency' => self::str(),
                     'state' => SchemaBuilder::ref('CalendarDepositState'),
+                    'held' => self::bool() + ['description' => 'Reserved, not taken yet (WHIT-1518).'],
                 ], 'required' => ['amount_minor', 'currency', 'state']],
                 'policy' => ['type' => 'object', 'description' => 'Only on the manage link (WHIT-1445, AP.25): free to cancel or move until `free_until`; after it a cancel is late and the deposit is kept, and a move is allowed once online.', 'properties' => [
                     'free_until' => self::str(true),
@@ -11568,6 +11573,8 @@ final class CoreApiSchemas
                 'refunded_at' => self::str(true),
                 'refunded_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']],
                 'refund_ref' => self::str(true) + ['description' => 'The provider\'s reference, or `outside` when it was refunded in the provider\'s own dashboard.'],
+                'payment_id' => self::int(true) + ['description' => 'Its payment in `/api/payments/intents` (WHIT-1518); null when a plugin took it.'],
+                'held' => self::bool() + ['description' => 'Reserved, not taken yet.'],
             ], 'required' => ['amount_minor', 'currency', 'state']],
             'CalendarDepositRefundRequest' => self::object([
                 'outside' => self::bool() + ['description' => 'True: it was refunded in the payment provider\'s own dashboard; only record it. Default false: refund it through the provider.'],
@@ -11602,6 +11609,7 @@ final class CoreApiSchemas
                 'embed_script' => self::str(true) + ['description' => 'The script tag to paste into the website.'],
                 'deposits_connected' => self::bool() + ['description' => 'A payment provider takes deposits; without one, a booking with a deposit is a request.'],
                 'refunds_connected' => self::bool() + ['description' => 'The provider can also refund a deposit from Whity.'],
+                'bot_check_ready' => self::bool() + ['description' => 'False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only.'],
             ], ['time_zone', 'booking_page_enabled', 'min_notice_minutes', 'max_advance_days', 'slot_step_minutes', 'reminder_hours_before', 'payment_hold_minutes', 'week_start', 'weekend_days', 'currency']),
             'CalendarSettingsRequest' => self::object([
                 'booking_page_enabled' => self::bool() + ['description' => 'Turn the public booking page on or off.'],
@@ -11871,7 +11879,7 @@ final class CoreApiSchemas
             'CalendarBookingInvoiceMade' => self::object([
                 'invoice' => SchemaBuilder::ref('CalendarBookingInvoice'),
                 'repeated' => self::bool() + ['description' => 'True when the booking already had this invoice.'],
-                'deposit' => self::str() + ['enum' => ['on_invoice', 'when_issued', 'credit', 'not_yet', 'none'], 'description' => '`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer\'s credit; `not_yet`: paid, the visit is still to come; `none`: no deposit to apply (none, kept or refunded).'],
+                'deposit' => self::str() + ['enum' => ['on_invoice', 'when_issued', 'credit', 'not_yet', 'none'], 'description' => '`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer\'s credit; `not_yet`: the visit is still to come, or the deposit is reserved and not taken yet; `none`: no deposit to apply (none, kept or refunded).'],
             ], ['invoice', 'repeated', 'deposit']),
             'CalendarBooking' => self::object([
                 'id' => self::int(),
@@ -14124,7 +14132,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -17011,10 +17019,13 @@ final class CoreApiSchemas
                     . '`checkout_status` in the reply is read server-to-server for WORDING only — '
                     . 'so "your card was declined" can be shown instead of a silent redirect — and '
                     . 'is null when the billing service could not be asked. Access is decided by '
-                    . '`has_access` alone.',
+                    . '`has_access` alone. On a deployment that sells no subscriptions, a request '
+                    . 'without `checkout` answers 200 with `sells_subscriptions: false`; one with '
+                    . '`checkout` answers 404.',
                 'tags' => ['billing'],
                 'responses' => [
                     200 => self::jsonResponse('What the billing service says about this tenant', 'BillingAccessResponse'),
+                    404 => self::errorResponse('A checkout came back to a deployment that sells no subscriptions'),
                     502 => self::errorResponse('The billing service refused the request'),
                     503 => self::errorResponse('The billing service is temporarily unreachable'),
                 ] + self::authErrors(),

@@ -974,10 +974,12 @@ Planned: later.
 - Whether a paid Whity store plugin is licensed here: licensed, grace with an until date, or unlicensed, from the store's signed statement with a 7-day offline window (Licensing\StoreLicence) (SDK 1.85)
 - Plugins sold per seat (getAccess seats) and QuantityCheckout for a checkout of several (SDK 1.110)
 - TrialCheckout: take a card now and charge when a workspace's free trial ends (SDK 1.118)
+- PluginPaymentGatewaysInterface and Payments\PaymentGateway: a way for a workspace to take its customers' money (now or later, void, refund, signed notifications), with a contract test and a fake; events payment.authorised, captured, failed and refunded (SDK 1.193)
 
 **Missing**
 
 - Reading entitlements and consuming meters through the SDK
+- Asking a customer for a payment from a plugin, and learning what became of it by subject
 - requiredEntitlement on routes
 - Plan, subscription and seat events
 - Charging through Whity Pay
@@ -1182,6 +1184,7 @@ Planned: 0.2.28.
 **In the SDK**
 
 - Migrations (SDK 1.0)
+- Tenant-isolation conformance kit: tables a platform's owner reads across its vendors, with TenantTableRegistry::withPlatformTable() (SDK 1.194)
 - Tenant-isolation conformance kit (SDK 1.3)
 - SchemaInspector (SDK 1.23)
 - Upsert and SequenceAllocator (SDK 1.25)

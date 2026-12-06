@@ -220,6 +220,7 @@ A plugin hands the host an object that does the work. The host decides when to c
 | `Billing\LicenceSales` | `PluginLicenceSalesInterface` | Sells store licences |
 | `Mail\BillingEmails` purpose | `PluginBillingEmailsInterface` | Billing emails |
 | `Calendar\BookingPaymentStep` | `PluginBookingPaymentInterface` | Payment before a booking is confirmed |
+| `Payments\PaymentGateway` | `PluginPaymentGatewaysInterface` (1.193) | A way to take a workspace's customers' money. See [Payments](Payments.md) |
 | busy times | `PluginCalendarBusyInterface` | External busy intervals on a person's calendar |
 | `Messaging\MessageChannel` | `PluginMessageChannelsInterface` | A channel (WhatsApp, SMS) for customer messages |
 | `Notification\NotificationTransport` | core's `TransportRegistry` (no plugin registration path yet) | A delivery transport for notifications |

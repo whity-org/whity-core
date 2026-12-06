@@ -6,6 +6,7 @@ namespace Whity\Core\Accounting;
 
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
@@ -706,7 +707,7 @@ final class Invoices
         $lines = $this->db->all(
             'SELECT l.id, l.line_no, l.variant_id, l.unit_id, l.description, l.quantity, l.quantity_decimals, l.unit_price_minor,
                     l.discount_bp, l.net_minor, l.tax_code_id, t.code AS tax_code, t.rate_bp AS tax_rate_bp, l.tax_minor, l.total_minor,
-                    l.account_id, a.code AS account_code, a.name AS account_name, l.ou_id, l.credits_line_id
+                    l.account_id, a.code AS account_code, a.name AS account_name, a.names AS account_names, l.ou_id, l.credits_line_id
                FROM acc_invoice_lines l
                JOIN acc_tax_codes t ON t.id = l.tax_code_id AND t.tenant_id = l.tenant_id
                JOIN acc_accounts a ON a.id = l.account_id AND a.tenant_id = l.tenant_id
@@ -742,6 +743,9 @@ final class Invoices
                 'account_id' => (int) $l['account_id'],
                 'account_code' => (string) $l['account_code'],
                 'account_name' => (string) $l['account_name'],
+                // The account's name in every language it has one (WHIT-1537):
+                // an Arabic bill page shows the Arabic name, not the English one.
+                'account_names' => LocalizedText::decode($l['account_names']),
                 'ou_id' => AccountingDb::int($l['ou_id']),
                 'credits_line_id' => AccountingDb::int($l['credits_line_id']),
             ], $lines),
