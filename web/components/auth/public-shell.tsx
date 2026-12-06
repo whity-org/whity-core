@@ -52,7 +52,7 @@ function ShellFrame({ children, wide }: { children: ReactNode; wide: boolean }) 
         {/* WHIT-932: the workspace's plan may remove the credit. */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {branding.builtOnWhity && <BuiltOnWhity label={t('join.builtOn', 'Built on Whity')} />}
-          <OperatorCreditLine credit={branding.credit} />
+          {branding.builtOnWhity && <OperatorCreditLine credit={branding.credit} />}
         </div>
         <LanguageSwitcher
           variant="dropdown"

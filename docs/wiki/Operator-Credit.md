@@ -6,10 +6,11 @@ its owner's name, logo and colour; the operator can add one line beside
 
 ## Where it shows
 
-On the public pages that already show "Built on Whity": sign-in and sign-up,
-the workspace join page, public form pages, and the customer area. It shows
-even when a plan removes "Built on Whity" (`brand.remove_badge`): that grant is
-about Whity's credit, not the operator's.
+Beside "Built on Whity" on the public pages: sign-in and sign-up, the
+workspace join page, public form pages, and the customer area. It follows the
+badge's rules: where a workspace's plan removes "Built on Whity"
+(`brand.remove_badge`), the credit goes with it. Empty by default, so nothing
+shows until an operator sets it.
 
 ## Setting it
 

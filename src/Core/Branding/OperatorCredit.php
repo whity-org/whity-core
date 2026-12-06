@@ -23,8 +23,9 @@ use Whity\Core\Settings\SettingsService;
  *    link to, or empty for plain text.
  *
  * A stored setting wins; an empty one falls back to the environment variable.
- * It does not depend on `brand.remove_badge`: that grant is about Whity's own
- * credit, and this one is the operator's.
+ * It is empty by default, so nothing shows. It follows the badge's rules: it
+ * shows only beside "Built on Whity", so a plan that removes the badge
+ * (`brand.remove_badge`) removes this line with it, on every host (WHIT-1541).
  */
 final class OperatorCredit
 {

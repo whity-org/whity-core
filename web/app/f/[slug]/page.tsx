@@ -278,9 +278,11 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
             it flash in while the page loads. */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {form !== null && form.built_on_whity !== false && (
-            <BuiltOnWhity label={t('fill.builtOn', 'Built on Whity')} />
+            <>
+              <BuiltOnWhity label={t('fill.builtOn', 'Built on Whity')} />
+              <OperatorCreditLine credit={branding.credit} />
+            </>
           )}
-          <OperatorCreditLine credit={branding.credit} />
         </div>
         <LanguageSwitcher
           variant="dropdown"

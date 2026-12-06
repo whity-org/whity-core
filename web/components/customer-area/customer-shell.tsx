@@ -192,7 +192,7 @@ export function CustomerShell({ area, children }: { area: CustomerAreaData; chil
 
       <footer className="mx-auto hidden w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-6 sm:flex">
         {branding.builtOnWhity && <BuiltOnWhity label={t('builtOn', 'Built on Whity')} />}
-        <OperatorCreditLine credit={branding.credit} />
+        {branding.builtOnWhity && <OperatorCreditLine credit={branding.credit} />}
       </footer>
 
       <nav

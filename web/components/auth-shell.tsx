@@ -90,9 +90,9 @@ export function AuthShell({
             </div>
           </div>
           {/* WHIT-932: the workspace's plan may remove the credit. */}
-          {partner && (branding.builtOnWhity || branding.credit) ? (
+          {partner && branding.builtOnWhity ? (
             <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-              {branding.builtOnWhity ? <BuiltOnWhity label={t('join.builtOn', 'Built on Whity')} /> : null}
+              <BuiltOnWhity label={t('join.builtOn', 'Built on Whity')} />
               <OperatorCreditLine credit={branding.credit} />
             </footer>
           ) : null}
