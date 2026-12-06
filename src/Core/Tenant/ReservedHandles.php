@@ -26,7 +26,7 @@ final class ReservedHandles
         'boards', 'book', 'booking', 'calendar', 'catalogue', 'chat', 'contacts', 'csp-report', 'dashboard', 'forgot-password',
         'forms', 'inventory', 'join', 'licensing', 'login', 'logout', 'mcp', 'menu', 'messages', 'more',
         'money', 'odata', 'onboarding', 'operator-sign-in', 'ownership-offers', 'paid', 'proposal', 'proposal-questions', 'proposal-scope', 'push-icon', 'quote', 'register', 'reset-password', 'sales',
-        'settings', 'setup', 'status', 'tasks', 'time', 'verify', 'verify-email', 'web-build', 'welcome',
+        'sell', 'settings', 'setup', 'status', 'tasks', 'time', 'verify', 'verify-email', 'web-build', 'welcome',
         'workspaces', 'well-known', 'openapi', 'manifest', 'robots', 'sitemap', 'favicon',
     ];
 

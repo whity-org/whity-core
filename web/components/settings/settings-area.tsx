@@ -28,6 +28,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { useNavigation } from '@/lib/navigation-context';
 import { isPathHidden, NOTHING_HIDDEN } from '@/lib/routes/hidden';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { PLATFORM_MEMBERSHIP } from '@/lib/platform/api';
 import { DOCUMENTS_STAMPS, LICENSING_VIEW } from '@/lib/capabilities';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
@@ -61,6 +62,7 @@ const GROUP_OF: Readonly<Record<string, GroupId>> = {
   'document-themes': 'workspace',
   'document-stamps': 'workspace',
   billing: 'workspace',
+  selling: 'workspace',
   plugins: 'workspace',
   security: 'security',
   sso: 'security',
@@ -196,6 +198,7 @@ const ROW_ICON: Readonly<Record<string, IconName>> = {
   'document-themes': 'branding',
   'document-stamps': 'approval',
   billing: 'billing',
+  selling: 'store',
   plugins: 'plugin',
   'audit-logs': 'audit',
   'notification-log': 'notification',
@@ -281,6 +284,8 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
   const canEditThemes = has(DOCUMENT_THEMES_PERMISSION);
   const canManageStamps = has(DOCUMENTS_STAMPS);
   const canManageBookings = has(CALENDAR_MANAGE);
+  // WHIT-1519: this workspace's own place on another business's platform.
+  const canSell = has(PLATFORM_MEMBERSHIP);
   const language = useLanguageCode();
 
   // The server words the tabs in the caller's language, so a switch needs them again.
@@ -362,6 +367,9 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
     if (canManageBookings) {
       links.push({ id: 'bookings', href: BOOKINGS_HREF, label: t('settingsArea.bookings', 'Bookings'), group: 'data' });
     }
+    if (canSell && !isSystemTenant) {
+      links.push({ id: 'selling', href: '/admin/settings/platform', label: t('marketplace.membership.title', 'Selling on a platform'), group: 'workspace' });
+    }
     if (!isSystemTenant) {
       for (const [navId, id] of Object.entries(WORKSPACE_PAGE_NAV_IDS)) {
         // The server's navigation decides who sees each, by its own permission.
@@ -385,7 +393,7 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
         .filter((link) => link.group === group && !hidden.settings.includes(link.id) && !isPathHidden(link.href, hidden))
         .sort((a, b) => rank(a.id) - rank(b.id)),
     })).filter((group) => group.links.length > 0);
-  }, [tabs, navItems, hidden, navLabels, canSeeDevices, canManageFields, canImport, canEditThemes, canManageStamps, canManageBookings, isSystemTenant, t, tc, ta, workspaceName]);
+  }, [tabs, navItems, hidden, navLabels, canSeeDevices, canManageFields, canImport, canEditThemes, canManageStamps, canManageBookings, canSell, isSystemTenant, t, tc, ta, workspaceName]);
 
   return groups;
 }

@@ -12,6 +12,17 @@ Related: [TENANT_ISOLATION](TENANT_ISOLATION.md) · [PERMISSION_SYSTEM](PERMISSI
 - Only a person joins, accepts an invitation, or leaves. An agent or a service account can't. An agent can suggest a decision about a vendor, and a person approves it.
 - Whity's own workspace (tenant 0) has no platform.
 
+## Where people do it
+
+| Screen | Who | What it is for |
+| --- | --- | --- |
+| Operations › **Platform** (`/platform`) | the owner's people with `platform:read` | Vendors, Plans, Categories, Rules, Reports and Settings. It is in the menu once the workspace has a platform |
+| Settings › **Selling on a platform** (`/admin/settings/platform`) | a workspace's people with `platform:membership` | invitations, its place, paying for its plan, and leaving. A workspace with no platform starts one from here, under Your own platform |
+| `/@<handle>/sell` | anyone | the platform's public page, in the owner's brand. Its button signs in if needed and opens the application, which says which workspace applies |
+| Inbox, under Selling on platforms | both | applications and invitations that wait for a decision |
+
+Screens that plugins add come after the platform's own tabs, each with its own permission.
+
 ## Start one
 
 `POST /api/v1/platform` makes a draft; `PATCH` it with `status: live` to open it. A platform is found at its owner's @handle: `GET /api/v1/public/platforms/{handle}` is its public page, and it answers 404 until the platform is open and while it is paused.

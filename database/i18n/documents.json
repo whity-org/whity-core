@@ -850,6 +850,7 @@
         "inbox.source.heldLines": "Agents waiting in chats",
         "inbox.source.messages": "Conversations assigned to you",
         "inbox.source.payments": "Payments to look at",
+        "inbox.source.platforms": "Selling on platforms",
         "inbox.source.proposals": "Agents asking you",
         "inbox.source.stockCost": "Stock with no cost",
         "inbox.source.webhooks": "Paused webhooks",
