@@ -9,7 +9,9 @@ use DateTimeZone;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\CalendarApiHandler;
 use Whity\Api\PublicBookingApiHandler;
+use Whity\Auth\RoleChecker;
 use Whity\Core\Branding\BrandingService;
 use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
@@ -428,6 +430,42 @@ final class PublicBookingRealEngineTest extends TestCase
 
         $globals->set(BotCheck::SETTING_ALLOW_NONE, '1');
         self::assertSame(201, $this->handler->book(self::request('POST', '/x', $this->bookingBody()), ['workspace' => 'example-bakery'])->getStatusCode());
+    }
+
+    /**
+     * WHIT-1535: Calendar settings say when the booking page is shut for want
+     * of a bot check, and only whether it is ready, never the provider's keys.
+     * A half set up check still counts as not ready (WHIT-1286).
+     */
+    public function testCalendarSettingsSayWhenNoBotCheckKeepsThePageShut(): void
+    {
+        $globals = new GlobalSettingsRepository($this->pdo);
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturn(true);
+        $calendar = new CalendarRepository($this->pdo);
+        $handler = new CalendarApiHandler(
+            $calendar,
+            new ServiceRepository($this->pdo),
+            new BookingRepository($this->pdo),
+            $this->service,
+            $this->settings,
+            $roles,
+            bot: new BotCheck($globals, new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1'), new HttpFetcher()),
+        );
+        TenantContext::setTenantId(1);
+        $settings = fn (): array => self::data($handler->getSettings(self::request('GET', '/api/calendar/settings')))['data'];
+
+        self::assertTrue($settings()['bot_check_ready']);
+
+        $globals->set(BotCheck::SETTING_ALLOW_NONE, '0');
+        self::assertFalse($settings()['bot_check_ready']);
+
+        $globals->set(BotCheck::SETTING_ALLOW_NONE, '1');
+        $globals->set(BotCheck::SETTING_PROVIDER, 'turnstile');
+        $globals->set(BotCheck::SETTING_SITE_KEY, '0x4AAA-site');
+        $shown = $settings();
+        self::assertFalse($shown['bot_check_ready'], 'a provider with no secret is not ready, whatever "allow without" says');
+        self::assertStringNotContainsString('0x4AAA-site', (string) json_encode($shown));
     }
 
     /**

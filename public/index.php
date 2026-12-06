@@ -3165,6 +3165,8 @@ $workspaceTemplatesHandler = new \Whity\Api\WorkspaceTemplatesApiHandler(
 );
 $workspaceCodePluginsHandler->useTemplateOnboardings(static fn (int $tenantId): array => $workspaceTemplatesHandler->onboardings($tenantId));
 $workspaceTemplatesHandler->useDisplayNames(static fn (): array => $pluginLoader->getDisplayNames());
+// WHIT-1535: the guide's booking steps say when no bot check keeps the booking page shut.
+$workspaceTemplatesHandler->useBookingPageReady(static fn (): bool => $publicFormBotCheck->isReady());
 // SDK 1.131 (WHIT-1225): a template's theme is offered only when the workspace has it.
 $workspaceTemplatesHandler->useThemes(static fn (int $tenantId, string $id): ?array => (new \Whity\Core\Theme\ThemeLibrary(
     new \Whity\Core\Theme\ThemeRepository($db->getPdo()),
@@ -5872,6 +5874,8 @@ $calendarHandler = new \Whity\Api\CalendarApiHandler(
     $roleChecker,
     $calendarFeed,
     $frontendUrls->base(),
+    null,
+    $publicFormBotCheck,
 );
 $router->register('GET',    '/api/calendar/settings',                       [$calendarHandler, 'getSettings'],     null, null, CorePermissions::CALENDAR_READ);
 $router->register('PUT',    '/api/calendar/settings',                       [$calendarHandler, 'putSettings'],     null, null, CorePermissions::CALENDAR_MANAGE);

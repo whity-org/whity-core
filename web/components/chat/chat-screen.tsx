@@ -1594,6 +1594,11 @@ function ForwardDialog({
   );
 }
 
+/** "1 person" / "{n} people": the count of people in a chat's header. */
+function peopleCount(people: number, t: TranslateFn): string {
+  return people === 1 ? t('head.onePerson', '1 person') : t('head.people', '{people} people', { people: String(people) });
+}
+
 function subtitle(chat: ChatDetail, t: TranslateFn): string {
   const topic = chat.channel_info?.topic ?? '';
   if (topic !== '') return topic;
@@ -1605,11 +1610,11 @@ function subtitle(chat: ChatDetail, t: TranslateFn): string {
           name: chat.with.works_for.name,
         })
       : agents > 0
-        ? t('head.mixed', '{people} people and {agents} agents', {
-            people: String(people),
-            agents: String(agents),
+        ? t('head.mixed', '{people} and {agents}', {
+            people: peopleCount(people, t),
+            agents: agents === 1 ? t('head.oneAgent', '1 agent') : t('head.agents', '{agents} agents', { agents: String(agents) }),
           })
-        : t('head.people', '{people} people', { people: String(people) });
+        : peopleCount(people, t);
   if (!chat.link) return who;
   const kind = {
     board: t('link.board', 'board'),

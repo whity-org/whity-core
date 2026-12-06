@@ -4144,7 +4144,7 @@
                 "tags": [
                     "accounting"
                 ],
-                "description": "Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made.",
+                "description": "Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made. A line that names no tax_code or tax_category has no tax.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -8217,7 +8217,7 @@
                 "tags": [
                     "accounting"
                 ],
-                "description": "A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included.",
+                "description": "A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included. A line that names no tax_code or tax_category has no tax.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -16848,7 +16848,7 @@
                 "tags": [
                     "billing"
                 ],
-                "description": "THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only \u2014 so \"your card was declined\" can be shown instead of a silent redirect \u2014 and is null when the billing service could not be asked. Access is decided by `has_access` alone.",
+                "description": "THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only \u2014 so \"your card was declined\" can be shown instead of a silent redirect \u2014 and is null when the billing service could not be asked. Access is decided by `has_access` alone. On a deployment that sells no subscriptions, a request without `checkout` answers 200 with `sells_subscriptions: false`; one with `checkout` answers 404.",
                 "responses": {
                     "200": {
                         "description": "What the billing service says about this tenant",
@@ -16881,7 +16881,7 @@
                         }
                     },
                     "404": {
-                        "description": "Not found",
+                        "description": "A checkout came back to a deployment that sells no subscriptions",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -136436,6 +136436,13 @@
                     "account_name": {
                         "type": "string"
                     },
+                    "account_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The name in each language, such as `{\"en\": \"Rent\", \"ar\": \"\u0627\u0644\u0625\u064a\u062c\u0627\u0631\"}`."
+                    },
                     "ou_id": {
                         "type": "integer",
                         "nullable": true
@@ -140811,6 +140818,9 @@
                             "checkout_status": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "sells_subscriptions": {
+                                "type": "boolean"
                             }
                         },
                         "required": [
@@ -144103,6 +144113,10 @@
                     "refunds_connected": {
                         "type": "boolean",
                         "description": "The provider can also refund a deposit from Whity."
+                    },
+                    "bot_check_ready": {
+                        "type": "boolean",
+                        "description": "False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only."
                     }
                 },
                 "required": [

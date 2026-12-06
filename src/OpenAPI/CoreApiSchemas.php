@@ -6541,6 +6541,9 @@ final class CoreApiSchemas
                 'access_until' => self::str(true),
                 'cancel_at_period_end' => self::bool(),
                 'checkout_status' => self::str(true),
+                // False on a deployment with no billing service: nothing is
+                // sold, so there is nothing to subscribe to (WHIT-1537).
+                'sells_subscriptions' => self::bool(),
             ], ['has_access'])),
 
             'PlanPriceListResponse' => self::listEnvelope('PlanPrice'),
@@ -11629,6 +11632,7 @@ final class CoreApiSchemas
                 'embed_script' => self::str(true) + ['description' => 'The script tag to paste into the website.'],
                 'deposits_connected' => self::bool() + ['description' => 'A payment provider takes deposits; without one, a booking with a deposit is a request.'],
                 'refunds_connected' => self::bool() + ['description' => 'The provider can also refund a deposit from Whity.'],
+                'bot_check_ready' => self::bool() + ['description' => 'False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only.'],
             ], ['time_zone', 'booking_page_enabled', 'min_notice_minutes', 'max_advance_days', 'slot_step_minutes', 'reminder_hours_before', 'payment_hold_minutes', 'week_start', 'weekend_days', 'currency']),
             'CalendarSettingsRequest' => self::object([
                 'booking_page_enabled' => self::bool() + ['description' => 'Turn the public booking page on or off.'],
@@ -17038,10 +17042,13 @@ final class CoreApiSchemas
                     . '`checkout_status` in the reply is read server-to-server for WORDING only — '
                     . 'so "your card was declined" can be shown instead of a silent redirect — and '
                     . 'is null when the billing service could not be asked. Access is decided by '
-                    . '`has_access` alone.',
+                    . '`has_access` alone. On a deployment that sells no subscriptions, a request '
+                    . 'without `checkout` answers 200 with `sells_subscriptions: false`; one with '
+                    . '`checkout` answers 404.',
                 'tags' => ['billing'],
                 'responses' => [
                     200 => self::jsonResponse('What the billing service says about this tenant', 'BillingAccessResponse'),
+                    404 => self::errorResponse('A checkout came back to a deployment that sells no subscriptions'),
                     502 => self::errorResponse('The billing service refused the request'),
                     503 => self::errorResponse('The billing service is temporarily unreachable'),
                 ] + self::authErrors(),
