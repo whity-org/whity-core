@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isCustomerAreaPath } from '@/lib/customer-area-return';
@@ -150,6 +150,11 @@ export default function LoginPage() {
   // never flashes a "Create a workspace" link it would refuse.
   const [signUp, setSignUp] = useState<SignUpHint | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Stable, so a child that re-runs on its onLoaded prop does not loop.
+  const onSsoLoaded = useCallback((info: { passwordSignIn: boolean; signUp: SignUpHint | null }) => {
+    setPasswordSignIn(info.passwordSignIn);
+    setSignUp(info.signUp);
+  }, []);
   const [isMounted, setIsMounted] = useState(false);
   const [requires2fa, setRequires2fa] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState('');
@@ -521,10 +526,7 @@ export default function LoginPage() {
               <AlertDescription>{loginError}</AlertDescription>
             </Alert>
           )}
-          <SsoLoginButtons form={returnTo.form ?? undefined} choose={returnTo.choose} onLoaded={(info) => {
-            setPasswordSignIn(info.passwordSignIn);
-            setSignUp(info.signUp);
-          }} />
+          <SsoLoginButtons form={returnTo.form ?? undefined} choose={returnTo.choose} onLoaded={onSsoLoaded} />
           {/* WHIT-1546 / WHIT-1327: from a form, a newcomer makes an account to
               fill it in, never a workspace of their own. */}
           {returnTo.form !== null && (
