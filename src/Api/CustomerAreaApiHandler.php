@@ -100,6 +100,8 @@ final class CustomerAreaApiHandler
         private readonly ?ProposalAnswers $proposals = null,
         /** @var (\Closure(int): string)|null the language a profile reads, `en` when absent (WHIT-1526) */
         private readonly ?\Closure $languageOf = null,
+        /** @var (\Closure(int, int, string): (array{bytes: string, content_type: string, number: string}|null))|null workspace, invoice, language => its PDF (WHIT-1542) */
+        private readonly ?\Closure $invoicePdf = null,
     ) {
     }
 
@@ -451,6 +453,27 @@ final class CustomerAreaApiHandler
             return Response::json(['data' => $invoice + [
                 'how_to_pay' => self::bilingual($effective, SettingsRegistry::CUSTOMER_AREA_HOW_TO_PAY_EN, SettingsRegistry::CUSTOMER_AREA_HOW_TO_PAY_AR),
             ]]);
+        });
+    }
+
+    /**
+     * The PDF of one of the person's invoices or credit notes (WHIT-1542), in
+     * the language they read. Someone else's answers 404, as does one with no
+     * printed copy on an instance that keeps no PDFs.
+     *
+     * @param array<string, string> $params
+     */
+    public function invoicePdf(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, function (array $ws, array $me) use ($params): Response {
+            $id = self::id($params);
+            if ($this->invoicePdf === null || $this->records->invoice($ws['id'], $me['profile_id'], $id) === null) {
+                return Response::error(self::NOT_FOUND, 404);
+            }
+            $lang = $this->languageOf !== null && ($this->languageOf)($me['profile_id']) === 'ar' ? 'ar' : 'en';
+            $pdf = ($this->invoicePdf)($ws['id'], $id, $lang);
+
+            return $pdf === null ? Response::error(self::NOT_FOUND, 404) : AccountingInvoicePapersApiHandler::pdf($pdf, $pdf['number']);
         });
     }
 

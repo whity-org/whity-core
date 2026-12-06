@@ -98,6 +98,8 @@
         "home.title": "Home",
         "home.waiting": "Waiting for you",
         "home.write": "Write to us",
+        "invoice.downloadPdf": "Download PDF",
+        "invoice.downloadProblem": "The PDF could not be made just now. Try again in a minute.",
         "invoice.dueBy": "Due by {date}",
         "invoice.paid": "Paid",
         "invoice.toPay": "To pay",

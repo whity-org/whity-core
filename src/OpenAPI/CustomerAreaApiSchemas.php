@@ -136,6 +136,12 @@ final class CustomerAreaApiSchemas
                 'parameters' => [$handle, $id],
                 'responses' => [200 => self::json('The invoice', self::data(SchemaBuilder::ref('CustomerAreaInvoice')))] + $common,
             ]),
+            $route('GET', '/bills/invoices/{id:\d+}/pdf', [
+                'summary' => 'Download one of the customer\'s invoices or credit notes as a PDF',
+                'description' => 'In the language the customer reads, as the invoice stands now (what is paid and still due). 404 when it is not theirs, or has no PDF here.',
+                'parameters' => [$handle, $id],
+                'responses' => [200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]] + $common,
+            ]),
             $route('GET', '/bills/receipts/{id:\d+}', [
                 'summary' => 'One of the customer\'s receipts',
                 'parameters' => [$handle, $id],

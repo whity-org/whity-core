@@ -227,14 +227,27 @@ final class TradingEmails
     /**
      * An issued invoice to its customer (accounting A2 calls this).
      *
+     * A person who sends it themselves (Send by email, WHIT-1542) has asked
+     * for it: the workspace's switch for the automatic invoice email does not
+     * hold it back, only its email channel switch does. `$language` is the
+     * language they chose (en, ar; both goes in the workspace's).
+     *
      * @param array{number: string, customer: string, total_minor: int, currency: string, due_date: string} $invoice
      */
-    public function invoice(int $tenantId, string $to, array $invoice, string $viewLink, ?string $payLink = null, ?MailAttachment $pdf = null): bool
-    {
-        if (!$this->enabled($tenantId, self::INVOICE)) {
+    public function invoice(
+        int $tenantId,
+        string $to,
+        array $invoice,
+        string $viewLink,
+        ?string $payLink = null,
+        ?MailAttachment $pdf = null,
+        bool $asked = false,
+        ?string $language = null,
+    ): bool {
+        if ($asked ? !$this->sender->gate()->workspace($tenantId) : !$this->enabled($tenantId, self::INVOICE)) {
             return false;
         }
-        $ar = $this->arabic($tenantId);
+        $ar = $language === 'ar' || ($language !== 'en' && $this->arabic($tenantId));
         $workspace = $this->workspace($tenantId);
         $total = self::money($invoice['total_minor'], $invoice['currency'], $ar);
         $due = self::date($invoice['due_date'], $ar);
@@ -244,8 +257,9 @@ final class TradingEmails
             : 'Invoice ' . $invoice['number'] . ' from ' . $workspace . ': ' . $total, new EmailContent(
                 heading: $ar ? 'الفاتورة ' . $invoice['number'] : 'Invoice ' . $invoice['number'],
                 paragraphs: [$ar ? 'مرحباً ' . $invoice['customer'] . '، هذه فاتورتك. شكراً لطلبك.' : 'Hello ' . $invoice['customer'] . ', here is your invoice. Thank you for your order.'],
-                ctaLabel: $payLink !== null ? ($ar ? 'ادفع الآن' : 'Pay now') : ($ar ? 'اعرض الفاتورة' : 'View the invoice'),
-                ctaUrl: $payLink ?? $viewLink,
+                // No page to open (the workspace has no customer area): the PDF is the invoice.
+                ctaLabel: $payLink !== null ? ($ar ? 'ادفع الآن' : 'Pay now') : ($viewLink !== '' ? ($ar ? 'اعرض الفاتورة' : 'View the invoice') : null),
+                ctaUrl: $payLink ?? ($viewLink !== '' ? $viewLink : null),
                 footnote: $pdf !== null
                     ? ($ar ? 'الفاتورة مرفقة كملف PDF مع رمز QR للتحقق.' : 'The invoice is attached as a PDF, with its QR code for checking.')
                     : null,

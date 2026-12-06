@@ -213,6 +213,56 @@ it('shows a reader an issued invoice with no button that changes it', async () =
   expect(screen.queryByTestId('invoice-record-payment')).toBeNull();
   expect(screen.queryByTestId('invoice-credit')).toBeNull();
   expect(screen.queryByTestId('invoice-issue')).toBeNull();
+  expect(screen.queryByTestId('invoice-send')).toBeNull();
+  expect(screen.getByTestId('invoice-print')).toBeInTheDocument();
+});
+
+it('sends an issued invoice by email to the address shown, which can be changed, in the language chosen (WHIT-1542)', async () => {
+  GET.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.endsWith('/sends')
+        ? ok({
+            data: {
+              suggested_to: 'orders@example-bakery.test',
+              language: 'en',
+              sends: [
+                { id: 1, sent_to: 'old@example-bakery.test', language: 'ar', document_id: 5, attached: true, sent_by_profile_id: 2, sent_by_name: 'Awss Haddad', by_agent: true, sent_at: '2026-12-01 09:00:00' },
+              ],
+            },
+          })
+        : ok({ data: invoice({ status: 'issued', number: 'INV-2026-0001' }) })
+    )
+  );
+  POST.mockResolvedValue(ok({ data: { id: 2 } }, 201));
+  await renderAsync(<InvoicePage params={Promise.resolve({ id: '12' })} />);
+
+  const sent = await screen.findByTestId('invoice-sends');
+  expect(sent).toHaveTextContent('old@example-bakery.test');
+  expect(sent).toHaveTextContent('Proposed by an agent, approved by Awss Haddad');
+
+  fireEvent.click(screen.getByTestId('invoice-send'));
+  const to = screen.getByTestId('invoice-send-to') as HTMLInputElement;
+  expect(to.value).toBe('orders@example-bakery.test');
+  fireEvent.change(to, { target: { value: 'accounts@example-bakery.test' } });
+  fireEvent.click(screen.getByTestId('invoice-send-lang-ar'));
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('invoice-send-confirm'));
+  });
+  await waitFor(() => expect(POST).toHaveBeenCalled());
+  const [path, request] = POST.mock.calls[0] as [string, { params: { path: { id: number } }; body: Record<string, unknown> }];
+  expect(path).toBe('/api/v1/accounting/invoices/{id}/send');
+  expect(request.params.path.id).toBe(12);
+  expect(request.body).toEqual({ to: 'accounts@example-bakery.test', lang: 'ar' });
+});
+
+it('offers no sending on a draft', async () => {
+  GET.mockResolvedValue(ok({ data: invoice() }));
+  await renderAsync(<InvoicePage params={Promise.resolve({ id: '12' })} />);
+
+  expect(await screen.findByTestId('invoice-issue')).toBeInTheDocument();
+  expect(screen.queryByTestId('invoice-send')).toBeNull();
+  expect(screen.queryByTestId('invoice-print')).toBeNull();
+  expect(GET.mock.calls.some(([path]) => String(path).endsWith('/sends'))).toBe(false);
 });
 
 it('records a payment against an issued invoice, for what it still owes', async () => {

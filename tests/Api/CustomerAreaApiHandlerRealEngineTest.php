@@ -64,6 +64,9 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
     /** @var array<string, mixed>|null */
     private ?array $claims = null;
 
+    /** @var list<array{0: int, 1: int, 2: string}> what the invoice PDF was asked for (WHIT-1542) */
+    private array $pdfAsked = [];
+
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make(true);
@@ -256,6 +259,30 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $this->call('cancelBooking', 'example-bakery', ['id' => '104'], 'POST', [])['status']);
         self::assertSame(404, $this->call('acceptQuote', 'example-bakery', ['id' => '72'], 'POST', [])['status']);
         self::assertSame('sent', $this->scalar('SELECT status FROM sales_quotes WHERE id = 72'));
+    }
+
+    public function testACustomerDownloadsOnlyTheirOwnIssuedInvoicesPdfInTheirLanguage(): void
+    {
+        $this->as(31);
+        $request = new Request('GET', '/api/v1/customer-area/example-bakery/bills/invoices/81/pdf', [], '');
+        $own = $this->handler->invoicePdf($request, ['handle' => 'example-bakery', 'id' => '81']);
+        self::assertSame(200, $own->getStatusCode());
+        self::assertSame("%PDF-1.4 81 %%EOF", $own->getBody());
+        self::assertSame('application/pdf', array_change_key_case($own->getHeaders())['content-type'] ?? null);
+        self::assertSame([[1, 81, 'en']], $this->pdfAsked);
+
+        foreach (['84' => "someone else's", '82' => 'a draft', '83' => 'a supplier bill', '999999' => 'missing'] as $id => $why) {
+            self::assertSame(404, $this->call('invoicePdf', 'example-bakery', ['id' => (string) $id])['status'], $why);
+        }
+        self::assertSame(404, $this->call('invoicePdf', 'other-bakery', ['id' => '81'])['status'], 'not through another workspace');
+        self::assertCount(1, $this->pdfAsked, 'nothing is made for an invoice that is not theirs');
+
+        $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = 31");
+        self::assertSame(200, $this->call('invoicePdf', 'example-bakery', ['id' => '81'])['status']);
+        self::assertSame([[1, 81, 'en'], [1, 81, 'ar']], $this->pdfAsked);
+
+        $this->claims = null;
+        self::assertSame(401, $this->call('invoicePdf', 'example-bakery', ['id' => '81'])['status']);
     }
 
     public function testAnotherWorkspacesRecordsAreNotReachableThroughThisHandle(): void
@@ -510,6 +537,11 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             new \Whity\Auth\JwtParser('customer-area-test-secret-at-least-32-bytes-long'),
             new ProposalAnswers(ProposalsFactory::reader($pdo, $this->settings), $db, 'customer-area-test'),
             fn (int $profileId): string => (string) ($this->scalar("SELECT language_code FROM profiles WHERE id = {$profileId}") ?: 'en'),
+            function (int $tenantId, int $invoiceId, string $lang): array {
+                $this->pdfAsked[] = [$tenantId, $invoiceId, $lang];
+
+                return ['bytes' => "%PDF-1.4 {$invoiceId} %%EOF", 'content_type' => 'application/pdf', 'number' => 'INV-0001'];
+            },
         );
     }
 }

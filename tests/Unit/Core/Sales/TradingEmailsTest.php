@@ -165,6 +165,22 @@ final class TradingEmailsTest extends TestCase
         self::assertTrue($this->emails->enabled(self::TENANT, TradingEmails::INVOICE), 'the others stay on');
     }
 
+    public function testAnInvoiceAPersonSendsGoesWhenTheAutomaticOneIsOffInTheLanguageTheyChose(): void
+    {
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::SALES_EMAIL_INVOICE, 'false');
+        $invoice = ['number' => 'INV-1042', 'customer' => 'Example Clinic', 'total_minor' => 301600, 'currency' => 'JOD', 'due_date' => '2026-12-05'];
+
+        self::assertFalse($this->emails->invoice(self::TENANT, 'clinic@example.test', $invoice, 'https://app.example.test/i/1'), 'the automatic one stays off');
+        self::assertTrue($this->emails->invoice(self::TENANT, 'clinic@example.test', $invoice, 'https://app.example.test/@example-bakery/bills/invoices/7', asked: true, language: 'ar'));
+
+        [, $subject, $text] = $this->mailer->sent[0];
+        self::assertSame("فاتورة INV-1042 من Example Bakery: \u{2066}JOD 301.600\u{2069}", $subject);
+        self::assertStringContainsString('اعرض الفاتورة: https://app.example.test/@example-bakery/bills/invoices/7', $text);
+
+        self::assertTrue($this->emails->invoice(self::TENANT, 'clinic@example.test', $invoice, '', asked: true, language: 'en'));
+        self::assertStringNotContainsString('View the invoice', $this->mailer->sent[1][2], 'no customer area, no button');
+    }
+
     public function testNoEmailIsSentToSomethingThatIsNotAnAddress(): void
     {
         self::assertFalse($this->emails->quote(self::TENANT, 'not an address', $this->quote(), 'https://app.example.test/quote/abc'));
