@@ -76,7 +76,7 @@ final class WhityIdEmails
                 continue;
             }
             $email = strtolower(trim($value));
-            if ($email === '' || strlen($email) > 255 || !WhityHttpValidationField::isEmail($email) || $email === $main) {
+            if ($email === '' || strlen($email) > 255 || !\Whity\Http\Validation\Field::isEmail($email) || $email === $main) {
                 continue;
             }
             $out[$email] = true;
