@@ -14471,6 +14471,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/membership/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get the page where this workspace pays for its plan
+         * @description The payment provider's page, for the plan this workspace is on. The money goes to the platform.
+         */
+        post: operations["post_api_v1_platform_membership_payment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/membership/payment/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the payment provider what was paid
+         * @description After paying. It also ends what this workspace is still charged for a plan it is no longer on.
+         */
+        post: operations["post_api_v1_platform_membership_payment_refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/membership/{id}/accept": {
         parameters: {
             query?: never;
@@ -33188,6 +33228,29 @@ export interface components {
             current: components["schemas"]["PlatformPlace"] | null;
             invitations: components["schemas"]["PlatformPlace"][];
             last: components["schemas"]["PlatformPlace"] | null;
+            /** @description What the vendor pays for its plan; null when there is nothing to pay, or the platform takes no payments here. */
+            payment: components["schemas"]["PlatformPayment"] | null;
+            /** @description Plans this workspace is no longer on that could not be ended yet; asking the provider again ends them. */
+            still_charged: {
+                platform: components["schemas"]["LocalizedLabel"];
+                plan: components["schemas"]["LocalizedLabel"];
+            }[];
+        };
+        PlatformPayment: {
+            /**
+             * @description due: not paid yet, or it ended; past_due: the last payment failed and is tried again.
+             * @enum {string}
+             */
+            status: "due" | "paid" | "past_due";
+            /**
+             * Format: date-time
+             * @description Until when it is paid.
+             */
+            paid_until: string | null;
+            /** @description It will be charged again. */
+            renews: boolean;
+            /** @description The vendor can pay now. */
+            can_pay: boolean;
         };
         PlatformPlace: {
             id: number;
@@ -33492,6 +33555,8 @@ export interface components {
                 name: string;
             } | null;
             reason: string | null;
+            /** @description What the vendor pays for its plan; null when there is nothing to pay, or the platform takes no payments here. */
+            payment: components["schemas"]["PlatformPayment"] | null;
         };
         PlatformVendorDetail: components["schemas"]["PlatformVendor"] & {
             applications: components["schemas"]["PlatformApplication"][];
@@ -116855,6 +116920,187 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_membership_payment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to pay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            url: string;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many for now */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The payment provider can't be reached */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_membership_payment_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where this workspace stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformMembership"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many for now */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The payment provider can't be reached */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

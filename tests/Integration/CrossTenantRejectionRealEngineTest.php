@@ -93,9 +93,9 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         unset($_COOKIE['access_token']);
     }
 
-    // ==================== platform_vendors, platform_applications (WHIT-1519) ====================
+    // ==================== platform_vendors, platform_applications, platform_subscriptions (WHIT-1519) ====================
     //
-    // The two tables a platform's owner reads across workspaces. Tenant A sells on
+    // The tables a platform's owner reads across workspaces. Tenant A sells on
     // Market A (tenant 3), tenant B on Market B (tenant 4). An owner reaches its own
     // platform's vendors and nothing of the other's; a vendor reaches its own row.
 
@@ -149,6 +149,25 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
             $this->platformRows(),
             "Tenant A leaving ends its own row and application, never Tenant B's"
         );
+    }
+
+    public function testWhatAVendorPaysIsItsOwnAndItsPlatformsOnly(): void
+    {
+        [$a, $b] = $this->twoPlatforms();
+        foreach ([[self::TENANT_A, $a], [self::TENANT_B, $b]] as [$tenant, $its]) {
+            $on = $its['platform']->id;
+            $this->pdo->exec("INSERT INTO platform_plans (id, platform_id, key, name, price_minor, currency) VALUES ({$on}0, {$on}, 'pro', '{\"en\":\"Pro\"}', 2900, 'USD')");
+            $this->pdo->exec("UPDATE platform_vendors SET status = 'approved', plan_id = {$on}0 WHERE id = {$its['vendor']}");
+            $this->pdo->exec("INSERT INTO platform_subscriptions (platform_id, tenant_id, platform_vendor_id, plan_id, status, paid, renews) VALUES ({$on}, {$tenant}, {$its['vendor']}, {$on}0, 'active', TRUE, TRUE)");
+        }
+        $billing = new \Whity\Core\Platform\VendorBilling(new InventoryDb($this->pdo), static fn () => null, '');
+        $both = [$a['vendor'], $b['vendor']];
+
+        $this->assertSame([$a['vendor']], array_keys($billing->ofVendors($a['platform'], $both)));
+        $this->assertSame([$b['vendor']], array_keys($billing->ofVendors($b['platform'], $both)));
+        $this->pdo->exec("UPDATE platform_vendors SET plan_id = NULL WHERE id = {$b['vendor']}");
+        $this->assertSame(['paid', []], [$billing->ofWorkspace(self::TENANT_A)['payment']['status'] ?? null, $billing->ofWorkspace(self::TENANT_A)['still_charged']]);
+        $this->assertCount(1, $billing->ofWorkspace(self::TENANT_B)['still_charged']);
     }
 
     public function testOnlyTheOwnersWorkspaceGetsThePlatform(): void

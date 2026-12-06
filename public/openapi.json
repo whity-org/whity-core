@@ -102236,6 +102236,234 @@
                 ]
             }
         },
+        "/api/v1/platform/membership/payment": {
+            "post": {
+                "operationId": "post_api_v1_platform_membership_payment",
+                "summary": "Get the page where this workspace pays for its plan",
+                "tags": [
+                    "marketplace"
+                ],
+                "description": "The payment provider's page, for the plan this workspace is on. The money goes to the platform.",
+                "responses": {
+                    "200": {
+                        "description": "Where to pay",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "url": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "url"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible as it is now, or a plugin objected; `details.code` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many for now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The payment provider can't be reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/platform/membership/payment/refresh": {
+            "post": {
+                "operationId": "post_api_v1_platform_membership_payment_refresh",
+                "summary": "Ask the payment provider what was paid",
+                "tags": [
+                    "marketplace"
+                ],
+                "description": "After paying. It also ends what this workspace is still charged for a plan it is no longer on.",
+                "responses": {
+                    "200": {
+                        "description": "Where this workspace stands",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PlatformMembership"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many for now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The payment provider can't be reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/platform/membership/{id}/accept": {
             "post": {
                 "operationId": "post_api_v1_platform_membership_id_accept",
@@ -187818,12 +188046,76 @@
                                 "$ref": "#/components/schemas/PlatformPlace"
                             }
                         ]
+                    },
+                    "payment": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PlatformPayment"
+                            }
+                        ],
+                        "description": "What the vendor pays for its plan; null when there is nothing to pay, or the platform takes no payments here."
+                    },
+                    "still_charged": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "platform": {
+                                    "$ref": "#/components/schemas/LocalizedLabel"
+                                },
+                                "plan": {
+                                    "$ref": "#/components/schemas/LocalizedLabel"
+                                }
+                            },
+                            "required": [
+                                "platform",
+                                "plan"
+                            ]
+                        },
+                        "description": "Plans this workspace is no longer on that could not be ended yet; asking the provider again ends them."
                     }
                 },
                 "required": [
                     "current",
                     "invitations",
-                    "last"
+                    "last",
+                    "payment",
+                    "still_charged"
+                ]
+            },
+            "PlatformPayment": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "due",
+                            "paid",
+                            "past_due"
+                        ],
+                        "description": "due: not paid yet, or it ended; past_due: the last payment failed and is tried again."
+                    },
+                    "paid_until": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "Until when it is paid."
+                    },
+                    "renews": {
+                        "type": "boolean",
+                        "description": "It will be charged again."
+                    },
+                    "can_pay": {
+                        "type": "boolean",
+                        "description": "The vendor can pay now."
+                    }
+                },
+                "required": [
+                    "status",
+                    "paid_until",
+                    "renews",
+                    "can_pay"
                 ]
             },
             "PlatformPlace": {
@@ -188787,6 +189079,15 @@
                     "reason": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "payment": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PlatformPayment"
+                            }
+                        ],
+                        "description": "What the vendor pays for its plan; null when there is nothing to pay, or the platform takes no payments here."
                     }
                 },
                 "required": [
@@ -188801,7 +189102,8 @@
                     "applied_at",
                     "decided_at",
                     "decided_by",
-                    "reason"
+                    "reason",
+                    "payment"
                 ]
             },
             "PlatformVendorDetail": {

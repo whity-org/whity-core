@@ -140,6 +140,56 @@ final class SdkBillingPortalBridge implements BillingPortal
         return new CheckoutHandoff($handoff->url, $handoff->reference);
     }
 
+    /** Whether this plugin can sell for this workspace now (SDK 1.200, WHIT-1519). */
+    public function sellsFor(int $sellerTenantId): bool
+    {
+        $portal = $this->portal;
+        if (!$portal instanceof \Whity\Sdk\Billing\SellerCheckout) {
+            return false;
+        }
+        try {
+            return $portal->sellerIsReady($sellerTenantId);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    public function priceRefForSeller(int $sellerTenantId, \Whity\Sdk\Billing\PlanPriceTerms $terms): string
+    {
+        return $this->call(fn () => $this->seller()->priceRefForSeller($sellerTenantId, $terms));
+    }
+
+    /** A checkout whose money is the seller's, never the installation's. */
+    public function startCheckoutForSeller(
+        int $sellerTenantId,
+        BillingActor $actor,
+        string $subjectRef,
+        string $priceRef,
+        string $returnUrl,
+        ?string $cancelUrl = null,
+    ): CheckoutHandoff {
+        $handoff = $this->call(fn () => $this->seller()->startCheckoutForSeller($sellerTenantId, $actor->value, $subjectRef, $priceRef, $returnUrl, $cancelUrl));
+
+        return new CheckoutHandoff($handoff->url, $handoff->reference);
+    }
+
+    /** Stop this subject's subscriptions from renewing; nothing when none does. */
+    public function endForSeller(int $sellerTenantId, BillingActor $actor, string $subjectRef): void
+    {
+        $this->call(function () use ($sellerTenantId, $actor, $subjectRef): null {
+            $this->seller()->endForSeller($sellerTenantId, $actor->value, $subjectRef);
+
+            return null;
+        });
+    }
+
+    private function seller(): \Whity\Sdk\Billing\SellerCheckout
+    {
+        return $this->portal instanceof \Whity\Sdk\Billing\SellerCheckout
+            ? $this->portal
+            : throw BillingPortalException::unsupported('this billing plugin sells for the installation only');
+    }
+
     public function accessFor(string $subjectRef): AccessSnapshot
     {
         $snapshot = $this->call(fn () => $this->portal->accessFor($subjectRef));

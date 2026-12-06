@@ -407,9 +407,23 @@ final class ExternalBillingApiHandler
     {
         $tenantId = BillingSubject::tenantIdFrom($subjectRef);
         if ($tenantId === null) {
-            // A subject that is not a tenant of this deployment. Once seats or a
-            // tenant's own customers can pay, this will be an ordinary event
-            // about something else.
+            // Not a tenant of this deployment: perhaps what a vendor pays its
+            // platform (WHIT-1519), otherwise an event about something else.
+            try {
+                $this->vendorBilling?->reread($subjectRef);
+            } catch (BillingPortalException $e) {
+                if ($e->isTransient()) {
+                    $this->ledger->release($eventId);
+
+                    return Response::error('Try again shortly.', 503);
+                }
+                $this->logger->error('A vendor payment notification could not be acted on', ['reason' => $e->reason]);
+            } catch (\Throwable $e) {
+                $this->ledger->release($eventId);
+
+                throw $e;
+            }
+
             return Response::json(self::ACK);
         }
 
@@ -861,6 +875,14 @@ final class ExternalBillingApiHandler
     public function useCashPayments(\Whity\Core\Billing\Cash\CashPayments $cash): void
     {
         $this->cashPayments = $cash;
+    }
+
+    private ?\Whity\Core\Platform\VendorBilling $vendorBilling = null;
+
+    /** WHIT-1519: what vendors pay their platforms, told through the same notifications. */
+    public function useVendorBilling(\Whity\Core\Platform\VendorBilling $billing): void
+    {
+        $this->vendorBilling = $billing;
     }
 
     /** Plugins sold per seat (SDK 1.110): the count a checkout buys. */

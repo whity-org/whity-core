@@ -16,6 +16,7 @@ use Whity\Core\Platform\PlatformReports;
 use Whity\Core\Platform\PlatformRules;
 use Whity\Core\Platform\Platforms;
 use Whity\Core\Platform\PlatformVendors;
+use Whity\Core\Platform\VendorBilling;
 use Whity\Core\Platform\VendorEvents;
 use Whity\Core\Platform\VendorLifecycle;
 use Whity\Core\RateLimit\RateLimits;
@@ -36,6 +37,8 @@ use Whity\Http\JsonBody;
  * the workspace the request is in, so there is no platform id in any address: a
  * workspace that owns none gets 404, and a vendor's number of another platform
  * too. Nothing of a vendor's own workspace is in any answer, its id included.
+ *
+ * @phpstan-import-type Vendor from PlatformVendors
  */
 final class PlatformApiHandler
 {
@@ -58,6 +61,7 @@ final class PlatformApiHandler
         private readonly \Closure $hasPermission,
         private readonly SharedStoreInterface $store,
         private readonly ?AuditLoggerInterface $audit = null,
+        private readonly ?VendorBilling $billing = null,
     ) {
     }
 
@@ -116,7 +120,7 @@ final class PlatformApiHandler
                 'q' => $q['q'] ?? null,
             ], $limit, $offset);
 
-            return ['data' => $list['data'], 'meta' => ['total' => $list['total'], 'counts' => $list['counts']]];
+            return ['data' => $this->withPayments($this->owned($tenantId), $list['data']), 'meta' => ['total' => $list['total'], 'counts' => $list['counts']]];
         });
     }
 
@@ -133,7 +137,7 @@ final class PlatformApiHandler
                 }
             }
 
-            return ['data' => $this->vendors->get($platform, $id) + ['applications' => $this->vendors->applications($platform, $id), 'questions' => $questions]];
+            return ['data' => $this->withPayments($platform, [$this->vendors->get($platform, $id)])[0] + ['applications' => $this->vendors->applications($platform, $id), 'questions' => $questions]];
         });
     }
 
@@ -150,16 +154,18 @@ final class PlatformApiHandler
             // Each one lands on somebody's Waiting for you, and says whether a handle exists.
             $limited = RateLimits::platformInvitationsPerWorkspace()->take($this->store, 'platform:invite:' . $tenantId);
 
-            return $limited ?? ['data' => $this->lifecycle->invite($platform, $handle, $terms, $actor)];
+            return $limited ?? $this->vendorIs($platform, $this->lifecycle->invite($platform, $handle, $terms, $actor));
         }, 201);
     }
 
     /** @param array<string, string> $params */
     public function updateVendor(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId, ?int $actor): array => [
-            'data' => $this->lifecycle->update($this->owned($tenantId), (int) $params['id'], $this->terms(JsonBody::parsed($request), $tenantId, $actor), $actor),
-        ]);
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($request, $params): array {
+            $platform = $this->owned($tenantId);
+
+            return $this->vendorIs($platform, $this->lifecycle->update($platform, (int) $params['id'], $this->terms(JsonBody::parsed($request), $tenantId, $actor), $actor));
+        });
     }
 
     /** @param array<string, string> $params */
@@ -167,8 +173,9 @@ final class PlatformApiHandler
     {
         return $this->run($request, function (int $tenantId, ?int $actor) use ($request, $params): array {
             $body = JsonBody::parsed($request);
+            $platform = $this->owned($tenantId);
 
-            return ['data' => $this->lifecycle->approve($this->owned($tenantId), (int) $params['id'], self::application($body), $this->terms($body, $tenantId, $actor), $actor)];
+            return $this->vendorIs($platform, $this->lifecycle->approve($platform, (int) $params['id'], self::application($body), $this->terms($body, $tenantId, $actor), $actor));
         });
     }
 
@@ -177,31 +184,40 @@ final class PlatformApiHandler
     {
         return $this->run($request, function (int $tenantId, ?int $actor) use ($request, $params): array {
             $body = JsonBody::parsed($request);
+            $platform = $this->owned($tenantId);
 
-            return ['data' => $this->lifecycle->refuse($this->owned($tenantId), (int) $params['id'], self::application($body), $body['reason'] ?? null, $actor)];
+            return $this->vendorIs($platform, $this->lifecycle->refuse($platform, (int) $params['id'], self::application($body), $body['reason'] ?? null, $actor));
         });
     }
 
     /** @param array<string, string> $params */
     public function suspend(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId, ?int $actor): array => [
-            'data' => $this->lifecycle->suspend($this->owned($tenantId), (int) $params['id'], JsonBody::parsed($request)['reason'] ?? null, $actor),
-        ]);
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($request, $params): array {
+            $platform = $this->owned($tenantId);
+
+            return $this->vendorIs($platform, $this->lifecycle->suspend($platform, (int) $params['id'], JsonBody::parsed($request)['reason'] ?? null, $actor));
+        });
     }
 
     /** @param array<string, string> $params */
     public function resume(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId, ?int $actor): array => ['data' => $this->lifecycle->resume($this->owned($tenantId), (int) $params['id'], $actor)]);
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($params): array {
+            $platform = $this->owned($tenantId);
+
+            return $this->vendorIs($platform, $this->lifecycle->resume($platform, (int) $params['id'], $actor));
+        });
     }
 
     /** @param array<string, string> $params */
     public function remove(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId, ?int $actor): array => [
-            'data' => $this->lifecycle->remove($this->owned($tenantId), (int) $params['id'], JsonBody::parsed($request)['reason'] ?? null, $actor),
-        ]);
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($request, $params): array {
+            $platform = $this->owned($tenantId);
+
+            return $this->vendorIs($platform, $this->lifecycle->remove($platform, (int) $params['id'], JsonBody::parsed($request)['reason'] ?? null, $actor));
+        });
     }
 
     /** @param array<string, string> $params */
@@ -351,6 +367,28 @@ final class PlatformApiHandler
     private function owned(int $tenantId): OwnedPlatform
     {
         return $this->platforms->owned($tenantId) ?? throw PlatformRejectedException::notFound('Platform');
+    }
+
+    /**
+     * @param Vendor $vendor
+     * @return array{data: array<string, mixed>}
+     */
+    private function vendorIs(OwnedPlatform $platform, array $vendor): array
+    {
+        return ['data' => $this->withPayments($platform, [$vendor])[0]];
+    }
+
+    /**
+     * Each with what it pays for its plan, or null when there is nothing to pay.
+     *
+     * @param list<Vendor> $vendors
+     * @return list<array<string, mixed>>
+     */
+    private function withPayments(OwnedPlatform $platform, array $vendors): array
+    {
+        $payments = $this->billing?->ofVendors($platform, array_column($vendors, 'id')) ?? [];
+
+        return array_map(static fn (array $vendor): array => $vendor + ['payment' => $payments[$vendor['id']] ?? null], $vendors);
     }
 
     /** @return array<string, \Whity\Sdk\Platform\PlatformField> */

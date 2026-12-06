@@ -808,6 +808,7 @@ final class TenantOwnedTables
         // platform's owner reads it by: see PlatformSharedTables.
         'platform_vendors' => '406_create_platforms.php',
         'platform_applications' => '406_create_platforms.php',
+        'platform_subscriptions' => '413_create_platform_subscriptions.php',
         // The history of every record that goes through states (WHIT-1520, MK.10).
         'state_changes' => '408_create_state_changes.php',
         // What a business sells and when it is open (WHIT-1520, design section 45 §6.1).

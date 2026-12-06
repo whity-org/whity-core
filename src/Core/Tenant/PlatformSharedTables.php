@@ -41,6 +41,8 @@ final class PlatformSharedTables
         // A vendor's status, plan and categories, and what it sent to join.
         'platform_vendors' => TenantTableRegistry::VENDOR_ROWS,
         'platform_applications' => TenantTableRegistry::VENDOR_ROWS,
+        // Whether it has paid for its plan on the platform, and until when.
+        'platform_subscriptions' => TenantTableRegistry::VENDOR_ROWS,
     ];
 
     /**

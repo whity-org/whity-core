@@ -23,6 +23,7 @@ final class VendorLifecycle
         private readonly VendorEvents $events,
         private readonly ?VendorNotifier $notifier = null,
         private readonly ?AuditLoggerInterface $audit = null,
+        private readonly ?VendorBilling $billing = null,
     ) {
     }
 
@@ -97,6 +98,7 @@ final class VendorLifecycle
     {
         $was = $this->vendors->get($platform, $id)['status'];
         $vendor = $this->vendors->remove($platform, $id, $reason, $actor);
+        $this->billing?->settle($platform->id, $id, $actor);
         $this->events->vendor(self::at($platform), 'left', $id, $actor, ['was' => $was, 'removed' => true, 'reason' => $vendor['reason']]);
         $this->notifier?->decided($platform, $id, 'removed', $vendor['reason']);
 
@@ -109,7 +111,10 @@ final class VendorLifecycle
      */
     public function update(OwnedPlatform $platform, int $id, array $terms, ?int $actor): array
     {
-        return $this->logged($platform, 'platform.vendor_changed', $this->vendors->update($platform, $id, $terms, $actor), $actor);
+        $vendor = $this->vendors->update($platform, $id, $terms, $actor);
+        $this->billing?->settle($platform->id, $id, $actor);
+
+        return $this->logged($platform, 'platform.vendor_changed', $vendor, $actor);
     }
 
     // ---- the vendor ----
@@ -155,6 +160,7 @@ final class VendorLifecycle
     {
         // Who left is the vendor's own matter; the owner's plugins hear that it did.
         $left = $this->membership->leave($tenantId);
+        $this->billing?->settle($left['platform_id'], $left['vendor_id'], $actor);
         $this->events->vendor($this->membership->at($tenantId, $left['vendor_id']), 'left', $left['vendor_id'], null, ['was' => $left['was'], 'removed' => false, 'reason' => null]);
         $this->logVendor('platform.left', $tenantId, $left['vendor_id'], $actor);
     }

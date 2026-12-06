@@ -41,6 +41,18 @@ Rules are only ever added, each from a moment on, so a past order keeps the rule
 
 The commission of a vendor is its own, else its plan's, else the platform's. A plan has a price, an interval, a commission and limits such as `listings.max`. Its price stays as it is once a vendor has been on it: archive the plan and add another. A vendor's limit sits beside its workspace's own plan, and the lower one counts.
 
+## Paying for a plan
+
+A vendor pays for its plan on the payment provider's page, and the money is the OWNER's. It needs a payment plugin that can sell for a workspace (`Billing\SellerCheckout`, SDK 1.200) and an owner that plugin can pay. Without both there is no payment step, and `payment` is null everywhere.
+
+- The owner puts a vendor on a plan; a person of the vendor pays. `POST /api/v1/platform/membership/payment` answers the page to go to, and `…/payment/refresh` asks the provider what is true after coming back.
+- `payment` says `due`, `paid` or `past_due`, until when, whether it renews and whether the vendor can pay now. Both sides see the same. Not paying takes nothing away by itself: the owner decides what to do.
+- Nothing is charged because the owner changed something. On another plan, or when the vendor leaves or is removed, the old one stops renewing and what was paid stays paid until its end. A suspended vendor keeps its plan and its payments.
+- If the provider can't be reached at that moment, the vendor still leaves. The plan shows in `still_charged` until it is ended, which happens when the provider tells us about it, a person refreshes, or on the daily check (03:00 UTC, by the queue worker). That check also catches a notification that never came.
+- A workspace that still pays a platform, or is still paid by vendors, has that ended before it is deleted. If that fails, it is not deleted. With no payment plugin left there is nobody to ask: the workspace is deleted and the log says so.
+
+The provider knows each one as `platform-<id>-vendor-<id>-plan-<id>`, never `tenant-…`, so it can't touch the vendor's own plan on the installation.
+
 ## Permissions
 
 | Permission | For |
@@ -49,7 +61,7 @@ The commission of a vendor is its own, else its plan's, else the platform's. A p
 | `platform:vendors` | inviting, deciding about and changing vendors |
 | `platform:rules` | the platform itself, rules, plans, categories, and a vendor's own commission |
 | `platform:money` | the platform's money, when it comes (MK7) |
-| `platform:membership` | the vendor's side: joining, accepting and leaving |
+| `platform:membership` | the vendor's side: joining, accepting, paying and leaving |
 
 ## Events
 

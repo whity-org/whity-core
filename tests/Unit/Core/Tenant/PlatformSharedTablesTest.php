@@ -71,7 +71,7 @@ final class PlatformSharedTablesTest extends TestCase
 
     public function testVendorsRowsStayTenantOwned(): void
     {
-        self::assertSame(['platform_vendors', 'platform_applications'], PlatformSharedTables::vendorRows());
+        self::assertSame(['platform_vendors', 'platform_applications', 'platform_subscriptions'], PlatformSharedTables::vendorRows());
         foreach (PlatformSharedTables::vendorRows() as $table) {
             self::assertTrue(TenantOwnedTables::isTenantOwned($table), $table);
         }
