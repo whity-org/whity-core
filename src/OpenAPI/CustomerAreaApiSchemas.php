@@ -138,6 +138,12 @@ final class CustomerAreaApiSchemas
                 'parameters' => [$handle, $id],
                 'responses' => [200 => self::json('The invoice', self::data(SchemaBuilder::ref('CustomerAreaInvoice')))] + $common,
             ]),
+            $route('GET', '/bills/invoices/{id:\d+}/pdf', [
+                'summary' => 'Download one of the customer\'s invoices or credit notes as a PDF',
+                'description' => 'In the language the customer reads, as the invoice stands now (what is paid and still due). 404 when it is not theirs, or has no PDF here.',
+                'parameters' => [$handle, $id],
+                'responses' => [200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]] + $common,
+            ]),
             $route('GET', '/bills/receipts/{id:\d+}', [
                 'summary' => 'One of the customer\'s receipts',
                 'parameters' => [$handle, $id],
@@ -259,6 +265,8 @@ final class CustomerAreaApiSchemas
             'id' => self::int(), 'status' => self::str(), 'starts_at' => self::str(), 'ends_at' => self::str(),
             'service_name' => $named, 'staff_name' => self::str(true), 'room_name' => self::str(true),
             'price_minor' => self::int(true), 'currency' => self::str(true), 'checked_in' => self::bool(),
+            'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+            'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
         ], ['id', 'status', 'starts_at', 'ends_at']);
         $bill = self::object([
             'kind' => self::str() + ['enum' => ['quote', 'invoice', 'credit_note', 'receipt']],
@@ -321,6 +329,8 @@ final class CustomerAreaApiSchemas
             'CustomerAreaBooking' => self::object([
                 'id' => self::int(), 'status' => self::str(), 'suggested' => self::bool(), 'starts_at' => self::str(), 'ends_at' => self::str(),
                 'service' => ['type' => 'object'], 'staff_name' => self::str(), 'price_minor' => self::int(true), 'currency' => self::str(true),
+                'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
                 'customer' => self::object(['name' => self::str(), 'email' => self::str()], []),
                 'services' => ['type' => 'array', 'items' => ['type' => 'object']],
                 'room_name' => self::str(true), 'can_change' => self::bool(), 'time_zone' => self::str(),

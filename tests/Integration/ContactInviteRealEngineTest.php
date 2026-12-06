@@ -24,6 +24,7 @@ use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Signup\DefaultCustomerRole;
 use Whity\Core\Signup\WorkspaceSignupSettings;
 use Whity\Core\Store\DatabaseSharedStore;
 use Whity\Core\Tenant\TenantContext;
@@ -92,6 +93,34 @@ final class ContactInviteRealEngineTest extends TestCase
 
         self::assertSame('customer', $this->scalar("SELECT kind FROM memberships WHERE tenant_id = 1 AND profile_id = {$profileId}"));
         self::assertSame($profileId, (int) $this->scalar('SELECT profile_id FROM contacts WHERE id = 61'));
+        // WHIT-1534: the new account carries the contact's name, not "ahmad".
+        self::assertSame('Ahmad Khalil', $this->scalar("SELECT display_name FROM profiles WHERE id = {$profileId}"));
+    }
+
+    /**
+     * WHIT-1534: a workspace that never chose the role customers get is given
+     * its own Customer role, with no permissions, at the first invitation. A
+     * choice an admin saved, "none" included, is never overridden.
+     */
+    public function testAWorkspaceThatNeverChoseARoleGetsItsCustomerRole(): void
+    {
+        $store = new TenantSettingsRepository($this->pdo);
+        $store->delete(1, 'signup.role_id');
+        TenantContext::setTenantId(1);
+
+        $out = $this->invite($this->handler(new DefaultCustomerRole($this->pdo)), 61);
+        self::assertSame(202, $out['status'], (string) json_encode($out['body']));
+        $roleId = (int) $this->scalar("SELECT id FROM roles WHERE tenant_id = 1 AND name = 'Customer'");
+        self::assertGreaterThan(0, $roleId);
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM role_permissions WHERE role_id = {$roleId}"));
+        self::assertSame((string) $roleId, $store->allForTenant(1)['signup.role_id'] ?? null);
+        self::assertSame($roleId, (int) $this->scalar("SELECT role_id FROM invitations WHERE contact_id = 61 AND status = 'pending'"));
+        self::assertSame('off', $store->allForTenant(1)['signup.mode'] ?? null, 'choosing the role does not open sign-up');
+
+        $store->set(1, 'signup.role_id', '0');
+        $out = $this->invite($this->handler(new DefaultCustomerRole($this->pdo)), 61);
+        self::assertSame(409, $out['status']);
+        self::assertSame('no_customer_role', $out['body']['details']['reason'] ?? null);
     }
 
     public function testANewInviteReplacesTheContactsEarlierOne(): void
@@ -118,11 +147,16 @@ final class ContactInviteRealEngineTest extends TestCase
         $handler = $this->handler();
         TenantContext::setTenantId(1);
 
-        self::assertSame(409, $this->invite($handler, 62)['status'], 'no email');
+        $noEmail = $this->invite($handler, 62);
+        self::assertSame(409, $noEmail['status'], 'no email');
+        // WHIT-1534: each refusal says why, so the screen can say it in the reader's language.
+        self::assertSame('no_email', $noEmail['body']['details']['reason'] ?? null);
         self::assertSame(404, $this->invite($handler, 999)['status']);
 
         $this->settings->setTenant(1, 'customer_area.enabled', 'false');
-        self::assertSame(409, $this->invite($handler, 61)['status'], 'area off');
+        $off = $this->invite($handler, 61);
+        self::assertSame(409, $off['status'], 'area off');
+        self::assertSame('customer_area_off', $off['body']['details']['reason'] ?? null);
         $this->settings->setTenant(1, 'customer_area.enabled', 'true');
 
         $this->settings->setTenant(1, 'signup.role_id', '0');
@@ -196,7 +230,7 @@ final class ContactInviteRealEngineTest extends TestCase
         return ['status' => $response->getStatusCode(), 'body' => is_array($body) ? $body : []];
     }
 
-    private function handler(): ContactInviteApiHandler
+    private function handler(?DefaultCustomerRole $defaultRole = null): ContactInviteApiHandler
     {
         $this->mail = new class implements Mailer {
             /** @var list<array{to: string, subject: string, body: string}> */
@@ -217,6 +251,7 @@ final class ContactInviteRealEngineTest extends TestCase
             CustomerSafeRole::make($this->pdo),
             $this->settings,
             new DatabaseSharedStore($this->pdo),
+            defaultRole: $defaultRole,
         );
     }
 }

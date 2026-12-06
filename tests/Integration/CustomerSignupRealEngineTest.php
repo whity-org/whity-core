@@ -179,7 +179,7 @@ final class CustomerSignupRealEngineTest extends TestCase
         $this->settingsService->setTenant(self::TENANT_A, 'branding_main_color', '#b74c05');
 
         $brand = $this->decode($this->info('tenant-a'))['data']['brand'];
-        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme'], array_keys($brand), 'only public brand fields');
+        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme', 'built_on_whity'], array_keys($brand), 'only public brand fields');
         self::assertSame('tenant-a', $brand['name']);
         self::assertSame('#b74c05', $brand['main_color']);
         self::assertSame('#b74c05', $brand['theme']['light']['primary']);

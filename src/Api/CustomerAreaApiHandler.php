@@ -104,6 +104,8 @@ final class CustomerAreaApiHandler
         private readonly ?LoyaltyAccounts $loyalty = null,
         /** @var (\Closure(int): string)|null the language a profile reads, `en` when absent (WHIT-1526) */
         private readonly ?\Closure $languageOf = null,
+        /** @var (\Closure(int, int, string): (array{bytes: string, content_type: string, number: string}|null))|null workspace, invoice, language => its PDF (WHIT-1542) */
+        private readonly ?\Closure $invoicePdf = null,
     ) {
     }
 
@@ -270,7 +272,7 @@ final class CustomerAreaApiHandler
         return $this->ownBooking($request, $params, false, function (int $tenantId, int $id): Response {
             $booking = $this->booking->bookingOrFail($tenantId, $id);
 
-            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking) + [
+            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId) + [
                 'room_name' => is_string($booking['room_name'] ?? null) ? $booking['room_name'] : null,
                 'can_change' => in_array($booking['status'], \Whity\Core\Calendar\BookingRepository::LIVE, true)
                     && (string) $booking['starts_at'] > Interval::toApi($this->booking->now()),
@@ -310,7 +312,7 @@ final class CustomerAreaApiHandler
                 ?? throw new CalendarRejectedException('Choose a time', 422);
             $booking = $this->booking->moveByCustomer($tenantId, $id, $start);
 
-            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking)]);
+            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId)]);
         });
     }
 
@@ -321,7 +323,7 @@ final class CustomerAreaApiHandler
             $checked = FieldValidator::check(JsonBody::parsed($request), ['reason' => Field::text()->truncate(500)]);
             $booking = $this->booking->cancel($tenantId, $id, 'customer', $checked->value('reason'));
 
-            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking)]);
+            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId)]);
         });
     }
 
@@ -455,6 +457,27 @@ final class CustomerAreaApiHandler
             return Response::json(['data' => $invoice + [
                 'how_to_pay' => self::bilingual($effective, SettingsRegistry::CUSTOMER_AREA_HOW_TO_PAY_EN, SettingsRegistry::CUSTOMER_AREA_HOW_TO_PAY_AR),
             ]]);
+        });
+    }
+
+    /**
+     * The PDF of one of the person's invoices or credit notes (WHIT-1542), in
+     * the language they read. Someone else's answers 404, as does one with no
+     * printed copy on an instance that keeps no PDFs.
+     *
+     * @param array<string, string> $params
+     */
+    public function invoicePdf(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, function (array $ws, array $me) use ($params): Response {
+            $id = self::id($params);
+            if ($this->invoicePdf === null || $this->records->invoice($ws['id'], $me['profile_id'], $id) === null) {
+                return Response::error(self::NOT_FOUND, 404);
+            }
+            $lang = $this->languageOf !== null && ($this->languageOf)($me['profile_id']) === 'ar' ? 'ar' : 'en';
+            $pdf = ($this->invoicePdf)($ws['id'], $id, $lang);
+
+            return $pdf === null ? Response::error(self::NOT_FOUND, 404) : AccountingInvoicePapersApiHandler::pdf($pdf, $pdf['number']);
         });
     }
 
@@ -963,6 +986,19 @@ final class CustomerAreaApiHandler
         $p->execute([':id' => $profileId]);
         $name = trim((string) ($p->fetchColumn() ?: ''));
         $email = is_string($claims['email'] ?? null) ? strtolower(trim($claims['email'])) : '';
+        // WHIT-1534: an account made from an invitation is named after its
+        // email address ("sara.haddad"). The workspace knows the person by the
+        // name on their contact here, so that is the name the area uses then.
+        if (self::madeFromEmail($name, $email)) {
+            $contact = $this->db->prepare(
+                "SELECT name FROM contacts WHERE tenant_id = :tid AND profile_id = :pid AND archived_at IS NULL AND name <> '' ORDER BY id LIMIT 1"
+            );
+            $contact->execute([':tid' => $tenantId, ':pid' => $profileId]);
+            $known = trim((string) ($contact->fetchColumn() ?: ''));
+            if ($known !== '') {
+                $name = $known;
+            }
+        }
 
         return [
             'profile_id' => $profileId,
@@ -974,6 +1010,18 @@ final class CustomerAreaApiHandler
     }
 
     // ---- Helpers ----
+
+    /** Whether a profile's name is empty or only its email address, or the part before the @. */
+    private static function madeFromEmail(string $name, string $email): bool
+    {
+        $name = mb_strtolower(trim($name));
+        if ($name === '' || str_contains($name, '@')) {
+            return true;
+        }
+        $at = strpos($email, '@');
+
+        return $at !== false && $name === substr($email, 0, $at);
+    }
 
     /**
      * The tabs to show between Home and Account, with counts (CA.13).

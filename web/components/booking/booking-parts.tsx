@@ -173,14 +173,19 @@ export function BookingFacts({
       testId: 'fact-when',
     });
   }
-  const price = words.price(booking.price_minor, booking.currency);
+  // WHIT-1535: as the workspace shows prices to customers, and "plus tax" when before tax.
+  const price = words.price(booking.price_shown_minor !== undefined ? booking.price_shown_minor : booking.price_minor, booking.currency);
+  const tax = words.taxNote(booking.price_tax);
   if (price !== null) {
     rows.push({
       label: t('fact.price', 'Price'),
       value: (
-        <span dir="ltr" className="tabular-nums">
-          {price}
-        </span>
+        <>
+          <span dir="ltr" className="tabular-nums">
+            {price}
+          </span>
+          {tax && <span data-testid="fact-price-tax"> {tax}</span>}
+        </>
       ),
       testId: 'fact-price',
     });
