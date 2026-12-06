@@ -43,7 +43,9 @@ export class ContactRequestError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly serverMessage: string | null
+    public readonly serverMessage: string | null,
+    /** WHIT-1534: the server's `details.reason`, such as `no_customer_role`. */
+    public readonly reason: string | null = null
   ) {
     super(message);
     this.name = 'ContactRequestError';
@@ -62,6 +64,11 @@ function serverText(error: unknown): string | null {
   return typeof text === 'string' && text !== '' ? text : null;
 }
 
+function serverReason(error: unknown): string | null {
+  const reason = (error as { details?: { reason?: unknown } } | null | undefined)?.details?.reason;
+  return typeof reason === 'string' && reason !== '' ? reason : null;
+}
+
 function readBody<T>(result: Result, fallback: string): T {
   if (result.response.status === 403) throw new ForbiddenError();
   if (!result.response.ok) {
@@ -77,7 +84,7 @@ function read<T>(result: Result, fallback: string): T {
 /** A write: a 403 is a plain refusal here, as before, not the access-denied state. */
 function send<T>(result: Result, fallback: string): T {
   if (!result.response.ok) {
-    throw new ContactRequestError(fallback, result.response.status, serverText(result.error));
+    throw new ContactRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error));
   }
   return (result.data as { data: T }).data;
 }

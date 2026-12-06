@@ -1147,6 +1147,147 @@ final class UsersApiHandlerRealEngineTest extends TestCase
 
     // ==================== Helpers ====================
 
+    // ── Make staff (customer -> staff) ───────────────────────────────────────
+
+    public function testMakeStaffTurnsACustomerIntoStaffWithTheRole(): void
+    {
+        $this->seedProfile(200, 'joined@example.com');
+        $this->seedMembership(200, 1, 2);
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = 200");
+
+        $handler = $this->handler();
+        $handler->useAudit(new \Whity\Core\Audit\AuditLogger($this->pdo));
+
+        $response = $handler->makeStaff(
+            $this->authedRequest('POST', '/api/users/200/make-staff', ['role_id' => 3]),
+            ['id' => '200']
+        );
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+        $row = $this->rows('SELECT kind, role_id FROM memberships WHERE profile_id = 200 AND tenant_id = 1')[0] ?? null;
+        $this->assertIsArray($row);
+        $this->assertSame('member', $row['kind']);
+        $this->assertSame(3, (int) $row['role_id']);
+        $data = json_decode($response->getBody(), true)['data'];
+        $this->assertSame('member', $data['kind']);
+        $this->assertSame('moderator', $data['role']);
+
+        $audit = $this->rows("SELECT tenant_id, target_type, target_id, metadata FROM audit_log WHERE action = 'user.made_staff'");
+        $this->assertCount(1, $audit, 'one audit row for the one act');
+        $this->assertSame(1, (int) $audit[0]['tenant_id']);
+        $this->assertSame('user', $audit[0]['target_type']);
+        $this->assertSame('200', (string) $audit[0]['target_id']);
+        $meta = json_decode((string) $audit[0]['metadata'], true);
+        $this->assertSame(3, $meta['role_id']);
+        $this->assertSame(2, $meta['previous_role_id']);
+        $this->assertSame('customer', $meta['previous_kind']);
+    }
+
+    public function testMakeStaffRefusesSomebodyAlreadyStaff(): void
+    {
+        $this->seedProfile(201, 'staff@example.com');
+        $this->seedMembership(201, 1, 2);
+
+        $response = $this->handler()->makeStaff(
+            $this->authedRequest('POST', '/api/users/201/make-staff', ['role_id' => 3]),
+            ['id' => '201']
+        );
+
+        $this->assertSame(409, $response->getStatusCode());
+        $this->assertStringContainsString('already_staff', $response->getBody());
+        $this->assertSame(2, (int) $this->scalar('SELECT role_id FROM memberships WHERE profile_id = 201'));
+    }
+
+    public function testMakeStaffNeedsARoleAndRefusesAnotherWorkspacesRole(): void
+    {
+        $this->seedProfile(202, 'joined2@example.com');
+        $this->seedMembership(202, 1, 2);
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = 202");
+        $this->seedRole(40, 'tenant-b-private', 2);
+
+        $none = $this->handler()->makeStaff($this->authedRequest('POST', '/x', []), ['id' => '202']);
+        $foreign = $this->handler()->makeStaff($this->authedRequest('POST', '/x', ['role_id' => 40]), ['id' => '202']);
+
+        $this->assertSame(400, $none->getStatusCode());
+        $this->assertSame(404, $foreign->getStatusCode());
+        $this->assertSame('customer', $this->scalar('SELECT kind FROM memberships WHERE profile_id = 202'));
+    }
+
+    public function testMakeStaffCannotReachAnotherWorkspacesCustomer(): void
+    {
+        $this->seedProfile(203, 'elsewhere@example.com');
+        $this->seedMembership(203, 2, 2);
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = 203");
+
+        $response = $this->handler()->makeStaff(
+            $this->authedRequest('POST', '/x', ['role_id' => 3]),
+            ['id' => '203']
+        );
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame('customer', $this->scalar('SELECT kind FROM memberships WHERE profile_id = 203'));
+    }
+
+    public function testMakeStaffHoldsToTheStaffLimit(): void
+    {
+        $settings = new \Whity\Core\Settings\SettingsService(
+            new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo),
+            new \Whity\Core\Settings\TenantSettingsRepository($this->pdo),
+        );
+        $settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SEATS_ENFORCEMENT, 'block');
+        $entitlements = new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($this->pdo));
+        $entitlements->set(1, 'members.max', '1');
+        $this->seedProfile(204, 'seat-holder@example.com');
+        $this->seedMembership(204, 1, 2);
+        $this->seedProfile(205, 'joined3@example.com');
+        $this->seedMembership(205, 1, 2);
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = 205");
+        $handler = $this->handler();
+        $handler->useSeats(new \Whity\Core\Seat\SeatService($this->pdo, $entitlements, $settings));
+
+        $response = $handler->makeStaff($this->authedRequest('POST', '/x', ['role_id' => 2]), ['id' => '205']);
+
+        $this->assertSame(409, $response->getStatusCode(), $response->getBody());
+        $this->assertStringContainsString('seat_limit', $response->getBody());
+        $this->assertSame('customer', $this->scalar('SELECT kind FROM memberships WHERE profile_id = 205'));
+    }
+
+    public function testMakeStaffRefusesARoleTheCallerDoesNotHold(): void
+    {
+        $this->seedProfile(206, 'joined4@example.com');
+        $this->seedMembership(206, 1, 2);
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = 206");
+        // The caller (profile 99) is a plain user: it may not hand out admin.
+        $this->seedProfile(99, 'caller@example.com');
+        $this->seedMembership(99, 1, 2);
+        $hooks = $this->createMock(HookManager::class);
+        $hooks->method('dispatch')->willReturnArgument(1);
+        $handler = new UsersApiHandler($this->pdo, $hooks, null, new \Whity\Core\RBAC\RoleGrantGuard(new RoleChecker(\Whity\Database\Database::withFactory(fn (): PDO => $this->pdo), new \Whity\Core\RBAC\PermissionRegistry())));
+
+        $response = $handler->makeStaff($this->authedRequest('POST', '/x', ['role_id' => 1]), ['id' => '206']);
+
+        $this->assertSame(403, $response->getStatusCode(), $response->getBody());
+        $this->assertSame('customer', $this->scalar('SELECT kind FROM memberships WHERE profile_id = 206'));
+    }
+
+    private function scalar(string $sql): mixed
+    {
+        $stmt = $this->pdo->query($sql);
+        $this->assertNotFalse($stmt);
+
+        return $stmt->fetchColumn();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rows(string $sql): array
+    {
+        $stmt = $this->pdo->query($sql);
+        $this->assertNotFalse($stmt);
+
+        /** @var list<array<string, mixed>> */
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     private function handler(): UsersApiHandler
     {
         $hooks = $this->createMock(HookManager::class);

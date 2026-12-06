@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
+import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
 import { useBranding, WorkspaceBrandProvider, type WorkspaceBrand } from '@/lib/branding-context';
@@ -49,7 +50,10 @@ function ShellFrame({ children, wide }: { children: ReactNode; wide: boolean }) 
       </div>
       <footer className={`mt-10 flex w-full ${width} flex-wrap items-center justify-between gap-3`}>
         {/* WHIT-932: the workspace's plan may remove the credit. */}
-        {branding.builtOnWhity && <BuiltOnWhity label={t('join.builtOn', 'Built on Whity')} />}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {branding.builtOnWhity && <BuiltOnWhity label={t('join.builtOn', 'Built on Whity')} />}
+          {branding.builtOnWhity && <OperatorCreditLine credit={branding.credit} />}
+        </div>
         <LanguageSwitcher
           variant="dropdown"
           className="h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"

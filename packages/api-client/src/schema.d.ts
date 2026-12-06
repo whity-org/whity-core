@@ -18683,6 +18683,23 @@ export interface paths {
         patch: operations["patch_api_v1_users_id"];
         trace?: never;
     };
+    "/api/v1/users/{id}/make-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a customer staff, with the role given */
+        post: operations["post_api_v1_users_id_make_staff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/memberships": {
         parameters: {
             query?: never;
@@ -21345,6 +21362,11 @@ export interface components {
             backToProduct?: {
                 url: string;
                 label: string;
+            } | null;
+            /** @description The operator credit shown beside "Built on Whity" on public pages, such as "Enabled by Example Partner" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text. */
+            credit?: {
+                label: string;
+                url: string | null;
             } | null;
         };
         BrandingHostReadResponse: {
@@ -29353,6 +29375,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -29478,6 +29501,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -29504,6 +29528,8 @@ export interface components {
             };
             /** @description The new address waiting for its confirmation link, or null. */
             pending_email?: string | null;
+            /** @description GET only: while the grace period of a two-step rule runs and no authenticator is set up, when it starts being enforced (Unix time); otherwise null. */
+            two_factor_enrollment_deadline?: number | null;
             access_token?: string;
             refresh_token?: string;
             token_type?: string;
@@ -30586,6 +30612,7 @@ export interface components {
                         ar?: string;
                         en?: string;
                     };
+                    tenant_slug?: string | null;
                     role: string;
                     roles?: string[];
                     /** @enum {string} */
@@ -33313,6 +33340,8 @@ export interface components {
                     [key: string]: string;
                 };
             } | null;
+            /** @description False when the plan of the workspace removes "Built on Whity" (brand.remove_badge). */
+            built_on_whity?: boolean;
         };
         PublishWorkspacePluginRequest: {
             /** @description The plugin.json object (format whity.plugin/1). See sdk/resources/plugin-manifest.schema.json. */
@@ -34562,6 +34591,10 @@ export interface components {
         SsoProviderListResponse: {
             data: components["schemas"]["SsoProvider"][];
             password_sign_in: boolean;
+            sign_up?: {
+                workspace: boolean;
+                join_slug: string | null;
+            };
         };
         SsoWorkspaceCreateRequest: {
             name: string;
@@ -36026,6 +36059,8 @@ export interface components {
             };
             status?: string;
             /** @enum {string} */
+            kind?: "member" | "customer";
+            /** @enum {string} */
             accountStatus?: "active" | "inactive";
             /** @enum {string} */
             authMethod?: "local" | "idp" | "both";
@@ -36127,6 +36162,12 @@ export interface components {
         UserListResponse: {
             data: components["schemas"]["User"][];
             pagination: components["schemas"]["Pagination"];
+        };
+        UserMakeStaffRequest: {
+            /** @description The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not. */
+            role_id?: number;
+            /** @description The staff role by name, instead of role_id. */
+            role?: string;
         };
         UserResponse: {
             data: components["schemas"]["User"];
@@ -136444,6 +136485,95 @@ export interface operations {
             };
             /** @description Email longer than 255 characters */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_users_id_make_staff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserMakeStaffRequest"];
+            };
+        };
+        responses: {
+            /** @description The person, now staff */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description No role given */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User or role not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Already staff here, or no staff seat left */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

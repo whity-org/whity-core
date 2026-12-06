@@ -116,7 +116,8 @@ final class HomeLinks
             && preg_match('#^/(?![/\\\\])[^\s\x00-\x1F\x7F\\\\]*$#', $value) === 1;
     }
 
-    private static function isHttpsUrl(string $value): bool
+    /** An https address with a host and no user or password in it. */
+    public static function isHttpsUrl(string $value): bool
     {
         if (strlen($value) > 2000 || preg_match('/[\s\x00-\x1F\x7F]/', $value) === 1) {
             return false;
@@ -130,7 +131,8 @@ final class HomeLinks
             && !isset($parts['pass']);
     }
 
-    private static function pick(?SettingsService $settings, string $key, string $env): string
+    /** A stored instance setting, else the environment variable, trimmed; '' for neither. */
+    public static function pick(?SettingsService $settings, string $key, string $env): string
     {
         if ($settings !== null) {
             try {

@@ -15,7 +15,7 @@ import { OtpInput } from '@whity/ui/otp-input';
 import { AuthShell } from '@/components/auth-shell';
 import { SignInBrandPanel } from '@/components/auth/sign-in-brand-panel';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { SsoLoginButtons } from '@/components/sso-login-buttons';
+import { SsoLoginButtons, type SignUpHint } from '@/components/sso-login-buttons';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { oneEntryPerWorkspace, roleLabels } from '@/lib/workspace-memberships';
@@ -143,6 +143,9 @@ export default function LoginPage() {
   // WHIT-1168: false when this server signs people in only through its
   // identity provider; then the page shows the provider and nothing else.
   const [passwordSignIn, setPasswordSignIn] = useState(true);
+  // What "New here?" offers. Null until the server says, so a closed install
+  // never flashes a "Create a workspace" link it would refuse.
+  const [signUp, setSignUp] = useState<SignUpHint | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [requires2fa, setRequires2fa] = useState(false);
@@ -515,7 +518,10 @@ export default function LoginPage() {
               <AlertDescription>{loginError}</AlertDescription>
             </Alert>
           )}
-          <SsoLoginButtons form={returnTo.form ?? undefined} onLoaded={(info) => setPasswordSignIn(info.passwordSignIn)} />
+          <SsoLoginButtons form={returnTo.form ?? undefined} onLoaded={(info) => {
+            setPasswordSignIn(info.passwordSignIn);
+            setSignUp(info.signUp);
+          }} />
           {!passwordSignIn && (
             <p className="text-center text-sm text-muted-foreground" data-testid="provider-only-note">
               {t(
@@ -596,12 +602,24 @@ export default function LoginPage() {
             {/* WC-235: self-service registration entry point. The prompt and
                 the link text are SEPARATE keys because they are separate
                 elements — not two halves of one sentence spliced together. */}
-            <p className="text-center text-sm text-muted-foreground">
-              {t('login.register.prompt', 'New here?')}{' '}
-              <Link href="/register" className="font-medium text-primary hover:underline">
-                {t('login.register.link', 'Create a workspace')}
-              </Link>
-            </p>
+            {signUp?.workspace && (
+              <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
+                {t('login.register.prompt', 'New here?')}{' '}
+                <Link href="/register" className="font-medium text-primary hover:underline">
+                  {t('login.register.link', 'Create a workspace')}
+                </Link>
+              </p>
+            )}
+            {/* An install that closed workspace sign-up but has one workspace
+                taking sign-ups sends newcomers to its join link instead. */}
+            {signUp && !signUp.workspace && signUp.joinSlug && (
+              <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
+                {t('login.register.prompt', 'New here?')}{' '}
+                <Link href={`/join/${encodeURIComponent(signUp.joinSlug)}`} className="font-medium text-primary hover:underline">
+                  {t('login.join.link', 'Create your account')}
+                </Link>
+              </p>
+            )}
 
             {/* WC-password-reset-2fa-recovery: a user who ALSO lost their 2FA
                 device (so "Forgot password?" alone can't get them back in)
