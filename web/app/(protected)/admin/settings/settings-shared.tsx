@@ -604,6 +604,20 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'The words on that link, such as Back to Example Bakery. Up to 60 characters.'
       ),
     },
+    'branding.credit_label': {
+      label: t('settings.meta.branding.credit_label.label', 'Credit: words'),
+      help: t(
+        'settings.meta.branding.credit_label.help',
+        'Who runs this installation, shown beside Built on Whity on the sign-in, join, form and customer pages, such as Enabled by Example Partner. Up to 60 characters. Leave it empty for the WHITY_CREDIT_LABEL setting of the server, or no credit.'
+      ),
+    },
+    'branding.credit_url': {
+      label: t('settings.meta.branding.credit_url.label', 'Credit: address'),
+      help: t(
+        'settings.meta.branding.credit_url.help',
+        'An https:// address the credit links to, such as your own site. Leave it empty for plain words.'
+      ),
+    },
     'website.plans': {
       label: t('settings.meta.website.plans.label', 'Plans on the website'),
       help: t(
@@ -746,6 +760,16 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         'Where people land, the way back to your own app, and the pages this installation leaves out, for when Whity runs beside another app.'
       ),
       keys: ['navigation.home_path', 'navigation.back_to_product_url', 'navigation.back_to_product_label', 'navigation.hidden_ids'],
+    },
+    {
+      // Who runs this installation, credited beside Built on Whity.
+      id: 'credit',
+      title: t('settings.section.credit.title', 'Credit'),
+      description: t(
+        'settings.section.credit.description',
+        'A line beside Built on Whity on the public pages that names who runs this installation for its users.'
+      ),
+      keys: ['branding.credit_label', 'branding.credit_url'],
     },
     {
       id: 'plugin-store',

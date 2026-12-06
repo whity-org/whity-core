@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Mail;
 
+use Whity\Core\Document\Print\WorkspaceName;
+
 use Whity\Core\Branding\BrandingService;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
@@ -62,8 +64,13 @@ final class EmailBranding
      * The workspace's brand: its name and main colour over the instance's mail
      * settings, and white-label from its plan. Falls back to {@see fromSettings()}
      * for the system tenant or when the workspace's branding can't be read.
+     *
+     * WHIT-1536: a workspace that set no site name of its own, on an instance
+     * that kept Whity's default, is named by its own name ("Example Bakery"),
+     * so its customers never get an email "from Whity". An operator's own
+     * site name still wins over the workspace's name.
      */
-    public static function forTenant(SettingsService $settings, BrandingService $branding, int $tenantId): self
+    public static function forTenant(SettingsService $settings, BrandingService $branding, int $tenantId, ?WorkspaceName $workspaceName = null): self
     {
         $base = self::fromSettings($settings);
         if ($tenantId <= 0) {
@@ -77,6 +84,13 @@ final class EmailBranding
         }
 
         $name = trim($effective->siteName);
+        if (($name === '' || $name === SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME)) && $workspaceName !== null) {
+            try {
+                $name = $workspaceName->of($tenantId) ?? $name;
+            } catch (\Throwable) {
+                // Keep the site name: the email still goes.
+            }
+        }
 
         return new self(
             siteName: $name !== '' ? $name : $base->siteName,

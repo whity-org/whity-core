@@ -2246,6 +2246,9 @@ $router->register('DELETE', '/api/users/{id:\d+}',  [$usersHandler, 'delete'], n
 $router->register('GET',    '/api/users/{id:\d+}/memberships',                      [$usersHandler, 'listMemberships'],  null, null, CorePermissions::USERS_READ);
 $router->register('POST',   '/api/users/{id:\d+}/memberships',                      [$usersHandler, 'addMembership'],    null, null, CorePermissions::USERS_WRITE);
 $router->register('DELETE', '/api/users/{id:\d+}/memberships/{membershipId:\d+}',   [$usersHandler, 'removeMembership'], null, null, CorePermissions::USERS_WRITE);
+// A customer (joined through the join link, WHIT-915) made staff with a role:
+// kind and role change together. A grant, so the same gate as one.
+$router->register('POST',   '/api/users/{id:\d+}/make-staff',                       [$usersHandler, 'makeStaff'],        null, null, CorePermissions::USERS_WRITE);
 
 // #910: the role record page gates its REGIONS separately — who may see a
 // role's permissions and who may change them are different questions — and the
@@ -3140,6 +3143,7 @@ $seatService = new \Whity\Core\Seat\SeatService($db->getPdo(), $entitlementServi
 $invitationsHandler->useSeats($seatService);
 $invitationService->useSeats($seatService);
 $usersHandler->useSeats($seatService);
+$usersHandler->useAudit($auditLogger);
 $emailDomainPolicy->useSeats($seatService);
 // WHIT-1129 (SDK 1.108): packs set a workspace up through core's own routes,
 // as the person acting there, limited to WorkspaceSetup::ROUTES.
@@ -3214,6 +3218,8 @@ $router->register('POST', '/api/workspace/templates/{key:[a-z][a-z0-9-]*}/setup/
 $router->register('POST', '/api/workspace/templates/{key:[a-z][a-z0-9-]*}/setup/{kind:business|hours|services|team|booking}', [$workspaceTemplatesHandler, 'setupSave'], null, null, \Whity\Core\RBAC\CorePermissions::SETTINGS_WRITE);
 // EM.1: workspace emails carry the workspace's brand, and white-label by plan.
 $brandedEmailSender->useBranding(new \Whity\Core\Branding\BrandingService($settingsService, entitlements: $entitlementService));
+// WHIT-1536: emails of a workspace with no site name of its own carry its name, not "Whity".
+$brandedEmailSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()));
 $tenantEntitlementsHandler = new \Whity\Api\TenantEntitlementsApiHandler(
     $db->getPdo(),
     $entitlementService,
@@ -4097,6 +4103,7 @@ foreach (\Whity\Core\Inventory\Print\InventoryPrintFields::all($db->getPdo(), $s
 }
 // WHIT-1341: quotes print through the document themes.
 $documentFieldRegistry->add(new \Whity\Core\Sales\Print\QuoteFieldProvider($db->getPdo(), $settingsService, $documentFieldLabels));
+$documentFieldRegistry->add(new \Whity\Core\Accounting\Print\InvoiceFieldProvider($db->getPdo(), $settingsService, $documentFieldLabels));
 // WHIT-1480: so do proposals.
 $documentFieldRegistry->add(new \Whity\Core\Proposals\Print\ProposalFieldProvider($db->getPdo(), static fn (): \Whity\Core\Proposals\Proposals => \Whity\app(\Whity\Core\Proposals\Proposals::class), $settingsService, $documentFieldLabels));
 // WHIT-742: each workspace plugin's record types, in the workspaces where
@@ -4159,6 +4166,9 @@ $sourceDocumentPrinter = new \Whity\Core\Document\Print\SourceDocumentPrinter(
     new \Whity\Core\Document\Print\PrintLabels($serverLabels),
     $letterheadLogo,
     $documentThemeRepository,
+    // WHIT-1536: issued papers (proposals, quotes, invoices) print the
+    // workspace's own name when it set no company or site name, never "Whity".
+    new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()),
 );
 $documentIssuing = new \Whity\Core\Document\Issuing\DocumentIssuing(
     $sourceDocumentPrinter,
@@ -5346,6 +5356,8 @@ $publicFormsHandler = new \Whity\Api\PublicFormsApiHandler(
     $publicFormBotCheck,
     // WHIT-1443 (AP.20): a booking's intake link records the booking.
     new \Whity\Core\Calendar\IntakeForms($db->getPdo(), ''),
+    // WHIT-1546: which addresses the workspace accepts, for a sign-in form.
+    new \Whity\Core\Signup\WorkspaceSignupSettings($db->getPdo()),
 );
 $publicFormKeysHandler = new \Whity\Api\PublicFormKeysApiHandler(
     $publicFormKeyRepository,
@@ -7094,6 +7106,41 @@ $router->register('PATCH',  '/api/accounting/invoices/{id:\d+}',                
 $router->register('POST',   '/api/accounting/invoices/{id:\d+}/issue',            [$accountingInvoicesHandler, 'issue'],          null, null, CorePermissions::INVOICES_WRITE);
 $router->register('POST',   '/api/accounting/invoices/{id:\d+}/cancel',           [$accountingInvoicesHandler, 'cancel'],         null, null, CorePermissions::INVOICES_WRITE);
 $router->register('POST',   '/api/accounting/invoices/{id:\d+}/credit-notes',     [$accountingInvoicesHandler, 'credit'],         null, null, CorePermissions::INVOICES_WRITE);
+// WHIT-1542: an invoice's paper. Printing it or a credit note through the
+// document themes, sending an issued invoice by email with its PDF and a
+// button to the customer area, and when it was sent.
+$accountingInvoiceDocuments = new \Whity\Core\Accounting\Print\InvoiceDocuments(
+    $db->getPdo(),
+    $documentSourceRepository,
+    new \Whity\Core\Document\DocumentSourceVersionRepository($db->getPdo()),
+    static fn (): \Whity\Core\Document\Issuing\TemplateIssuing => \Whity\app(\Whity\Core\Document\Issuing\TemplateIssuing::class),
+    static function (int $tenantId, int $documentId) use ($documentArtifactRepository, $documentArtifactStore): ?array {
+        $artifact = $documentArtifactRepository->findLatestForDocument($documentId, $tenantId);
+
+        return $artifact !== null
+            ? ['bytes' => $documentArtifactStore->get((string) $artifact['storage_key']), 'content_type' => (string) $artifact['content_type']]
+            : null;
+    },
+);
+$accountingInvoiceSending = new \Whity\Core\Accounting\InvoiceSending(
+    $db->getPdo(),
+    $accountingInvoiceDocuments,
+    new \Whity\Core\Sales\TradingEmails($brandedEmailSender, $settingsService),
+    static function (int $tenantId, int $invoiceId) use ($db, $settingsService, $frontendUrls): ?string {
+        if (($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::CUSTOMER_AREA_ENABLED] ?? 'true') !== 'true') {
+            return null;
+        }
+        $handle = (new \Whity\Core\Branding\TenantHostRepository($db->getPdo()))->findSlugById($tenantId);
+
+        return $handle === null || $handle === '' || trim($frontendUrls->base()) === ''
+            ? null
+            : rtrim($frontendUrls->base(), '/') . '/@' . rawurlencode($handle) . '/bills/invoices/' . $invoiceId;
+    },
+);
+$accountingInvoicePapersHandler = new \Whity\Api\AccountingInvoicePapersApiHandler($accountingInvoiceDocuments, $accountingInvoiceSending, $settingsService, $roleChecker);
+$router->register('POST',   '/api/accounting/invoices/{id:\d+}/print',            [$accountingInvoicePapersHandler, 'print'],     null, null, CorePermissions::INVOICES_READ);
+$router->register('GET',    '/api/accounting/invoices/{id:\d+}/sends',            [$accountingInvoicePapersHandler, 'sends'],     null, null, CorePermissions::INVOICES_READ);
+$router->register('POST',   '/api/accounting/invoices/{id:\d+}/send',             [$accountingInvoicePapersHandler, 'send'],      null, null, CorePermissions::INVOICES_WRITE);
 $router->register('GET',    '/api/accounting/invoice-settings',                   [$accountingInvoicesHandler, 'showSettings'],   null, null, CorePermissions::INVOICES_READ);
 $router->register('PATCH',  '/api/accounting/invoice-settings',                   [$accountingInvoicesHandler, 'updateSettings'], null, null, CorePermissions::ACCOUNTING_SETTINGS);
 // WHIT-1318 A2b: payments received, allocations, cheques, transfers, aged
@@ -7506,6 +7553,8 @@ $publicBookingHandler = new \Whity\Api\PublicBookingApiHandler(
         static fn (): ?array => $tokenValidator->validateAccessToken(),
         $db->getPdo(),
     ),
+    // WHIT-1535: prices as each workspace shows them to its customers.
+    new \Whity\Core\Calendar\CustomerPrices($db->getPdo()),
 );
 // WHIT-1520: the menu page (design section 45 §6.5), public as the booking page is.
 $publicMenuHandler = new \Whity\Api\PublicMenuApiHandler(
@@ -7894,6 +7943,16 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     $proposalAnswers,
     $loyaltyAccounts,
     static fn (int $profileId): string => $requestLanguage->resolve($profileId),
+    // WHIT-1542: a customer downloads their own invoice's PDF. A copy that no
+    // longer shows it as it stands is made again as the person who issued it.
+    static fn (int $tenantId, int $invoiceId, string $lang): ?array => $accountingInvoiceDocuments->forCustomer(
+        $tenantId,
+        $invoiceId,
+        $lang,
+        static fn (int $t, int $profileId): ?\Whity\Core\Document\Issuing\ActingAs => $roleChecker->hasPermissionForProfile($profileId, CorePermissions::INVOICES_READ, $t)
+            ? new \Whity\Core\Document\Issuing\ActingAs($t, $profileId, static fn (string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $t))
+            : null,
+    ),
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
@@ -7919,6 +7978,7 @@ $router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bi
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/proposals/{id:\d+}/phases/{phaseId:\d+}/accept', [$customerAreaHandler, 'acceptPhase'], null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/proposals/{id:\d+}/phases/{phaseId:\d+}/decline', [$customerAreaHandler, 'declinePhase'], null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/invoices/{id:\d+}',            [$customerAreaHandler, 'invoice'],           null);
+$router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/invoices/{id:\d+}/pdf',        [$customerAreaHandler, 'invoicePdf'],        null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/receipts/{id:\d+}',            [$customerAreaHandler, 'receipt'],           null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages',                           [$customerAreaHandler, 'conversations'],     null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages',                           [$customerAreaHandler, 'startConversation'], null);
@@ -7940,6 +8000,7 @@ $contactInviteHandler = new \Whity\Api\ContactInviteApiHandler(
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
     static fn (int $tenantId): ?string => $brandingHostRepo->findNameById($tenantId),
+    new \Whity\Core\Signup\DefaultCustomerRole($db->getPdo()),
 );
 $router->register('POST', '/api/contacts/{id:\d+}/invite', [$contactInviteHandler, 'invite'], null, null, CorePermissions::CONTACTS_WRITE);
 // Settings › Customer area (CA.22), in the session's own workspace.
@@ -8176,9 +8237,13 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
     // WHIT-1406: a native app's sign-in return (Whity Desktop) and its exchange.
     new \Whity\Auth\NativeSignInCodes($db->getPdo()),
     $loginThrottle,
+    // WHIT-1547: the other proved addresses Whity ID sends (`whity_emails`),
+    // so one account can join workspaces that accept only some email domains.
+    new \Whity\Core\Identity\WhityIdEmails($db->getPdo(), $emailDomainPolicy, $auditLogger),
 );
 // Public list of ENABLED providers for the current tenant, so the login page can
 // render "Sign in with …" buttons (display-safe fields only; no secrets).
+$ssoAuthHandler->useSignUpHint(new \Whity\Core\Signup\SignInSignUpHint($db->getPdo(), $settingsService));
 $router->register('GET', '/api/auth/sso/providers',                      [$ssoAuthHandler, 'providers'], null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/start',    [$ssoAuthHandler, 'start'],    null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/callback', [$ssoAuthHandler, 'callback'], null);

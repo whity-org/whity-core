@@ -221,6 +221,10 @@ final class PublicFormsApiHandler
         private readonly ?BotCheck $bot = null,
         // WHIT-1443 (AP.20): a booking's intake link. Null: no intake forms.
         private readonly ?\Whity\Core\Calendar\IntakeForms $intake = null,
+        // WHIT-1546: the workspace's sign-up rules, so a form that asks people
+        // to sign in can say which email addresses its workspace accepts
+        // before they make an account. Null: the page names none.
+        private readonly ?\Whity\Core\Signup\WorkspaceSignupSettings $signup = null,
     ) {
     }
 
@@ -238,6 +242,25 @@ final class PublicFormsApiHandler
         }
 
         return $this->intake->resolve($token, (int) $form['tenant_id'], (int) $form['id']);
+    }
+
+    /**
+     * WHIT-1546: the email domains a person signing in from this form must
+     * use to join its workspace. Empty when the form needs no sign-in, when
+     * the workspace takes no sign-ups, or when it takes every address. The
+     * join page already shows the same list, so nothing new is disclosed.
+     *
+     * @param array<string, mixed> $form
+     * @return list<string>
+     */
+    private function signUpDomains(array $form): array
+    {
+        if ($this->signup === null || ($form['public_requires_sign_in'] ?? false) !== true) {
+            return [];
+        }
+        $settings = $this->signup->get((int) $form['tenant_id']);
+
+        return $settings['mode'] === \Whity\Core\Signup\WorkspaceSignupSettings::MODE_OFF ? [] : $settings['allowed_domains'];
     }
 
     /**
@@ -288,6 +311,7 @@ final class PublicFormsApiHandler
                 'intake' => ['name' => $intake['name'], 'email' => $intake['email'], 'phone' => $intake['phone']],
             ]) + [
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
+                'allowed_domains' => $this->signUpDomains($form),
                 // The page shows the check above the send button only when
                 // the submit will ask for its token.
                 'bot_check' => $this->bot !== null && $this->bot->isRequired() && $this->bot->isReady()

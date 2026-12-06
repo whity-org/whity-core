@@ -35,6 +35,8 @@ export interface Membership {
   /** The original name's language, and the name in every language it has (#821). */
   tenant_name_language?: string;
   tenant_names?: Record<string, string>;
+  /** WHIT-1534: the workspace's @handle (its customer area is `/@handle`); null when it has none. */
+  tenant_slug?: string | null;
   role: string;
   /** Every role held in the workspace, the primary one first. */
   roles?: string[];
@@ -69,6 +71,11 @@ interface AuthContextType {
   /** The authenticated profile's active memberships (WC-f8164c87). Empty array
    * for unauthenticated sessions. */
   memberships: Membership[];
+  /**
+   * While a two-step rule's grace period runs and no authenticator is set up,
+   * when the rule starts being enforced (Unix seconds); otherwise null (WC-525).
+   */
+  twoFactorEnrollmentDeadline: number | null;
   isLoading: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
@@ -107,6 +114,12 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 interface MeBody {
   user?: User;
   memberships?: unknown;
+  two_factor_enrollment_deadline?: unknown;
+}
+
+function enrollmentDeadlineOf(data: MeBody): number | null {
+  const value = data.two_factor_enrollment_deadline;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 interface JWTPayload {
@@ -159,6 +172,7 @@ interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
+  const [twoFactorEnrollmentDeadline, setTwoFactorEnrollmentDeadline] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<SessionEpoch>({ epoch: 0, land: false });
@@ -174,6 +188,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const commit = useCallback(
     (nextUser: User | null, nextMemberships: Membership[] | null, opts: CommitOptions = {}): void => {
       setUser(nextUser);
+      if (nextUser === null) setTwoFactorEnrollmentDeadline(null);
       if (nextMemberships !== null) setMemberships(nextMemberships);
       const next = identityOf(nextUser);
       const prev = identityRef.current;
@@ -204,6 +219,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           // Announced on every load: a tab still showing another account or
           // workspace follows this one. That is what catches a sign-in that was
           // a full-page redirect (Whity ID, choosing another account).
+          setTwoFactorEnrollmentDeadline(enrollmentDeadlineOf(data));
           commit(data.user ?? null, membershipsOf(data), { announce: 'signed-in', announceAlways: true });
         } else {
           identityRef.current = null;
@@ -260,6 +276,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         if (response.ok) {
           const data = (body ?? {}) as MeBody;
           const nextUser = data.user ?? null;
+          setTwoFactorEnrollmentDeadline(enrollmentDeadlineOf(data));
           const kind: SessionChangeKind =
             opts.kind ??
             (prev === null
@@ -417,6 +434,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const value: AuthContextType = {
     user,
     memberships,
+    twoFactorEnrollmentDeadline,
     isLoading,
     error,
     login,

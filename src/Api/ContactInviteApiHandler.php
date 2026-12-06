@@ -47,6 +47,7 @@ final class ContactInviteApiHandler
         private readonly ?AuditLogger $audit = null,
         /** @var (\Closure(int): ?string)|null the workspace's own name, as the customer area shows it */
         private readonly ?\Closure $workspaceName = null,
+        private readonly ?\Whity\Core\Signup\DefaultCustomerRole $defaultRole = null,
     ) {
     }
 
@@ -65,16 +66,21 @@ final class ContactInviteApiHandler
             return Response::error('Contact not found', 404);
         }
         $email = strtolower(trim((string) ($contact['email'] ?? '')));
+        // WHIT-1534: each refusal carries a `reason` so the screen can say it
+        // in the reader's language and point to where it is fixed.
         $refusal = match (true) {
-            ($contact['archived_at'] ?? null) !== null => 'This contact is archived.',
-            $email === '' => 'Add an email address to this contact first.',
-            ($contact['profile_id'] ?? null) !== null => 'This contact already has an account.',
-            ($this->settings->effective($tenantId)[SettingsRegistry::CUSTOMER_AREA_ENABLED] ?? 'true') !== 'true' => 'Turn on the customer area in Settings first.',
+            ($contact['archived_at'] ?? null) !== null => ['This contact is archived.', 'archived'],
+            $email === '' => ['Add an email address to this contact first.', 'no_email'],
+            ($contact['profile_id'] ?? null) !== null => ['This contact already has an account.', 'has_account'],
+            ($this->settings->effective($tenantId)[SettingsRegistry::CUSTOMER_AREA_ENABLED] ?? 'true') !== 'true' => ['Turn on the customer area in Settings first.', 'customer_area_off'],
             default => null,
         };
         if ($refusal !== null) {
-            return Response::error($refusal, 409);
+            return Response::error($refusal[0], 409, ['reason' => $refusal[1]]);
         }
+        // WHIT-1534: a workspace that never chose a sign-up role (one made
+        // before it was given one) gets its Customer role now.
+        $this->defaultRole?->ensure($tenantId);
         $roleId = $this->signup->get($tenantId)['role_id'];
         if ($roleId === null || !$this->safeRoles->isCustomerSafe($roleId, $tenantId)) {
             return Response::error('Choose the role customers get in Settings › Sign-up first.', 409, ['reason' => 'no_customer_role']);

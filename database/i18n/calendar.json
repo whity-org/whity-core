@@ -404,6 +404,7 @@
         "invoice.noPrice": "This service has no price, so its invoice can’t be made from the booking.",
         "invoice.notCustomer": "Mark this contact as a customer on their contact page first.",
         "invoice.notInvoiceable": "Only a booking that is going ahead or happened can be invoiced.",
+        "invoice.open": "Open invoice",
         "invoice.otherCurrency": "This booking isn’t in your books’ currency. Invoices in other currencies come later, so make this one by hand.",
         "invoice.paid": "Paid",
         "invoice.partlyPaid": "Partly paid",

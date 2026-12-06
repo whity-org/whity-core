@@ -28,7 +28,9 @@ class WorkspaceRecipients
     public function holding(int $tenantId, string $permission): array
     {
         $stmt = $this->db->prepare(
-            "SELECT DISTINCT m.profile_id, pe.email
+            // WHIT-1547: mail goes to the address this workspace knows the
+            // member by (the one that matched its domains), else the main one.
+            "SELECT DISTINCT m.profile_id, COALESCE(m.contact_email, pe.email) AS email
                FROM memberships m
                JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = TRUE
               WHERE m.tenant_id = :tenant_id AND m.status = 'active'

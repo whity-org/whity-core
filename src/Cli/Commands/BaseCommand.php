@@ -415,6 +415,7 @@ abstract class BaseCommand implements CliCommand, CommandHelp
             $documentFieldRegistry->add($inventoryFieldProvider);
         }
         $documentFieldRegistry->add(new \Whity\Core\Sales\Print\QuoteFieldProvider($db->getPdo(), $settingsService));
+        $documentFieldRegistry->add(new \Whity\Core\Accounting\Print\InvoiceFieldProvider($db->getPdo(), $settingsService));
         $documentFieldRegistry->add(new \Whity\Core\Proposals\Print\ProposalFieldProvider($db->getPdo(), static fn (): \Whity\Core\Proposals\Proposals => \Whity\Core\Proposals\ProposalsFactory::reader($db->getPdo(), $settingsService), $settingsService));
         \Whity\register_service(\Whity\Core\Document\Fields\DocumentFieldRegistry::class, $documentFieldRegistry);
 

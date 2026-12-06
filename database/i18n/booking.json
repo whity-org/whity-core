@@ -141,6 +141,7 @@
         "policy.inside": "This time is less than {hours} hours away, so cancelling it would count as late. You can move it once.",
         "policy.insideDeposit": "This time is less than {hours} hours away, so cancelling it would count as late and the deposit would be kept. You can move it once.",
         "price.free": "No charge",
+        "price.plusTax": "plus tax",
         "range.between": "{from}–{to}",
         "service.missing": "Choose a service.",
         "service.request": "You send a request; the business confirms the time.",

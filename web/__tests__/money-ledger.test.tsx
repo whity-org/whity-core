@@ -330,3 +330,30 @@ it('shows settings read-only without accounting:settings', async () => {
   expect(screen.queryByTestId('terms-save')).toBeNull();
   expect(screen.getByTestId('stock-switch')).toBeDisabled();
 });
+
+/**
+ * WHIT-1535 (owner, 6 Dec 2026): how prices show to customers is a choice in
+ * Money settings, "Prices plus tax" unless changed; saving sends only it.
+ */
+it('chooses how customers see prices', async () => {
+  permissions = ['accounting:read', 'invoices:read', 'accounting:settings'];
+  routes({
+    '/api/v1/accounting/tax-codes': [],
+    '/api/v1/accounting/invoice-settings': { invoice_payment_terms_days: 30, prices_include_tax: false, customer_prices: 'plus_tax' },
+    '/api/v1/accounting/stock': { stock_in_books: false, currency: 'JOD', stock_value_minor: 0, stock_account_minor: 0 },
+    '/api/v1/accounting/stock/waiting': { items: [], moves: [] },
+  });
+  PATCH.mockResolvedValue(ok({ data: { invoice_payment_terms_days: 30, prices_include_tax: false, customer_prices: 'include_tax' } }));
+  await renderAsync(<MoneySettingsPage />);
+
+  const section = await screen.findByTestId('customer-prices');
+  expect(within(section).getByText('How customers see prices')).toBeInTheDocument();
+  expect(within(section).getByRole('radio', { name: /Prices plus tax/ })).toBeChecked();
+  expect(screen.queryByTestId('customer-prices-save')).toBeNull();
+
+  fireEvent.click(within(section).getByRole('radio', { name: /Prices include tax/ }));
+  fireEvent.click(screen.getByTestId('customer-prices-save'));
+  await waitFor(() =>
+    expect(PATCH).toHaveBeenCalledWith('/api/v1/accounting/invoice-settings', { body: { customer_prices: 'include_tax' } })
+  );
+});
