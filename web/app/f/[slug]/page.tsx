@@ -29,6 +29,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whit
 import { Button } from '@whity/ui/button';
 import { FormHeader, type FormBannerValue } from '@whity/features/forms';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
+import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useBranding } from '@/lib/branding-context';
 import { useDirection } from '@/lib/direction-context';
@@ -275,9 +276,14 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
         {/* WHIT-932: the workspace's plan may remove the credit. Until the form
             is known nothing is shown, so a workspace that removed it never sees
             it flash in while the page loads. */}
-        {form !== null && form.built_on_whity !== false && (
-          <BuiltOnWhity label={t('fill.builtOn', 'Built on Whity')} />
-        )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {form !== null && form.built_on_whity !== false && (
+            <>
+              <BuiltOnWhity label={t('fill.builtOn', 'Built on Whity')} />
+              <OperatorCreditLine credit={branding.credit} />
+            </>
+          )}
+        </div>
         <LanguageSwitcher
           variant="dropdown"
           className="h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"

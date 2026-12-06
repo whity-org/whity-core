@@ -40,6 +40,7 @@ import { CreateUserModal } from './create-modal';
 import { DeleteUserModal } from './delete-modal';
 import { InvitationsPanel } from './invitations-panel';
 import { MembershipsModal } from './memberships-modal';
+import { MakeStaffModal } from './make-staff-modal';
 import { useNewIntent } from '@/lib/commands/new-intent';
 
 /**
@@ -70,6 +71,7 @@ export default function UsersPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isMembershipsModalOpen, setIsMembershipsModalOpen] = useState(false);
+  const [isMakeStaffOpen, setIsMakeStaffOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [tab, setTab] = useState('people');
   const [isInviteOpen, setIsInviteOpen] = useState(false);
@@ -346,10 +348,11 @@ export default function UsersPage() {
       cell: (user) =>
         // Outside the system workspace this list is this workspace's people,
         // and the owners endpoint answers nothing in the system workspace.
-        (owners.data ?? []).includes(user.id) ? (
+        (owners.data ?? []).includes(user.id) || user.kind === 'customer' ? (
           <span className="inline-flex flex-wrap items-center gap-2">
             {roleLabel(user.role)}
-            <Badge variant="outline">{t('users.owner', 'Owner')}</Badge>
+            {(owners.data ?? []).includes(user.id) && <Badge variant="outline">{t('users.owner', 'Owner')}</Badge>}
+            {user.kind === 'customer' && <Badge variant="outline">{t('users.customer', 'Customer')}</Badge>}
           </span>
         ) : (
           roleLabel(user.role)
@@ -418,6 +421,18 @@ export default function UsersPage() {
           <DropdownMenuItem onClick={() => handleMembershipsClick(user)}>
             {t('users.rowActions.memberships', 'Workspaces and roles')}
           </DropdownMenuItem>
+          {/* Somebody who joined through the join link becomes staff here. */}
+          {canEdit && user.kind === 'customer' && (
+            <DropdownMenuItem
+              data-testid="users-make-staff"
+              onClick={() => {
+                setSelectedUser(user);
+                setIsMakeStaffOpen(true);
+              }}
+            >
+              {t('users.rowActions.makeStaff', 'Make staff')}
+            </DropdownMenuItem>
+          )}
           {canEdit && (
             <DropdownMenuItem onClick={() => handleToggleAccountStatus(user)}>
               {user.accountStatus === 'inactive'
@@ -744,6 +759,16 @@ export default function UsersPage() {
 
       {selectedUser && (
         <>
+          <MakeStaffModal
+            isOpen={isMakeStaffOpen}
+            onOpenChange={setIsMakeStaffOpen}
+            user={selectedUser}
+            onSuccess={() => {
+              setIsMakeStaffOpen(false);
+              setSelectedUser(null);
+              fetchUsers();
+            }}
+          />
           <DeleteUserModal
             isOpen={isDeleteModalOpen}
             onOpenChange={setIsDeleteModalOpen}

@@ -152,6 +152,24 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(401, $this->call('bills', 'example-bakery')['status']);
     }
 
+    /**
+     * WHIT-1534: an account named after its address ("ahmad") is greeted by
+     * the name the workspace knows the person by, on their contact here. A
+     * name the person gave themselves stays theirs.
+     */
+    public function testTheAreaUsesTheContactsNameWhenTheAccountIsNamedAfterItsAddress(): void
+    {
+        $this->as(31);
+        self::assertSame('Ahmad Khalil', $this->call('area', 'example-bakery')['body']['data']['me']['name']);
+
+        $this->pdo->exec("UPDATE profiles SET display_name = 'ahmad' WHERE id = 31");
+        $this->pdo->exec("UPDATE contacts SET name = 'Ahmad K.' WHERE id = 61");
+        self::assertSame('Ahmad K.', $this->call('area', 'example-bakery')['body']['data']['me']['name']);
+
+        $this->pdo->exec("UPDATE profiles SET display_name = 'Abu Khalil' WHERE id = 31");
+        self::assertSame('Abu Khalil', $this->call('area', 'example-bakery')['body']['data']['me']['name']);
+    }
+
     public function testAnUnknownHandleAndTheSystemWorkspaceAreNotHere(): void
     {
         $this->as(31);

@@ -293,6 +293,12 @@ class EnforceTenantIsolation
         // GET to this path is a 404 from the router rather than an
         // unauthenticated read that got this far.
         '#^/api/v1/payments/webhook/[^/]+$#',
+        // WHIT-1518: a provider telling a WORKSPACE about one of its customers'
+        // payments. Public for the same reason and as safe for the same one: the
+        // gateway verifies the raw body with that workspace's own secret before
+        // anything is read. The `key` in the query only names the workspace.
+        // Exactly one segment, for the same reason again.
+        '#^/api/v1/webhooks/payments/[^/]+$#',
         // Migration 149: the EXTERNAL billing service's notification endpoint.
         // Same reasoning as the callback above and the same non-negotiable
         // consequence: without this entry the route 401s before it is routed, so

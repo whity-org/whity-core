@@ -2219,6 +2219,9 @@ $router->register('DELETE', '/api/users/{id:\d+}',  [$usersHandler, 'delete'], n
 $router->register('GET',    '/api/users/{id:\d+}/memberships',                      [$usersHandler, 'listMemberships'],  null, null, CorePermissions::USERS_READ);
 $router->register('POST',   '/api/users/{id:\d+}/memberships',                      [$usersHandler, 'addMembership'],    null, null, CorePermissions::USERS_WRITE);
 $router->register('DELETE', '/api/users/{id:\d+}/memberships/{membershipId:\d+}',   [$usersHandler, 'removeMembership'], null, null, CorePermissions::USERS_WRITE);
+// A customer (joined through the join link, WHIT-915) made staff with a role:
+// kind and role change together. A grant, so the same gate as one.
+$router->register('POST',   '/api/users/{id:\d+}/make-staff',                       [$usersHandler, 'makeStaff'],        null, null, CorePermissions::USERS_WRITE);
 
 // #910: the role record page gates its REGIONS separately — who may see a
 // role's permissions and who may change them are different questions — and the
@@ -3111,6 +3114,7 @@ $seatService = new \Whity\Core\Seat\SeatService($db->getPdo(), $entitlementServi
 $invitationsHandler->useSeats($seatService);
 $invitationService->useSeats($seatService);
 $usersHandler->useSeats($seatService);
+$usersHandler->useAudit($auditLogger);
 $emailDomainPolicy->useSeats($seatService);
 // WHIT-1129 (SDK 1.108): packs set a workspace up through core's own routes,
 // as the person acting there, limited to WorkspaceSetup::ROUTES.
@@ -5856,6 +5860,20 @@ $calendarBookingService->setStorage($storageDriver);
 // SDK 1.98: a payment step settles held bookings, a sync plugin keeps outside
 // events, through these host services.
 \Whity\register_service(\Whity\Sdk\Calendar\Bookings::class, new \Whity\Core\Calendar\HostBookings($calendarBookingService));
+
+// ── Customers' payments (WHIT-1518, design section 45 §7) ──────────────────
+// A workspace takes its customers' money through the gateways it turned on:
+// cash, which is core's, and those plugins add. Services, because the worker
+// boots this wiring too and its sweep needs the same gateways. Not the
+// installation's own billing, which is /api/payments/webhook/{provider}.
+$paymentStore = new \Whity\Core\Payments\PaymentStore(new \Whity\Core\Accounting\AccountingDb($db->getPdo()));
+$paymentGateways = new \Whity\Core\Payments\Gateways($paymentStore->db);
+$paymentIntents = new \Whity\Core\Payments\PaymentIntents($paymentStore, $paymentGateways, $hookManager, $auditLogger);
+$bookingDeposits = new \Whity\Core\Payments\BookingDeposits($paymentIntents, $paymentGateways, $calendarBookingRepository, static fn (): \Whity\Core\Calendar\BookingService => $calendarBookingService);
+$paymentIntents->setSubject(\Whity\Core\Payments\BookingDeposits::SUBJECT, $bookingDeposits);
+$calendarPlugins->setDeposits($bookingDeposits);
+\Whity\register_service(\Whity\Core\Payments\PaymentIntents::class, $paymentIntents); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Payments\GatewayNotifications::class, new \Whity\Core\Payments\HostGatewayNotifications($paymentIntents));
 \Whity\register_service(\Whity\Sdk\Calendar\CalendarEvents::class, new \Whity\Core\Calendar\HostCalendarEvents($calendarBookingService, $calendarRepository));
 // SDK 1.120 (WHIT-1210): a leave plugin puts time off on core's calendar and
 // reads who is away and who stands in for them.
@@ -6343,6 +6361,14 @@ $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Webhooks\WebhooksInboxSource::KEY,
     new \Whity\Core\Webhooks\WebhooksInboxSource(
         $webhookStore,
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
+);
+// WHIT-1518: payments a person has to look at.
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Payments\PaymentsInboxSource::KEY,
+    new \Whity\Core\Payments\PaymentsInboxSource(
+        $paymentStore,
         static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
     )
 );
@@ -6853,6 +6879,19 @@ $calendarBookingInvoices->subscribe($hookManager);
 $calendarHandler->setBookingInvoices($calendarBookingInvoices);
 $accountingReceivables = new \Whity\Core\Accounting\Receivables($accountingDb, $accountingWorkspace);
 \Whity\register_service(\Whity\Sdk\Accounting\Payments::class, new \Whity\Core\Accounting\Host\HostPayments($accountingPayments, $accountingGuard)); // @phpstan-ignore-line
+$paymentIntentsHandler = new \Whity\Api\PaymentIntentsApiHandler($paymentIntents, $paymentStore, $paymentGateways, $contactRepository, $roleChecker, rtrim($frontendUrls->base(), '/'), $auditLogger);
+$router->register('GET',    '/api/payments/intents',                                         [$paymentIntentsHandler, 'list'],          null, null, CorePermissions::PAYMENTS_READ);
+$router->register('POST',   '/api/payments/intents',                                         [$paymentIntentsHandler, 'create'],        null, null, CorePermissions::PAYMENTS_WRITE);
+$router->register('GET',    '/api/payments/intents/{id:\d+}',                                [$paymentIntentsHandler, 'show'],          null, null, CorePermissions::PAYMENTS_READ);
+$router->register('POST',   '/api/payments/intents/{id:\d+}/capture',                        [$paymentIntentsHandler, 'capture'],       null, null, CorePermissions::PAYMENTS_WRITE);
+$router->register('POST',   '/api/payments/intents/{id:\d+}/void',                           [$paymentIntentsHandler, 'void'],          null, null, CorePermissions::PAYMENTS_WRITE);
+$router->register('POST',   '/api/payments/intents/{id:\d+}/check',                          [$paymentIntentsHandler, 'check'],         null, null, CorePermissions::PAYMENTS_WRITE);
+$router->register('POST',   '/api/payments/intents/{id:\d+}/dealt-with',                     [$paymentIntentsHandler, 'dealtWith'],     null, null, CorePermissions::PAYMENTS_WRITE);
+$router->register('POST',   '/api/payments/intents/{id:\d+}/refunds',                        [$paymentIntentsHandler, 'refund'],        null, null, CorePermissions::PAYMENTS_REFUND);
+$router->register('POST',   '/api/payments/intents/{id:\d+}/refunds/{refund:\d+}/settle',    [$paymentIntentsHandler, 'settleRefund'],  null, null, CorePermissions::PAYMENTS_REFUND);
+$router->register('GET',    '/api/payments/gateways',                                        [$paymentIntentsHandler, 'gateways'],      null, null, CorePermissions::PAYMENTS_READ);
+$router->register('PATCH',  '/api/payments/gateways/{gateway}',                              [$paymentIntentsHandler, 'updateGateway'], null, null, CorePermissions::PAYMENTS_SETTINGS);
+$router->register('POST',   '/api/webhooks/payments/{gateway}',                              [new \Whity\Api\PaymentNotificationsApiHandler($paymentIntents, $paymentGateways), 'receive'], null);
 $accountingPaymentsHandler = new \Whity\Api\AccountingPaymentsApiHandler($accountingPayments, $accountingReceivables);
 $router->register('GET',    '/api/accounting/payments',                           [$accountingPaymentsHandler, 'list'],      null, null, CorePermissions::PAYMENTS_READ);
 $router->register('POST',   '/api/accounting/payments',                           [$accountingPaymentsHandler, 'receive'],   null, null, CorePermissions::PAYMENTS_WRITE);
@@ -7656,6 +7695,7 @@ $contactInviteHandler = new \Whity\Api\ContactInviteApiHandler(
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
     static fn (int $tenantId): ?string => $brandingHostRepo->findNameById($tenantId),
+    new \Whity\Core\Signup\DefaultCustomerRole($db->getPdo()),
 );
 $router->register('POST', '/api/contacts/{id:\d+}/invite', [$contactInviteHandler, 'invite'], null, null, CorePermissions::CONTACTS_WRITE);
 // Settings › Customer area (CA.22), in the session's own workspace.
@@ -7895,6 +7935,7 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
 );
 // Public list of ENABLED providers for the current tenant, so the login page can
 // render "Sign in with …" buttons (display-safe fields only; no secrets).
+$ssoAuthHandler->useSignUpHint(new \Whity\Core\Signup\SignInSignUpHint($db->getPdo(), $settingsService));
 $router->register('GET', '/api/auth/sso/providers',                      [$ssoAuthHandler, 'providers'], null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/start',    [$ssoAuthHandler, 'start'],    null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/callback', [$ssoAuthHandler, 'callback'], null);
@@ -8628,10 +8669,13 @@ $pluginLoader->setInboxSources($inboxSourceRegistry);
 $pluginLoader->setMessageChannels($messageChannelRegistry);
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
+// Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).
+$pluginLoader->setPaymentGateways($paymentGateways);
 // WHIT-1123: what plugins add to these registries disappears in a workspace
 // that has the plugin off.
 $agentPresetRegistry->setWorkspaceGate($pluginLoader);
 $calendarPlugins->setWorkspaceGate($pluginLoader);
+$paymentGateways->setWorkspaceGate($pluginLoader);
 $inboxSourceRegistry->setWorkspaceGate($pluginLoader);
 $messageChannelRegistry->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the
