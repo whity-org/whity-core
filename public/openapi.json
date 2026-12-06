@@ -143987,6 +143987,10 @@
                     "refunds_connected": {
                         "type": "boolean",
                         "description": "The provider can also refund a deposit from Whity."
+                    },
+                    "bot_check_ready": {
+                        "type": "boolean",
+                        "description": "False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only."
                     }
                 },
                 "required": [
