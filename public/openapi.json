@@ -179377,6 +179377,13 @@
                                 "type": "boolean",
                                 "description": "Whether the page shows \"Built on Whity\"."
                             },
+                            "allowed_domains": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise."
+                            },
                             "intake": {
                                 "type": "object",
                                 "nullable": true,

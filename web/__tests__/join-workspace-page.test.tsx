@@ -197,8 +197,22 @@ test('a refusal from the provider round trip is explained on the form', async ()
     json(200, { data: { ...OPEN_INFO.data, providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }] } })
   );
   await renderJoin();
-  expect(await screen.findByTestId('join-sso-outcome')).toHaveTextContent('only accepts sign-ups from some email domains');
+  expect(await screen.findByTestId('join-sso-outcome')).toHaveTextContent('uses an email address this workspace doesn’t accept');
   expect(screen.getByTestId('join-form')).toBeInTheDocument();
+  window.history.pushState({}, '', '/');
+});
+
+// WHIT-1546: the refusal names the domains, and trying again asks which account.
+test('a domain refusal names the domains and continues again asking which account', async () => {
+  window.history.pushState({}, '', '/join/example-bakery?sso=domain');
+  (global.fetch as jest.Mock).mockResolvedValueOnce(
+    json(200, { data: { ...OPEN_INFO.data, allowed_domains: ['ammanu.edu.jo'], providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }] } })
+  );
+  await renderJoin();
+  expect(await screen.findByTestId('join-sso-outcome')).toHaveTextContent('It accepts addresses ending in @ammanu.edu.jo');
+  expect(screen.getByTestId('join-provider-whity_id').getAttribute('href')).toBe(
+    '/api/v1/auth/sso/whity_id/start?join=example-bakery&choose=1'
+  );
   window.history.pushState({}, '', '/');
 });
 

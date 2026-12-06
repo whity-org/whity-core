@@ -5318,6 +5318,8 @@ $publicFormsHandler = new \Whity\Api\PublicFormsApiHandler(
     $publicFormBotCheck,
     // WHIT-1443 (AP.20): a booking's intake link records the booking.
     new \Whity\Core\Calendar\IntakeForms($db->getPdo(), ''),
+    // WHIT-1546: which addresses the workspace accepts, for a sign-in form.
+    new \Whity\Core\Signup\WorkspaceSignupSettings($db->getPdo()),
 );
 $publicFormKeysHandler = new \Whity\Api\PublicFormKeysApiHandler(
     $publicFormKeyRepository,

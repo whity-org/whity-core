@@ -115,6 +115,8 @@ function formatBackupCode(raw: string): string {
 interface ReturnTo {
   form: string | null;
   next: string | null;
+  /** WHIT-1546: trying again after the form refused an account: ask which account. */
+  choose?: boolean;
 }
 
 function readReturnTo(search: string): ReturnTo {
@@ -125,6 +127,7 @@ function readReturnTo(search: string): ReturnTo {
     form: form !== null && /^[0-9a-f]{64}$/i.test(form) ? form.toLowerCase() : null,
     // WHIT-1416: or back to a workspace's customer area, `/@handle/...`.
     next: next !== null && (/^\/forms\/[1-9][0-9]{0,9}$/.test(next) || isCustomerAreaPath(next)) ? next : null,
+    choose: params.get('choose') === '1',
   };
 }
 
@@ -518,11 +521,21 @@ export default function LoginPage() {
               <AlertDescription>{loginError}</AlertDescription>
             </Alert>
           )}
-          <SsoLoginButtons form={returnTo.form ?? undefined} onLoaded={(info) => {
+          <SsoLoginButtons form={returnTo.form ?? undefined} choose={returnTo.choose} onLoaded={(info) => {
             setPasswordSignIn(info.passwordSignIn);
             setSignUp(info.signUp);
           }} />
-          {!passwordSignIn && (
+          {/* WHIT-1546 / WHIT-1327: from a form, a newcomer makes an account to
+              fill it in, never a workspace of their own. */}
+          {returnTo.form !== null && (
+            <p className="text-center text-sm text-muted-foreground" data-testid="form-sign-in-note">
+              {t(
+                'login.form.note',
+                'New here? Continue above and create your account there, with the email address the form asks for.'
+              )}
+            </p>
+          )}
+          {!passwordSignIn && returnTo.form === null && (
             <p className="text-center text-sm text-muted-foreground" data-testid="provider-only-note">
               {t(
                 'login.providerOnly.note',
@@ -602,7 +615,7 @@ export default function LoginPage() {
             {/* WC-235: self-service registration entry point. The prompt and
                 the link text are SEPARATE keys because they are separate
                 elements — not two halves of one sentence spliced together. */}
-            {signUp?.workspace && (
+            {returnTo.form === null && signUp?.workspace && (
               <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
                 {t('login.register.prompt', 'New here?')}{' '}
                 <Link href="/register" className="font-medium text-primary hover:underline">
@@ -612,7 +625,7 @@ export default function LoginPage() {
             )}
             {/* An install that closed workspace sign-up but has one workspace
                 taking sign-ups sends newcomers to its join link instead. */}
-            {signUp && !signUp.workspace && signUp.joinSlug && (
+            {returnTo.form === null && signUp && !signUp.workspace && signUp.joinSlug && (
               <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
                 {t('login.register.prompt', 'New here?')}{' '}
                 <Link href={`/join/${encodeURIComponent(signUp.joinSlug)}`} className="font-medium text-primary hover:underline">

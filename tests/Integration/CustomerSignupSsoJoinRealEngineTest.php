@@ -323,6 +323,38 @@ final class CustomerSignupSsoJoinRealEngineTest extends TestCase
     }
 
     /**
+     * WHIT-1546: after a form or sign-up page refused the account (its address
+     * is not on the list), trying again asks the provider which account to
+     * use. Without `prompt=select_account` the provider signs the same account
+     * straight back in and the person sees the same refusal again. A first
+     * sign-in asks nothing, so a person with one account is not slowed down.
+     */
+    public function testTryingAgainAfterARefusalAsksWhichAccount(): void
+    {
+        $prompt = function (): ?string {
+            $query = [];
+            parse_str((string) parse_url($this->location($this->start()), PHP_URL_QUERY), $query);
+
+            return isset($query['prompt']) && is_string($query['prompt']) ? $query['prompt'] : null;
+        };
+
+        $_GET = ['form' => self::FORM_SLUG];
+        self::assertNull($prompt());
+        $_GET = ['form' => self::FORM_SLUG, 'choose' => '1'];
+        self::assertSame('select_account', $prompt());
+
+        $this->open('open', ['bakery.test']);
+        $_GET = ['join' => 'bakery'];
+        self::assertNull($prompt());
+        $_GET = ['join' => 'bakery', 'choose' => '1'];
+        self::assertSame('select_account', $prompt());
+
+        // A plain sign-in can't ask for it: only a form or a sign-up page retries.
+        $_GET = ['choose' => '1'];
+        self::assertNull($prompt());
+    }
+
+    /**
      * The reported case: a new person creates their Whity ID account from the
      * form's link. They join the form's workspace under its open sign-up rules
      * and land on the form, and are never offered a workspace of their own.
