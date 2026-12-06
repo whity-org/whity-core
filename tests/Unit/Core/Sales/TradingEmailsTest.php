@@ -85,6 +85,48 @@ final class TradingEmailsTest extends TestCase
         self::assertStringNotContainsString('كل مرحلة', $this->mailer->sent[1][2], 'one phase needs no explaining');
     }
 
+    /** WHIT-1536: a proposal in both languages is written in both, the workspace's first. */
+    public function testAProposalInBothLanguagesIsWrittenInBoth(): void
+    {
+        $proposal = ['number' => 'PRP-0001', 'title' => 'Staff health 2027', 'customer' => 'Sara Haddad', 'language' => 'both', 'phases' => 1, 'total_minor' => 208800, 'currency' => 'USD', 'valid_until' => '2026-12-16'];
+        self::assertTrue($this->emails->proposal(self::TENANT, 'sara@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+
+        [, $subject, $text] = $this->mailer->sent[0];
+        self::assertSame('Proposal PRP-0001 from Example Bakery · عرض المشروع PRP-0001 من Example Bakery', $subject);
+        foreach (['Hello Sara Haddad', 'مرحبًا Sara Haddad', 'Review and accept', 'راجع واقبل', '$2,088.00', '16 December 2026'] as $words) {
+            self::assertStringContainsString($words, $text);
+        }
+
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::LOCALE, 'ar');
+        self::assertTrue($this->emails->proposal(self::TENANT, 'sara@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+        self::assertStringStartsWith('عرض المشروع PRP-0001', $this->mailer->sent[1][1], 'the workspace language leads');
+        self::assertStringContainsString('Hello Sara Haddad', $this->mailer->sent[1][2]);
+    }
+
+    /**
+     * WHIT-1536: a workspace that named nothing of its own, on an instance that
+     * kept Whity's default name, sends as itself, not as "Whity".
+     */
+    public function testAWorkspaceWithNoSiteNameSendsAsItself(): void
+    {
+        $this->settings->setGlobal('site_name', 'Whity');
+        $sender = new BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings);
+        $sender->useGate(new EmailGate($this->settings, $this->pdo));
+        $sender->useBranding(new \Whity\Core\Branding\BrandingService($this->settings));
+        $sender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($this->pdo));
+        $emails = new TradingEmails($sender, $this->settings);
+
+        $proposal = ['number' => 'PRP-0001', 'title' => 'Staff health 2027', 'customer' => 'Sara Haddad', 'language' => 'en', 'phases' => 1, 'total_minor' => 208800, 'currency' => 'USD', 'valid_until' => '2026-12-16'];
+        self::assertTrue($emails->proposal(self::TENANT, 'sara@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+        self::assertSame('Proposal PRP-0001 from Example Bakery', $this->mailer->sent[0][1]);
+        self::assertStringStartsWith('Example Bakery', $this->mailer->sent[0][2]);
+
+        // An operator's own name still wins.
+        $this->settings->setGlobal('site_name', 'Example Hosting');
+        self::assertTrue($emails->proposal(self::TENANT, 'sara@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+        self::assertSame('Proposal PRP-0001 from Example Hosting', $this->mailer->sent[1][1]);
+    }
+
     public function testAnInvoiceOffersPayNowOnlyWithAPaymentLink(): void
     {
         $invoice = ['number' => 'INV-1042', 'customer' => 'Example Clinic', 'total_minor' => 301600, 'currency' => 'JOD', 'due_date' => '2026-12-05'];

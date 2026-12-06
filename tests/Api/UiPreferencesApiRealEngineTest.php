@@ -183,7 +183,29 @@ final class UiPreferencesApiRealEngineTest extends TestCase
         $this->settings->setGlobal('mail.smtp.host', 'smtp.internal');
         TenantContext::setTenantId(self::TENANT_A);
 
-        self::assertSame(['hideDates'], array_keys($this->get()));
+        self::assertSame(['hideDates', 'timeZone'], array_keys($this->getAll()));
+    }
+
+    /**
+     * WHIT-1536: the workspace's zone travels with the display preferences, so
+     * contact, deal and proposal times read in the workspace's zone rather than
+     * the laptop's.
+     */
+    public function testItCarriesTheWorkspaceTimeZone(): void
+    {
+        $this->settings->setTenant(self::TENANT_A, 'timezone', 'Asia/Amman');
+        TenantContext::setTenantId(self::TENANT_A);
+
+        self::assertSame('Asia/Amman', $this->getAll()['timeZone']);
+    }
+
+    /** Each tenant gets its own zone, not another's. */
+    public function testEachTenantGetsItsOwnTimeZone(): void
+    {
+        $this->settings->setTenant(self::TENANT_A, 'timezone', 'Asia/Amman');
+        $this->settings->setTenant(self::TENANT_B, 'timezone', 'Europe/Berlin');
+
+        self::assertSame('Europe/Berlin', $this->getAll(['Host' => 'tenant-b.example.test'])['timeZone']);
     }
 
     /**
@@ -289,6 +311,19 @@ final class UiPreferencesApiRealEngineTest extends TestCase
         self::assertIsArray($decoded);
         self::assertIsArray($decoded['data']);
 
+        // The zone has its own tests below; the hide-dates ones compare the flag alone.
+        unset($decoded['data']['timeZone']);
+
+        return $decoded['data'];
+    }
+
+    /** @return array<string, mixed> The whole payload, zone included. */
+    private function getAll(array $headers = []): array
+    {
+        $response = $this->handler->get(new Request('GET', '/api/ui/preferences', $headers, ''));
+        $decoded = json_decode($response->getBody(), true);
+        self::assertIsArray($decoded);
+
         return $decoded['data'];
     }
 
@@ -322,6 +357,7 @@ final class UiPreferencesApiRealEngineTest extends TestCase
         $decoded = json_decode($response->getBody(), true);
         self::assertIsArray($decoded);
         self::assertIsArray($decoded['data']);
+        unset($decoded['data']['timeZone']);
 
         return $decoded['data'];
     }

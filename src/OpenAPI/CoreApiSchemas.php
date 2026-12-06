@@ -4575,6 +4575,13 @@ final class CoreApiSchemas
                                                     . 'document-verification page, which has its own '
                                                     . 'disclosure control, `documents.qr_public_detail`.',
                                             ],
+                                            'timeZone' => [
+                                                'type' => 'string',
+                                                'nullable' => true,
+                                                'description' =>
+                                                    'The IANA time zone of the workspace (`timezone`), which every '
+                                                    . 'time on a screen is shown in; null when unknown.',
+                                            ],
                                         ],
                                         'required' => ['hideDates'],
                                     ],
