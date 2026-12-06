@@ -165,6 +165,14 @@ class UsersApiHandler
         $this->logger = $logger;
     }
 
+    /** Where Make staff records itself. `public/index.php` always wires it. */
+    private ?\Whity\Core\Audit\AuditLogger $audit = null;
+
+    public function useAudit(\Whity\Core\Audit\AuditLogger $audit): void
+    {
+        $this->audit = $audit;
+    }
+
     /** READINESS TM-14: the plan's staff limit, as invitations already use it. */
     private ?\Whity\Core\Seat\SeatService $seats = null;
 
@@ -453,7 +461,7 @@ class UsersApiHandler
                 // System-tenant (id 0) lists active memberships across all tenants; scoped else-branch binds m.tenant_id = :tenant_id
                 $stmt = $this->db->prepare(
                     "SELECT m.profile_id AS id, pe.email, r.name AS role,
-                            m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id,
+                            m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                             p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
@@ -489,7 +497,7 @@ class UsersApiHandler
 
                 $stmt = $this->db->prepare(
                     "SELECT m.profile_id AS id, pe.email, r.name AS role,
-                            m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id,
+                            m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                             p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
@@ -624,6 +632,9 @@ class UsersApiHandler
             // The membership status (active|invited|suspended). The list only
             // ever returns 'active', but GET/{id} may surface others.
             'status' => (string)($row['status'] ?? ''),
+            // `member` (staff) or `customer` (joined through the join link,
+            // WHIT-915). A customer is made staff with POST /make-staff.
+            'kind' => (string)($row['kind'] ?? 'member'),
             // The GLOBAL account-level active/inactive switch (WC-user-status,
             // profiles.status — ADR 0005 §1). Deliberately distinct from
             // `status` above (the PER-TENANT membership lifecycle): deactivating
@@ -1712,6 +1723,148 @@ class UsersApiHandler
     }
 
     /**
+     * POST /api/users/{id}/make-staff — turn a customer into staff.
+     *
+     * Somebody who joined through the workspace's join link (WHIT-915) holds a
+     * `kind = customer` membership, and RoleChecker caps what that can do: a
+     * customer given the admin role is still not an admin. That cap is the
+     * guarantee CustomerSafeRole gives, and changing the role alone must keep
+     * it. So making a customer staff is its own action: an admin with
+     * `users:write` names the staff role, and the membership's kind and role
+     * change together in one transaction, with one audit entry.
+     *
+     * The usual grant rules hold: the role must be the workspace's own or a
+     * global one, the caller must hold everything the role gives (#2235), and
+     * the person takes a staff seat (TM-14). Somebody who is already staff here
+     * is a 409, so the action never looks like it did something it did not.
+     *
+     * @param array<string, mixed> $params Route params (`id` = profile_id).
+     */
+    public function makeStaff(Request $request, array $params): Response
+    {
+        try {
+            $profileId = (int) ($params['id'] ?? 0);
+            if ($profileId <= 0) {
+                return Response::error('User ID is required', 400);
+            }
+            $currentTenantId = TenantContext::getTenantId();
+            if ($currentTenantId === null) {
+                return Response::error('Tenant context required', 400);
+            }
+
+            $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
+            if ($membership === null) {
+                return Response::error('User not found', 404);
+            }
+            $ownerTenantId = (int) $membership['tenant_id'];
+
+            $body = JsonBody::parsed($request);
+            $roleRef = $body['role_id'] ?? $body['role'] ?? null;
+            if ($roleRef === null || $roleRef === '') {
+                return Response::error('role_id is required', 400);
+            }
+            $roleId = $this->resolveVisibleRoleId($roleRef, $currentTenantId, $ownerTenantId);
+            if ($roleId === null) {
+                return Response::error('Role not found', 404);
+            }
+
+            if (!$this->isCustomerOnly($profileId, $ownerTenantId)) {
+                return Response::error('This person is already staff here', 409, ['code' => 'already_staff']);
+            }
+            if (($refused = $this->refuseRoleGrant($request, $roleId, $currentTenantId)) !== null) {
+                return $refused;
+            }
+
+            $ownTx = !$this->db->inTransaction();
+            if ($ownTx) {
+                $this->db->beginTransaction();
+            }
+            try {
+                // Taken inside the transaction so the PostgreSQL row lock in
+                // seatRefusal() holds until the kind is written.
+                if (($noSeat = $this->seatRefusal($ownerTenantId, $profileId)) !== null) {
+                    if ($ownTx) {
+                        $this->db->rollBack();
+                    }
+                    return $noSeat;
+                }
+
+                $previousRoleId = (int) $membership['role_id'];
+                // Every active customer row here becomes staff: RoleChecker caps a
+                // profile only while ALL its rows are customer, so a half-changed
+                // set would be staff anyway. The primary row takes the new role.
+                $this->db->prepare(
+                    "UPDATE memberships SET kind = 'member'
+                      WHERE profile_id = ? AND tenant_id = ? AND kind = 'customer'"
+                )->execute([$profileId, $ownerTenantId]);
+                $this->db->prepare(
+                    'UPDATE memberships SET role_id = ?
+                      WHERE profile_id = ? AND tenant_id = ? AND is_primary = true'
+                )->execute([$roleId, $profileId, $ownerTenantId]);
+
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+            } catch (\Throwable $e) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                throw $e;
+            }
+
+            RoleChecker::clearCache();
+
+            // One audit row for the one act: kind and role together, against
+            // the person whose authority changed (as #889's membership rows).
+            $this->audit?->record('user.made_staff', [
+                'tenant_id'   => $ownerTenantId,
+                'target_type' => 'user',
+                'target_id'   => $profileId,
+                'metadata'    => [
+                    'role_id'          => $roleId,
+                    'role_name'        => $this->roleNameVisibleToTenant($roleId, $ownerTenantId),
+                    'previous_role_id' => $previousRoleId,
+                    'previous_kind'    => 'customer',
+                ],
+            ]);
+
+            $fresh = $this->fetchMembershipRow($profileId, $currentTenantId);
+
+            return Response::json(['data' => $this->toPublicUser($fresh ?? $membership)], 200);
+        } catch (\Throwable $e) {
+            $this->log('error', 'Failed to make staff', [
+                'event' => 'users.make_staff.error',
+                'tenant_id' => TenantContext::getTenantId(),
+                'detail' => $e->getMessage(),
+            ]);
+            return Response::error('Failed to make this person staff', 500);
+        }
+    }
+
+    /**
+     * Whether every active membership the profile holds in the tenant is a
+     * customer one: the same test RoleChecker::isCustomerOnly() caps on.
+     */
+    private function isCustomerOnly(int $profileId, int $tenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT kind FROM memberships WHERE profile_id = ? AND tenant_id = ? AND status = 'active'"
+        );
+        $stmt->execute([$profileId, $tenantId]);
+        $kinds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        if ($kinds === []) {
+            return false;
+        }
+        foreach ($kinds as $kind) {
+            if ($kind !== 'customer') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * POST /api/users/{id}/memberships — grant a role in a tenant.
      *
      * The doctor attending in Emergency who also part-times in Family Medicine:
@@ -2088,7 +2241,7 @@ class UsersApiHandler
             // System-tenant (id 0) resolves a profile's membership in any tenant; scoped else-branch binds m.tenant_id = ?
             $stmt = $this->db->prepare("
                 SELECT m.profile_id AS id, pe.email, r.name AS role,
-                       m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id,
+                       m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                        p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
@@ -2104,7 +2257,7 @@ class UsersApiHandler
         } else {
             $stmt = $this->db->prepare("
                 SELECT m.profile_id AS id, pe.email, r.name AS role,
-                       m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id,
+                       m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                        p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at

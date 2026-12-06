@@ -68,6 +68,8 @@ final class PaymentIntentsRealEngineTest extends TestCase
     protected function setUp(): void
     {
         TenantContext::reset();
+        // The permission cache is the worker's: another test's roles must not answer for these.
+        RoleChecker::clearCache();
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery'), (2, 'Example Cafe', 'example-cafe')");
         $this->pdo->exec(
@@ -96,6 +98,7 @@ final class PaymentIntentsRealEngineTest extends TestCase
     protected function tearDown(): void
     {
         TenantContext::reset();
+        RoleChecker::clearCache();
     }
 
     // ---- taking money ----
@@ -547,6 +550,7 @@ final class PaymentIntentsRealEngineTest extends TestCase
         $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (901, 'owner', '', NULL, CURRENT_TIMESTAMP)");
         $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id, created_at) SELECT 901, id, CURRENT_TIMESTAMP FROM permissions WHERE name = 'payments:settings'");
         $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES (12, 1, 901, 'active', 'member', CURRENT_TIMESTAMP)");
+        RoleChecker::clearCache();
         $mine = $data($call('gateways', [], [], ['profile_id' => 12]));
         self::assertStringContainsString('/api/v1/webhooks/payments/fake?key=' . $this->gateways->webhookKey(1, 'fake'), $mine[1]['webhook_url']);
         self::assertNull($mine[0]['webhook_url'], 'cash sends none');

@@ -3627,5 +3627,9 @@
   "get_api_proposals_imports_options_id_skipped_csv": {
     "en": "Download the options an import skipped",
     "ar": "تنزيل البنود التي تخطاها الاستيراد"
+  },
+  "post_api_users_id_make_staff": {
+    "en": "Make a customer staff, with a role",
+    "ar": "نقل عميل إلى الفريق بدور محدد"
   }
 }
