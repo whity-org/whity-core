@@ -268,6 +268,7 @@ final class CustomerSignupService
                 $newStatus = self::STATUS_PENDING;
             } else {
                 $membershipId = $this->grant($profileId, $tenantId, $roleId, 'customer_signup_open');
+                $this->rememberAddress($profileId, $tenantId, $email);
                 $announce = $this->joinedPayload($profileId, $tenantId, $membershipId, $roleId, 'open', null);
                 $outcome = self::CONFIRM_JOINED;
                 $newStatus = self::STATUS_JOINED;
@@ -364,9 +365,14 @@ final class CustomerSignupService
             ) {
                 return $this->finishJoin($ownTx, $out(self::CONFIRM_CLOSED));
             }
-            if (!WorkspaceSignupSettings::emailAllowed(strtolower(trim($verifiedEmail)), $settings['allowed_domains'])) {
+            // WHIT-1547: any confirmed address of the person may match the
+            // domain list, not only the one they signed in with. The one that
+            // matched is the address this workspace knows them by.
+            $matched = $this->matchingAddress($profileId, strtolower(trim($verifiedEmail)), $settings['allowed_domains']);
+            if ($matched === null) {
                 return $this->finishJoin($ownTx, $out(self::CONFIRM_DOMAIN));
             }
+            $verifiedEmail = $matched;
 
             $statuses = $this->membershipStatuses($profileId, $tenantId);
             $earlier = $this->earlierDecision($tenantId, $profileId, 0);
@@ -404,6 +410,7 @@ final class CustomerSignupService
             }
 
             $membershipId = $this->grant($profileId, $tenantId, $roleId, 'customer_signup_open');
+            $this->rememberAddress($profileId, $tenantId, $verifiedEmail);
             $announce = $this->joinedPayload($profileId, $tenantId, $membershipId, $roleId, 'open', null);
             $result = $this->finishJoin($ownTx, $out(self::CONFIRM_JOINED));
         } catch (\Throwable $e) {
@@ -519,6 +526,7 @@ final class CustomerSignupService
             $membershipId = null;
             if (!$statuses['active']) {
                 $membershipId = $this->grant($profileId, $tenantId, $roleId, 'customer_signup_approved');
+                $this->rememberAddress($profileId, $tenantId, (string) ($row['email'] ?? ''));
                 $announce = $this->joinedPayload($profileId, $tenantId, $membershipId, $roleId, 'approval', $actorId);
             }
 
@@ -589,7 +597,7 @@ final class CustomerSignupService
     private function decidable(int $signupId, int $tenantId, array $statuses): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT id, profile_id, status FROM customer_signups
+            'SELECT id, profile_id, status, email FROM customer_signups
               WHERE id = :id AND tenant_id = :tid AND profile_id IS NOT NULL'
         );
         $stmt->execute([':id' => $signupId, ':tid' => $tenantId]);
@@ -650,6 +658,49 @@ final class CustomerSignupService
         $status = $stmt->fetchColumn();
 
         return $status === false ? null : (string) $status;
+    }
+
+    /**
+     * The address that lets this person in under a domain list (WHIT-1547):
+     * the one they came with when it is on the list, else the first of their
+     * other CONFIRMED addresses that is (the main one first). Null when none
+     * is. Unconfirmed addresses never count.
+     *
+     * @param list<string> $allowedDomains
+     */
+    private function matchingAddress(int $profileId, string $given, array $allowedDomains): ?string
+    {
+        if (WorkspaceSignupSettings::emailAllowed($given, $allowedDomains)) {
+            return $given;
+        }
+
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $stmt = $this->db->prepare(
+            'SELECT email FROM profile_emails WHERE profile_id = ? AND verified = TRUE
+              ORDER BY is_primary DESC, created_at ASC, id ASC'
+        );
+        $stmt->execute([$profileId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $email) {
+            $email = strtolower(trim((string) $email));
+            if (WorkspaceSignupSettings::emailAllowed($email, $allowedDomains)) {
+                return $email;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The address this workspace knows the person by, when it is not their
+     * main one (WHIT-1547): the workspace sees and mails that address, never
+     * the others. Left alone when already set or when it is the main address.
+     */
+    private function rememberAddress(int $profileId, int $tenantId, string $email): void
+    {
+        if (trim($email) === '') {
+            return;
+        }
+        (new MembershipRepository($this->db, $this->hooks))->rememberContactEmail($profileId, $tenantId, $email);
     }
 
     private function grant(int $profileId, int $tenantId, int $roleId, string $via): int

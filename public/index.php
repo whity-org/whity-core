@@ -8173,6 +8173,9 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
     // WHIT-1406: a native app's sign-in return (Whity Desktop) and its exchange.
     new \Whity\Auth\NativeSignInCodes($db->getPdo()),
     $loginThrottle,
+    // WHIT-1547: the other proved addresses Whity ID sends (`whity_emails`),
+    // so one account can join workspaces that accept only some email domains.
+    new \Whity\Core\Identity\WhityIdEmails($db->getPdo(), $emailDomainPolicy, $auditLogger),
 );
 // Public list of ENABLED providers for the current tenant, so the login page can
 // render "Sign in with …" buttons (display-safe fields only; no secrets).

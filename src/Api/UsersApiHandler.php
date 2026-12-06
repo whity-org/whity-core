@@ -355,8 +355,10 @@ class UsersApiHandler
     private static function listSpec(bool $systemTenant): ListSpec
     {
         $sortable = [
-            'name' => "COALESCE(NULLIF(p.display_name, ''), pe.email)",
-            'email' => 'pe.email',
+            // WHIT-1547: the address this workspace knows the member by (the
+            // one that matched its domains), else the main address.
+            'name' => "COALESCE(NULLIF(p.display_name, ''), m.contact_email, pe.email)",
+            'email' => 'COALESCE(m.contact_email, pe.email)',
             'role' => 'r.name',
             'status' => 'p.status',
             'created' => 'm.created_at',
@@ -377,7 +379,7 @@ class UsersApiHandler
             // tenant id is a number a reader matches exactly rather than
             // searches for a substring of, so it is a sort key and not a search
             // column — `q=1` must not mean "every tenant whose id contains 1".
-            searchable: ['p.display_name', 'pe.email', 'r.name'],
+            searchable: ['p.display_name', 'COALESCE(m.contact_email, pe.email)', 'r.name'],
             defaultSort: 'created',
             defaultDirection: 'desc',
         );
@@ -460,7 +462,7 @@ class UsersApiHandler
 
                 // System-tenant (id 0) lists active memberships across all tenants; scoped else-branch binds m.tenant_id = :tenant_id
                 $stmt = $this->db->prepare(
-                    "SELECT m.profile_id AS id, pe.email, r.name AS role,
+                    "SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
                             m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                             p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
@@ -496,7 +498,7 @@ class UsersApiHandler
                 $total = $countRow !== false ? (int)($countRow['cnt'] ?? 0) : 0;
 
                 $stmt = $this->db->prepare(
-                    "SELECT m.profile_id AS id, pe.email, r.name AS role,
+                    "SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
                             m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                             p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
@@ -2240,7 +2242,7 @@ class UsersApiHandler
         if ($tenantId === self::SYSTEM_TENANT_ID) {
             // System-tenant (id 0) resolves a profile's membership in any tenant; scoped else-branch binds m.tenant_id = ?
             $stmt = $this->db->prepare("
-                SELECT m.profile_id AS id, pe.email, r.name AS role,
+                SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
                        m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                        p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
@@ -2256,7 +2258,7 @@ class UsersApiHandler
             $stmt->execute([$profileId]);
         } else {
             $stmt = $this->db->prepare("
-                SELECT m.profile_id AS id, pe.email, r.name AS role,
+                SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
                        m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                        p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
