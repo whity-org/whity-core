@@ -82,7 +82,7 @@ export function MakeStaffModal({ isOpen, onOpenChange, user, onSuccess }: MakeSt
             {t('users.makeStaff.role', 'Role')}
           </label>
           <Select value={role} onValueChange={setRole}>
-            <SelectTrigger id="make-staff-role" data-testid="make-staff-role">
+            <SelectTrigger id="make-staff-role" data-testid="make-staff-role" className="w-full">
               <SelectValue
                 placeholder={
                   isLoadingRoles
