@@ -184,6 +184,8 @@ final class SettingsRegistryTest extends TestCase
              'crm.own_deals_only',
             'crm.won_route_template_id',
              'accounting.invoice_route_template_id', 'accounting.invoice_payment_terms_days', 'accounting.prices_include_tax',
+             // WHIT-1535: how customers see prices.
+             'accounting.customer_prices',
              'accounting.bill_route_template_id',
              'feed.enabled',
              // WHIT-1416: the customer area.
@@ -564,7 +566,8 @@ final class SettingsRegistryTest extends TestCase
         // 190 since WHIT-1502: chat.link_previews.
         // 192: branding.credit_label and branding.credit_url.
         // 193 since WHIT-1520: catalogue.menu_page_enabled.
-        self::assertCount(193, $describe);
+        // 194 since WHIT-1535: accounting.customer_prices.
+        self::assertCount(194, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

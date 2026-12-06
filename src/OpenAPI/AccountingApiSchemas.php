@@ -1330,6 +1330,7 @@ final class AccountingApiSchemas
             'AccountingInvoiceSettings' => self::object([
                 'invoice_route_template_id' => self::int(true) + ['description' => 'The route invoices travel before they are issued; null for none.'],
                 'invoice_payment_terms_days' => self::int() + ['description' => 'Days from issue to due on a new invoice, 0 to 365.'],
+                'customer_prices' => self::str() + ['enum' => ['plus_tax', 'include_tax'], 'description' => 'How prices show to customers on the booking page and in the customer area (WHIT-1535): `plus_tax` (the default) before tax with "plus tax", `include_tax` with the tax in. Display only.'],
                 'prices_include_tax' => self::bool() + ['description' => 'Whether a new invoice\'s prices include tax.'],
             ], []),
         ];

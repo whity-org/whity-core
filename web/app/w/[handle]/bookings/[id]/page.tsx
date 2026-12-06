@@ -55,6 +55,8 @@ function BookingView({ handle, booking, onChanged }: { handle: string; booking: 
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // WHIT-1535: the price as the workspace shows it to customers.
+  const shown = booking.price_shown_minor !== undefined ? booking.price_shown_minor : booking.price_minor;
   const service = name((booking.service as { name?: Record<string, string> })?.name ?? null) || t('booking.untitled', 'Booking');
 
   const loadSlots = async () => {
@@ -113,11 +115,12 @@ function BookingView({ handle, booking, onChanged }: { handle: string; booking: 
             <Fact label={t('booking.when', 'When')} value={dates.dateTime(booking.starts_at) ?? ''} />
             {booking.staff_name && <Fact label={t('booking.with', 'With')} value={booking.staff_name} />}
             {booking.room_name && <Fact label={t('booking.where', 'Where')} value={booking.room_name} />}
-            {booking.price_minor != null && booking.currency && (
+            {shown != null && booking.currency && (
               <div>
                 <dt className="text-sm text-muted-foreground">{t('booking.price', 'Price')}</dt>
                 <dd>
-                  <Money minor={booking.price_minor} currency={booking.currency} />
+                  <Money minor={shown} currency={booking.currency} />
+                  {booking.price_tax === 'plus' && <span data-testid="booking-price-tax"> {t('booking.plusTax', 'plus tax')}</span>}
                 </dd>
               </div>
             )}

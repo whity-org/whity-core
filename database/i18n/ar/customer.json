@@ -47,6 +47,7 @@
         "booking.move": "تغيير الموعد",
         "booking.moveFailed": "لم يتغير الموعد. اختر وقتًا آخر.",
         "booking.noSlots": "لا أوقات متاحة في الأسبوعين القادمين. راسل النشاط التجاري لإيجاد وقت.",
+        "booking.plusTax": "زائد الضريبة",
         "booking.price": "السعر",
         "booking.reason": "السبب، إن أحببت (اختياري)",
         "booking.status.cancelled": "ملغى",

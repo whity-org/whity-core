@@ -7522,6 +7522,8 @@ $publicBookingHandler = new \Whity\Api\PublicBookingApiHandler(
         static fn (): ?array => $tokenValidator->validateAccessToken(),
         $db->getPdo(),
     ),
+    // WHIT-1535: prices as each workspace shows them to its customers.
+    new \Whity\Core\Calendar\CustomerPrices($db->getPdo()),
 );
 // WHIT-1520: the menu page (design section 45 §6.5), public as the booking page is.
 $publicMenuHandler = new \Whity\Api\PublicMenuApiHandler(

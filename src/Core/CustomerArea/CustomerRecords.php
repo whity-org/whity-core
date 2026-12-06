@@ -128,7 +128,7 @@ final class CustomerRecords
             : '(b.ends_at < :now OR b.status NOT IN (' . self::quoted(BookingRepository::LIVE) . '))';
         $order = $when === 'upcoming' ? 'b.starts_at ASC' : 'b.starts_at DESC';
         $stmt = $this->db->prepare(
-            'SELECT b.id, b.status, b.starts_at, b.ends_at, b.price_minor, b.currency, b.checked_in_at,
+            'SELECT b.id, b.tenant_id, b.service_id, b.status, b.starts_at, b.ends_at, b.price_minor, b.currency, b.checked_in_at,
                     s.name AS service_name, p.display_name AS staff_name, r.name AS room_name
                FROM calendar_bookings b
                LEFT JOIN calendar_services s ON s.id = b.service_id AND s.tenant_id = b.tenant_id
@@ -139,7 +139,10 @@ final class CustomerRecords
         );
         $stmt->execute([':tid' => $tenantId, ':now' => $now] + $bind);
 
-        return array_values(array_map([$this, 'bookingRow'], $stmt->fetchAll(PDO::FETCH_ASSOC)));
+        // WHIT-1535: prices as the workspace shows them to customers, afresh for this list.
+        $prices = new \Whity\Core\Calendar\CustomerPrices($this->db);
+
+        return array_values(array_map(fn (array $r): array => $this->bookingRow($r, $prices), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     /** Whether the booking is the person's (CA.9, with the narrower booking rule). */
@@ -466,7 +469,7 @@ final class CustomerRecords
      * @param array<string, mixed> $r
      * @return array<string, mixed>
      */
-    private function bookingRow(array $r): array
+    private function bookingRow(array $r, \Whity\Core\Calendar\CustomerPrices $prices): array
     {
         return [
             'id' => (int) $r['id'],
@@ -477,6 +480,7 @@ final class CustomerRecords
             'staff_name' => is_string($r['staff_name']) ? $r['staff_name'] : null,
             'room_name' => is_string($r['room_name']) ? $r['room_name'] : null,
             'price_minor' => $r['price_minor'] !== null ? (int) $r['price_minor'] : null,
+            ...$prices->show((int) $r['tenant_id'], $r['service_id'] !== null ? (int) $r['service_id'] : null, $r['price_minor'] !== null ? (int) $r['price_minor'] : null),
             'currency' => is_string($r['currency']) ? $r['currency'] : null,
             'checked_in' => $r['checked_in_at'] !== null,
         ];

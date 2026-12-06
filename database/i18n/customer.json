@@ -46,6 +46,7 @@
         "booking.move": "Move",
         "booking.moveFailed": "The booking didn’t move. Choose another time.",
         "booking.noSlots": "No free times in the next two weeks. Write to the business to find one.",
+        "booking.plusTax": "plus tax",
         "booking.price": "Price",
         "booking.reason": "Why, if you’d like to say (optional)",
         "booking.status.cancelled": "Cancelled",
