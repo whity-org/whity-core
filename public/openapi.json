@@ -140985,6 +140985,24 @@
                             "url",
                             "label"
                         ]
+                    },
+                    "credit": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "The operator credit shown beside \"Built on Whity\" on public pages, such as \"Enabled by Example Partner\" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text.",
+                        "properties": {
+                            "label": {
+                                "type": "string"
+                            },
+                            "url": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "label",
+                            "url"
+                        ]
                     }
                 },
                 "required": [
