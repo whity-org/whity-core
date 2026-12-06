@@ -8363,11 +8363,15 @@ $mcpOAuthJwks = new \Whity\Auth\Oidc\JwksProvider(
     static fn(string $uri): array => (new \Whity\Core\Http\HttpFetcher())->getJson($uri) ?? [],
     minRefreshSeconds: 60,
 );
+// WHIT-1532: a token naming no workspace covers all the person's workspaces;
+// the app lists and chooses them with the workspace tools below.
+$mcpWorkspaceChoices = new \Whity\Mcp\Auth\OAuth\WorkspaceChoices($db->getPdo(), $tenantMcpEnabled);
 $mcpOAuthVerifier = \Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier::fromEnv(
     $mcpProtectedResource,
     new \Whity\Core\Http\HttpFetcher(),
     $mcpOAuthJwks,
     $db->getPdo(),
+    $mcpWorkspaceChoices,
 );
 // WHIT-802: the authorization server asks which workspaces a person belongs to,
 // for its consent screen, with an assertion signed by the same key. No RBAC:
@@ -8476,18 +8480,26 @@ $mcpSplitsHandler = new \Whity\Mcp\Connect\McpSplitsHandler(
     McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
 );
 $router->register('GET', '/api/mcp/splits', [$mcpSplitsHandler, 'list'], null);
+// WHIT-1532: list_workspaces and choose_workspace on every tool surface, for
+// an app connected to all of a person's workspaces. Others pass through.
+$mcpWorkspaceTools = new \Whity\Mcp\Tools\WorkspaceTools($tokenValidator, $mcpWorkspaceChoices, $auditLogger);
+$mcpWithWorkspaceTools = static fn (array $handlers): array => array_merge($handlers, [
+    'tools/list'     => $mcpWorkspaceTools->wrapList($handlers['tools/list']),
+    'tools/call'     => $mcpWorkspaceTools->wrapCall($handlers['tools/call']),
+    'resources/read' => $mcpWorkspaceTools->wrapRead($handlers['resources/read']),
+]);
 $mcpTransportHandler = new McpTransportHandler(
-    new Dispatcher($mcpHandlers, $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn),
+    new Dispatcher($mcpWithWorkspaceTools($mcpHandlers), $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn),
     enabled: $mcpServerEnabled,
     discoveryDispatcher: new Dispatcher(
-        array_merge($mcpHandlers, [
+        $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
             'initialize' => new InitializeHandler(listChanged: false),
             'server/discover' => new DiscoverHandler(
                 'This server offers its operations through search_operations: search for what you need, search again with its operationId to see its arguments, then call_operation.',
             ),
             'tools/list' => $mcpDiscovery->listHandler(),
             'tools/call' => $mcpDiscovery->callHandler(),
-        ]),
+        ])),
         $tokenValidator,
         $mcpRateLimiter,
         $tenantMcpEnabled,
@@ -8500,14 +8512,14 @@ $mcpTransportHandler = new McpTransportHandler(
     // discovery tools, which reach everything else. Its list changes only when
     // the always-on set does, so it announces no list_changed either.
     defaultDispatcher: new Dispatcher(
-        array_merge($mcpHandlers, [
+        $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
             'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions()),
             'server/discover' => new DiscoverHandler(
                 \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions() . ' A few everyday tools are listed directly. Add ?tools=full to the URL for every operation as its own tool.',
             ),
             'tools/list' => $mcpDiscovery->defaultListHandler(),
             'tools/call' => $mcpDiscovery->callHandler(),
-        ]),
+        ])),
         $tokenValidator,
         $mcpRateLimiter,
         $tenantMcpEnabled,

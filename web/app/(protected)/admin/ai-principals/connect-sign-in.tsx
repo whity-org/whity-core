@@ -38,6 +38,7 @@ export function ConnectSignIn({ client, url }: { client: McpClientSpec; url: str
         <ul className="list-disc space-y-1 ps-5 text-muted-foreground">
           <li>{t('aiPrincipals.connect.gemini.needsAccount', 'A personal Google account, 18 or over, in the United States. Work and school accounts can’t do this yet.')}</li>
           <li>{t('aiPrincipals.connect.gemini.needsSettings', 'Gemini in English, with its History setting on.')}</li>
+          <li>{t('aiPrincipals.connect.gemini.needsComputer', 'A computer. Google lets you add custom apps only on gemini.google.com in a browser, not in the Gemini app. Once added, Whity works in the Gemini app on your phone too.')}</li>
         </ul>
       </div>
 
@@ -55,10 +56,17 @@ export function ConnectSignIn({ client, url }: { client: McpClientSpec; url: str
             </a>
           </Button>
           <p className="pt-1 text-xs text-muted-foreground">
-            {t('aiPrincipals.connect.gemini.browser', 'On a phone, use the browser. If the Gemini app opens instead, hold the button and open the link in a new tab.')}
+            {t('aiPrincipals.connect.gemini.computer', 'Do this on a computer. On a phone the link opens the Gemini app, which has no place to add custom apps.')}
           </p>
         </Step>
         <Step n={2} title={t('aiPrincipals.connect.gemini.add', 'Add Whity there')}>
+          <p className="text-sm text-muted-foreground">
+            {t('aiPrincipals.connect.gemini.addPath', 'If the page doesn’t open on its own: at the bottom, open “{settings}”, then “{connected}”. If you don’t see it, open “{intelligence}” first.', {
+              settings: 'Settings',
+              connected: 'Connected Apps',
+              intelligence: 'Personal Intelligence',
+            })}
+          </p>
           <p className="text-sm text-muted-foreground">
             {t('aiPrincipals.connect.gemini.addHelp', 'Under “{section}”, choose “{add}”, paste this address and choose “{next}”.', {
               section: 'Custom apps',
@@ -75,9 +83,9 @@ export function ConnectSignIn({ client, url }: { client: McpClientSpec; url: str
             }}
           />
         </Step>
-        <Step n={3} title={t('aiPrincipals.connect.signIn.workspace', 'Sign in and choose the workspace')}>
+        <Step n={3} title={t('aiPrincipals.connect.signIn.workspaces', 'Sign in and choose your workspaces')}>
           <p className="text-sm text-muted-foreground">
-            {t('aiPrincipals.connect.signIn.workspaceHelp', '{app} works in the one workspace you choose, as you. It can do there what you can, and nothing more.', { app })}
+            {t('aiPrincipals.connect.signIn.workspacesHelp', 'Choose “All my workspaces” to use every workspace you belong to through this one connection, or pick one. {app} works as you: it can do what you can, and nothing more.', { app })}
           </p>
         </Step>
       </ol>
@@ -99,29 +107,42 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
+/** What the app signed in to: one workspace, or all of the person's (WHIT-1532). */
+export type McpSignInTarget = McpSignInWorkspace | { all: true };
+
 /**
  * The workspace the app signed in to since this opened, or null while waiting.
- * The server counts sign-ins per workspace; whichever count moves past what it
- * was at the start is the one.
+ * The server counts sign-ins per workspace, and once for an app connected to
+ * all of them; whichever count moves past what it was at the start is the one.
  */
-export function useSignInConnection(app: string | null): McpSignInWorkspace | null {
-  const [connected, setConnected] = useState<{ app: string; workspace: McpSignInWorkspace } | null>(null);
+export function useSignInConnection(app: string | null): McpSignInTarget | null {
+  const [connected, setConnected] = useState<{ app: string; workspace: McpSignInTarget } | null>(null);
   const done = connected !== null && connected.app === app;
 
   useEffect(() => {
     if (app === null || done) return;
     let cancelled = false;
     let before: Map<number, number> | null = null;
+    let allBefore = 0;
     const look = async () => {
       try {
         const response = await apiFetch(`/api/v1/mcp/connect/sign-ins/${app}`);
         if (!response.ok || cancelled) return;
-        const { workspaces } = (await response.json()) as { workspaces: McpSignInWorkspace[] };
+        const body = (await response.json()) as { workspaces: McpSignInWorkspace[]; all?: number };
+        const { workspaces } = body;
+        // Absent on a server from before WHIT-1532.
+        const all = typeof body.all === 'number' ? body.all : 0;
         if (cancelled) return;
         if (before === null) {
           before = new Map(workspaces.map((w) => [w.id, w.count]));
+          allBefore = all;
           return;
         }
+        if (all > allBefore) {
+          setConnected({ app, workspace: { all: true } });
+          return;
+        }
+        allBefore = all;
         for (const workspace of workspaces) {
           if (workspace.count > (before.get(workspace.id) ?? 0)) {
             setConnected({ app, workspace });
@@ -145,14 +166,25 @@ export function useSignInConnection(app: string | null): McpSignInWorkspace | nu
   return done ? connected.workspace : null;
 }
 
-export function SignInConnected({ app, workspace }: { app: string; workspace: string }) {
+/** `workspace` is the workspace's name, or null when the app is connected to all of them (WHIT-1532). */
+export function SignInConnected({ app, workspace }: { app: string; workspace: string | null }) {
   const t = useTranslation('admin');
   return (
     <Alert variant="success">
       <IconCircleCheck />
-      <AlertTitle>{t('aiPrincipals.connect.signIn.connected', '{app} is connected to {workspace}', { app, workspace })}</AlertTitle>
+      <AlertTitle>
+        {workspace === null
+          ? t('aiPrincipals.connect.signIn.connectedAll', '{app} is connected to all your workspaces', { app })
+          : t('aiPrincipals.connect.signIn.connected', '{app} is connected to {workspace}', { app, workspace })}
+      </AlertTitle>
       <AlertDescription>
         {t('aiPrincipals.connect.gemini.use', 'It now works in the Gemini app on your phone too. Type @ in a message and pick Whity.')}
+        {workspace === null && (
+          <>
+            {' '}
+            {t('aiPrincipals.connect.signIn.useAll', 'Tell it which workspace to work in, or ask it to list your workspaces. It remembers your choice.')}
+          </>
+        )}
       </AlertDescription>
     </Alert>
   );

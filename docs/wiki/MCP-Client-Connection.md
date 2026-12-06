@@ -36,14 +36,26 @@ The connections table shows **Last used** for every token. A call refreshes it a
 Gemini signs in (OAuth) instead of using a token, so it needs `MCP_OAUTH_ISSUER` to be set on the server. Without it, the app shows as *Sign-in is not set up on this server*.
 
 1. In **Connected AI apps**, choose **Connect an AI app**, then **Gemini**. The link `/admin/ai-principals?connect=gemini` opens this directly.
-2. **Copy the address and open Gemini** copies the `/mcp` address and opens `https://gemini.google.com/apps`, Gemini's Connected Apps page. Google offers no link that fills in the address.
-3. There, under *Custom apps*, choose *Add a custom app*, paste the address and choose *Next*.
-4. Sign in and choose the workspace. One connection works in one workspace, as the person who signed in.
-5. The Whity page says which workspace Gemini is connected to. From then on it also works in the Gemini app on the phone: type `@` and pick Whity.
+2. **On a computer**, choose **Copy the address and open Gemini**. It copies the `/mcp` address and opens `https://gemini.google.com/apps`, the page Google's help links as the Connected Apps settings. Google documents no link that fills in the address, and none that opens the Gemini phone app on that screen: the phone app has no place to add a custom app, so on a phone the link only opens the app.
+3. If the page does not open on its own: at the bottom, *Settings*, then *Connected Apps* (or *Personal Intelligence*, then *Connected Apps*). Under *Custom apps*, choose *Add a custom app*, paste the address and choose *Next*.
+4. Sign in with Whity ID. With more than one workspace, the consent screen offers **All my workspaces** (first, and preselected) or one workspace. Either way Gemini works as the person who signed in, and can do only what they can.
+5. The Whity page then says *Gemini is connected to Olive Grove*, or *Gemini is connected to all your workspaces*. From then on it also works in the Gemini app on the phone: type `@` and pick Whity.
 
-Google's own rules ([help page](https://support.google.com/gemini/answer/17209137), checked 5 December 2026): a personal Google account, 18 or over, in the United States; Gemini in English; *History* on. A custom app can only be added in the web app (on a phone, in the browser).
+Google's own rules ([help page](https://support.google.com/gemini/answer/17209137), checked 6 December 2026): a personal Google account (not work or school), 18 or over, in the United States; Gemini in English; *History* on. Custom apps are added **only in the Gemini web app** at gemini.google.com; once added they work in the web app and the phone app. If the server does not support dynamic client registration Gemini asks for credentials under *Advanced features*; Whity ID supports it, so nothing goes there.
 
-The page learns of the connection from the app's first handshake, counted for an hour per person, workspace and app (`GET /api/mcp/connect/sign-ins/{app}`). A signed-in connection has no token here, so it isn't in the connections table: disconnect it in Gemini, or in the Whity ID account.
+The page learns of the connection from the app's first handshake, counted for an hour per person and app, per workspace or once for all of them (`GET /api/mcp/connect/sign-ins/{app}` answers `workspaces` and `all`). A signed-in connection has no token here, so it isn't in the connections table: disconnect it in Gemini, or in the Whity ID account.
+
+### One connection, all workspaces
+
+Owner decision, 6 December 2026. An app that signs in (Gemini, or any MCP client using `MCP_OAUTH_ISSUER`) gets a token for one workspace (`tenant_id`) or for all of the person's workspaces (no `tenant_id`, chosen as *All my workspaces* on the consent screen).
+
+- A token with `tenant_id`, or a token for someone with one workspace, works exactly as before.
+- A token without `tenant_id`, for someone with several, covers all of them. The app gets two more tools, **`list_workspaces`** and **`choose_workspace`** (by id, `@handle` or name), on every tool list (`/mcp`, `?tools=full`, `?tools=discover`).
+- Until the person chooses, every other tool answers with the list of workspaces and asks for a choice, and resources are not read. Nothing is done in a workspace nobody picked.
+- The choice is remembered per person and app (the token's `client_id`), in `mcp_workspace_choices`, so the next conversation starts where the last one ended.
+- Every tool result then ends with `Workspace: Olive Grove (@olive-grove)` and carries `_meta["whity/workspace"]` (`id`, `name`, `handle`).
+- The membership is checked on **every call**. Suspended or removed from the chosen workspace, the app must choose again; it never falls back to an older choice. Workspaces with MCP turned off are not offered. The system workspace (0) is never offered and cannot be chosen.
+- A workspace agent's own address (`/mcp/agents/<slug>`) still needs one workspace.
 
 ### Where the app connects
 
@@ -90,7 +102,7 @@ The setups come from `@whity/features/mcp`, so the desktop shell or your own fro
 | Codex CLI | `~/.codex/config.toml`, `[mcp_servers.<name>]` with `http_headers` | `codex mcp add` documents only OAuth flags. |
 | Gemini CLI | `gemini mcp add --transport http --header … <name> <url>`, or `~/.gemini/settings.json` with `httpUrl` | `url` there means SSE, which is the wrong transport. |
 | n8n | MCP Client Tool: endpoint, *HTTP Streamable*, *Bearer Auth*, the token | The transport field is **unconfirmed** from n8n's own docs (they still describe SSE only). |
-| Gemini | Sign-in, from `https://gemini.google.com/apps` | Not yet confirmed with a real account: Google allows custom apps only in the United States. |
+| Gemini | Sign-in, from `https://gemini.google.com/apps` on a computer | Not yet confirmed with a real account: Google allows custom apps only for US personal accounts, and only adds them in the web app. |
 | Claude, ChatGPT | — | Sign-in (OAuth) only. Claude's static request headers are a limited beta; ChatGPT documents no static bearer. Tracked by WHIT-698. |
 
 Where a link is unconfirmed, the wizard still offers it, but always shows the copy-paste setup underneath it.

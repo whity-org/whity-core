@@ -233,7 +233,7 @@ export const MCP_CLIENTS: readonly McpClientSpec[] = [
     id: 'gemini',
     name: 'Gemini',
     requiresSignIn: true,
-    // Checked 2026-12-05. Google's page links its "Connected Apps settings" to
+    // Checked 2026-12-06. Google's page links its "Connected Apps settings" to
     // this address. Custom apps are added in the web app only, and then work in
     // the phone app too.
     docs: 'https://support.google.com/gemini/answer/17209137',
