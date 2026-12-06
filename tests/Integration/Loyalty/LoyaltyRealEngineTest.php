@@ -68,6 +68,8 @@ final class LoyaltyRealEngineTest extends TestCase
 
     protected function setUp(): void
     {
+        // The permission cache is the worker's: another test's roles must not answer for these.
+        RoleChecker::clearCache();
         $this->now = new DateTimeImmutable('2026-12-04 09:00:00', new DateTimeZone('UTC'));
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery'), (2, 'Other Bakery', 'other-bakery')");

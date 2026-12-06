@@ -6,6 +6,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.201
+
+A PLUGIN'S LOYALTY CARDS REACH CUSTOMERS' WALLETS (design section 45 §11, MK.29): `Contribute\PluginWalletPassIssuersInterface` offers core a plugin's `Loyalty\WalletPassIssuer`. Core shows customers the wallets a workspace has set up, and tells the issuer from a background job when a balance, a programme or its rewards change. `Loyalty\WalletPassServer` is an issuer whose wallet calls back: core gives it a public address under `WalletPassServer::PATH`, where a phone fetches its card and asks for the latest one. `Loyalty\WalletPass::$programId` says which cards belong to the same programme (WHIT-1525).
+
+Purely additive: two new optional interfaces and one new field with a default.
 ## 1.200
 
 SELLING FOR A WORKSPACE (design section 45 §4.3): `Billing\SellerCheckout`, an optional interface beside `Billing\BillingPortal`, for a subscription whose money is a workspace's and not the installation's: a platform's plans, sold by its owner to its vendors. `sellerIsReady()`, `priceRefForSeller()`, `startCheckoutForSeller()` and `endForSeller()`, which stops a subject from renewing. Its subjects are `platform-…`; `accessFor()` and `verifyNotification()` answer for them as for any other, and `Billing\AccessRefresh` takes them too. Core: what a vendor pays its platform (migration 413, WHIT-1519).

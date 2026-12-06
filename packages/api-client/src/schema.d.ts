@@ -7375,6 +7375,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-area/{handle}/loyalty/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Where the customer adds their card to their phone's wallet
+         * @description Only for the wallets in `wallets`. The address opens this card and no other: open it on their phone.
+         */
+        post: operations["post_api_v1_customer_area_handle_loyalty_wallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-area/{handle}/loyalty/{id}/join": {
         parameters: {
             query?: never;
@@ -17478,6 +17498,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/wallet-cards/{workspace}/{issuer}/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a phone's wallet fetches a loyalty card and asks for the latest one (public)
+         * @description For wallet apps only. The plugin that made the card decides what comes after its key, checks the card's own secret and answers in its wallet's format.
+         */
+        get: operations["get_api_v1_public_wallet_cards_workspace_issuer_path"];
+        put?: never;
+        /**
+         * Where a phone's wallet fetches a loyalty card and asks for the latest one (public)
+         * @description For wallet apps only. The plugin that made the card decides what comes after its key, checks the card's own secret and answers in its wallet's format.
+         */
+        post: operations["post_api_v1_public_wallet_cards_workspace_issuer_path"];
+        /**
+         * Where a phone's wallet fetches a loyalty card and asks for the latest one (public)
+         * @description For wallet apps only. The plugin that made the card decides what comes after its key, checks the card's own secret and answers in its wallet's format.
+         */
+        delete: operations["delete_api_v1_public_wallet_cards_workspace_issuer_path"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/relations": {
         parameters: {
             query?: never;
@@ -26723,6 +26771,8 @@ export interface components {
             how_to_pay: components["schemas"]["CustomerAreaText"];
         };
         CustomerAreaLoyalty: {
+            /** @description The phone wallets a card can be added to here. */
+            wallets: ("apple" | "google")[];
             programs: {
                 id: number;
                 /** @enum {string} */
@@ -26768,6 +26818,16 @@ export interface components {
                     ready: boolean;
                 }[];
             }[];
+        };
+        CustomerAreaLoyaltyWallet: {
+            /** @description The code on one of their own cards. */
+            code: string;
+            /** @enum {string} */
+            wallet: "apple" | "google";
+        };
+        CustomerAreaLoyaltyWalletLink: {
+            /** Format: uri */
+            url: string;
         };
         CustomerAreaMessage: {
             id: number;
@@ -78530,6 +78590,98 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_customer_area_handle_loyalty_wallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerAreaLoyaltyWallet"];
+            };
+        };
+        responses: {
+            /** @description The address */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CustomerAreaLoyaltyWalletLink"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The card can't be made now */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -131711,6 +131863,180 @@ export interface operations {
                 };
             };
             /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_public_wallet_cards_workspace_issuer_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: number;
+                issuer: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the wallet asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such card */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_public_wallet_cards_workspace_issuer_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: number;
+                issuer: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the wallet asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such card */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_public_wallet_cards_workspace_issuer_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: number;
+                issuer: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the wallet asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such card */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
             429: {
                 headers: {
                     [name: string]: unknown;

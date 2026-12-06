@@ -110,6 +110,17 @@ Send your own `external_ref` with every write: the same one again answers 200 wi
 | `archived` | The contact is archived and isn't collecting yet |
 | `external_ref` | The reference was used for something else |
 
+## The card in a phone's wallet
+
+A customer can keep their card in Apple Wallet or Google Wallet, where it shows what they have now. Core has no wallet of its own: a plugin makes the cards, with the workspace's own Apple certificate and Google account. Without one set up, customers see no button.
+
+- **Adding it.** Rewards in the customer area shows Add to Apple Wallet on an iPhone, iPad or Mac, and Add to Google Wallet on other devices. `POST /api/v1/customer-area/{handle}/loyalty/wallet` with a `code` of their own and a `wallet` answers the address to open.
+- **Keeping it right.** After every entry, and when the programme's name, levels or rewards change, the job `core.loyalty.wallet` tells the plugin. The counter never waits for a wallet. The job reads the balance when it runs, so the latest one wins whatever the order. It tries again when a wallet doesn't answer.
+- **Ending a programme** marks its cards as no longer valid. If it is made live again, customers add the card again.
+- **Phones call back** at `/api/v1/public/wallet-cards/{workspace}/{issuer}/…`, without a session. The plugin checks the card's own secret.
+
+For the plugin's side see `Whity\Sdk\Loyalty\WalletPassIssuer` in the [SDK reference](Plugin-SDK-Reference.md). Core sends no shop locations yet, so a phone doesn't show the card by itself near a shop.
+
 ## What is not here yet
 
-Rewards as a promotion on an order, programmes across a platform's vendors, birthday and other offers, referrals, and cards in a phone's wallet. For the last one the SDK has the contract, `Whity\Sdk\Loyalty\WalletPassIssuer`, and core calls no issuer yet.
+Rewards as a promotion on an order, programmes across a platform's vendors, birthday and other offers, and referrals.

@@ -19,7 +19,9 @@ namespace Whity\Sdk\Loyalty;
  * {@see \Whity\Sdk\Testing\WalletPassIssuerContractTestCase} against yours;
  * {@see \Whity\Sdk\Testing\FakeWalletPassIssuer} stands in for a wallet in tests.
  *
- * This is the contract only: core has no issuer and calls none yet.
+ * Offer yours with {@see \Whity\Sdk\Contribute\PluginWalletPassIssuersInterface}
+ * (SDK 1.201). Core has none of its own. When the wallet itself calls back,
+ * implement {@see WalletPassServer}.
  */
 interface WalletPassIssuer
 {

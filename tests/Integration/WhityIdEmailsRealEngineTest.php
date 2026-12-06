@@ -41,6 +41,8 @@ final class WhityIdEmailsRealEngineTest extends TestCase
 
     protected function setUp(): void
     {
+        // The permission cache is the worker's: another test's roles must not answer for these.
+        RoleChecker::clearCache();
         $this->pdo = SchemaFromMigrations::make(true);
         $this->seed();
         $this->settings = new WorkspaceSignupSettings($this->pdo);

@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.200.0",
+    "sdk_version": "1.201.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -123,10 +123,13 @@
                 {
                     "what": "Loyalty\\WalletPassIssuer: the contract for a customer's loyalty card in Apple Wallet or Google Wallet, with a fake and a contract test (Testing\\FakeWalletPassIssuer, Testing\\WalletPassIssuerContractTestCase)",
                     "since": "1.199"
+                },
+                {
+                    "what": "Contribute\\PluginWalletPassIssuersInterface: offers core an issuer, which customers then add their card with and which is told when a balance, a programme or its rewards change; Loyalty\\WalletPassServer gives a wallet that calls back a public address",
+                    "since": "1.201"
                 }
             ],
             "missing": [
-                "A way to offer an issuer to core, and core telling it what a customer has",
                 "A host service to read what a customer has and to add stamps or points",
                 "Events when something is earned or a reward is handed over"
             ],

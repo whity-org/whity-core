@@ -6688,9 +6688,16 @@ $router->register('GET',    '/api/opening-hours/{type:[a-z_]+}/{id:\d+}',       
 $router->register('PUT',    '/api/opening-hours/{type:[a-z_]+}/{id:\d+}',                 [$catalogueHandler, 'replaceOpeningHours'], null, null, CorePermissions::CATALOGUE_WRITE);
 // WHIT-1522: loyalty (design section 45 §11, MK.29): stamps, points and tiers,
 // and rewards handed over at the counter, with no order.
-$loyaltyPrograms = new \Whity\Core\Loyalty\LoyaltyPrograms($inventoryDb);
 $loyaltyZone = static fn (int $tenantId): string => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC');
-$loyaltyAccounts = new \Whity\Core\Loyalty\LoyaltyAccounts($inventoryDb, $loyaltyPrograms, $loyaltyZone);
+// WHIT-1525: the plugins that put a customer's card in their phone's wallet.
+$walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
+\Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);
+$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())));
+[$loyaltyPrograms, $loyaltyAccounts] = [$loyalty->programs, $loyalty->accounts];
+$walletCardsHandler = new \Whity\Api\WalletCardsApiHandler($walletIssuers, new DatabaseSharedStore($db->getPdo()));
+$router->register('GET',    '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
+$router->register('POST',   '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
+$router->register('DELETE', '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
 // WHIT-1524: how loyalty is doing, in Reports.
 foreach (\Whity\Core\Loyalty\LoyaltyReportSource::ALL as $loyaltyReport) {
     $reportSourceRegistry->registerCoreSource($loyaltyReport, new \Whity\Core\Loyalty\LoyaltyReportSource($loyaltyReport, $inventoryDb, $serverLabels, $loyaltyZone));
@@ -7953,6 +7960,7 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
             ? new \Whity\Core\Document\Issuing\ActingAs($t, $profileId, static fn (string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $t))
             : null,
     ),
+    $loyalty->wallets,
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
@@ -7986,6 +7994,7 @@ $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/m
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages/{id:\d+}',                  [$customerAreaHandler, 'sendMessage'],       null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty',                            [$customerAreaHandler, 'loyalty'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/{id:\d+}/join',             [$customerAreaHandler, 'joinLoyalty'],       null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/wallet',                     [$customerAreaHandler, 'loyaltyWallet'],     null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/account',                            [$customerAreaHandler, 'account'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/leave',                              [$customerAreaHandler, 'leave'],             null);
 // Invite to their account (WHIT-1428, design section 41 Q4): staff invite a
@@ -8986,6 +8995,9 @@ $calendarPlugins->setWorkspaceGate($pluginLoader);
 $paymentGateways->setWorkspaceGate($pluginLoader);
 $inboxSourceRegistry->setWorkspaceGate($pluginLoader);
 $messageChannelRegistry->setWorkspaceGate($pluginLoader);
+// A plugin's loyalty card issuers (SDK 1.201, WHIT-1525).
+$pluginLoader->setWalletIssuers($walletIssuers);
+$walletIssuers->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the
 // trusted issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER) for a client on
 // SERVICE_TOKEN_CLIENTS. Off, so no service route opens, until both are set.

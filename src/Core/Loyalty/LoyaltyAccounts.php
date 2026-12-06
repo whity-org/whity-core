@@ -44,12 +44,14 @@ final class LoyaltyAccounts
     /**
      * @param (\Closure(int): string)|null $zone the workspace's time zone: points last to the end of a day there
      * @param (\Closure(): DateTimeImmutable)|null $clock in UTC
+     * @param (\Closure(int, int): void)|null $changed told the workspace and the account after what it has changed
      */
     public function __construct(
         private readonly InventoryDb $db,
         private readonly LoyaltyPrograms $programs,
         private readonly ?\Closure $zone = null,
         private readonly ?\Closure $clock = null,
+        private readonly ?\Closure $changed = null,
     ) {
     }
 
@@ -338,7 +340,7 @@ final class LoyaltyAccounts
     /** Write what has expired on one account; how many. */
     public function expire(int $tenantId, int $accountId): int
     {
-        return $this->db->transaction(function () use ($tenantId, $accountId): int {
+        $expired = $this->db->transaction(function () use ($tenantId, $accountId): int {
             $this->row($tenantId, $accountId, true);
             $entries = $this->ledger($tenantId, $accountId);
             $expired = $this->writeExpired($tenantId, $accountId, $entries);
@@ -346,6 +348,9 @@ final class LoyaltyAccounts
 
             return $expired;
         });
+        $this->changed($tenantId, $accountId);
+
+        return $expired;
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
@@ -389,12 +394,22 @@ final class LoyaltyAccounts
             // The same reference, sent for two customers at the same moment.
             throw $ref !== null && InventoryDb::isUniqueViolation($e) ? $refUsed : $e;
         }
+        if (!$repeated) {
+            $this->changed($tenantId, $accountId);
+        }
 
         return [
             'account' => $this->get($tenantId, $accountId),
             'entry' => $this->entries($tenantId, $accountId, $entryId + 1, 1)['entries'][0],
             'repeated' => $repeated,
         ];
+    }
+
+    private function changed(int $tenantId, int $accountId): void
+    {
+        if ($this->changed !== null) {
+            ($this->changed)($tenantId, $accountId);
+        }
     }
 
     /**

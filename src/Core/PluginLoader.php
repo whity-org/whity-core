@@ -176,6 +176,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
     private ?MessageChannelRegistry $messageChannels = null;
 
+    private ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null;
+
     /** Where a plugin's licence seller goes (SDK 1.86); null means plugins cannot sell licences. */
     private ?HostLicenceSales $licenceSales = null;
 
@@ -555,6 +557,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setMessageChannels(MessageChannelRegistry $messageChannels): void
     {
         $this->messageChannels = $messageChannels;
+    }
+
+    /** Accept plugins' loyalty card issuers (SDK 1.201, WHIT-1525). */
+    public function setWalletIssuers(\Whity\Core\Loyalty\WalletIssuers $walletIssuers): void
+    {
+        $this->walletIssuers = $walletIssuers;
     }
 
     /** Accept a plugin's store-licence seller (SDK 1.86, WHIT-1013). One per deployment. */
@@ -5566,6 +5574,21 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $this->logWarning("Plugin {$pluginKey} declares an invalid message channel: " . $e->getMessage());
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getMessageChannels');
+            }
+        }
+
+        // 2a-quater-ter. Accept a plugin's LOYALTY CARD ISSUERS (SDK 1.201, WHIT-1525).
+        if ($this->walletIssuers !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginWalletPassIssuersInterface) {
+            try {
+                $walletIssuers = $this->walletIssuers;
+                foreach ($plugin->getWalletPassIssuers() as $issuer) {
+                    $refused = $walletIssuers->offer($plugin->getName(), $issuer);
+                    if ($refused !== null) {
+                        $this->logWarning("Plugin {$pluginKey} offers a wallet card issuer that was not used: {$refused}.");
+                    }
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getWalletPassIssuers');
             }
         }
 

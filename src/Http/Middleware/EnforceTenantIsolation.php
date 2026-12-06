@@ -424,7 +424,7 @@ class EnforceTenantIsolation
         // to the caller's own contacts. Exactly these shapes.
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/(join|home|bookings|bills|messages|loyalty|account|leave)$#',
-        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/[0-9]{1,18}/join$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet)$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bookings/[0-9]{1,18}(/(slots|move|cancel))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/quotes/[0-9]{1,18}(/(accept|decline))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/(invoices|receipts)/[0-9]{1,18}$#',
@@ -451,6 +451,11 @@ class EnforceTenantIsolation
         // the workspace's own secret before anything is read, and every answer is
         // the same 202. Anchored to exactly the channel key and the slug.
         '#^/api/v1/public/messages/inbound/[a-z][a-z0-9_]*(?::|%3A)?[a-z0-9_]*/[a-z0-9-]+$#',
+
+        // A customer's phone fetching its loyalty card (WHIT-1525). A wallet app
+        // holds no session: the plugin that made the card checks the card's own
+        // secret. Reaches only WalletPassServer::answer(), never another route.
+        '#^/api/v1/public/wallet-cards/[0-9]{1,18}/[a-z][a-z0-9-]{1,39}/.{1,1000}$#',
 
         // What the page of a plugin's public form needs to show its bot check
         // (WHIT-906). The key in the path is the only thing it answers to.

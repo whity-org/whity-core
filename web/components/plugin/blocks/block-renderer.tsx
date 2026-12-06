@@ -773,7 +773,12 @@ function ButtonRenderer({ block }: { block: ButtonBlock }) {
   if (isInternal) {
     return (
       <Button asChild variant={variant}>
-        <Link href={block.href}>{block.label}</Link>
+        {/* An API address is a file, not a page: the router would prefetch it. */}
+        {block.href.startsWith('/api/') ? (
+          <a href={block.href}>{block.label}</a>
+        ) : (
+          <Link href={block.href}>{block.label}</Link>
+        )}
       </Button>
     );
   }
