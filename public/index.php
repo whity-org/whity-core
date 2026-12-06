@@ -7609,6 +7609,7 @@ $contactInviteHandler = new \Whity\Api\ContactInviteApiHandler(
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
     static fn (int $tenantId): ?string => $brandingHostRepo->findNameById($tenantId),
+    new \Whity\Core\Signup\DefaultCustomerRole($db->getPdo()),
 );
 $router->register('POST', '/api/contacts/{id:\d+}/invite', [$contactInviteHandler, 'invite'], null, null, CorePermissions::CONTACTS_WRITE);
 // Settings › Customer area (CA.22), in the session's own workspace.

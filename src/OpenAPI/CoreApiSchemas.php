@@ -4996,6 +4996,8 @@ final class CoreApiSchemas
             'tenant_name' => self::str(),
             'tenant_name_language' => self::str(),
             'tenant_names' => self::localizedText(),
+            // WHIT-1534: the workspace's @handle; null when it has none.
+            'tenant_slug' => self::str(true),
             // The primary role; `roles` names every role held in the workspace.
             'role' => self::str(),
             'roles' => ['type' => 'array', 'items' => ['type' => 'string']],
