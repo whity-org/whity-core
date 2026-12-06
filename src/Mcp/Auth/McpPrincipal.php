@@ -49,6 +49,14 @@ final readonly class McpPrincipal
         // with. Null when not known.
         public ?string $agentName = null,
         public ?string $subject = null,
+        // WHIT-1532: a sign-in token covering all the person's workspaces
+        // (it named none, and they have several). $tenantId is then the one
+        // they last chose for this app; until they choose, it is only where
+        // the connection is held ($workspaceChosen false) and no data is
+        // touched there. $clientKey is the app the choice belongs to.
+        public bool $allWorkspaces = false,
+        public bool $workspaceChosen = true,
+        public ?string $clientKey = null,
     ) {}
 
     /** The principal kind of an agent credential (ADR-0006 §3, WHIT-753). */

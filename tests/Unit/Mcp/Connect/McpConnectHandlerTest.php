@@ -11,7 +11,9 @@ use Whity\Auth\TokenValidator;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Request;
 use Whity\Core\Router;
+use Whity\Core\Store\ArraySharedStore;
 use Whity\Mcp\Connect\McpConnectHandler;
+use Whity\Mcp\Connect\SignInConnections;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsListHandler;
 
@@ -153,6 +155,22 @@ final class McpConnectHandlerTest extends TestCase
         self::assertSame(422, $handler->preview($this->request([]))->getStatusCode());
     }
 
+    public function testInfoSaysWhetherAppsCanSignIn(): void
+    {
+        self::assertFalse($this->json($this->handler()->info($this->request()))['signIn']);
+
+        $signIns = new SignInConnections(new ArraySharedStore(), $this->createMock(\PDO::class));
+        self::assertTrue($this->json($this->handler(signIns: $signIns)->info($this->request()))['signIn']);
+    }
+
+    public function testSignInsDoNotExistWhereAppsCannotSignInOrForAnUnknownApp(): void
+    {
+        self::assertSame(404, $this->handler()->signIns($this->request(), ['app' => 'gemini'])->getStatusCode());
+
+        $signIns = new SignInConnections(new ArraySharedStore(), $this->createMock(\PDO::class));
+        self::assertSame(404, $this->handler(signIns: $signIns)->signIns($this->request(), ['app' => 'nope'])->getStatusCode());
+    }
+
     public function testUnauthenticatedCallerIsRefused(): void
     {
         $validator = $this->createMock(TokenValidator::class);
@@ -160,10 +178,11 @@ final class McpConnectHandlerTest extends TestCase
         $handler = new McpConnectHandler($validator, $this->toolsList(), $this->registry, static fn (): bool => true, true, null);
 
         self::assertSame(401, $handler->info($this->request())->getStatusCode());
+        self::assertSame(401, $handler->signIns($this->request(), ['app' => 'gemini'])->getStatusCode());
         self::assertSame(401, $handler->preview($this->request(['scope' => ['tools:call']]))->getStatusCode());
     }
 
-    private function handler(bool $tenantEnabled = true, bool $serverEnabled = true, ?string $endpoint = null): McpConnectHandler
+    private function handler(bool $tenantEnabled = true, bool $serverEnabled = true, ?string $endpoint = null, ?SignInConnections $signIns = null): McpConnectHandler
     {
         return new McpConnectHandler(
             $this->tokenValidator,
@@ -172,6 +191,7 @@ final class McpConnectHandlerTest extends TestCase
             static fn (int $tenantId): bool => $tenantEnabled,
             $serverEnabled,
             $endpoint,
+            $signIns,
         );
     }
 

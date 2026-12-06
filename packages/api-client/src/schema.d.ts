@@ -590,7 +590,7 @@ export interface paths {
         put?: never;
         /**
          * Claim back money you spent
-         * @description Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made.
+         * @description Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made. A line that names no tax_code or tax_category has no tax.
          */
         post: operations["post_api_v1_accounting_expense_claims"];
         delete?: never;
@@ -1162,7 +1162,7 @@ export interface paths {
         put?: never;
         /**
          * Record money spent from petty cash
-         * @description A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included.
+         * @description A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included. A line that names no tax_code or tax_category has no tax.
          */
         post: operations["post_api_v1_accounting_petty_cash_spends"];
         delete?: never;
@@ -2590,7 +2590,7 @@ export interface paths {
         };
         /**
          * The payer is back — what actually happened?
-         * @description THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only — so "your card was declined" can be shown instead of a silent redirect — and is null when the billing service could not be asked. Access is decided by `has_access` alone.
+         * @description THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only — so "your card was declined" can be shown instead of a silent redirect — and is null when the billing service could not be asked. Access is decided by `has_access` alone. On a deployment that sells no subscriptions, a request without `checkout` answers 200 with `sells_subscriptions: false`; one with `checkout` answers 404.
          */
         get: operations["get_api_v1_billing_return"];
         put?: never;
@@ -19995,6 +19995,10 @@ export interface components {
             account_id: number;
             account_code?: string;
             account_name?: string;
+            /** @description The name in each language, such as `{"en": "Rent", "ar": "الإيجار"}`. */
+            account_names?: {
+                [key: string]: string;
+            };
             ou_id?: number | null;
             credits_line_id?: number | null;
         };
@@ -21241,6 +21245,7 @@ export interface components {
                 access_until?: string | null;
                 cancel_at_period_end?: boolean;
                 checkout_status?: string | null;
+                sells_subscriptions?: boolean;
             };
         };
         BillingChangePlanRequest: {
@@ -22298,6 +22303,8 @@ export interface components {
             deposits_connected?: boolean;
             /** @description The provider can also refund a deposit from Whity. */
             refunds_connected?: boolean;
+            /** @description False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only. */
+            bot_check_ready?: boolean;
         };
         CalendarSettingsRequest: {
             /** @description Turn the public booking page on or off. */
@@ -49468,7 +49475,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not found */
+            /** @description A checkout came back to a deployment that sells no subscriptions */
             404: {
                 headers: {
                     [name: string]: unknown;

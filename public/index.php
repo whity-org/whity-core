@@ -3000,8 +3000,9 @@ $router->register('PUT',   '/api/settings/error-tracking/dsn', [$errorsHandler, 
 // this still runs after tenant isolation has resolved the caller — which it must,
 // since the preference is read from that caller's own profile. The payment wall
 // above is registered late for the same reason and documents the same property.
+$requestLanguage = new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService);
 $kernel->use(new \Whity\Http\Middleware\ResolveLanguage(
-    new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService),
+    $requestLanguage,
     $languageRegistry,
 ));
 // WHIT-1015: right after the language, because it reports what isolation and
@@ -3160,6 +3161,8 @@ $workspaceTemplatesHandler = new \Whity\Api\WorkspaceTemplatesApiHandler(
 );
 $workspaceCodePluginsHandler->useTemplateOnboardings(static fn (int $tenantId): array => $workspaceTemplatesHandler->onboardings($tenantId));
 $workspaceTemplatesHandler->useDisplayNames(static fn (): array => $pluginLoader->getDisplayNames());
+// WHIT-1535: the guide's booking steps say when no bot check keeps the booking page shut.
+$workspaceTemplatesHandler->useBookingPageReady(static fn (): bool => $publicFormBotCheck->isReady());
 // SDK 1.131 (WHIT-1225): a template's theme is offered only when the workspace has it.
 $workspaceTemplatesHandler->useThemes(static fn (int $tenantId, string $id): ?array => (new \Whity\Core\Theme\ThemeLibrary(
     new \Whity\Core\Theme\ThemeRepository($db->getPdo()),
@@ -5881,6 +5884,8 @@ $calendarHandler = new \Whity\Api\CalendarApiHandler(
     $roleChecker,
     $calendarFeed,
     $frontendUrls->base(),
+    null,
+    $publicFormBotCheck,
 );
 $router->register('GET',    '/api/calendar/settings',                       [$calendarHandler, 'getSettings'],     null, null, CorePermissions::CALENDAR_READ);
 $router->register('PUT',    '/api/calendar/settings',                       [$calendarHandler, 'putSettings'],     null, null, CorePermissions::CALENDAR_MANAGE);
@@ -7594,6 +7599,7 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
     $jwtParser,
     $proposalAnswers,
+    static fn (int $profileId): string => $requestLanguage->resolve($profileId),
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
@@ -8377,6 +8383,12 @@ $mcpRecordTokenUse = static function (\Whity\Mcp\Auth\McpPrincipal $principal) u
         $agentAssignments->recordActivity($principal->agentPrincipalId(), $principal->tenantId);
     }
 };
+// WHIT-1528: an app that signs in has no token row, so its handshake is counted
+// for the wizard that is waiting for it.
+$mcpSignIns = new \Whity\Mcp\Connect\SignInConnections(new DatabaseSharedStore($db->getPdo()), $db->getPdo());
+$mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {
+    $mcpSignIns->record($principal, $clientName);
+};
 // WHIT-707, WHIT-750: /mcp?tools=discover answers tools/list with
 // search_operations and call_operation, which search and call the real
 // catalogue through the handlers above. Everything else -- auth, the tenant switch, rate limits, resources,
@@ -8390,11 +8402,15 @@ $mcpOAuthJwks = new \Whity\Auth\Oidc\JwksProvider(
     static fn(string $uri): array => (new \Whity\Core\Http\HttpFetcher())->getJson($uri) ?? [],
     minRefreshSeconds: 60,
 );
+// WHIT-1532: a token naming no workspace covers all the person's workspaces;
+// the app lists and chooses them with the workspace tools below.
+$mcpWorkspaceChoices = new \Whity\Mcp\Auth\OAuth\WorkspaceChoices($db->getPdo(), $tenantMcpEnabled);
 $mcpOAuthVerifier = \Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier::fromEnv(
     $mcpProtectedResource,
     new \Whity\Core\Http\HttpFetcher(),
     $mcpOAuthJwks,
     $db->getPdo(),
+    $mcpWorkspaceChoices,
 );
 // WHIT-802: the authorization server asks which workspaces a person belongs to,
 // for its consent screen, with an assertion signed by the same key. No RBAC:
@@ -8503,22 +8519,31 @@ $mcpSplitsHandler = new \Whity\Mcp\Connect\McpSplitsHandler(
     McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
 );
 $router->register('GET', '/api/mcp/splits', [$mcpSplitsHandler, 'list'], null);
+// WHIT-1532: list_workspaces and choose_workspace on every tool surface, for
+// an app connected to all of a person's workspaces. Others pass through.
+$mcpWorkspaceTools = new \Whity\Mcp\Tools\WorkspaceTools($tokenValidator, $mcpWorkspaceChoices, $auditLogger);
+$mcpWithWorkspaceTools = static fn (array $handlers): array => array_merge($handlers, [
+    'tools/list'     => $mcpWorkspaceTools->wrapList($handlers['tools/list']),
+    'tools/call'     => $mcpWorkspaceTools->wrapCall($handlers['tools/call']),
+    'resources/read' => $mcpWorkspaceTools->wrapRead($handlers['resources/read']),
+]);
 $mcpTransportHandler = new McpTransportHandler(
-    new Dispatcher($mcpHandlers, $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse),
+    new Dispatcher($mcpWithWorkspaceTools($mcpHandlers), $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn),
     enabled: $mcpServerEnabled,
     discoveryDispatcher: new Dispatcher(
-        array_merge($mcpHandlers, [
+        $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
             'initialize' => new InitializeHandler(listChanged: false),
             'server/discover' => new DiscoverHandler(
                 'This server offers its operations through search_operations: search for what you need, search again with its operationId to see its arguments, then call_operation.',
             ),
             'tools/list' => $mcpDiscovery->listHandler(),
             'tools/call' => $mcpDiscovery->callHandler(),
-        ]),
+        ])),
         $tokenValidator,
         $mcpRateLimiter,
         $tenantMcpEnabled,
         recordTokenUse: $mcpRecordTokenUse,
+        recordSignIn: $mcpRecordSignIn,
     ),
     protectedResource: $mcpProtectedResource,
     splits: $mcpSplits,
@@ -8526,18 +8551,19 @@ $mcpTransportHandler = new McpTransportHandler(
     // discovery tools, which reach everything else. Its list changes only when
     // the always-on set does, so it announces no list_changed either.
     defaultDispatcher: new Dispatcher(
-        array_merge($mcpHandlers, [
+        $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
             'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions()),
             'server/discover' => new DiscoverHandler(
                 \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions() . ' A few everyday tools are listed directly. Add ?tools=full to the URL for every operation as its own tool.',
             ),
             'tools/list' => $mcpDiscovery->defaultListHandler(),
             'tools/call' => $mcpDiscovery->callHandler(),
-        ]),
+        ])),
         $tokenValidator,
         $mcpRateLimiter,
         $tenantMcpEnabled,
         recordTokenUse: $mcpRecordTokenUse,
+        recordSignIn: $mcpRecordSignIn,
     ),
 );
 $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource', [$mcpProtectedResource, 'metadata']);
@@ -8571,9 +8597,11 @@ $mcpConnectHandler = new McpConnectHandler(
     $tenantMcpEnabled,
     $mcpServerEnabled,
     McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
+    $mcpOAuthVerifier !== null ? $mcpSignIns : null,
 );
 $router->register('GET',  '/api/mcp/connect',         [$mcpConnectHandler, 'info']);
 $router->register('POST', '/api/mcp/connect/preview', [$mcpConnectHandler, 'preview']);
+$router->register('GET',  '/api/mcp/connect/sign-ins/{app:[a-z]+}', [$mcpConnectHandler, 'signIns']);
 
 // Load plugins AFTER every core route (WC-169): the Router refuses duplicate
 // method+path registrations (first wins), so core routes can never be
