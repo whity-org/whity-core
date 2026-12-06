@@ -61,6 +61,10 @@ describe('MCP_CLIENTS', () => {
     expect(mcpClient('chatgpt').requiresSignIn).toBe(true)
   })
 
+  it('opens the Gemini page where a custom app is added', () => {
+    expect(mcpClient('gemini').signIn?.openUrl).toBe('https://gemini.google.com/apps')
+  })
+
   it('throws on an unknown id', () => {
     expect(() => mcpClient('nope' as McpClientId)).toThrow('unknown MCP client')
   })

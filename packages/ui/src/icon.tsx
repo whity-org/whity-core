@@ -8,6 +8,8 @@ import { cn } from "./utils"
  * size reads at the same weight (5.2). Decorative unless `label` is given.
  * Direction icons (chevrons, arrows, undo, send, logout, external, lists)
  * flip in right-to-left layouts; `mirror` overrides the icon's own default.
+ * A name outside the set draws the plugin icon: plugins name icons as data, so
+ * the type can't stop a wrong one, and it must not take the page down.
  */
 function Icon({
   name,
@@ -24,7 +26,8 @@ function Icon({
   mirror?: boolean
   className?: string
 }) {
-  const { icon: Glyph, mirror: mirrorsByDefault } = ICONS[name]
+  const { icon: Glyph, mirror: mirrorsByDefault } =
+    ICONS[Object.hasOwn(ICONS, name) ? name : "plugin"]
   const flips = mirror ?? mirrorsByDefault
   return (
     <Glyph

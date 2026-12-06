@@ -46,9 +46,11 @@ final class TemplateSetup
      *
      * @param array<string, mixed> $template
      * @param array<string, mixed>|null $offer the offer as listed (plugin installed and paid), or null
+     * @param bool $bookingPageReady false while the public booking page refuses everyone because
+     *     this Whity has no bot check (WHIT-1298): the booking steps then say so (WHIT-1535)
      * @return array<string, mixed>|null null when the template has no setup and no offer
      */
-    public static function onboarding(array $template, ?array $offer, string $permission): ?array
+    public static function onboarding(array $template, ?array $offer, string $permission, bool $bookingPageReady = true): ?array
     {
         $key = (string) $template['key'];
         $api = '/api/v1/workspace/templates/' . $key . '/setup';
@@ -61,7 +63,10 @@ final class TemplateSetup
                 'id' => $step['id'],
                 'title' => $step['title'],
                 'description' => $step['why'] ?? null,
-                'blocks' => self::blocks((string) $step['kind'], $step, $api, $permission),
+                'blocks' => [
+                    ...(!$bookingPageReady && in_array($step['kind'], ['booking', 'link'], true) ? self::noBotCheckBlocks() : []),
+                    ...self::blocks((string) $step['kind'], $step, $api, $permission),
+                ],
             ];
         }
         if ($offer !== null) {
@@ -488,6 +493,32 @@ final class TemplateSetup
                 ['type' => 'button', 'label' => $step['action'] ?? $t('Open', 'فتح'), 'href' => (string) ($step['href'] ?? '/'), 'variant' => 'primary'],
             ])),
         };
+    }
+
+    /**
+     * WHIT-1535: the booking page refuses every booking until this Whity has a
+     * bot check (WHIT-1286, WHIT-1298), so the booking steps say so plainly
+     * and say where it is set up, instead of leading to a closed page.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function noBotCheckBlocks(): array
+    {
+        return [
+            [
+                'type' => 'alert',
+                'variant' => 'warning',
+                'title' => [
+                    'en' => 'Your booking page won’t take bookings yet',
+                    'ar' => 'صفحة الحجز لن تستقبل حجوزات بعد',
+                ],
+                'body' => [
+                    'en' => 'This Whity needs a bot check first, so robots can’t fill your calendar with fake bookings. Until then, customers see that you aren’t taking bookings online yet. The person who runs this Whity sets it up in Settings › Public forms. You can still save your booking rules now.',
+                    'ar' => 'يحتاج Whity إلى فحص الروبوتات أولاً، حتى لا تملأ الروبوتات تقويمك بحجوزات وهمية. إلى ذلك الحين، يرى الزبائن أنك لا تستقبل الحجوزات عبر الإنترنت بعد. يضبطه الشخص الذي يدير Whity من الإعدادات › النماذج العامة. ويمكنك حفظ قواعد الحجز الآن.',
+                ],
+            ],
+            ['type' => 'button', 'label' => ['en' => 'Bot check settings (for the operator)', 'ar' => 'إعدادات فحص الروبوتات (لمشغّل Whity)'], 'href' => '/admin/settings/public-forms', 'variant' => 'outline'],
+        ];
     }
 
     /**
