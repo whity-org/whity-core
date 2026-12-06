@@ -378,9 +378,13 @@ function ManagePolicy({ booking, timeZone, workspaceName }: { booking: PublicBoo
       ? null
       : {
           due: t('manage.deposit.due', 'The deposit of {amount} isn’t paid yet.', { amount }),
-          paid: t('manage.deposit.paid', 'Deposit paid: {amount}. It counts toward your bill.', { amount }),
+          paid: deposit.held
+            ? t('manage.deposit.reserved', 'Deposit of {amount} reserved, not taken yet. It counts toward your bill when you come.', { amount })
+            : t('manage.deposit.paid', 'Deposit paid: {amount}. It counts toward your bill.', { amount }),
           kept: t('manage.deposit.kept', 'The deposit of {amount} was kept.', { amount }),
-          to_refund: t('manage.deposit.toRefund', '{workspace} will refund your deposit of {amount}.', { workspace: workspaceName, amount }),
+          to_refund: deposit.held
+            ? t('manage.deposit.lettingGo', 'Your deposit of {amount} was only reserved, and is being let go. Nothing was taken.', { amount })
+            : t('manage.deposit.toRefund', '{workspace} will refund your deposit of {amount}.', { workspace: workspaceName, amount }),
           refunded: t('manage.deposit.refunded', 'Your deposit of {amount} was refunded.', { amount }),
           applied: t('manage.deposit.applied', 'Your deposit of {amount} counts toward your bill.', { amount }),
           not_paid: null,

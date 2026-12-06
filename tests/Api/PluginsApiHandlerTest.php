@@ -677,6 +677,44 @@ PHP;
         $this->assertDirectoryDoesNotExist($subDir);
     }
 
+    /**
+     * WHIT-437: app.whity.dev listed the folder WhitySocial and its plugin,
+     * which declares the name Social, as two plugins.
+     */
+    public function testAFolderWhosePluginDeclaresAnotherNameIsListedOnceAndAnswersToItsId(): void
+    {
+        $subDir = $this->tempDir . '/OtherFolder';
+        mkdir($subDir, 0755, true);
+        file_put_contents($subDir . '/Plugin.php', <<<'PHP'
+<?php
+
+namespace OtherFolder;
+
+class Plugin implements \Whity\Sdk\PluginInterface
+{
+    public function getName(): string { return 'Declared'; }
+    public function getVersion(): string { return '1.2.3'; }
+    public function getRoutes(): array { return []; }
+    public function getPermissions(): array { return []; }
+    public function getHooks(): array { return []; }
+    public function getMigrations(): array { return []; }
+}
+PHP);
+        $loader = new PluginLoader($this->tempDir, $this->router);
+        $loader->load();
+        $apiHandler = new PluginsApiHandler($this->tempDir, $loader);
+        $listed = static fn (): array => array_map(
+            static fn (array $p): array => [$p['id'], $p['name'], $p['version'], $p['status'], $p['state'] ?? null],
+            json_decode($apiHandler->list(new Request('GET', '/api/plugins'))->getBody(), true)['data'],
+        );
+
+        $this->assertSame([['OtherFolder', 'Declared', '1.2.3', 'active', 'active']], $listed());
+
+        $response = $apiHandler->disable(new Request('POST', '/api/plugins/OtherFolder/disable'), ['name' => 'OtherFolder']);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame([['OtherFolder', 'Declared', '1.2.3', 'disabled', 'disabled']], $listed());
+    }
+
     private function writeMetadataPlugin(string $class, string $path): void
     {
         $code = <<<PHP

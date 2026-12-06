@@ -304,7 +304,7 @@ export function TierFeatures() {
                   return (
                     <tr key={key} className="border-b last:border-0 align-top">
                       <td className="p-3">
-                        <p className="font-medium">{labelFor(key)}</p>
+                        <p className="font-medium">{featureLabel(key, t)}</p>
                         <p className="text-xs text-muted-foreground">{entry.description}</p>
                       </td>
                       {tiers.map((tier) => (
@@ -441,13 +441,64 @@ function Cell({
 }
 
 /**
- * A readable name from a dotted key.
+ * The plain name of a plan feature, in the reader's language.
  *
- * Deliberately derived rather than translated: the keys include ones plugins
- * invent at runtime, so a fixed lookup would show a raw key for exactly the
- * limits a vertical product sells. The DESCRIPTION beside it is the authored
- * text, and that is where the wording that matters lives.
+ * Core's keys (EntitlementRegistry) each have a written, translated name:
+ * deriving one from the key gave "Mcp Access" and "Sso Tenant Idp" (WHIT-1537).
+ * Keys a plugin invents at runtime can't be listed here, so they still fall
+ * back to a name derived from the key; the description beside it is the
+ * plugin's authored text.
  */
+export function featureLabel(key: string, t: (k: string, d: string) => string): string {
+  switch (key) {
+    case 'storage.custom_backend':
+      return t('tiers.key.storageCustomBackend', 'Own file storage');
+    case 'storage.quota_bytes':
+      return t('tiers.key.storageQuota', 'File storage space');
+    case 'sso.tenant_idp':
+      return t('tiers.key.ssoTenantIdp', 'Own sign-in provider');
+    case 'members.max':
+      return t('tiers.key.membersMax', 'Staff members');
+    case 'ratelimit.rpm':
+      return t('tiers.key.ratelimitRpm', 'Requests a minute');
+    case 'devices.max':
+      return t('tiers.key.devicesMax', 'Devices');
+    case 'documents.render.per_day':
+      return t('tiers.key.renderPerDay', 'Documents made a day');
+    case 'documents.render.per_month':
+      return t('tiers.key.renderPerMonth', 'Documents made a month');
+    case 'documents.form_printouts':
+      return t('tiers.key.formPrintouts', 'Custom form printouts');
+    case 'mcp.access':
+      return t('tiers.key.mcpAccess', 'AI agents and assistants');
+    case 'customers.per_month':
+      return t('tiers.key.customersPerMonth', 'Customers a month');
+    case 'brand.custom_domain':
+      return t('tiers.key.brandCustomDomain', 'Own web address');
+    case 'brand.remove_badge':
+      return t('tiers.key.brandRemoveBadge', 'No “Built on Whity” badge');
+    case 'brand.own_email_sender':
+      return t('tiers.key.brandOwnEmailSender', 'Email from own address');
+    case 'brand.own_app':
+      return t('tiers.key.brandOwnApp', 'Own app in the app stores');
+    case 'agents.runs.per_month':
+      return t('tiers.key.agentRunsPerMonth', 'Agent runs a month');
+    case 'messages.outbound.per_month':
+      return t('tiers.key.messagesPerMonth', 'Messages to customers a month');
+    case 'inventory.items.max':
+      return t('tiers.key.inventoryItemsMax', 'Inventory items');
+    case 'invoices.per_month':
+      return t('tiers.key.invoicesPerMonth', 'Invoices a month');
+    case 'api.calls.per_month':
+      return t('tiers.key.apiCallsPerMonth', 'API calls a month');
+    case 'feed.rows.per_day':
+      return t('tiers.key.feedRowsPerDay', 'Data feed rows a day');
+    default:
+      return labelFor(key);
+  }
+}
+
+/** A readable name derived from a dotted key, for keys a plugin adds. */
 function labelFor(key: string): string {
   const last = key.split('.').slice(-2).join(' ');
 

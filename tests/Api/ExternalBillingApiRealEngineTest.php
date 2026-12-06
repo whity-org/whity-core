@@ -748,6 +748,46 @@ final class ExternalBillingApiRealEngineTest extends TestCase
         );
     }
 
+    /**
+     * WHIT-1537: the Billing page asks for the state on every visit. On a
+     * deployment that sells nothing that is an ordinary question with an
+     * ordinary answer, not a 404, and it still reads and writes nothing.
+     */
+    public function testAnUnconfiguredDeploymentAnswersTheStateReadPlainly(): void
+    {
+        $this->deliver('evt_a', 'active', true);
+
+        $unconfigured = new ExternalBillingApiHandler(
+            new \Whity\Core\Billing\External\NullBillingPortal(),
+            new AccessRecorder($this->subscriptions, new PlanRepository($this->pdo), new NullLogger()),
+            new EventLedger($this->store),
+            new WebhookVerifier(self::SECRET, 300, fn (): int => $this->now),
+            new SettingsService(
+                new GlobalSettingsRepository($this->pdo),
+                new TenantSettingsRepository($this->pdo),
+            ),
+            new RoleChecker(
+                Database::withFactory(fn (): PDO => $this->pdo),
+                new PermissionRegistry()
+            ),
+            $this->pdo,
+            'https://app.example.test',
+            new NullLogger(),
+        );
+
+        $response = $unconfigured->returnFrom($this->asTenant('GET', '/api/v1/billing/return'));
+
+        self::assertSame(200, $response->getStatusCode());
+        $data = $this->json($response);
+        self::assertFalse($data['sells_subscriptions']);
+        self::assertFalse($data['has_access']);
+        self::assertSame(
+            SubscriptionService::STATUS_ACTIVE,
+            $this->statusOf(self::TENANT),
+            'reading the state must not touch the recorded subscription'
+        );
+    }
+
     /** An outage at the billing service is a 503, not a 500 and not a silent grant. */
     public function testAnUnreachableBillingServiceIsReportedAsTemporary(): void
     {

@@ -324,6 +324,15 @@ receive(tenantId, rawBody, headers): GatewayEvent[]  // signed webhooks, verifie
 
 **CliQ** is a push payment: the customer sends money to an alias from their bank app. The adapter shows the alias and a reference and keeps the intent at `requires_action` until the bank's notification or a person confirms it against the statement. It has no holds and no refunds through the rail; refunds are a manual bank transfer recorded on the intent.
 
+**Built in WHIT-1518 (MK5).** What the points above left open, and where the build differs:
+
+- The screens call it **Takings** (Arabic **المقبوضات**), a tab in Money, because Payments there is what people record by hand. Ways to pay are in Money settings.
+- The workspace chooses one gateway for booking deposits, taken when they book or reserved until the visit. With none chosen, `PluginBookingPaymentInterface` works as it did. It does **not** call the new interface underneath: that plugin already took the money its own way, so its deposits have no intent. Whity Pay gives a gateway as well, and a workspace moves by choosing it.
+- A deposit's hold is captured when they came, missed it or cancelled late, and voided when it is cancelled in time. A refund of money that was taken still needs a person's press (AP.26).
+- A payment of another amount or currency, or one that came too late, is never counted toward what it was for; a person decides.
+- A repeated refund keeps its key. An unanswered one is asked again for 20 hours, then a person says what happened.
+- `platform_id` is there and empty until the platform layer (MK1). Captured payments don't make `acc_payments` yet (section 15.2), and plugins can't ask for a payment through the SDK yet.
+
 ### 7.2 Capture later
 
 For "pay after the job": the intent is created with `capture: later`, and the gateway authorises. The order or field job's state machine captures on `completed` (or on the customer's confirmation, when the rule `payments.capture_on` says so), and voids on `cancelled`. A job that runs past the gateway's hold window (often 7 days for cards) is captured as agreed or re-authorised; core warns a day before. Gateways without holds (CliQ, cash) cannot be chosen for capture-later orders; checkout hides them.
@@ -590,7 +599,7 @@ In the needs file's order. Sizes are rough: **S** about a week, **M** two to thr
 | **MK2** | One customer: `platform_customers`, consents, My orders across vendors (bookings and invoices first), export | A customer of several workspaces sees everything in one place | M | MK1 | 1 |
 | **MK3** | State machine service; catalogue, opening hours, promotions engine | A single shop publishes a menu with add-ons and hours, with coupons | L | – | 2 |
 | **MK4** | Cart, checkout and orders (single vendor first, then several) | Example Bakery takes orders for pickup | L | MK3, MK5 | 2 |
-| **MK5** | Payment gateway interface, intents, capture later, cash; Whity Pay as the first gateway; booking deposits on intents | Any workspace takes card or cash; a booking deposit can be a hold | M | – | 1 |
+| **MK5** (built, WHIT-1518) | Payment gateway interface, intents, capture later, cash; Whity Pay as the first gateway; booking deposits on intents | Any workspace takes card or cash; a booking deposit can be a hold | M | – | 1 |
 | **MK6** | Jordanian card gateway and CliQ adapters | Local payments (paid plugins) | M each | MK5, Q2 | 0 |
 | **MK7** | Platform ledger, commission rules, statements, payout runs, commission invoices | The money path of a marketplace | L | MK1, MK4, MK5 | 2 |
 | **MK8** | Places: addresses, map provider (straight line, OSM), zones and fees | Delivery fees and areas for one shop | M | – | 1 |
