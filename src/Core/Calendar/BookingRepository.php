@@ -175,6 +175,34 @@ final class BookingRepository
     }
 
     /**
+     * A booking's service and room names, as the lists carry them (WHIT-1536):
+     * a single booking answered after a desk step or a Didn't come mark must
+     * read the same as the list it replaces, or the desk loses the service.
+     *
+     * @return array{service_name: array<string, string>, room_name: ?array<string, string>}|null
+     */
+    public function namesOf(int $tenantId, int $id): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT s.name AS service_name, r.name AS room_name
+               FROM calendar_bookings b
+               JOIN calendar_services s ON s.id = b.service_id AND s.tenant_id = b.tenant_id
+               LEFT JOIN calendar_resources r ON r.id = b.room_id AND r.tenant_id = b.tenant_id
+              WHERE b.tenant_id = :tenant_id AND b.id = :id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return [
+            'service_name' => LocalizedText::decode((string) $row['service_name'], languages: LocalizedText::BILINGUAL),
+            'room_name' => isset($row['room_name']) ? LocalizedText::decode((string) $row['room_name'], languages: LocalizedText::BILINGUAL) : null,
+        ];
+    }
+
+    /**
      * Store the services of a booking of several (WHIT-1173), in order.
      *
      * @param list<array{service_id: int, profile_id: int, room_id: ?int, starts_at: DateTimeImmutable, ends_at: DateTimeImmutable, block: Interval, price_minor: ?int}> $items

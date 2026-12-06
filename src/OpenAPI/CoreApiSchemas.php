@@ -844,6 +844,17 @@ final class CoreApiSchemas
                     404 => self::errorResponse('User, tenant or role not found'),
                 ] + self::authErrors(),
             ]),
+            self::adminRoute('POST', '/api/users/{id:\d+}/make-staff', [
+                'summary' => 'Make a customer staff, with the role given',
+                'tags' => ['users'],
+                'request' => 'UserMakeStaffRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The person, now staff', 'UserResponse'),
+                    400 => self::errorResponse('No role given'),
+                    404 => self::errorResponse('User or role not found'),
+                    409 => self::errorResponse('Already staff here, or no staff seat left'),
+                ] + self::authErrors(),
+            ]),
             self::adminRoute('DELETE', '/api/users/{id:\d+}/memberships/{membershipId:\d+}', [
                 'summary' => 'Revoke one of a user\'s additional roles',
                 'tags' => ['users'],
@@ -4577,6 +4588,13 @@ final class CoreApiSchemas
                                                     . 'document-verification page, which has its own '
                                                     . 'disclosure control, `documents.qr_public_detail`.',
                                             ],
+                                            'timeZone' => [
+                                                'type' => 'string',
+                                                'nullable' => true,
+                                                'description' =>
+                                                    'The IANA time zone of the workspace (`timezone`), which every '
+                                                    . 'time on a screen is shown in; null when unknown.',
+                                            ],
                                         ],
                                         'required' => ['hideDates'],
                                     ],
@@ -4799,6 +4817,10 @@ final class CoreApiSchemas
                 'requiredDirectly' => self::bool(),
             ], ['enabled', 'required', 'requiredDirectly']),
             'status' => self::str(),
+            // Staff (`member`) or somebody who joined through the join link
+            // (`customer`, WHIT-915). POST /api/users/{id}/make-staff turns one
+            // into the other.
+            'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
             'accountStatus' => ['type' => 'string', 'enum' => ['active', 'inactive']],
             // #917: which authority holds this account's credentials.
             // 'local' = a password this platform stores; 'idp' = an external
@@ -4998,6 +5020,8 @@ final class CoreApiSchemas
             'tenant_name' => self::str(),
             'tenant_name_language' => self::str(),
             'tenant_names' => self::localizedText(),
+            // WHIT-1534: the workspace's @handle; null when it has none.
+            'tenant_slug' => self::str(true),
             // The primary role; `roles` names every role held in the workspace.
             'role' => self::str(),
             'roles' => ['type' => 'array', 'items' => ['type' => 'string']],
@@ -5382,6 +5406,7 @@ final class CoreApiSchemas
                 // WHIT-1246: a new email is added unconfirmed and sent a link;
                 // user.email stays the main address until it is confirmed.
                 'pending_email' => self::str(true) + ['description' => 'The new address waiting for its confirmation link, or null.'],
+                'two_factor_enrollment_deadline' => self::int(true) + ['description' => 'GET only: while the grace period of a two-step rule runs and no authenticator is set up, when it starts being enforced (Unix time); otherwise null.'],
             ] + $tokenPair, ['user']),
 
             // GET and PUT /api/me/phone (WHIT-1181)
@@ -5545,6 +5570,13 @@ final class CoreApiSchemas
             'SsoProviderListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('SsoProvider')],
                 'password_sign_in' => self::bool(),
+                // What "New here?" on the sign-in page points to: workspace
+                // sign-up when the operator opened it, else the one
+                // workspace's join link when exactly one takes sign-ups.
+                'sign_up' => self::object([
+                    'workspace' => self::bool(),
+                    'join_slug' => self::str(true),
+                ], ['workspace', 'join_slug']),
             ], ['data', 'password_sign_in']),
             // WHIT-994: GET /api/auth/sso/workspace. `suggested_name` only with
             // state=create, `workspaces` only with state=waiting.
@@ -9788,6 +9820,10 @@ final class CoreApiSchemas
             'User' => $user,
             'UserListResponse' => self::paginatedListEnvelope('User'),
             'UserResponse' => self::dataEnvelope(SchemaBuilder::ref('User')),
+            'UserMakeStaffRequest' => self::object([
+                'role_id' => self::int() + ['description' => 'The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not.'],
+                'role' => self::str() + ['description' => 'The staff role by name, instead of role_id.'],
+            ], []),
             'UsersBulkTarget' => self::object([
                 'profile_id' => self::int(),
                 'tenant_id' => self::int() + ['description' => 'Which workspace. Required for a system-tenant caller, since one person can be in several; anyone else\'s targets are in their own workspace.'],
@@ -10725,6 +10761,8 @@ final class CoreApiSchemas
                 'form_id' => self::int(true) + ['description' => 'Given only when sign-in is required: the form to fill in once signed in.'],
                 // WHIT-932: false when the workspace's plan removes the credit.
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
+                // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
+                'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
                 // WHIT-1443 (AP.20): from the customer's own booking link only.
                 'intake' => ['type' => 'object', 'nullable' => true, 'description' => 'With `?intake=` from a booking\'s form link: what the customer gave when they booked, to fill in. Left out otherwise.', 'properties' => [
                     'name' => self::str(),
@@ -11497,6 +11535,7 @@ final class CoreApiSchemas
                     ],
                     'required' => ['light', 'dark'],
                 ],
+                'built_on_whity' => self::bool() + ['description' => 'False when the plan of the workspace removes "Built on Whity" (brand.remove_badge).'],
             ], ['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme']),
             'PublicBookingRequest' => self::object([
                 'service_id' => self::int() + ['description' => 'The service. Leave out when sending `services`.'],
@@ -13345,6 +13384,14 @@ final class CoreApiSchemas
                     'description' => 'A link at the top of the sidebar back to the product Whity runs beside (navigation.back_to_product_url and _label, else WHITY_BACK_TO_PRODUCT_URL and _LABEL), or null for none.',
                     'properties' => ['url' => self::str(), 'label' => self::str()],
                     'required' => ['url', 'label'],
+                ],
+                // The operator's credit beside "Built on Whity".
+                'credit' => [
+                    'type' => 'object',
+                    'nullable' => true,
+                    'description' => 'The operator credit shown beside "Built on Whity" on public pages, such as "Enabled by Example Partner" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text.',
+                    'properties' => ['label' => self::str(), 'url' => self::str(true)],
+                    'required' => ['label', 'url'],
                 ],
             ], ['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable']),
             // GET /api/branding — the standard data envelope around Branding.

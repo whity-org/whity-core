@@ -217,6 +217,7 @@ final class QueueWorkCommand implements CliCommand
                 $workerSettings,
                 entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo))
             ));
+            $workerSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             // WHIT-1072: a final document this worker's retry makes (FinaliseRouteJob)
             // announces document.finalised here, so the form-decision email goes from
             // here too. The shared store keeps it to one email per route and decision,

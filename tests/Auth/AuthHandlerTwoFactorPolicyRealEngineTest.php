@@ -91,6 +91,39 @@ final class AuthHandlerTwoFactorPolicyRealEngineTest extends TestCase
         $this->assertSame(1, (int) $row['tenant_id']);
     }
 
+    /**
+     * The app shows the reminder on every page, not only right after sign-in,
+     * so GET /api/me carries the same deadline (and does not audit it again).
+     */
+    public function testMeCarriesTheGracePeriodDeadlineWithoutAuditingAgain(): void
+    {
+        $profileId = $this->seedProfile('carol@example.com', 1, null);
+        $this->insertPolicy(1, 'tenant', null, 30);
+        $access = $this->mintToken($profileId, 1, 'carol@example.com', 'access', 900);
+
+        $response = $this->authHandler->handleMe(new Request('GET', '/api/me', ['Authorization' => 'Bearer ' . $access], ''));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+        $body = json_decode($response->getBody(), true);
+        $this->assertIsInt($body['two_factor_enrollment_deadline'] ?? null);
+        $this->assertGreaterThan(time(), $body['two_factor_enrollment_deadline']);
+        $this->assertNull($this->fetchLastAuditRow('auth.two_factor_policy.enrollment_required'));
+    }
+
+    public function testMeHasNoDeadlineWithoutAPolicyOrOnceEnrolled(): void
+    {
+        $plain = $this->seedProfile('dave@example.com', 1, null);
+        $enrolled = $this->seedProfile('erin@example.com', 2, null, true);
+        $this->insertPolicy(2, 'tenant', null, 30);
+
+        foreach ([[$plain, 1, 'dave@example.com'], [$enrolled, 2, 'erin@example.com']] as [$id, $tenant, $email]) {
+            $access = $this->mintToken($id, $tenant, $email, 'access', 900);
+            $response = $this->authHandler->handleMe(new Request('GET', '/api/me', ['Authorization' => 'Bearer ' . $access], ''));
+            $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+            $this->assertNull(json_decode($response->getBody(), true)['two_factor_enrollment_deadline']);
+        }
+    }
+
     public function testLoginRefusedPastDeadlineReturnsEnrollmentGate(): void
     {
         $profileId = $this->seedProfile('carol@example.com', 1, null);

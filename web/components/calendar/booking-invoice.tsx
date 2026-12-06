@@ -10,6 +10,7 @@
  * Pressing it again finds the same invoice; nothing is made twice.
  */
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
@@ -99,12 +100,22 @@ export function InvoiceSection({ booking, canInvoice }: { booking: CalendarBooki
           ? t('invoice.hint', 'A draft invoice for this booking’s services at its prices. A deposit they paid counts as paid on it.')
           : t('invoice.madeHint', 'It stays a draft until someone issues it. A deposit they paid counts as paid on it once it’s issued.')}
       </p>
-      {/* Again only when a deposit they paid may not be on it yet; pressing twice changes nothing. */}
-      {canInvoice && (invoice === null || booking.deposit?.state === 'applied') && (
-        <Button variant="outline" size="sm" loading={busy} onClick={() => void make()} data-testid="booking-make-invoice">
-          {invoice === null ? t('invoice.make', 'Make invoice') : t('invoice.update', 'Count the deposit on the invoice')}
-        </Button>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {/* WHIT-1536: the invoice it made is one press away, draft or not. */}
+        {invoice !== null && invoice.id > 0 && (
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/money/invoices/${invoice.id}`} data-testid="booking-open-invoice">
+              {t('invoice.open', 'Open invoice')}
+            </Link>
+          </Button>
+        )}
+        {/* Again only when a deposit they paid may not be on it yet; pressing twice changes nothing. */}
+        {canInvoice && (invoice === null || booking.deposit?.state === 'applied') && (
+          <Button variant="outline" size="sm" loading={busy} onClick={() => void make()} data-testid="booking-make-invoice">
+            {invoice === null ? t('invoice.make', 'Make invoice') : t('invoice.update', 'Count the deposit on the invoice')}
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

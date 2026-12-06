@@ -567,7 +567,16 @@ final class SsoAuthHandler
             // A fresh sign-in: the provider asks again even when it remembers
             // the person, and reports when they signed in.
             // Linking asks too, so the person picks the account they mean.
-            $reauth !== null ? ['prompt' => 'login', 'max_age' => '0'] : ($linkProfileId !== null ? ['prompt' => 'login'] : []),
+            $reauth !== null ? ['prompt' => 'login', 'max_age' => '0'] : ($linkProfileId !== null ? ['prompt' => 'login'] : (
+                // WHIT-1546: trying again after a form or sign-up page refused
+                // the account (its address is not on the workspace's list)
+                // asks the provider which account to use. Without it the
+                // provider signs the same account straight back in, and the
+                // person sees the same refusal with no way to pick another.
+                ($form !== null || $joinTenantId !== null) && $this->query('choose') === '1'
+                    ? ['prompt' => 'select_account']
+                    : []
+            )),
         );
 
         return new Response(302, '', ['Location' => $authorizeUrl]);
@@ -1120,6 +1129,14 @@ final class SsoAuthHandler
         return $this->fail($reason);
     }
 
+    private ?\Whity\Core\Signup\SignInSignUpHint $signUpHint = null;
+
+    /** What the sign-in page offers a newcomer; without it the page keeps "Create a workspace". */
+    public function useSignUpHint(\Whity\Core\Signup\SignInSignUpHint $hint): void
+    {
+        $this->signUpHint = $hint;
+    }
+
     /**
      * PUBLIC: the ENABLED SSO providers for the current tenant, for the login
      * screen to render "Sign in with …" buttons. Resolves the tenant by host (as
@@ -1131,8 +1148,11 @@ final class SsoAuthHandler
     {
         // WHIT-1168: whether the page may still offer email and password.
         $passwordSignIn = \Whity\Core\Identity\PasswordSignIn::allowed($this->settings);
+        // What "New here?" may point to: workspace sign-up only when it is
+        // open, or the one workspace's join link.
+        $signUp = $this->signUpHint?->forSignInPage() ?? ['workspace' => true, 'join_slug' => null];
         if (!$this->ssoEnabled()) {
-            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn]);
+            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
         }
 
         $tenantId = $this->resolveTenantId($request);
@@ -1146,7 +1166,7 @@ final class SsoAuthHandler
             }
         }
 
-        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn]);
+        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
