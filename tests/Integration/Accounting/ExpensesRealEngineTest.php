@@ -98,7 +98,7 @@ final class ExpensesRealEngineTest extends TestCase
             'date' => '2026-11-20',
             'notes' => 'Visit to the flour mill',
             'lines' => [
-                ['description' => 'Taxi', 'amount' => '5.800', 'account_code' => '6600'],
+                ['description' => 'Taxi', 'amount' => '5.800', 'tax_category' => 'standard', 'account_code' => '6600'],
                 ['description' => 'Parking', 'amount' => '2', 'tax_category' => 'exempt', 'account_code' => '6600'],
             ],
         ]);
@@ -184,6 +184,32 @@ final class ExpensesRealEngineTest extends TestCase
         self::assertSame(0, $this->scalar('SELECT COUNT(*) FROM acc_entries'), 'nothing in the books until approved');
     }
 
+    /**
+     * WHIT-1537: a line that names no tax has none, through the API as on the
+     * screen, so an agent's claim is never split 16% without being asked.
+     */
+    public function testALineThatNamesNoTaxHasNone(): void
+    {
+        $claim = $this->expenses->claim(1, self::EMAD, [
+            'date' => '2026-11-20',
+            'lines' => [['description' => 'Taxi', 'amount' => '7.500', 'account_code' => '6600']],
+        ]);
+        self::assertSame(7500, $claim['total_minor']);
+        self::assertSame(0, $claim['tax_minor']);
+        self::assertSame(7500, $this->balance('6600'));
+        self::assertSame(0, $this->balance('1400'));
+
+        // With every no-tax purchase code archived, it asks rather than guess.
+        $this->pdo->exec("UPDATE acc_tax_codes SET archived_at = CURRENT_TIMESTAMP WHERE tenant_id = 1 AND direction = 'input' AND rate_bp = 0");
+        try {
+            $this->expenses->claim(1, self::EMAD, ['lines' => [['description' => 'Bus', 'amount' => '1']]]);
+            self::fail('no silent 16%');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(422, $e->status);
+            self::assertSame('lines[0].tax_code', $e->extra['field'] ?? null);
+        }
+    }
+
     public function testPettyCashSpendsPostAndPayAtOnce(): void
     {
         $this->books->ensure(1);
@@ -192,7 +218,7 @@ final class ExpensesRealEngineTest extends TestCase
         $this->payments->transfer(1, self::EMAD, ['from_account_id' => $bank, 'to_account_id' => $pettyCash, 'amount' => '50']);
         self::assertSame(50000, $this->expenses->pettyCash(1, $this->today)['balance_minor']);
 
-        $spent = $this->expenses->spend(1, self::EMAD, ['notes' => 'Cleaning supplies', 'lines' => [['description' => 'Soap', 'amount' => '11.600', 'account_code' => '6900']]]);
+        $spent = $this->expenses->spend(1, self::EMAD, ['notes' => 'Cleaning supplies', 'lines' => [['description' => 'Soap', 'amount' => '11.600', 'tax_category' => 'standard', 'account_code' => '6900']]]);
         self::assertSame('paid', $spent['bill']['status']);
         self::assertSame('Cash purchases', $spent['bill']['contact_name']);
         self::assertSame(11600, $spent['payment']['amount_minor']);
