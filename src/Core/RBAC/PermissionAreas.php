@@ -63,6 +63,7 @@ final class PermissionAreas
         'leads' => ['leads', 'Leads', self::GROUP_WORKSPACE],
         'catalogue' => ['catalogue', 'Menu and opening hours', self::GROUP_WORKSPACE],
         'promotions' => ['promotions', 'Coupons and offers', self::GROUP_WORKSPACE],
+        'loyalty' => ['loyalty', 'Loyalty', self::GROUP_WORKSPACE],
         'time' => ['time', 'Time log', self::GROUP_PEOPLE],
         'proposals' => ['proposals', 'Proposals', self::GROUP_WORKSPACE],
         'accounting' => ['accounting', 'Accounting', self::GROUP_WORKSPACE],

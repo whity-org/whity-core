@@ -266,6 +266,26 @@ final class ContactsRealEngineTest extends TestCase
         $this->imports->undo(1, $import['id']);
     }
 
+    public function testAnImportWhoseContactCollectsStampsCannotBeUndone(): void
+    {
+        $import = $this->imports->upload(1, 11, 'one.csv', "Name\nExample Bakery\n");
+        $this->imports->check(1, $import['id'], ['mapping' => ['0' => 'name']]);
+        $this->imports->run(1, $import['id'], 11);
+        $found = $this->pdo->query("SELECT id FROM contacts WHERE tenant_id = 1 AND name = 'Example Bakery'");
+        self::assertNotFalse($found);
+        $db = new \Whity\Core\Inventory\InventoryDb($this->pdo);
+        $programs = new \Whity\Core\Loyalty\LoyaltyPrograms($db);
+        $card = $programs->create(1, ['kind' => 'stamps', 'name' => 'Coffee card', 'status' => 'live'], null)['id'];
+        (new \Whity\Core\Loyalty\LoyaltyAccounts($db, $programs))->join(1, $card, (int) $found->fetchColumn());
+
+        try {
+            $this->imports->undo(1, $import['id']);
+            self::fail('an import whose contact collects stamps was undone');
+        } catch (ContactRejectedException $e) {
+            self::assertSame([409, 'in_loyalty'], [$e->status, $e->extra['code'] ?? null]);
+        }
+    }
+
     public function testAnImportWhoseContactIsInTheBooksCannotBeUndone(): void
     {
         $import = $this->imports->upload(1, 11, 'one.csv', "Name\nExample Bakery\n");

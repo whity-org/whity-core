@@ -28,6 +28,8 @@ use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
+use Whity\Core\Loyalty\LoyaltyAccounts;
+use Whity\Core\Loyalty\LoyaltyPrograms;
 use Whity\Core\Messaging\CoreMessaging;
 use Whity\Core\Messaging\MessageChannelRegistry;
 use Whity\Core\Proposals\Catalog;
@@ -442,7 +444,71 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame('session-1', $claims['session_jti']);
     }
 
+    public function testLoyaltyShowsTheirOwnStampsAndNoStaffNotes(): void
+    {
+        [$card, $accounts] = $this->coffeeCard();
+        $accounts->earn(1, ['program_id' => $card, 'contact_id' => 61, 'points' => 9, 'note' => 'Regular, be nice'], 11);
+        $accounts->earn(1, ['program_id' => $card, 'contact_id' => 62, 'points' => 2], 11);
+
+        $this->as(31);
+        $tabs = array_column($this->call('area', 'example-bakery')['body']['data']['tabs'], 'count', 'id');
+        self::assertSame(1, $tabs['loyalty'], 'one reward is ready');
+        $page = $this->call('loyalty', 'example-bakery');
+        $mine = $page['body']['data']['programs'];
+        self::assertSame([1, 9, true, 'earn'], [count($mine), $mine[0]['account']['balance'], $mine[0]['rewards'][0]['ready'], $mine[0]['account']['entries'][0]['kind']]);
+        self::assertSame([], array_diff(array_keys($mine[0]['account']['entries'][0]), ['id', 'kind', 'points', 'reward_names', 'reversed', 'at']));
+        foreach (['be nice', 'Amro', 'contact'] as $hidden) {
+            self::assertStringNotContainsString($hidden, (string) json_encode($page['body']));
+        }
+
+        $this->as(32);
+        $this->call('area', 'example-bakery'); // links the contact with their confirmed address
+        self::assertSame(2, $this->call('loyalty', 'example-bakery')['body']['data']['programs'][0]['account']['balance']);
+        // Emad is a customer of Other Bakery only, which has no programme.
+        $this->as(41);
+        self::assertSame(404, $this->call('loyalty', 'example-bakery')['status']);
+        self::assertSame(404, $this->call('joinLoyalty', 'example-bakery', ['id' => (string) $card], 'POST', [])['status']);
+        self::assertSame([], $this->call('loyalty', 'other-bakery')['body']['data']['programs']);
+        self::assertSame(404, $this->call('joinLoyalty', 'other-bakery', ['id' => (string) $card], 'POST', [])['status']);
+        self::assertNotContains('loyalty', array_column($this->call('area', 'other-bakery')['body']['data']['tabs'], 'id'));
+    }
+
+    public function testACustomerJoinsALiveProgrammeOnce(): void
+    {
+        [$card, , $programs] = $this->coffeeCard();
+        $join = fn (): array => $this->call('joinLoyalty', 'example-bakery', ['id' => (string) $card], 'POST', []);
+
+        $this->as(31);
+        self::assertNull($this->call('loyalty', 'example-bakery')['body']['data']['programs'][0]['account']);
+        $code = $join()['body']['data']['programs'][0]['account']['code'];
+        self::assertSame($code, $join()['body']['data']['programs'][0]['account']['code']);
+
+        // Awss never confirmed the address on the contact, so it isn't given to them: they get their own.
+        $this->as(51);
+        self::assertSame(200, $join()['status']);
+        self::assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM loy_accounts WHERE contact_id = 63'));
+        self::assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM loy_accounts a JOIN contacts c ON c.id = a.contact_id WHERE c.profile_id = 51'));
+
+        // Paused: those who collect still see it, and nobody joins.
+        $programs->update(1, $card, ['status' => 'paused']);
+        self::assertCount(1, $this->call('loyalty', 'example-bakery')['body']['data']['programs']);
+        $this->as(32);
+        self::assertSame([], $this->call('loyalty', 'example-bakery')['body']['data']['programs']);
+        self::assertSame(409, $join()['status']);
+    }
+
     // ---- Helpers ----
+
+    /** @return array{0: int, 1: LoyaltyAccounts, 2: LoyaltyPrograms} Example Bakery's card: the tenth coffee is free */
+    private function coffeeCard(): array
+    {
+        $db = new InventoryDb($this->pdo);
+        $programs = new LoyaltyPrograms($db);
+        $card = $programs->create(1, ['kind' => 'stamps', 'name' => 'Coffee card', 'status' => 'live'], null)['id'];
+        $programs->addReward(1, $card, ['name' => 'A free coffee', 'cost' => 9]);
+
+        return [$card, new LoyaltyAccounts($db, $programs), $programs];
+    }
 
     private function scalar(string $sql): mixed
     {
@@ -536,6 +602,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             static fn (int $profileId, string $permission, int $tenantId): bool => $profileId === 31 && $tenantId === 1 && $permission === 'courses_course:read',
             new \Whity\Auth\JwtParser('customer-area-test-secret-at-least-32-bytes-long'),
             new ProposalAnswers(ProposalsFactory::reader($pdo, $this->settings), $db, 'customer-area-test'),
+            new LoyaltyAccounts($db, new LoyaltyPrograms($db), null, $clock),
             fn (int $profileId): string => (string) ($this->scalar("SELECT language_code FROM profiles WHERE id = {$profileId}") ?: 'en'),
             function (int $tenantId, int $invoiceId, string $lang): array {
                 $this->pdfAsked[] = [$tenantId, $invoiceId, $lang];

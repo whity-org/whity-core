@@ -176,12 +176,12 @@ class PermissionRegistryTest extends TestCase
      */
     public function testRegisterSurfacesPermissionAcrossAllViews(): void
     {
-        // A plugin's own slug: invoices:read became a core permission (WHIT-1318 A2a).
-        $this->registry->register('billing', ['loyalty:read']);
+        // A plugin's own slug: invoices:read became a core permission (WHIT-1318 A2a), loyalty:read too (WHIT-1522).
+        $this->registry->register('billing', ['billing_notes:read']);
 
-        $this->assertTrue($this->registry->exists('loyalty:read'));
-        $this->assertSame(['loyalty:read'], $this->registry->getBySource('billing'));
-        $this->assertSame('billing', $this->registry->getAll()['loyalty:read']);
+        $this->assertTrue($this->registry->exists('billing_notes:read'));
+        $this->assertSame(['billing_notes:read'], $this->registry->getBySource('billing'));
+        $this->assertSame('billing', $this->registry->getAll()['billing_notes:read']);
     }
 
     /**

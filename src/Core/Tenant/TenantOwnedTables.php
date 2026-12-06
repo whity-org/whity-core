@@ -728,6 +728,14 @@ final class TenantOwnedTables
         'crm_deal_moves' => '374_create_crm_pipeline.php',
         'crm_activities' => '376_create_crm_activities.php',
         'crm_leads' => '378_create_crm_leads.php',
+        // Loyalty (WHIT-1522, design section 45 §11). ONE unpredicated read, with an
+        // explicit `@tenant-guard-ignore`: LoyaltyAccounts::due() lists, for the
+        // hourly job, the accounts with something past its last day in any
+        // workspace; what it then writes binds each one's own.
+        'loy_programs' => '412_create_loyalty.php',
+        'loy_rewards' => '412_create_loyalty.php',
+        'loy_accounts' => '412_create_loyalty.php',
+        'loy_entries' => '412_create_loyalty.php',
         // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
         'time_codes' => '381_create_time_log.php',
         'time_entries' => '381_create_time_log.php',

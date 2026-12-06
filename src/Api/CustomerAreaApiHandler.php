@@ -13,9 +13,12 @@ use Whity\Core\Branding\TenantHostRepository;
 use Whity\Core\Calendar\BookingService;
 use Whity\Core\Calendar\CalendarRejectedException;
 use Whity\Core\Calendar\Interval;
+use Whity\Core\Contacts\CustomerContacts;
 use Whity\Core\CustomerArea\CustomerRecords;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Loyalty\LoyaltyAccounts;
+use Whity\Core\Loyalty\LoyaltyRejectedException;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
@@ -98,6 +101,7 @@ final class CustomerAreaApiHandler
         private readonly ?\Closure $hasPermission = null,
         private readonly ?\Whity\Auth\JwtParser $jwt = null,
         private readonly ?ProposalAnswers $proposals = null,
+        private readonly ?LoyaltyAccounts $loyalty = null,
         /** @var (\Closure(int): string)|null the language a profile reads, `en` when absent (WHIT-1526) */
         private readonly ?\Closure $languageOf = null,
         /** @var (\Closure(int, int, string): (array{bytes: string, content_type: string, number: string}|null))|null workspace, invoice, language => its PDF (WHIT-1542) */
@@ -587,6 +591,88 @@ final class CustomerAreaApiHandler
         });
     }
 
+    // ---- Loyalty (WHIT-1522, section 45 §11) ----
+
+    /**
+     * The programmes the customer collects in or can join, with their rewards.
+     *
+     * @param array<string, string> $params
+     */
+    public function loyalty(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, fn (array $ws, array $me): Response => $this->loyaltyPage($ws['id'], $me['profile_id']));
+    }
+
+    /**
+     * Start collecting. What they collect is added by the workspace.
+     *
+     * @param array<string, string> $params
+     */
+    public function joinLoyalty(Request $request, array $params): Response
+    {
+        return $this->write($request, $params, function (array $ws, array $me) use ($params): Response {
+            if ($this->loyalty === null) {
+                return Response::error(self::NOT_FOUND, 404);
+            }
+            foreach ($this->loyaltyCards($ws['id'], $me['profile_id']) as $card) {
+                if ($card['program']['id'] === self::id($params) && $card['account'] !== null) {
+                    return $this->loyaltyPage($ws['id'], $me['profile_id']);
+                }
+            }
+            $this->loyalty->join($ws['id'], self::id($params), $this->ownContact($ws['id'], $me));
+
+            return $this->loyaltyPage($ws['id'], $me['profile_id']);
+        });
+    }
+
+    private function loyaltyPage(int $tenantId, int $profileId): Response
+    {
+        return Response::json(['data' => ['programs' => array_map(function (array $card) use ($tenantId): array {
+            ['program' => $program, 'account' => $account] = $card;
+
+            return [
+                'id' => $program['id'], 'kind' => $program['kind'], 'names' => $program['names'], 'descriptions' => $program['descriptions'],
+                'status' => $program['status'], 'earn' => $program['earn'], 'tiers' => $program['tiers'], 'expire_days' => $program['expire_days'],
+                'account' => $account === null ? null : array_intersect_key($account, array_flip(['code', 'balance', 'lifetime', 'tier', 'next_tier', 'expires_next'])) + [
+                    // What happened, without who did it and the notes staff wrote.
+                    'entries' => array_map(
+                        static fn (array $e): array => array_intersect_key($e, array_flip(['id', 'kind', 'points', 'reward_names', 'reversed', 'at'])),
+                        $this->loyalty?->entries($tenantId, $account['id'])['entries'] ?? []
+                    ),
+                ],
+                'rewards' => array_map(static fn (array $r): array => ['id' => $r['id'], 'names' => $r['names'], 'cost' => $r['cost'], 'ready' => $r['ready']], $card['rewards']),
+            ];
+        }, $this->loyaltyCards($tenantId, $profileId))]]);
+    }
+
+    /** @return list<array{program: array<string, mixed>, account: array<string, mixed>|null, rewards: list<array<string, mixed>>}> */
+    private function loyaltyCards(int $tenantId, int $profileId): array
+    {
+        return $this->loyalty?->cards($tenantId, $this->records->contactIds($tenantId, $profileId), ['live', 'paused']) ?? [];
+    }
+
+    /**
+     * The customer's contact here, made when they have none. An address that is
+     * already someone else's contact never gives them that contact.
+     *
+     * @param array<string, mixed> $me
+     */
+    private function ownContact(int $tenantId, array $me): int
+    {
+        $this->link($tenantId, $me['profile_id']);
+        $own = $this->records->contactIds($tenantId, $me['profile_id']);
+        if ($own !== []) {
+            return $own[0];
+        }
+        $contacts = new CustomerContacts($this->db);
+        $made = $contacts->forCustomer($tenantId, self::nameOf($me), $this->verifiedEmailFor($me) ?? '', '', $me['profile_id']);
+        if ($made === null || !in_array($made, $this->records->contactIds($tenantId, $me['profile_id']), true)) {
+            $made = $contacts->forCustomer($tenantId, self::nameOf($me), '', '', $me['profile_id']);
+        }
+
+        return $made ?? throw LoyaltyRejectedException::notFound('Contact');
+    }
+
     // ---- Plugin screens (SDK 1.174, CA.17) ----
 
     /**
@@ -826,6 +912,8 @@ final class CustomerAreaApiHandler
                 return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
             } catch (ProposalsRejectedException $e) {
                 return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
+            } catch (LoyaltyRejectedException $e) {
+                return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
             } catch (MessagingException $e) {
                 return Response::error($e->plain(), 422);
             } catch (\Throwable $e) {
@@ -958,6 +1046,9 @@ final class CustomerAreaApiHandler
                 'bookings' => $bookingOn || $this->records->hasBookings($tenantId, $profileId) ? ['id' => 'bookings', 'count' => 0] : null,
                 'bills' => ($bills = $this->records->bills($tenantId, $profileId)) !== []
                     ? ['id' => 'bills', 'count' => count(array_filter($bills, static fn (array $b): bool => $b['waiting'] === true))]
+                    : null,
+                'loyalty' => ($cards = $this->loyaltyCards($tenantId, $profileId)) !== []
+                    ? ['id' => 'loyalty', 'count' => count(array_filter(array_merge(...array_column($cards, 'rewards')), static fn (array $r): bool => $r['ready'] === true))]
                     : null,
                 'messages' => $chatOn || $this->messaging->conversations()->listForCustomer($tenantId, $profileId, 1) !== []
                     ? ['id' => 'messages', 'count' => 0]

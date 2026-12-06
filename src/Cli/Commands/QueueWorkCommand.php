@@ -298,6 +298,13 @@ final class QueueWorkCommand implements CliCommand
                 ),
                 false
             );
+            // WHIT-1522: stamps and points past their last day. Internal.
+            $loyaltyDb = new \Whity\Core\Inventory\InventoryDb($pdo);
+            $registry->register(
+                \Whity\Core\Loyalty\LoyaltyExpiryJob::NAME,
+                new \Whity\Core\Loyalty\LoyaltyExpiryJob(new \Whity\Core\Loyalty\LoyaltyAccounts($loyaltyDb, new \Whity\Core\Loyalty\LoyaltyPrograms($loyaltyDb))),
+                false
+            );
             // WHIT-1153: reminders before a cash payment's cover ends. Internal.
             $cashRecipients = new \Whity\Core\Mail\WorkspaceRecipients(
                 $pdo,

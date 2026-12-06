@@ -556,6 +556,12 @@ final class CorePermissions
     // promotions on plans are plans:manage.
     public const PROMOTIONS_READ = 'promotions:read';
     public const PROMOTIONS_WRITE = 'promotions:write';
+    // Loyalty (migration 412, WHIT-1522, design section 45 §11, MK.29). Read and
+    // write go to every staff role that sees customers (anchor contacts:read);
+    // manage to the roles that run the workspace.
+    public const LOYALTY_READ = 'loyalty:read';
+    public const LOYALTY_WRITE = 'loyalty:write';
+    public const LOYALTY_MANAGE = 'loyalty:manage';
     // Time log (WHIT-1466, design section 44 §6, PQ.10).
     public const TIME_LOG = 'time:log';
     public const TIME_READ_ALL = 'time:read:all';
@@ -785,6 +791,9 @@ final class CorePermissions
             self::CATALOGUE_WRITE,
             self::PROMOTIONS_READ,
             self::PROMOTIONS_WRITE,
+            self::LOYALTY_READ,
+            self::LOYALTY_WRITE,
+            self::LOYALTY_MANAGE,
             self::TIME_LOG,
             self::TIME_READ_ALL,
             self::PROPOSALS_READ,

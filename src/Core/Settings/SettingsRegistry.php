@@ -1121,7 +1121,7 @@ final class SettingsRegistry
     // who hold its permission).
     public const CUSTOMER_AREA_HIDDEN_SCREENS = 'customer_area.hidden_screens';
     /** The core tabs a workspace may hide or order (CA.13). */
-    public const CUSTOMER_AREA_TABS = ['bookings', 'bills', 'messages'];
+    public const CUSTOMER_AREA_TABS = ['bookings', 'bills', 'loyalty', 'messages'];
 
     /**
      * Keys a dedicated screen and endpoint manage, with checks the generic
