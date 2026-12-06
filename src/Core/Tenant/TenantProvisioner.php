@@ -14,6 +14,7 @@ use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Signup\DefaultCustomerRole;
 
 /**
  * How a tenant comes into existence, and what it is given when it does (#1012).
@@ -120,6 +121,9 @@ final class TenantProvisioner
                 static fn (int $tenantId): string => (new SettingsService(new GlobalSettingsRepository($db), new TenantSettingsRepository($db)))
                     ->effective($tenantId)[SettingsRegistry::BILLING_DEFAULT_CURRENCY] ?? 'USD',
             ),
+            // WHIT-1534: customers get a role out of the box, so inviting one
+            // to their account works on a new workspace.
+            new DefaultCustomerRole($db, $logger),
         ];
     }
 

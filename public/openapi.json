@@ -5847,6 +5847,412 @@
                 ]
             }
         },
+        "/api/v1/accounting/invoices/{id}/print": {
+            "post": {
+                "operationId": "post_api_v1_accounting_invoices_id_print",
+                "summary": "Print an invoice or credit note",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "Its PDF through the workspace's document theme, `{lang: \"en\" | \"ar\" | \"both\"}` (default: the workspace's language): the number and dates, both tax numbers, the lines, the tax at each rate, the totals with what is paid and still due, and the tax authority's reference and QR once the e-invoice is accepted. Printing again returns the same copy until something on it changes (a payment, a credit). A draft prints a working copy. The id of the document is in `X-Document-Id`. When this instance cannot make PDFs, the answer is JSON naming the document, with 202.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AccountingInvoicePrintRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The PDF",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "Issued, with no PDF here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "document_id": {
+                                                    "type": "integer"
+                                                },
+                                                "number": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "pdf": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "document_id",
+                                                "number",
+                                                "title",
+                                                "pdf"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Refused: a duplicate code, a closed month, or already done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/invoices/{id}/send": {
+            "post": {
+                "operationId": "post_api_v1_accounting_invoices_id_send",
+                "summary": "Email an issued invoice to its customer",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "To `to` (start from the customer's email), in `lang`, with its PDF attached and one button that opens it in the customer area. Each send is kept on the invoice. An agent's send waits for its person to approve it. A draft or a credit note is refused (409); when the email could not go out the answer is 503 and nothing is kept.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AccountingInvoiceSendRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The send",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingInvoiceSend"
+                                        },
+                                        "document_id": {
+                                            "type": "integer",
+                                            "nullable": true
+                                        },
+                                        "emailed": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "document_id",
+                                        "emailed"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Refused: a duplicate code, a closed month, or already done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/invoices/{id}/sends": {
+            "get": {
+                "operationId": "get_api_v1_accounting_invoices_id_sends",
+                "summary": "When an invoice was sent to its customer",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "Newest first, with the address a new send starts with (the customer's email) and the workspace's language.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The sends",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingInvoiceSends"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/accounting/journals": {
             "get": {
                 "operationId": "get_api_v1_accounting_journals",
@@ -49505,6 +49911,114 @@
                                     "required": [
                                         "data"
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not here, not yours, or the area is off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/customer-area/{handle}/bills/invoices/{id}/pdf": {
+            "get": {
+                "operationId": "get_api_v1_customer_area_handle_bills_invoices_id_pdf",
+                "summary": "Download one of the customer's invoices or credit notes as a PDF",
+                "tags": [
+                    "customer-area"
+                ],
+                "description": "In the language the customer reads, as the invoice stands now (what is paid and still due). 404 when it is not theirs, or has no PDF here.",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The PDF",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         }
@@ -138907,6 +139421,11 @@
                                                 "hideDates": {
                                                     "type": "boolean",
                                                     "description": "When true, no date or time is rendered on any screen (`ui.hide_dates`). It does NOT govern the public document-verification page, which has its own disclosure control, `documents.qr_public_detail`."
+                                                },
+                                                "timeZone": {
+                                                    "type": "string",
+                                                    "nullable": true,
+                                                    "description": "The IANA time zone of the workspace (`timezone`), which every time on a screen is shown in; null when unknown."
                                                 }
                                             },
                                             "required": [
@@ -141479,6 +141998,122 @@
                     },
                     "422": {
                         "description": "Email longer than 255 characters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/users/{id}/make-staff": {
+            "post": {
+                "operationId": "post_api_v1_users_id_make_staff",
+                "summary": "Make a customer staff, with the role given",
+                "tags": [
+                    "users"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UserMakeStaffRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The person, now staff",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "No role given",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "User or role not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Already staff here, or no staff seat left",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -147858,6 +148493,20 @@
                     "account_id"
                 ]
             },
+            "AccountingInvoicePrintRequest": {
+                "type": "object",
+                "properties": {
+                    "lang": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar",
+                            "both"
+                        ],
+                        "description": "English, Arabic, or both side by side. Default: the workspace's language."
+                    }
+                }
+            },
             "AccountingInvoiceRequest": {
                 "type": "object",
                 "properties": {
@@ -147964,6 +148613,98 @@
                     "lines"
                 ]
             },
+            "AccountingInvoiceSend": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "sent_to": {
+                        "type": "string"
+                    },
+                    "language": {
+                        "type": "string"
+                    },
+                    "document_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "attached": {
+                        "type": "boolean",
+                        "description": "Whether the PDF went with it."
+                    },
+                    "sent_by_profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "sent_by_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "by_agent": {
+                        "type": "boolean",
+                        "description": "An agent proposed it and its person approved."
+                    },
+                    "sent_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "sent_to",
+                    "language",
+                    "document_id",
+                    "attached",
+                    "sent_by_profile_id",
+                    "sent_by_name",
+                    "by_agent",
+                    "sent_at"
+                ]
+            },
+            "AccountingInvoiceSendRequest": {
+                "type": "object",
+                "properties": {
+                    "to": {
+                        "type": "string",
+                        "description": "The address to send it to."
+                    },
+                    "lang": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar",
+                            "both"
+                        ],
+                        "description": "The language of the email and the PDF. Default: the workspace's language."
+                    }
+                },
+                "required": [
+                    "to"
+                ]
+            },
+            "AccountingInvoiceSends": {
+                "type": "object",
+                "properties": {
+                    "suggested_to": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "language": {
+                        "type": "string"
+                    },
+                    "sends": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AccountingInvoiceSend"
+                        }
+                    }
+                },
+                "required": [
+                    "suggested_to",
+                    "language",
+                    "sends"
+                ]
+            },
             "AccountingInvoiceSettings": {
                 "type": "object",
                 "properties": {
@@ -147975,6 +148716,14 @@
                     "invoice_payment_terms_days": {
                         "type": "integer",
                         "description": "Days from issue to due on a new invoice, 0 to 365."
+                    },
+                    "customer_prices": {
+                        "type": "string",
+                        "enum": [
+                            "plus_tax",
+                            "include_tax"
+                        ],
+                        "description": "How prices show to customers on the booking page and in the customer area (WHIT-1535): `plus_tax` (the default) before tax with \"plus tax\", `include_tax` with the tax in. Display only."
                     },
                     "prices_include_tax": {
                         "type": "boolean",
@@ -152492,6 +153241,24 @@
                         "required": [
                             "url",
                             "label"
+                        ]
+                    },
+                    "credit": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "The operator credit shown beside \"Built on Whity\" on public pages, such as \"Enabled by Example Partner\" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text.",
+                        "properties": {
+                            "label": {
+                                "type": "string"
+                            },
+                            "url": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "label",
+                            "url"
                         ]
                     }
                 },
@@ -165231,6 +165998,21 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "price_shown_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                    },
+                    "price_tax": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "plus",
+                            "included",
+                            null
+                        ],
+                        "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
+                    },
                     "customer": {
                         "type": "object",
                         "properties": {
@@ -165306,6 +166088,21 @@
                     },
                     "checked_in": {
                         "type": "boolean"
+                    },
+                    "price_shown_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                    },
+                    "price_tax": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "plus",
+                            "included",
+                            null
+                        ],
+                        "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
                     }
                 },
                 "required": [
@@ -180491,6 +181288,10 @@
                                         }
                                     }
                                 },
+                                "tenant_slug": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
                                 "role": {
                                     "type": "string"
                                 },
@@ -181798,6 +182599,10 @@
                                         }
                                     }
                                 },
+                                "tenant_slug": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
                                 "role": {
                                     "type": "string"
                                 },
@@ -181902,6 +182707,11 @@
                         "type": "string",
                         "nullable": true,
                         "description": "The new address waiting for its confirmation link, or null."
+                    },
+                    "two_factor_enrollment_deadline": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "GET only: while the grace period of a two-step rule runs and no authenticator is set up, when it starts being enforced (Unix time); otherwise null."
                     },
                     "access_token": {
                         "type": "string"
@@ -186256,6 +187066,10 @@
                                                     "type": "string"
                                                 }
                                             }
+                                        },
+                                        "tenant_slug": {
+                                            "type": "string",
+                                            "nullable": true
                                         },
                                         "role": {
                                             "type": "string"
@@ -194657,6 +195471,21 @@
                         "type": "integer",
                         "nullable": true
                     },
+                    "price_shown_minor": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                    },
+                    "price_tax": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "plus",
+                            "included",
+                            null
+                        ],
+                        "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
+                    },
                     "currency": {
                         "type": "string"
                     },
@@ -194749,6 +195578,21 @@
                                 "price_minor": {
                                     "type": "integer",
                                     "nullable": true
+                                },
+                                "price_shown_minor": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                                },
+                                "price_tax": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "enum": [
+                                        "plus",
+                                        "included",
+                                        null
+                                    ],
+                                    "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
                                 }
                             },
                             "required": [
@@ -194910,6 +195754,21 @@
                                     "type": "integer",
                                     "nullable": true
                                 },
+                                "price_shown_minor": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                                },
+                                "price_tax": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "enum": [
+                                        "plus",
+                                        "included",
+                                        null
+                                    ],
+                                    "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
+                                },
                                 "currency": {
                                     "type": "string"
                                 },
@@ -194934,6 +195793,21 @@
                                             "price_minor": {
                                                 "type": "integer",
                                                 "nullable": true
+                                            },
+                                            "price_shown_minor": {
+                                                "type": "integer",
+                                                "nullable": true,
+                                                "description": "The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only."
+                                            },
+                                            "price_tax": {
+                                                "type": "string",
+                                                "nullable": true,
+                                                "enum": [
+                                                    "plus",
+                                                    "included",
+                                                    null
+                                                ],
+                                                "description": "`plus`: say \"plus tax\" beside it; `included`: the tax is in it; null: no tax to speak of."
                                             },
                                             "deposit_minor": {
                                                 "type": "integer",
@@ -195758,6 +196632,13 @@
                             "built_on_whity": {
                                 "type": "boolean",
                                 "description": "Whether the page shows \"Built on Whity\"."
+                            },
+                            "allowed_domains": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise."
                             },
                             "intake": {
                                 "type": "object",
@@ -197868,6 +198749,10 @@
                             "light",
                             "dark"
                         ]
+                    },
+                    "built_on_whity": {
+                        "type": "boolean",
+                        "description": "False when the plan of the workspace removes \"Built on Whity\" (brand.remove_badge)."
                     }
                 },
                 "required": [
@@ -202149,6 +203034,22 @@
                     },
                     "password_sign_in": {
                         "type": "boolean"
+                    },
+                    "sign_up": {
+                        "type": "object",
+                        "properties": {
+                            "workspace": {
+                                "type": "boolean"
+                            },
+                            "join_slug": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "workspace",
+                            "join_slug"
+                        ]
                     }
                 },
                 "required": [
@@ -207449,6 +208350,13 @@
                     "status": {
                         "type": "string"
                     },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "member",
+                            "customer"
+                        ]
+                    },
                     "accountStatus": {
                         "type": "string",
                         "enum": [
@@ -207816,6 +208724,19 @@
                     "data",
                     "pagination"
                 ]
+            },
+            "UserMakeStaffRequest": {
+                "type": "object",
+                "properties": {
+                    "role_id": {
+                        "type": "integer",
+                        "description": "The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not."
+                    },
+                    "role": {
+                        "type": "string",
+                        "description": "The staff role by name, instead of role_id."
+                    }
+                }
             },
             "UserResponse": {
                 "type": "object",

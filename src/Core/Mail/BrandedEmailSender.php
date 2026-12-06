@@ -34,6 +34,7 @@ final class BrandedEmailSender
     private LoggerInterface $logger;
     private ?BrandingService $branding = null;
     private ?EmailGate $gate = null;
+    private ?\Whity\Core\Document\Print\WorkspaceName $workspaceName = null;
 
     public function __construct(
         private readonly Mailer $mailer,
@@ -51,6 +52,15 @@ final class BrandedEmailSender
     public function useBranding(BrandingService $branding): void
     {
         $this->branding = $branding;
+    }
+
+    /**
+     * The workspace's own name, for one that set no site name (WHIT-1536).
+     * Set after boot with the database.
+     */
+    public function useWorkspaceNames(\Whity\Core\Document\Print\WorkspaceName $names): void
+    {
+        $this->workspaceName = $names;
     }
 
     /**
@@ -113,7 +123,7 @@ final class BrandedEmailSender
     public function branding(int $tenantId): EmailBranding
     {
         return $this->branding !== null
-            ? EmailBranding::forTenant($this->settings, $this->branding, $tenantId)
+            ? EmailBranding::forTenant($this->settings, $this->branding, $tenantId, $this->workspaceName)
             : EmailBranding::fromSettings($this->settings);
     }
 

@@ -50,6 +50,14 @@ final readonly class Branding
          * @var array{url: string, label: string}|null
          */
         public ?array $backToProduct = null,
+        /**
+         * The operator's credit beside "Built on Whity", such as "Enabled by
+         * Example Partner", or null for none. An instance setting
+         * ({@see OperatorCredit}).
+         *
+         * @var array{label: string, url: string|null}|null
+         */
+        public ?array $credit = null,
     ) {
     }
 
@@ -57,7 +65,7 @@ final readonly class Branding
      * The main colour (2.8) and the light and dark token sets derived from it
      * are null until the workspace sets one; clients then keep Whity Blue.
      *
-     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null}
+     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null, credit: array{label: string, url: string|null}|null}
      */
     public function toArray(): array
     {
@@ -74,6 +82,7 @@ final readonly class Branding
             'themeHigh' => $this->themeHigh,
             'homePath' => $this->homePath,
             'backToProduct' => $this->backToProduct,
+            'credit' => $this->credit,
         ];
     }
 }

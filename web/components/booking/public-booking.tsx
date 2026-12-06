@@ -59,19 +59,31 @@ import { publicFrameAncestors, tellEmbedder } from '@/lib/booking/embed-message'
 const ANYONE = 'anyone';
 
 /**
+ * WHIT-1535: a price as the workspace shows it to customers (before tax, or
+ * with its tax in), and whether to say "plus tax" beside it.
+ */
+type Priced = { price_minor: number | null; price_shown_minor?: number | null; price_tax?: string | null };
+const shownPrice = (p: Priced): number | null => (p.price_shown_minor !== undefined ? p.price_shown_minor : p.price_minor);
+
+/**
  * WHIT-1440 (AP.19): a service's length and price for one person (their own,
  * or the service's), or the range over everyone who offers it.
  */
-function serviceSpan(s: PublicService, profileId: number | null): { minutes: [number, number]; price: [number, number] | null } {
+function serviceSpan(
+  s: PublicService,
+  profileId: number | null
+): { minutes: [number, number]; price: [number, number] | null; tax: string | null } {
   const people = (s.staff ?? []).filter((p) => profileId === null || p.profile_id === profileId);
   if (people.length === 0) {
-    return { minutes: [s.duration_minutes, s.duration_minutes], price: s.price_minor === null || s.price_minor === undefined ? null : [s.price_minor, s.price_minor] };
+    const own = shownPrice(s);
+    return { minutes: [s.duration_minutes, s.duration_minutes], price: own === null || own === undefined ? null : [own, own], tax: s.price_tax ?? null };
   }
   const minutes = people.map((p) => p.duration_minutes);
-  const prices = people.map((p) => p.price_minor).filter((p): p is number => p !== null && p !== undefined);
+  const prices = people.map((p) => shownPrice(p)).filter((p): p is number => p !== null && p !== undefined);
   return {
     minutes: [Math.min(...minutes), Math.max(...minutes)],
     price: prices.length === 0 ? null : [Math.min(...prices), Math.max(...prices)],
+    tax: people.some((p) => p.price_tax === 'plus') ? 'plus' : null,
   };
 }
 /** Several services: a different person for each (WHIT-1173). */
@@ -425,6 +437,7 @@ function BookingForm({
   const priced = spans.filter((r) => r.price !== null);
   const totalPrice = priced.length > 0 ? priced.reduce((sum, r) => sum + (r.price?.[0] ?? 0), 0) : null;
   const totalPriceMost = priced.length > 0 ? priced.reduce((sum, r) => sum + (r.price?.[1] ?? 0), 0) : null;
+  const totalTax = words.taxNote(priced.some((r) => r.tax === 'plus') ? 'plus' : null);
   const durationText = (from: number, to: number): string =>
     from === to ? (words.duration(from) ?? '') : t('range.between', '{from}–{to}', { from: words.duration(from) ?? '', to: words.duration(to) ?? '' });
   const priceText = (from: number | null, to: number | null, currency: string): string | null => {
@@ -579,6 +592,7 @@ function BookingForm({
                 const description = descriptionOf(s);
                 const span = serviceSpan(s, null);
                 const price = priceText(span.price?.[0] ?? null, span.price?.[1] ?? null, s.currency);
+                const tax = price !== null ? words.taxNote(span.tax) : null;
                 return (
                   <label
                     key={s.id}
@@ -605,8 +619,15 @@ function BookingForm({
                       )}
                     </span>
                     {price !== null && (
-                      <span className="shrink-0 text-sm font-medium text-foreground tabular-nums" dir="ltr">
-                        {price}
+                      <span className="shrink-0 text-end text-sm font-medium text-foreground">
+                        <span className="tabular-nums" dir="ltr">
+                          {price}
+                        </span>
+                        {tax && (
+                          <span className="block font-normal text-muted-foreground" data-testid="book-service-tax">
+                            {tax}
+                          </span>
+                        )}
                       </span>
                     )}
                   </label>
@@ -637,7 +658,12 @@ function BookingForm({
                           label: [
                             words.name(s.name),
                             durationText(serviceSpan(s, null).minutes[0], serviceSpan(s, null).minutes[1]),
-                            priceText(serviceSpan(s, null).price?.[0] ?? null, serviceSpan(s, null).price?.[1] ?? null, s.currency),
+                            [
+                              priceText(serviceSpan(s, null).price?.[0] ?? null, serviceSpan(s, null).price?.[1] ?? null, s.currency),
+                              words.taxNote(serviceSpan(s, null).tax),
+                            ]
+                              .filter((part): part is string => part !== null && part !== '')
+                              .join(' '),
                           ]
                             .filter((part): part is string => part !== null && part !== '')
                             .join(' · '),
@@ -684,6 +710,7 @@ function BookingForm({
                           <span dir="ltr" className="tabular-nums">
                             {priceText(totalPrice, totalPriceMost, service.currency)}
                           </span>
+                          {totalTax && <span data-testid="book-total-tax"> {totalTax}</span>}
                         </>
                       )}
                     </p>
@@ -897,6 +924,7 @@ function BookingForm({
                     <span dir="ltr" className="tabular-nums">
                       {priceText(totalPrice, totalPriceMost, service.currency)}
                     </span>
+                    {totalTax && <span data-testid="book-summary-tax"> {totalTax}</span>}
                   </span>
                 )}
               </p>

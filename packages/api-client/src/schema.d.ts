@@ -808,6 +808,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/invoices/{id}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print an invoice or credit note
+         * @description Its PDF through the workspace's document theme, `{lang: "en" | "ar" | "both"}` (default: the workspace's language): the number and dates, both tax numbers, the lines, the tax at each rate, the totals with what is paid and still due, and the tax authority's reference and QR once the e-invoice is accepted. Printing again returns the same copy until something on it changes (a payment, a credit). A draft prints a working copy. The id of the document is in `X-Document-Id`. When this instance cannot make PDFs, the answer is JSON naming the document, with 202.
+         */
+        post: operations["post_api_v1_accounting_invoices_id_print"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/invoices/{id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email an issued invoice to its customer
+         * @description To `to` (start from the customer's email), in `lang`, with its PDF attached and one button that opens it in the customer area. Each send is kept on the invoice. An agent's send waits for its person to approve it. A draft or a credit note is refused (409); when the email could not go out the answer is 503 and nothing is kept.
+         */
+        post: operations["post_api_v1_accounting_invoices_id_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/invoices/{id}/sends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * When an invoice was sent to its customer
+         * @description Newest first, with the address a new send starts with (the customer's email) and the workspace's language.
+         */
+        get: operations["get_api_v1_accounting_invoices_id_sends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/journals": {
         parameters: {
             query?: never;
@@ -6986,6 +7046,26 @@ export interface paths {
         };
         /** One of the customer's invoices or credit notes, with its lines */
         get: operations["get_api_v1_customer_area_handle_bills_invoices_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/bills/invoices/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download one of the customer's invoices or credit notes as a PDF
+         * @description In the language the customer reads, as the invoice stands now (what is paid and still due). 404 when it is not theirs, or has no PDF here.
+         */
+        get: operations["get_api_v1_customer_area_handle_bills_invoices_id_pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19934,6 +20014,23 @@ export interface paths {
         patch: operations["patch_api_v1_users_id"];
         trace?: never;
     };
+    "/api/v1/users/{id}/make-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a customer staff, with the role given */
+        post: operations["post_api_v1_users_id_make_staff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/memberships": {
         parameters: {
             query?: never;
@@ -21253,6 +21350,13 @@ export interface components {
             ou_id?: number | null;
             credits_line_id?: number | null;
         };
+        AccountingInvoicePrintRequest: {
+            /**
+             * @description English, Arabic, or both side by side. Default: the workspace's language.
+             * @enum {string}
+             */
+            lang?: "en" | "ar" | "both";
+        };
         AccountingInvoiceRequest: {
             /** @description The customer: a contact marked as a customer. */
             contact_id: number;
@@ -21296,11 +21400,43 @@ export interface components {
             /** @description Retrying with the same key returns the same draft. */
             idempotency_key?: string;
         };
+        AccountingInvoiceSend: {
+            id: number;
+            sent_to: string;
+            language: string;
+            document_id: number | null;
+            /** @description Whether the PDF went with it. */
+            attached: boolean;
+            sent_by_profile_id: number | null;
+            sent_by_name: string | null;
+            /** @description An agent proposed it and its person approved. */
+            by_agent: boolean;
+            sent_at: string;
+        };
+        AccountingInvoiceSendRequest: {
+            /** @description The address to send it to. */
+            to: string;
+            /**
+             * @description The language of the email and the PDF. Default: the workspace's language.
+             * @enum {string}
+             */
+            lang?: "en" | "ar" | "both";
+        };
+        AccountingInvoiceSends: {
+            suggested_to: string | null;
+            language: string;
+            sends: components["schemas"]["AccountingInvoiceSend"][];
+        };
         AccountingInvoiceSettings: {
             /** @description The route invoices travel before they are issued; null for none. */
             invoice_route_template_id?: number | null;
             /** @description Days from issue to due on a new invoice, 0 to 365. */
             invoice_payment_terms_days?: number;
+            /**
+             * @description How prices show to customers on the booking page and in the customer area (WHIT-1535): `plus_tax` (the default) before tax with "plus tax", `include_tax` with the tax in. Display only.
+             * @enum {string}
+             */
+            customer_prices?: "plus_tax" | "include_tax";
             /** @description Whether a new invoice's prices include tax. */
             prices_include_tax?: boolean;
         };
@@ -22596,6 +22732,11 @@ export interface components {
             backToProduct?: {
                 url: string;
                 label: string;
+            } | null;
+            /** @description The operator credit shown beside "Built on Whity" on public pages, such as "Enabled by Example Partner" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text. */
+            credit?: {
+                label: string;
+                url: string | null;
             } | null;
         };
         BrandingHostReadResponse: {
@@ -26542,6 +26683,13 @@ export interface components {
             staff_name?: string;
             price_minor?: number | null;
             currency?: string | null;
+            /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+            price_shown_minor?: number | null;
+            /**
+             * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+             * @enum {string|null}
+             */
+            price_tax?: "plus" | "included" | null;
             customer?: {
                 name?: string;
                 email?: string;
@@ -26565,6 +26713,13 @@ export interface components {
             price_minor?: number | null;
             currency?: string | null;
             checked_in?: boolean;
+            /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+            price_shown_minor?: number | null;
+            /**
+             * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+             * @enum {string|null}
+             */
+            price_tax?: "plus" | "included" | null;
         };
         CustomerAreaCancelRequest: {
             /** @description Why, optional. */
@@ -31144,6 +31299,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -31517,6 +31673,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -31543,6 +31700,8 @@ export interface components {
             };
             /** @description The new address waiting for its confirmation link, or null. */
             pending_email?: string | null;
+            /** @description GET only: while the grace period of a two-step rule runs and no authenticator is set up, when it starts being enforced (Unix time); otherwise null. */
+            two_factor_enrollment_deadline?: number | null;
             access_token?: string;
             refresh_token?: string;
             token_type?: string;
@@ -32733,6 +32892,7 @@ export interface components {
                         ar?: string;
                         en?: string;
                     };
+                    tenant_slug?: string | null;
                     role: string;
                     roles?: string[];
                     /** @enum {string} */
@@ -35194,6 +35354,13 @@ export interface components {
             };
             staff_name: string;
             price_minor: number | null;
+            /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+            price_shown_minor?: number | null;
+            /**
+             * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+             * @enum {string|null}
+             */
+            price_tax?: "plus" | "included" | null;
             currency: string;
             customer: {
                 name: string;
@@ -35223,6 +35390,13 @@ export interface components {
                 ends_at: string;
                 duration_minutes: number;
                 price_minor: number | null;
+                /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+                price_shown_minor?: number | null;
+                /**
+                 * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+                 * @enum {string|null}
+                 */
+                price_tax?: "plus" | "included" | null;
             }[];
             /** @description The deposit and what happened to it (WHIT-1445); null for none. */
             deposit?: {
@@ -35266,6 +35440,13 @@ export interface components {
                 description?: components["schemas"]["LocalizedLabel"];
                 duration_minutes: number;
                 price_minor: number | null;
+                /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+                price_shown_minor?: number | null;
+                /**
+                 * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+                 * @enum {string|null}
+                 */
+                price_tax?: "plus" | "included" | null;
                 currency: string;
                 staff_profile_ids: number[];
                 /** @description Each person's own length and price (WHIT-1440): theirs, or the service's. */
@@ -35273,6 +35454,13 @@ export interface components {
                     profile_id: number;
                     duration_minutes: number;
                     price_minor: number | null;
+                    /** @description The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only. */
+                    price_shown_minor?: number | null;
+                    /**
+                     * @description `plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.
+                     * @enum {string|null}
+                     */
+                    price_tax?: "plus" | "included" | null;
                     /** @description The deposit with this person, in minor units, from their price; null for none (WHIT-1445). */
                     deposit_minor?: number | null;
                 }[];
@@ -35502,6 +35690,8 @@ export interface components {
                 form_id?: number | null;
                 /** @description Whether the page shows "Built on Whity". */
                 built_on_whity?: boolean;
+                /** @description When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise. */
+                allowed_domains?: string[];
                 /** @description With `?intake=` from a booking's form link: what the customer gave when they booked, to fill in. Left out otherwise. */
                 intake?: {
                     name?: string;
@@ -36120,6 +36310,8 @@ export interface components {
                     [key: string]: string;
                 };
             } | null;
+            /** @description False when the plan of the workspace removes "Built on Whity" (brand.remove_badge). */
+            built_on_whity?: boolean;
         };
         PublishWorkspacePluginRequest: {
             /** @description The plugin.json object (format whity.plugin/1). See sdk/resources/plugin-manifest.schema.json. */
@@ -37369,6 +37561,10 @@ export interface components {
         SsoProviderListResponse: {
             data: components["schemas"]["SsoProvider"][];
             password_sign_in: boolean;
+            sign_up?: {
+                workspace: boolean;
+                join_slug: string | null;
+            };
         };
         SsoWorkspaceCreateRequest: {
             name: string;
@@ -38833,6 +39029,8 @@ export interface components {
             };
             status?: string;
             /** @enum {string} */
+            kind?: "member" | "customer";
+            /** @enum {string} */
             accountStatus?: "active" | "inactive";
             /** @enum {string} */
             authMethod?: "local" | "idp" | "both";
@@ -38934,6 +39132,12 @@ export interface components {
         UserListResponse: {
             data: components["schemas"]["User"][];
             pagination: components["schemas"]["Pagination"];
+        };
+        UserMakeStaffRequest: {
+            /** @description The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not. */
+            role_id?: number;
+            /** @description The staff role by name, instead of role_id. */
+            role?: string;
         };
         UserResponse: {
             data: components["schemas"]["User"];
@@ -43877,6 +44081,291 @@ export interface operations {
             };
             /** @description A value that doesn't look right */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_accounting_invoices_id_print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingInvoicePrintRequest"];
+            };
+        };
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Issued, with no PDF here */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            document_id: number;
+                            number: string | null;
+                            title: string;
+                            pdf: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_accounting_invoices_id_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingInvoiceSendRequest"];
+            };
+        };
+        responses: {
+            /** @description The send */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingInvoiceSend"];
+                        document_id: number | null;
+                        emailed: boolean;
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_accounting_invoices_id_sends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sends */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingInvoiceSends"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -76549,6 +77038,75 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["CustomerAreaInvoice"];
                     };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_customer_area_handle_bills_invoices_id_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             /** @description Not signed in */
@@ -144333,6 +144891,8 @@ export interface operations {
                         data?: {
                             /** @description When true, no date or time is rendered on any screen (`ui.hide_dates`). It does NOT govern the public document-verification page, which has its own disclosure control, `documents.qr_public_detail`. */
                             hideDates: boolean;
+                            /** @description The IANA time zone of the workspace (`timezone`), which every time on a screen is shown in; null when unknown. */
+                            timeZone?: string | null;
                         };
                     };
                 };
@@ -146396,6 +146956,95 @@ export interface operations {
             };
             /** @description Email longer than 255 characters */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_users_id_make_staff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserMakeStaffRequest"];
+            };
+        };
+        responses: {
+            /** @description The person, now staff */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description No role given */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User or role not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Already staff here, or no staff seat left */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

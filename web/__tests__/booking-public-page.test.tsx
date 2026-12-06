@@ -391,4 +391,34 @@ describe('PublicBookingScreen', () => {
       expect(screen.queryByTestId('book-prefilled')).toBeNull();
     });
   });
+  it('says "plus tax" beside a price shown before tax (WHIT-1535)', async () => {
+    const taxed = {
+      ...page,
+      services: [{ ...page.services[0], price_shown_minor: 12500, price_tax: 'plus' }],
+    };
+    fetchMock.mockImplementation((url: string) => {
+      if (url === '/api/v1/public/booking/example-bakery') return respond(200, { data: taxed });
+      if (url.startsWith('/api/v1/public/booking/example-bakery/slots')) return respond(200, { data: slots });
+      return respond(404, { error: 'unexpected' });
+    });
+
+    render(<PublicBookingScreen workspace="example-bakery" />);
+    expect(await screen.findByTestId('book-service-tax')).toHaveTextContent('plus tax');
+  });
+
+  it('shows the price with its tax in, and says nothing more (WHIT-1535)', async () => {
+    const included = {
+      ...page,
+      services: [{ ...page.services[0], price_shown_minor: 14500, price_tax: 'included' }],
+    };
+    fetchMock.mockImplementation((url: string) => {
+      if (url === '/api/v1/public/booking/example-bakery') return respond(200, { data: included });
+      if (url.startsWith('/api/v1/public/booking/example-bakery/slots')) return respond(200, { data: slots });
+      return respond(404, { error: 'unexpected' });
+    });
+
+    render(<PublicBookingScreen workspace="example-bakery" />);
+    expect(await screen.findByText(/14\.500/)).toBeInTheDocument();
+    expect(screen.queryByTestId('book-service-tax')).toBeNull();
+  });
 });

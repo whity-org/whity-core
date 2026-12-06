@@ -18,6 +18,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { addScopedAuthorization, apiFetch } from '@/lib/api/client';
 import { screenAuthorization } from '@/lib/customer-screen';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
+import { OperatorCreditLine } from '@/components/operator-credit';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useKeyboardOpen } from '@whity/ui/phone-tab-bar';
@@ -191,8 +192,9 @@ export function CustomerShell({ area, children }: { area: CustomerAreaData; chil
         {children}
       </main>
 
-      <footer className="mx-auto hidden w-full max-w-5xl px-4 pb-6 sm:block">
+      <footer className="mx-auto hidden w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-6 sm:flex">
         {branding.builtOnWhity && <BuiltOnWhity label={t('builtOn', 'Built on Whity')} />}
+        {branding.builtOnWhity && <OperatorCreditLine credit={branding.credit} />}
       </footer>
 
       <nav

@@ -142,6 +142,12 @@ final class SsoAuthHandler
         private readonly ?\Whity\Auth\NativeSignInCodes $nativeCodes = null,
         /** Slows a guessing client at `exchange()`; null means no throttle (tests). */
         private readonly ?\Whity\Auth\LoginThrottleService $throttle = null,
+        /**
+         * WHIT-1547: the other proved addresses Whity ID sends in
+         * `whity_emails`, kept on the person's profile so a workspace that
+         * accepts only some email domains can take them. Null ignores the claim.
+         */
+        private readonly ?\Whity\Core\Identity\WhityIdEmails $whityIdEmails = null,
     ) {
     }
 
@@ -521,7 +527,7 @@ final class SsoAuthHandler
             return $this->startRefused($joinTenantId, $joinSlug, $form, 'provider_unavailable');
         }
 
-        $provider = $this->providerFor($config);
+        $provider = $this->providerFor($config, $tenantId === 0 ? $discovery : null);
         $state = $this->engine->randomToken();
         $nonce = $this->engine->randomToken();
         $pkce  = $this->engine->generatePkce();
@@ -567,7 +573,16 @@ final class SsoAuthHandler
             // A fresh sign-in: the provider asks again even when it remembers
             // the person, and reports when they signed in.
             // Linking asks too, so the person picks the account they mean.
-            $reauth !== null ? ['prompt' => 'login', 'max_age' => '0'] : ($linkProfileId !== null ? ['prompt' => 'login'] : []),
+            $reauth !== null ? ['prompt' => 'login', 'max_age' => '0'] : ($linkProfileId !== null ? ['prompt' => 'login'] : (
+                // WHIT-1546: trying again after a form or sign-up page refused
+                // the account (its address is not on the workspace's list)
+                // asks the provider which account to use. Without it the
+                // provider signs the same account straight back in, and the
+                // person sees the same refusal with no way to pick another.
+                ($form !== null || $joinTenantId !== null) && $this->query('choose') === '1'
+                    ? ['prompt' => 'select_account']
+                    : []
+            )),
         );
 
         return new Response(302, '', ['Location' => $authorizeUrl]);
@@ -775,6 +790,21 @@ final class SsoAuthHandler
                 $this->phones->fillFromSignIn($profileId, $identity->claims);
             } catch (\Throwable $e) {
                 error_log('[SsoAuthHandler] phone from sign-in: ' . $e->getMessage());
+            }
+        }
+
+        // WHIT-1547: the other proved addresses the operator's Whity ID sends.
+        // After the linker decided WHO this is (they never take part in that),
+        // and before joining, which may match one of them. A failure here
+        // never blocks sign-in.
+        if ($this->whityIdEmails !== null && $ctx->isGlobalTrust()) {
+            $others = \Whity\Core\Identity\WhityIdEmails::fromClaims($identity->claims, $identity->normalizedEmail());
+            if ($others !== null) {
+                try {
+                    $this->whityIdEmails->sync($profileId, $others);
+                } catch (\Throwable $e) {
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[SsoAuthHandler] whity_emails', $e);
+                }
             }
         }
 
@@ -1120,6 +1150,14 @@ final class SsoAuthHandler
         return $this->fail($reason);
     }
 
+    private ?\Whity\Core\Signup\SignInSignUpHint $signUpHint = null;
+
+    /** What the sign-in page offers a newcomer; without it the page keeps "Create a workspace". */
+    public function useSignUpHint(\Whity\Core\Signup\SignInSignUpHint $hint): void
+    {
+        $this->signUpHint = $hint;
+    }
+
     /**
      * PUBLIC: the ENABLED SSO providers for the current tenant, for the login
      * screen to render "Sign in with …" buttons. Resolves the tenant by host (as
@@ -1131,8 +1169,11 @@ final class SsoAuthHandler
     {
         // WHIT-1168: whether the page may still offer email and password.
         $passwordSignIn = \Whity\Core\Identity\PasswordSignIn::allowed($this->settings);
+        // What "New here?" may point to: workspace sign-up only when it is
+        // open, or the one workspace's join link.
+        $signUp = $this->signUpHint?->forSignInPage() ?? ['workspace' => true, 'join_slug' => null];
         if (!$this->ssoEnabled()) {
-            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn]);
+            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
         }
 
         $tenantId = $this->resolveTenantId($request);
@@ -1146,7 +1187,7 @@ final class SsoAuthHandler
             }
         }
 
-        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn]);
+        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
@@ -1190,12 +1231,23 @@ final class SsoAuthHandler
 
     /**
      * @param array<string, mixed> $config
+     * @param array<string, mixed>|null $discovery the operator's provider's discovery document,
+     *        only for a global-trust (system tenant) provider
      */
-    private function providerFor(array $config): StandardOidcProvider
+    private function providerFor(array $config, ?array $discovery = null): StandardOidcProvider
     {
         $scopes = array_values(array_filter(explode(' ', (string) $config['scopes']), static fn(string $s): bool => $s !== ''));
         if ($scopes === []) {
             $scopes = ['openid', 'email', 'profile'];
+        }
+        // WHIT-1547: the operator's provider is asked for the person's other
+        // proved addresses when it offers them (Whity ID's `whity_emails`), so
+        // nobody has to edit the provider's scopes for joining by domain to work.
+        if ($this->whityIdEmails !== null && $discovery !== null
+            && in_array(\Whity\Core\Identity\WhityIdEmails::CLAIM, (array) ($discovery['scopes_supported'] ?? []), true)
+            && !in_array(\Whity\Core\Identity\WhityIdEmails::CLAIM, $scopes, true)
+        ) {
+            $scopes[] = \Whity\Core\Identity\WhityIdEmails::CLAIM;
         }
         return new StandardOidcProvider(
             (string) $config['provider_key'],

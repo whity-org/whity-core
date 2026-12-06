@@ -40,6 +40,12 @@ use Whity\Core\Settings\SettingsService;
  * document and no person, and knowing it tells a stranger nothing they could
  * not learn by loading the login screen and looking.
  *
+ * `timeZone` (WHIT-1536) is the workspace's own zone (`timezone`), the zone
+ * every time on a screen is read in, so a booking at 13:00 UTC in an Amman
+ * workspace reads 16:00 to everyone at the shop whatever their laptop says. A
+ * business's zone is already shown on its public booking page; it is not a
+ * secret either.
+ *
  * WHY IT IS A PAYLOAD AND NOT ONE FIELD
  * -------------------------------------
  * `hideDates` is the first display preference, not the only conceivable one, and
@@ -90,6 +96,7 @@ final class UiPreferencesApiHandler
             return Response::json([
                 'data' => [
                     'hideDates' => ($effective[SettingsRegistry::UI_HIDE_DATES] ?? 'false') === 'true',
+                    'timeZone' => self::zoneOf($effective[SettingsRegistry::TIMEZONE] ?? null),
                 ],
             ], 200)->withHeaders([
                 'Cache-Control' => 'no-store',
@@ -108,7 +115,20 @@ final class UiPreferencesApiHandler
             // This is not a confidentiality control — the timestamps are still
             // on the wire either way, and a reader who wants one can read it
             // from the API — so there is no secret to protect by failing shut.
-            return Response::json(['data' => ['hideDates' => false]], 200);
+            return Response::json(['data' => ['hideDates' => false, 'timeZone' => null]], 200);
+        }
+    }
+
+    /** A valid IANA zone name, or null so the client keeps the device's zone. */
+    private static function zoneOf(mixed $value): ?string
+    {
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+        try {
+            return (new \DateTimeZone($value))->getName();
+        } catch (\Throwable) {
+            return null;
         }
     }
 }
