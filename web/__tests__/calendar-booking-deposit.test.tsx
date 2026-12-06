@@ -18,6 +18,8 @@ jest.mock('@/lib/toast-context', () => ({
   useToast: () => ({ addToast: mockToast, toasts: [], removeToast: () => {} }),
 }));
 let mockCanManage = true;
+let mockHeld: string[] = [];
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ has: (p: string) => mockHeld.includes(p), loading: false }) }));
 jest.mock('@/components/calendar/use-calendar-basics', () => ({
   useCalendarAccess: () => ({ canManage: mockCanManage }),
 }));
@@ -72,6 +74,20 @@ describe('Deposit on a booking', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Mark as refunded' }));
     await waitFor(() => expect(sent).toEqual([{ outside: false }, { outside: true }]));
+  });
+
+  it('says a reserved deposit is not taken yet, and opens its payment for who may read it (WHIT-1518)', () => {
+    const held = { ...booking, deposit: { ...booking.deposit, state: 'paid', held: true, payment_id: 7 } } as unknown as CalendarBooking;
+    const { rerender } = render(<DepositSection booking={held} timeZone="UTC" onChanged={jest.fn()} />);
+    expect(screen.getByTestId('booking-deposit-state')).toHaveTextContent('Reserved');
+    expect(screen.queryByTestId('deposit-payment')).toBeNull();
+    mockHeld = ['payments:read'];
+    rerender(<DepositSection booking={{ ...held }} timeZone="UTC" onChanged={jest.fn()} />);
+    expect(screen.getByTestId('deposit-payment')).toHaveAttribute('href', '/money/takings/7');
+    // Cancelled in time: let go by itself, so there is nothing to press.
+    rerender(<DepositSection booking={{ ...held, deposit: { ...held.deposit, state: 'to_refund' } } as unknown as CalendarBooking} timeZone="UTC" onChanged={jest.fn()} />);
+    expect(screen.getByTestId('booking-deposit')).toHaveTextContent('let go by itself');
+    expect(screen.queryByTestId('deposit-refund')).toBeNull();
   });
 
   it('has no Refund without calendar:manage, and nothing without a deposit', () => {

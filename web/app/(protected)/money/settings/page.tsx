@@ -10,8 +10,10 @@
  * - Stock in the books: whether stock moves post, the stock value, and the
  *   items waiting for a cost, each given one here.
  *
+ * - Ways to pay (WHIT-1518), in their own component.
+ *
  * Everyone who reads the books sees these; only `accounting:settings`
- * changes them.
+ * changes them, and `payments:settings` the ways to pay.
  */
 
 import { useState } from 'react';
@@ -38,15 +40,18 @@ import { Switch } from '@whity/ui/switch';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { percentToBp } from '@/lib/sales/api';
 import { taxCodeText } from '@/components/money/invoice-form';
-import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, INVOICES_READ, accountingApi, accountingErrorText, type InvoiceSettings, type TaxCode } from '@/lib/accounting/api';
+import { WaysToPay } from '@/components/money/ways-to-pay';
+import { PAYMENTS_SETTINGS } from '@/lib/payments/api';
+import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, INVOICES_READ, PAYMENTS_READ, accountingApi, accountingErrorText, type InvoiceSettings, type TaxCode } from '@/lib/accounting/api';
 
 export default function MoneySettingsPage() {
   const t = useTranslation('admin');
   const { has, loading: accessLoading } = useCapabilities();
   const readsTax = !accessLoading && has(INVOICES_READ);
   const readsBooks = !accessLoading && has(ACCOUNTING_READ);
+  const readsPayments = !accessLoading && has(PAYMENTS_READ);
 
-  if (!accessLoading && !readsTax && !readsBooks) {
+  if (!accessLoading && !readsTax && !readsBooks && !readsPayments) {
     return <NoAccess area={t('money.settings.area', 'the money settings')} permission={ACCOUNTING_READ} />;
   }
   const canChange = has(ACCOUNTING_SETTINGS);
@@ -63,10 +68,11 @@ export default function MoneySettingsPage() {
         title={t('money.settings.title', 'Money settings')}
         description={
           canChange
-            ? t('money.settings.description', 'Sales tax codes, invoice terms and stock in the books.')
-            : t('money.settings.readOnly', 'Sales tax codes, invoice terms and stock in the books. Only an owner of the workspace can change them.')
+            ? t('money.settings.description', 'Ways to pay, sales tax codes, invoice terms and stock in the books.')
+            : t('money.settings.readOnly', 'Ways to pay, sales tax codes, invoice terms and stock in the books. Only an owner of the workspace can change them.')
         }
       />
+      {readsPayments && <WaysToPay canChange={has(PAYMENTS_SETTINGS)} />}
       {readsTax && <TaxCodes canChange={canChange} />}
       {readsTax && <InvoiceTerms canChange={canChange} />}
       {readsBooks && <StockInBooks canChange={canChange} />}

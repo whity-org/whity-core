@@ -156,6 +156,8 @@ final class SettingsRegistryTest extends TestCase
             'navigation.home_path',
             'navigation.back_to_product_url',
             'navigation.back_to_product_label',
+            'branding.credit_label',
+            'branding.credit_url',
              'website.plans',
              'website.contact_workspace',
              // WHIT-1035: customer sign-up, moved from workspace_signup_settings.
@@ -558,7 +560,8 @@ final class SettingsRegistryTest extends TestCase
         // 188 since WHIT-1470: feed.enabled.
         // 189 since WHIT-1496: chat.channels_admins_only.
         // 190 since WHIT-1502: chat.link_previews.
-        self::assertCount(190, $describe);
+        // 192: branding.credit_label and branding.credit_url.
+        self::assertCount(192, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

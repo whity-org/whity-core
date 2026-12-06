@@ -234,6 +234,9 @@ final class SettingsRegistryCorePinTest extends TestCase
             'navigation.home_path',
             'navigation.back_to_product_url',
             'navigation.back_to_product_label',
+            // The operator's credit beside "Built on Whity" (global-only).
+            'branding.credit_label',
+            'branding.credit_url',
             // WS.5, WS.19: the operator's website (global-only).
             'website.plans',
             'website.contact_workspace',
@@ -540,6 +543,8 @@ final class SettingsRegistryCorePinTest extends TestCase
             'navigation.home_path' => '',
             'navigation.back_to_product_url' => '',
             'navigation.back_to_product_label' => '',
+            'branding.credit_label' => '',
+            'branding.credit_url' => '',
             'website.plans' => '',
             'website.contact_workspace' => '',
             'signup.mode' => 'off',
@@ -785,6 +790,12 @@ final class SettingsRegistryCorePinTest extends TestCase
             ['navigation.back_to_product_url', 'javascript:alert(1)', false],
             ['navigation.back_to_product_label', 'Back to Example Bakery', true],
             ['navigation.back_to_product_label', '<b>x</b>', false],
+            ['branding.credit_label', 'Enabled by Example Partner', true],
+            ['branding.credit_label', "two
+lines", false],
+            ['branding.credit_url', '', true],
+            ['branding.credit_url', 'https://partner.example', true],
+            ['branding.credit_url', 'http://partner.example', false],
             ['website.plans', '', true],
             ['website.plans', '{"plans":{"team":{"highlight":true}}}', true],
             ['website.plans', 'not json', false],

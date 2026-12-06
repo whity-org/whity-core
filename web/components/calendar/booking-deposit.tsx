@@ -11,12 +11,15 @@
  */
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { formatMoney } from '@whity/ui/money/currency';
 import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
+import { useCapabilities } from '@/hooks/useCapabilities';
+import { PAYMENTS_READ } from '@/lib/accounting/api';
 import { useToast } from '@/lib/toast-context';
 import { CalendarRequestError, calendarApi, type CalendarBooking } from '@/lib/calendar/api';
 import { useCalendarAccess } from './use-calendar-basics';
@@ -38,6 +41,7 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
   const dates = useDateDisplay({ timeZone });
   const { addToast } = useToast();
   const { canManage } = useCalendarAccess();
+  const { has } = useCapabilities();
   const [asking, setAsking] = useState(false);
   const [askingOutside, setAskingOutside] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,19 +52,22 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
   const state = deposit.state as State;
   const label: Record<State, string> = {
     due: t('deposit.due', 'Waiting for payment'),
-    paid: t('deposit.paid', 'Paid'),
+    paid: deposit.held ? t('deposit.reserved', 'Reserved') : t('deposit.paid', 'Paid'),
     kept: t('deposit.kept', 'Kept'),
-    to_refund: t('deposit.toRefund', 'To refund'),
+    to_refund: deposit.held ? t('deposit.reserved', 'Reserved') : t('deposit.toRefund', 'To refund'),
     refunded: t('deposit.refunded', 'Refunded'),
     applied: t('deposit.applied', 'Counts toward the bill'),
     not_paid: t('deposit.notPaid', 'Not paid'),
   };
   const why: Partial<Record<State, string>> = {
+    ...(deposit.held ? { paid: t('deposit.reservedWhy', 'Not taken yet. It is taken when they come, miss it or cancel late, and let go when it is cancelled in time.') } : {}),
     kept: t('deposit.keptWhy', 'A late cancel, or they didn’t come.'),
-    to_refund: t('deposit.toRefundWhy', 'Cancelled in time, or by you. Nothing is refunded until someone presses Refund.'),
+    to_refund: deposit.held
+      ? t('deposit.lettingGo', 'It was only reserved, so nothing was taken. It is let go by itself in a few minutes.')
+      : t('deposit.toRefundWhy', 'Cancelled in time, or by you. Nothing is refunded until someone presses Refund.'),
     applied: t('deposit.appliedWhy', 'They came, so it counts toward their bill.'),
   };
-  const refundable = canManage && (state === 'to_refund' || state === 'kept');
+  const refundable = canManage && !deposit.held && (state === 'to_refund' || state === 'kept');
   const customer = booking.customer?.name ?? '';
 
   const refund = async (outside: boolean) => {
@@ -74,6 +81,8 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
     } catch (error) {
       if (!outside && error instanceof CalendarRequestError && error.status === 409) {
         setAskingOutside(true);
+      } else if (error instanceof CalendarRequestError && error.code === 'refund_pending') {
+        addToast(t('deposit.refundPending', 'Your payment provider hasn’t confirmed the refund yet. It finishes by itself.'), 'info');
       } else {
         addToast(words.errorText(error, t('deposit.error', 'The refund didn’t go through. Nothing was refunded. Try again.')), 'error');
       }
@@ -98,6 +107,11 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
         <p className="m-0 text-sm text-muted-foreground">
           {t('deposit.refundedBy', 'Refunded by {name} on {when}', { name: deposit.refunded_by.name, when: dates.dateTime(deposit.refunded_at ?? null) ?? '—' })}
         </p>
+      )}
+      {deposit.payment_id != null && has(PAYMENTS_READ) && (
+        <Link href={`/money/takings/${deposit.payment_id}`} className="inline-flex min-h-10 items-center text-sm text-primary hover:underline" data-testid="deposit-payment">
+          {t('deposit.openPayment', 'Open the payment')}
+        </Link>
       )}
       {refundable && (
         <Button variant="outline" size="sm" loading={busy} onClick={() => setAsking(true)} data-testid="deposit-refund">

@@ -590,7 +590,7 @@ export interface paths {
         put?: never;
         /**
          * Claim back money you spent
-         * @description Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made.
+         * @description Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made. A line that names no tax_code or tax_category has no tax.
          */
         post: operations["post_api_v1_accounting_expense_claims"];
         delete?: never;
@@ -1162,7 +1162,7 @@ export interface paths {
         put?: never;
         /**
          * Record money spent from petty cash
-         * @description A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included.
+         * @description A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included. A line that names no tax_code or tax_category has no tax.
          */
         post: operations["post_api_v1_accounting_petty_cash_spends"];
         delete?: never;
@@ -2590,7 +2590,7 @@ export interface paths {
         };
         /**
          * The payer is back — what actually happened?
-         * @description THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only — so "your card was declined" can be shown instead of a silent redirect — and is null when the billing service could not be asked. Access is decided by `has_access` alone.
+         * @description THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only — so "your card was declined" can be shown instead of a silent redirect — and is null when the billing service could not be asked. Access is decided by `has_access` alone. On a deployment that sells no subscriptions, a request without `checkout` answers 200 with `sells_subscriptions: false`; one with `checkout` answers 404.
          */
         get: operations["get_api_v1_billing_return"];
         put?: never;
@@ -13245,6 +13245,192 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/gateways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the ways of paying this workspace can offer
+         * @description `webhook_url` is only given to people who may change them.
+         */
+        get: operations["get_api_v1_payments_gateways"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/gateways/{gateway}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Turn a way of paying on or off, or take booking deposits with it
+         * @description What you leave out stays as it is. One gateway at a time takes the deposits.
+         */
+        patch: operations["patch_api_v1_payments_gateways_gateway"];
+        trace?: never;
+    };
+    "/api/v1/payments/intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the payments customers made
+         * @description Money asked for through a gateway or in cash, newest first. Payments recorded by hand are in `/api/accounting/payments`.
+         */
+        get: operations["get_api_v1_payments_intents"];
+        put?: never;
+        /**
+         * Ask a customer for money
+         * @description With a gateway the workspace turned on. Send the customer to `pay_url`, or show them `instructions`, when there are any.
+         */
+        post: operations["post_api_v1_payments_intents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/intents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a payment, its refunds and what happened to it */
+        get: operations["get_api_v1_payments_intents_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/intents/{id}/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take reserved money, or mark cash as paid */
+        post: operations["post_api_v1_payments_intents_id_capture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/intents/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the provider where a payment is */
+        post: operations["post_api_v1_payments_intents_id_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/intents/{id}/dealt-with": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say a payment's problem was dealt with */
+        post: operations["post_api_v1_payments_intents_id_dealt_with"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/intents/{id}/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a customer their money back
+         * @description The way it came, by a person only. The same `request_key` is the same refund, however often it is sent.
+         */
+        post: operations["post_api_v1_payments_intents_id_refunds"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/intents/{id}/refunds/{refund}/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say what became of a refund the provider never confirmed */
+        post: operations["post_api_v1_payments_intents_id_refunds_refund_settle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/intents/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Let reserved money go, or stop a payment nobody made yet */
+        post: operations["post_api_v1_payments_intents_id_void"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/webhook/{provider}": {
         parameters: {
             query?: never;
@@ -18497,6 +18683,23 @@ export interface paths {
         patch: operations["patch_api_v1_users_id"];
         trace?: never;
     };
+    "/api/v1/users/{id}/make-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a customer staff, with the role given */
+        post: operations["post_api_v1_users_id_make_staff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/memberships": {
         parameters: {
             query?: never;
@@ -18562,6 +18765,26 @@ export interface paths {
         post?: never;
         /** Remove the policy naming one person. A workspace or unit policy still applies. */
         delete: operations["delete_api_v1_users_id_two_step_requirement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/payments/{gateway}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A payment provider's notification
+         * @description Verified by the provider's signature over the raw body, with the workspace's own secret. Each one is applied once.
+         */
+        post: operations["post_api_v1_webhooks_payments_gateway"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -19789,6 +20012,10 @@ export interface components {
             account_id: number;
             account_code?: string;
             account_name?: string;
+            /** @description The name in each language, such as `{"en": "Rent", "ar": "الإيجار"}`. */
+            account_names?: {
+                [key: string]: string;
+            };
             ou_id?: number | null;
             credits_line_id?: number | null;
         };
@@ -21040,6 +21267,7 @@ export interface components {
                 access_until?: string | null;
                 cancel_at_period_end?: boolean;
                 checkout_status?: string | null;
+                sells_subscriptions?: boolean;
             };
         };
         BillingChangePlanRequest: {
@@ -21139,6 +21367,11 @@ export interface components {
             backToProduct?: {
                 url: string;
                 label: string;
+            } | null;
+            /** @description The operator credit shown beside "Built on Whity" on public pages, such as "Enabled by Example Partner" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text. */
+            credit?: {
+                label: string;
+                url: string | null;
             } | null;
         };
         BrandingHostReadResponse: {
@@ -21388,6 +21621,10 @@ export interface components {
             } | null;
             /** @description The provider's reference, or `outside` when it was refunded in the provider's own dashboard. */
             refund_ref?: string | null;
+            /** @description Its payment in `/api/payments/intents` (WHIT-1518); null when a plugin took it. */
+            payment_id?: number | null;
+            /** @description Reserved, not taken yet. */
+            held?: boolean;
         } | null;
         /** @description The invoice made from this booking (WHIT-1449), only on a single booking and only for someone with invoices:read; null when none was made. */
         CalendarBookingInvoice: {
@@ -21401,7 +21638,7 @@ export interface components {
             /** @description True when the booking already had this invoice. */
             repeated: boolean;
             /**
-             * @description `on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer's credit; `not_yet`: paid, the visit is still to come; `none`: no deposit to apply (none, kept or refunded).
+             * @description `on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer's credit; `not_yet`: the visit is still to come, or the deposit is reserved and not taken yet; `none`: no deposit to apply (none, kept or refunded).
              * @enum {string}
              */
             deposit: "on_invoice" | "when_issued" | "credit" | "not_yet" | "none";
@@ -22093,6 +22330,8 @@ export interface components {
             deposits_connected?: boolean;
             /** @description The provider can also refund a deposit from Whity. */
             refunds_connected?: boolean;
+            /** @description False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only. */
+            bot_check_ready?: boolean;
         };
         CalendarSettingsRequest: {
             /** @description Turn the public booking page on or off. */
@@ -29155,6 +29394,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -29280,6 +29520,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -29306,6 +29547,8 @@ export interface components {
             };
             /** @description The new address waiting for its confirmation link, or null. */
             pending_email?: string | null;
+            /** @description GET only: while the grace period of a two-step rule runs and no authenticator is set up, when it starts being enforced (Unix time); otherwise null. */
+            two_factor_enrollment_deadline?: number | null;
             access_token?: string;
             refresh_token?: string;
             token_type?: string;
@@ -30155,6 +30398,45 @@ export interface components {
             provider: string;
             return_url?: string | null;
         };
+        PaymentAmountRequest: {
+            /** @description Leave out for all of it. In minor units: JOD 5.000 is 5000. */
+            amount_minor?: number | null;
+        };
+        PaymentGateway: {
+            key: string;
+            label: {
+                en: string;
+                ar: string;
+            };
+            enabled: boolean;
+            /** @description Set up in its plugin. */
+            ready: boolean;
+            /**
+             * @description Takes the booking deposits, or reserves them until the visit.
+             * @enum {string|null}
+             */
+            deposits: "now" | "hold" | null;
+            /** @description Where the provider sends its notifications. Null when the gateway has its own address for them. */
+            webhook_url: string | null;
+            can: {
+                /** @description The customer pays on the provider's page. */
+                redirect: boolean;
+                /** @description The customer sends the money from their bank's app. */
+                push_payment: boolean;
+                holds: boolean;
+                hold_days: number | null;
+                partial_capture: boolean;
+                refunds: boolean;
+                partial_refund: boolean;
+                /** @description Null takes any. */
+                currencies: string[] | null;
+            };
+        };
+        PaymentGatewayUpdateRequest: {
+            enabled?: boolean;
+            /** @enum {string|null} */
+            deposits?: "now" | "hold" | null;
+        };
         PaymentInstruction: {
             kind: string;
             provider: string;
@@ -30168,6 +30450,133 @@ export interface components {
         PaymentInstructionResponse: {
             data: components["schemas"]["PaymentInstruction"];
         };
+        PaymentIntent: {
+            id: number;
+            /** @description Whity's own reference, which the provider has too. */
+            reference: string;
+            gateway: string;
+            gateway_label: {
+                en: string;
+                ar: string;
+            };
+            /** @description The provider's reference. */
+            gateway_ref: string | null;
+            subject_type: string | null;
+            subject_id: number | null;
+            contact_id: number | null;
+            customer: string;
+            description: string;
+            /** @description What was asked for. In minor units: JOD 5.000 is 5000. */
+            amount_minor: number;
+            /** @description What was taken. In minor units: JOD 5.000 is 5000. */
+            captured_minor: number;
+            /** @description What was given back. In minor units: JOD 5.000 is 5000. */
+            refunded_minor: number;
+            currency: string;
+            /** @enum {string} */
+            capture: "now" | "later";
+            /**
+             * @description `requires_action`: the customer hasn't paid. `authorised`: reserved, or promised in cash.
+             * @enum {string}
+             */
+            state: "created" | "requires_action" | "authorised" | "captured" | "partly_refunded" | "refunded" | "voided" | "failed" | "expired";
+            /**
+             * @description What a person has to look at: another amount or currency was paid, it came too late, the reservation was lost, or a refund went wrong.
+             * @enum {string|null}
+             */
+            problem: "amount" | "currency" | "late" | "hold" | "refund" | null;
+            /**
+             * Format: date-time
+             * @description When the reservation runs out.
+             */
+            capture_by: string | null;
+            /**
+             * Format: date-time
+             * @description Until when the customer can pay.
+             */
+            expires_at: string | null;
+            /**
+             * Format: date-time
+             * @description When it was asked for.
+             */
+            created_at: string;
+        };
+        PaymentIntentDetail: components["schemas"]["PaymentIntent"] & {
+            /** @description Where the customer pays, while they can. */
+            pay_url: string | null;
+            /** @description What the customer needs to pay by themselves. */
+            instructions: {
+                [key: string]: string;
+            };
+            can: {
+                capture: boolean;
+                capture_part: boolean;
+                void: boolean;
+                check: boolean;
+                /** @description What can still be given back. In minor units: JOD 5.000 is 5000. */
+                refund_minor: number;
+                /** @description False: do it at the provider, and record it here. */
+                refund_here: boolean;
+                refund_part: boolean;
+            };
+            refunds: {
+                id: number;
+                /** @description This refund. In minor units: JOD 5.000 is 5000. */
+                amount_minor: number;
+                reason: string;
+                /** @enum {string} */
+                state: "pending" | "done" | "failed";
+                /** @description Made at the provider. */
+                outside: boolean;
+                by: string | null;
+                gateway_ref: string | null;
+                /**
+                 * Format: date-time
+                 * @description When.
+                 */
+                created_at: string;
+            }[];
+            /** @description What happened to it, oldest first. */
+            events: {
+                type: string;
+                amount_minor: number | null;
+                by: string | null;
+                from_provider: boolean;
+                /**
+                 * Format: date-time
+                 * @description When.
+                 */
+                at: string;
+            }[];
+        };
+        PaymentIntentRequest: {
+            /** @description A key from `GET /api/payments/gateways`. */
+            gateway: string;
+            /** @description What to ask for. In minor units: JOD 5.000 is 5000. */
+            amount_minor: number;
+            currency: string;
+            /**
+             * @description `later` reserves the money; `capture` takes it.
+             * @enum {string}
+             */
+            capture?: "now" | "later";
+            /** @description What the customer reads. */
+            description?: string | null;
+            contact_id?: number | null;
+            /** @description The customer's; the contact's when left out. */
+            email?: string | null;
+            /** @description What it is for in your own words, such as `ticket`. */
+            subject_type?: string | null;
+            subject_id?: number | null;
+            /** @description Where the customer comes back to; a page that says thank you when left out. */
+            return_url?: string | null;
+            cancel_url?: string | null;
+            /**
+             * Format: date-time
+             * @description Until when they can pay; a week when left out.
+             */
+            expires_at?: string | null;
+        };
         PaymentMethodListResponse: {
             data: components["schemas"]["PaymentMethodOption"][];
         };
@@ -30177,6 +30586,18 @@ export interface components {
             uses_push_transfer?: boolean;
             supports_stored_methods?: boolean;
             supports_unattended_charge?: boolean;
+        };
+        PaymentRefundRequest: {
+            /** @description New for each refund, and the same when you send it again. */
+            request_key: string;
+            /** @description Leave out for all that is left. In minor units: JOD 5.000 is 5000. */
+            amount_minor?: number | null;
+            reason?: string | null;
+            /** @description Only record one made at the provider. */
+            outside?: boolean;
+        };
+        PaymentRefundSettleRequest: {
+            happened: boolean;
         };
         PaymentTransaction: {
             id: number;
@@ -30210,6 +30631,7 @@ export interface components {
                         ar?: string;
                         en?: string;
                     };
+                    tenant_slug?: string | null;
                     role: string;
                     roles?: string[];
                     /** @enum {string} */
@@ -32236,6 +32658,8 @@ export interface components {
                 amount_minor: number;
                 currency: string;
                 state: components["schemas"]["CalendarDepositState"];
+                /** @description Reserved, not taken yet (WHIT-1518). */
+                held?: boolean;
             } | null;
             /** @description Only on the manage link (WHIT-1445, AP.25): free to cancel or move until `free_until`; after it a cancel is late and the deposit is kept, and a move is allowed once online. */
             policy?: {
@@ -32963,6 +33387,8 @@ export interface components {
                     [key: string]: string;
                 };
             } | null;
+            /** @description False when the plan of the workspace removes "Built on Whity" (brand.remove_badge). */
+            built_on_whity?: boolean;
         };
         PublishWorkspacePluginRequest: {
             /** @description The plugin.json object (format whity.plugin/1). See sdk/resources/plugin-manifest.schema.json. */
@@ -34212,6 +34638,10 @@ export interface components {
         SsoProviderListResponse: {
             data: components["schemas"]["SsoProvider"][];
             password_sign_in: boolean;
+            sign_up?: {
+                workspace: boolean;
+                join_slug: string | null;
+            };
         };
         SsoWorkspaceCreateRequest: {
             name: string;
@@ -35676,6 +36106,8 @@ export interface components {
             };
             status?: string;
             /** @enum {string} */
+            kind?: "member" | "customer";
+            /** @enum {string} */
             accountStatus?: "active" | "inactive";
             /** @enum {string} */
             authMethod?: "local" | "idp" | "both";
@@ -35777,6 +36209,12 @@ export interface components {
         UserListResponse: {
             data: components["schemas"]["User"][];
             pagination: components["schemas"]["Pagination"];
+        };
+        UserMakeStaffRequest: {
+            /** @description The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not. */
+            role_id?: number;
+            /** @description The staff role by name, instead of role_id. */
+            role?: string;
         };
         UserResponse: {
             data: components["schemas"]["User"];
@@ -49125,7 +49563,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not found */
+            /** @description A checkout came back to a deployment that sells no subscriptions */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -106353,6 +106791,1022 @@ export interface operations {
             };
         };
     };
+    get_api_v1_payments_gateways: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The gateways */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentGateway"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_payments_gateways_gateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentGatewayUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The gateway */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentGateway"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such gateway here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It is not set up */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_payments_intents: {
+        parameters: {
+            query?: {
+                /** @description Only payments here now. */
+                state?: "created" | "requires_action" | "authorised" | "captured" | "partly_refunded" | "refunded" | "voided" | "failed" | "expired";
+                /** @description Only payments with this gateway. */
+                gateway?: string;
+                /** @description `1`: only those a person has to look at. */
+                problem?: "1";
+                /** @description Part of the customer's name, the description or a reference. */
+                q?: string;
+                /** @description What it is for, such as `booking`. */
+                subject_type?: string;
+                /** @description Its number. */
+                subject_id?: number;
+                /** @description Only this customer's. */
+                contact_id?: number;
+                /** @description Up to 100. */
+                limit?: number;
+                /** @description How many to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntent"][];
+                        meta: {
+                            total: number;
+                            limit: number;
+                            offset: number;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_payments_intents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentIntentRequest"];
+            };
+        };
+        responses: {
+            /** @description The payment */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntentDetail"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The gateway couldn't start it */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_payments_intents_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntentDetail"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such payment in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_payments_intents_id_capture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentAmountRequest"];
+            };
+        };
+        responses: {
+            /** @description The payment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntentDetail"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such payment in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The provider refused it or didn't answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_payments_intents_id_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntentDetail"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such payment in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The provider refused it or didn't answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_payments_intents_id_dealt_with: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntentDetail"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such payment in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_payments_intents_id_refunds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentRefundRequest"];
+            };
+        };
+        responses: {
+            /** @description Given back */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntentDetail"];
+                    };
+                };
+            };
+            /** @description Asked for; the provider hasn't confirmed it */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntentDetail"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such payment in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The provider refused it or didn't answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_payments_intents_id_refunds_refund_settle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                refund: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentRefundSettleRequest"];
+            };
+        };
+        responses: {
+            /** @description The payment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntentDetail"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such payment in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_payments_intents_id_void: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PaymentIntentDetail"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such payment in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The provider refused it or didn't answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_payments_webhook_provider: {
         parameters: {
             query?: never;
@@ -135096,6 +136550,95 @@ export interface operations {
             };
         };
     };
+    post_api_v1_users_id_make_staff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserMakeStaffRequest"];
+            };
+        };
+        responses: {
+            /** @description The person, now staff */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description No role given */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User or role not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Already staff here, or no staff seat left */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_users_id_memberships: {
         parameters: {
             query?: never;
@@ -135552,6 +137095,81 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_webhooks_payments_gateway: {
+        parameters: {
+            query: {
+                /** @description Which workspace it is for, from `webhook_url`. */
+                key: string;
+            };
+            header?: never;
+            path: {
+                gateway: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken, or nothing to do */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description Whether it was about a payment here. */
+                            received: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Not provably the provider's */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such address */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Send it again in a moment */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
