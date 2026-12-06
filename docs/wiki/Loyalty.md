@@ -44,6 +44,7 @@ A contact who collects can't be deleted by undoing the import that made them (40
 | Sales › Loyalty (`/sales/loyalty`) | Who collects, and **Find a customer** by code, name or mobile. Someone new is added to Contacts there |
 | A customer (`/sales/loyalty/customers/{contact}`) | The counter: add stamps or points, hand over a reward, undo, correct a balance |
 | Programmes (`/sales/loyalty/programs`) | Set up programmes and their rewards, make them live, pause or end them |
+| Reports (`/sales/loyalty/reports`) | How it is doing, for any dates up to a year, and the same table as Excel or PDF |
 | A contact's page | What they have in each programme, with a link to the counter |
 | Rewards in the customer area (`/@handle/loyalty`) | What the customer has, their code, what is ready, and Join |
 
@@ -64,6 +65,29 @@ A request from the counter that got no answer is sent again with the same `exter
 Every write locks the customer's account, works out what they have from the entries, and only then writes. So two people handing over the same reward at once hand it over once: the second is told how many are missing. What is past its last day can't be used, also before the job has written it.
 
 Undoing something earned takes back those same points, so it is refused when they were used (`used`) or have expired (`expired`). Undoing a reward gives back what it took, with the last day it had.
+
+## The reports
+
+Seven report sources, so each also prints as a PDF and saves as Excel like the other reports in the workspace. They need `loyalty:read`; the one by staff member needs `loyalty:manage`.
+
+| Source | A row for each | Figures |
+| --- | --- | --- |
+| `loyalty_programs` | Programme | Joined, customers, came back, given, rewards, used, expired |
+| `loyalty_days` | Day and programme, the latest first | The same. A day when nothing happened has no row |
+| `loyalty_branches` | Branch and programme | Customers, given, rewards, used |
+| `loyalty_staff` | Staff member and programme, by name | The same. Staff are never ranked |
+| `loyalty_rewards` | Reward, also when nobody took it | What it costs, how many were handed over, what was used for them, the last time |
+| `loyalty_customers` | Customer who joined between the dates | Times collected, rewards and what they have, all since they joined |
+| `loyalty_expiring` | Customer whose next stamps or points expire between the dates | The last day, how many, and what they have |
+
+`from` and `to` are days in the workspace's time zone, at most a year apart. Left out, they are this month until today, and for `loyalty_expiring` the next 30 days.
+
+- **Undone entries count nowhere**, and corrections (`adjust`) aren't counted as given or used.
+- **Came back** is a customer who was there and had collected or used something before the dates, or before that day in the report by day.
+- **The branch** is the one the staff member worked in then. An entry from an API key has no branch and no person.
+- **There are no sales figures.** Loyalty doesn't keep what a customer spent: an amount typed at the counter only works out the points. Sales are in Money.
+
+For a screen, `GET /api/v1/reports/{source}/rows` answers any report's columns, rows and number of matching rows, with the source's own permission.
 
 ## The API
 
