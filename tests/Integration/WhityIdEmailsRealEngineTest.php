@@ -78,7 +78,7 @@ final class WhityIdEmailsRealEngineTest extends TestCase
         $out = $this->emails()->sync(self::IBRAHIM, ['shared@uni.example.test']);
 
         self::assertSame(['shared@uni.example.test'], $out['skipped']);
-        self::assertSame(self::EMAD, $this->address('shared@uni.example.test')[0], 'still Emad\'s');
+        self::assertSame(self::EMAD, $this->held('shared@uni.example.test')[0], 'still Emad\'s');
     }
 
     public function testAnUnconfirmedClaimOnAnotherProfileIsReleasedToThePersonWhoProvedIt(): void
@@ -98,7 +98,7 @@ final class WhityIdEmailsRealEngineTest extends TestCase
         $out = $this->emails()->sync(self::IBRAHIM, ['emad@example.test']);
 
         self::assertSame(['emad@example.test'], $out['skipped']);
-        self::assertSame(self::EMAD, $this->address('emad@example.test')[0]);
+        self::assertSame(self::EMAD, $this->held('emad@example.test')[0]);
     }
 
     public function testAnAddressThisProfileHeldUnconfirmedIsConfirmed(): void
@@ -107,7 +107,7 @@ final class WhityIdEmailsRealEngineTest extends TestCase
 
         $this->emails()->sync(self::IBRAHIM, ['ibrahim@uni.example.test']);
 
-        self::assertTrue($this->address('ibrahim@uni.example.test')[1]);
+        self::assertTrue($this->held('ibrahim@uni.example.test')[1]);
     }
 
     public function testAnExtraAddressNeverChangesWhoTheMainAddressBelongsTo(): void
@@ -193,16 +193,17 @@ final class WhityIdEmailsRealEngineTest extends TestCase
 
     private function emails(): WhityIdEmails
     {
-        $audited = &$this->audited;
-        $audit = new class ($audited) implements AuditLoggerInterface {
-            /** @param list<array{0: string, 1: array<string, mixed>}> $log */
-            public function __construct(private array &$log)
+        $audit = new class (function (string $action, array $options): void {
+            $this->audited[] = [$action, $options];
+        }) implements AuditLoggerInterface {
+            /** @param \Closure(string, array<string, mixed>): void $write */
+            public function __construct(private readonly \Closure $write)
             {
             }
 
             public function record(string $action, array $options = []): void
             {
-                $this->log[] = [$action, $options];
+                ($this->write)($action, $options);
             }
         };
 
@@ -239,6 +240,15 @@ final class WhityIdEmailsRealEngineTest extends TestCase
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row === false ? null : [(int) $row['profile_id'], (bool) $row['verified'], (bool) $row['is_primary'], $row['source'] !== null ? (string) $row['source'] : null];
+    }
+
+    /** @return array{0: int, 1: bool, 2: bool, 3: ?string} */
+    private function held(string $email): array
+    {
+        $row = $this->address($email);
+        self::assertNotNull($row, "{$email} is held");
+
+        return $row;
     }
 
     private function contactEmail(int $profileId): ?string
