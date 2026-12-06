@@ -107,6 +107,21 @@ final class CalendarFrontDeskRealEngineTest extends TestCase
         }
     }
 
+    /**
+     * WHIT-1536: the desk replaces its copy with the booking a step answers,
+     * so that answer carries the service's name like the day's list does.
+     */
+    public function testAStepAnswerKeepsTheServiceNameTheDeskShows(): void
+    {
+        $id = $this->book(11, '2026-11-16 05:30:00');
+        self::assertSame(['en' => 'Haircut'], $this->service->setDeskStatus(1, $id, 'arrived', 11)['service_name']);
+
+        $this->now = '2026-11-16 06:00:00';
+        $missed = $this->service->markAttendance(1, $id, 'no_show', 11);
+        self::assertSame(['en' => 'Haircut'], $missed['service_name']);
+        self::assertArrayHasKey('room_name', $missed);
+    }
+
     public function testACustomerRunningLateMovesNothing(): void
     {
         $id = $this->book(11, '2026-11-16 06:00:00');

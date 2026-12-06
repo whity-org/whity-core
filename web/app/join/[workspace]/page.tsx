@@ -62,9 +62,14 @@ const SSO_OUTCOMES: readonly SsoOutcome[] = [
 ];
 
 /** A full-page navigation: the backend 302s to the provider and back. */
-function joinStartUrl(providerKey: string, workspace: string): string {
-  return `/api/v1/auth/sso/${encodeURIComponent(providerKey)}/start?join=${encodeURIComponent(workspace)}`;
+function joinStartUrl(providerKey: string, workspace: string, choose = false): string {
+  // WHIT-1546: after a refusal the provider asks which account to use, so the
+  // refused one isn't signed straight back in.
+  return `/api/v1/auth/sso/${encodeURIComponent(providerKey)}/start?join=${encodeURIComponent(workspace)}${choose ? '&choose=1' : ''}`;
 }
+
+/** Refusals another account can get past. */
+const PICK_ANOTHER: readonly SsoOutcome[] = ['domain', 'refused', 'email_unverified'];
 
 export default function JoinWorkspacePage({ params }: { params: Promise<{ workspace: string }> }) {
   const { workspace } = use(params);
@@ -338,7 +343,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
         <CardContent className="space-y-4">
           {ssoOutcome !== null && (
             <Alert variant="destructive" data-testid="join-sso-outcome">
-              <AlertDescription>{ssoOutcomeText(ssoOutcome, t)}</AlertDescription>
+              <AlertDescription>{ssoOutcomeText(ssoOutcome, t, info.allowedDomains)}</AlertDescription>
             </Alert>
           )}
 
@@ -352,7 +357,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
                   className="w-full gap-2"
                   data-testid={`join-provider-${provider.provider_key}`}
                 >
-                  <a href={joinStartUrl(provider.provider_key, workspace)}>
+                  <a href={joinStartUrl(provider.provider_key, workspace, ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome))}>
                     <ProviderIcon providerKey={provider.provider_key} />
                     {t('sso.signInWith', 'Continue with {provider}', { provider: provider.display_name })}
                   </a>
@@ -454,10 +459,13 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
 }
 
 /** What came back from the provider, in the reader's words. */
-function ssoOutcomeText(outcome: SsoOutcome, t: ReturnType<typeof useTranslation>): string {
+function ssoOutcomeText(outcome: SsoOutcome, t: ReturnType<typeof useTranslation>, domains: string[]): string {
   switch (outcome) {
     case 'domain':
-      return t('join.sso.domain', 'This workspace only accepts sign-ups from some email domains, and that account’s email isn’t on one of them.');
+      // WHIT-1546: say which addresses, and how to get to one.
+      return domains.length > 0
+        ? t('join.sso.domainNamed', 'The account you signed in with uses an email address this workspace doesn’t accept. It accepts addresses ending in {domains}. Continue again and pick or add an account with one of those addresses.', { domains: domains.map((d) => `@${d}`).join(', ') })
+        : t('join.sso.domain', 'The account you signed in with uses an email address this workspace doesn’t accept. Continue again and pick or add an account with an address it accepts.');
     case 'refused':
       return t('join.sso.refused', 'That account can’t join this workspace by signing up. Contact the workspace if you think this is wrong.');
     case 'closed':

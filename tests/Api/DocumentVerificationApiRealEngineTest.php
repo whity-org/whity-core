@@ -130,8 +130,9 @@ final class DocumentVerificationApiRealEngineTest extends TestCase
 
         $data = self::data($this->verify($token, $branded));
         self::assertTrue($data['verified']);
-        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme'], array_keys($data['brand']));
+        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme', 'built_on_whity'], array_keys($data['brand']));
         self::assertSame('#7a1f3d', $data['brand']['main_color']);
+        self::assertTrue($data['brand']['built_on_whity'], 'shown unless the plan removes it');
 
         $this->qr->revoke(self::TENANT, $this->documentOf($token), self::AUTHOR);
         $withdrawn = $this->verify($token, $branded);
@@ -141,6 +142,32 @@ final class DocumentVerificationApiRealEngineTest extends TestCase
     }
 
     /** The date is a DATE. A timestamp would add a fact with no verification value. */
+    /**
+     * WHIT-932: a workspace whose plan removes "Built on Whity" does not get it
+     * back on its verification page because that page is seen on another host.
+     */
+    public function testAVerifiedCodeCarriesTheIssuersBadgeChoice(): void
+    {
+        $entitlements = new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($this->pdo));
+        $entitlements->set(self::TENANT, \Whity\Core\Entitlement\EntitlementRegistry::BRAND_REMOVE_BADGE, 'true');
+        $branded = new DocumentVerificationApiHandler(
+            $this->qr,
+            new DocumentRepository($this->pdo),
+            new RouteEventRepository($this->pdo),
+            $this->settings,
+            new DatabaseSharedStore($this->pdo),
+            null,
+            null,
+            new \Whity\Core\Branding\BrandingService($this->settings, null, null, $entitlements),
+        );
+        $token = $this->mintFor($this->raise('Minutes'));
+
+        $data = self::data($this->verify($token, $branded));
+
+        self::assertTrue($data['verified']);
+        self::assertFalse($data['brand']['built_on_whity']);
+    }
+
     public function testTheIssueDateIsADateAndNotATimestamp(): void
     {
         $token = $this->mintFor($this->raise('Minutes'));

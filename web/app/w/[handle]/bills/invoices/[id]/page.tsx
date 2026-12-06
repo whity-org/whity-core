@@ -4,13 +4,16 @@
  * One invoice or credit note in the customer area (WHIT-1416, design section
  * 41 §8.3, CA.15): its lines and totals, what is paid and what is due, and
  * How to pay in the workspace's own words. Pay now comes with a payment
- * plugin (BM.16), not in core.
+ * plugin (BM.16), not in core. Download PDF saves the invoice as the workspace
+ * printed it, in the customer's language (WHIT-1542).
  */
 
 import Link from 'next/link';
-import { use } from 'react';
+import { use, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { areaHref, useCustomerArea } from '@/lib/customer-area';
+import { Button } from '@whity/ui/button';
+import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useCurrentLanguage, useTranslation } from '@whity/features/i18n';
@@ -33,6 +36,33 @@ export default function CustomerInvoice({ params }: { params: Promise<{ id: stri
     () => api.GET('/api/v1/customer-area/{handle}/bills/invoices/{id}', { params: { path: { handle, id: invoiceId } } }),
     [handle, invoiceId],
   );
+  const [downloading, setDownloading] = useState(false);
+  const [downloadProblem, setDownloadProblem] = useState(false);
+
+  const download = async (number: string | null | undefined) => {
+    setDownloading(true);
+    setDownloadProblem(false);
+    try {
+      const result = await api.GET('/api/v1/customer-area/{handle}/bills/invoices/{id}/pdf', {
+        params: { path: { handle, id: invoiceId } },
+        parseAs: 'blob',
+      });
+      if (!result.response.ok || !(result.data instanceof Blob)) {
+        setDownloadProblem(true);
+        return;
+      }
+      const url = URL.createObjectURL(result.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${number ?? `invoice-${invoiceId}`}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setDownloadProblem(true);
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -53,6 +83,19 @@ export default function CustomerInvoice({ params }: { params: Promise<{ id: stri
             {state.data.date ? ` · ${dates.date(state.data.date)}` : ''}
             {state.data.due_date && state.data.due_minor > 0 ? ` · ${t('invoice.dueBy', 'Due by {date}', { date: dates.date(state.data.due_date) ?? '' })}` : ''}
           </p>
+          {state.data.number && (
+            <div className="space-y-2">
+              <Button variant="outline" loading={downloading} disabled={downloading} onClick={() => void download(state.data.number)} data-testid="customer-invoice-pdf">
+                <Icon name="download" />
+                {t('invoice.downloadPdf', 'Download PDF')}
+              </Button>
+              {downloadProblem && (
+                <p className="text-sm text-destructive" role="alert">
+                  {t('invoice.downloadProblem', 'The PDF could not be made just now. Try again in a minute.')}
+                </p>
+              )}
+            </div>
+          )}
           <DocumentLines
             lines={state.data.lines.map((l) => ({ description: l.description, quantity: l.quantity, price_minor: l.unit_price_minor ?? 0, discount_bp: l.discount_bp, total_minor: l.total_minor }))}
             currency={state.data.currency}
