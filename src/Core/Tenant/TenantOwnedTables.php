@@ -809,6 +809,11 @@ final class TenantOwnedTables
         'cat_listings' => '409_create_catalogue.php',
         'cat_media' => '409_create_catalogue.php',
         'opening_hours' => '409_create_catalogue.php',
+
+        // WHIT-1520: coupons and offers on what a workspace sells, and who used
+        // them. The operator's `promotions` above are something else.
+        'promo_rules' => '410_create_shop_promotions.php',
+        'promo_redemptions' => '410_create_shop_promotions.php',
         // A workspace's earlier @handles, held 90 days (design section 36,
         // HD.4). ONE unpredicated read: Handles::heldBy() resolves an old
         // handle to the workspace still holding it, the same shape as the

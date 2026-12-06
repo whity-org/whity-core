@@ -22,7 +22,7 @@ Welcome to the Whity Core documentation.
 - **[Permission System](PERMISSION_SYSTEM.md)** — RBAC permissions, registry, role hierarchy, enforcement.
 - **[Tenant Isolation](TENANT_ISOLATION.md)** — Multi-tenancy, `TenantContext`, query scoping.
 - **[Monetization & Metering](Monetization-and-Metering.md)** — Entitlements → plans → subscriptions → payment wall → rate limits: the one runtime access gate, per-tenant enforcement modes, and plan-driven throughput (the operator never walls themselves).
-- **[The menu and opening hours](Menu-And-Opening-Hours.md)** — What a workspace sells, with add-ons, photos and hours, and its public menu page.
+- **[The menu, opening hours and coupons](Menu-And-Opening-Hours.md)** — What a workspace sells, with add-ons, photos, hours and coupons, and its public menu page.
 - **[Customer sign-up for a workspace](Customer-Signup.md)** — Let customers join one workspace on their own: Off / Approval required / Open, customer-safe starting roles, allowed email domains, the approval queue, and how it differs from platform sign-up.
 - **[Sign in with Google (SSO)](SSO-Google-Setup.md)** — End-to-end federated sign-in setup: Google OAuth client, provider config, trust tiers, first-login behaviour, troubleshooting.
 - **[Sign in only with an identity provider](Whity-ID-Only-Sign-In.md)** — Turn password sign-in off so everyone signs in and up through the server's provider (Whity ID on app.whity.dev), and the break-glass that turns it back on.

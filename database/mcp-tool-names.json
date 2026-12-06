@@ -47,6 +47,10 @@
     "en": "Remove a photo from the menu",
     "ar": "إزالة صورة من القائمة"
   },
+  "delete_api_catalogue_promotions_id": {
+    "en": "Remove a coupon or offer",
+    "ar": "حذف قسيمة أو عرض"
+  },
   "delete_api_convening_bodies_id": {
     "en": "Delete a body that holds meetings",
     "ar": "حذف هيئة"
@@ -571,6 +575,14 @@
     "en": "Get a photo from the menu",
     "ar": "عرض صورة من القائمة"
   },
+  "get_api_catalogue_promotions": {
+    "en": "List coupons and offers on the menu",
+    "ar": "عرض القسائم والعروض على القائمة"
+  },
+  "get_api_catalogue_promotions_id": {
+    "en": "Get a coupon or offer",
+    "ar": "عرض قسيمة أو عرض"
+  },
   "get_api_catalogue_settings": {
     "en": "Show the menu’s settings",
     "ar": "عرض إعدادات القائمة"
@@ -594,6 +606,10 @@
   "patch_api_catalogue_listings_id_photos_photo_id": {
     "en": "Describe or move a photo",
     "ar": "وصف صورة أو نقلها"
+  },
+  "patch_api_catalogue_promotions_id": {
+    "en": "Change a coupon or offer",
+    "ar": "تعديل قسيمة أو عرض"
   },
   "patch_api_catalogue_settings": {
     "en": "Put the menu online or take it down",
@@ -1973,6 +1989,10 @@
   "post_api_catalogue_listings_id_status": {
     "en": "Put on sale, mark sold out or hide",
     "ar": "عرض للبيع أو نفاد الكمية أو إخفاء"
+  },
+  "post_api_catalogue_promotions": {
+    "en": "Make a coupon or an offer",
+    "ar": "إنشاء قسيمة أو عرض"
   },
   "post_api_chat_chats_id_messages": {
     "en": "Write in a team chat",

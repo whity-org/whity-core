@@ -4325,6 +4325,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalogue/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List coupons and offers
+         * @description Newest first, each with how often it was used and how much it took off. `conditions` are what plugins add that a promotion may ask for.
+         */
+        get: operations["get_api_v1_catalogue_promotions"];
+        put?: never;
+        /**
+         * Make a coupon or an offer
+         * @description A `code` people type, an `automatic` offer everybody gets, or `free_delivery` with a code or without. On one order at most one takes money off and one pays for delivery: whichever takes most off.
+         */
+        post: operations["post_api_v1_catalogue_promotions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/promotions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a coupon or offer */
+        get: operations["get_api_v1_catalogue_promotions_id"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a coupon or offer
+         * @description What was already taken off stays. To stop it for a while, pause it instead.
+         */
+        delete: operations["delete_api_v1_catalogue_promotions_id"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a coupon or offer
+         * @description Fields left out keep their value. Its kind and currency never change, and what was already taken off stays.
+         */
+        patch: operations["patch_api_v1_catalogue_promotions_id"];
+        trace?: never;
+    };
     "/api/v1/catalogue/settings": {
         parameters: {
             query?: never;
@@ -23310,6 +23359,138 @@ export interface components {
             }) | null;
             /** @description From 0, which is the one the menu shows. */
             position?: number;
+        };
+        CataloguePromotion: {
+            id: number;
+            /** @enum {string} */
+            kind: "code" | "automatic" | "free_delivery";
+            /** @enum {string} */
+            state: "running" | "scheduled" | "paused" | "used_up" | "ended";
+            currency: string;
+            used_count: number;
+            /** @description What it took off so far. */
+            discounted_minor: number;
+            created_at: string;
+            updated_at: string;
+            /** @description By language: {"en": …, "ar": …}. */
+            name: {
+                [key: string]: string;
+            };
+            /** @description What people type: 3 to 32 letters and digits, kept in capitals. */
+            code: string | null;
+            /** @description What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`. */
+            percent_bp: number | null;
+            /** @description What comes off, in the currency's smallest unit. Never more than the order costs. */
+            amount_minor: number | null;
+            /** @description Only for these, or anything in `category_ids`. Both empty: everything. */
+            listing_ids: number[];
+            /** @description Only for these sections of the menu. */
+            category_ids: number[];
+            /** @description Only for a customer's first order. */
+            first_order: boolean;
+            /** @description Keys of plugins' conditions that must all hold. */
+            conditions: string[];
+            /** @description The least the order comes to, without delivery. */
+            min_subtotal_minor: number | null;
+            /**
+             * Format: date-time
+             * @description From when, with its offset; null for right away.
+             */
+            starts_at: string | null;
+            /**
+             * Format: date-time
+             * @description The first moment it no longer counts.
+             */
+            ends_at: string | null;
+            /** @description By everybody together; null for no limit. */
+            max_uses: number | null;
+            /** @description By each customer; null for no limit. */
+            max_per_customer: number | null;
+            /** @description True to stop it for now; nobody gets it until it is false again. */
+            paused: boolean;
+        };
+        CataloguePromotionRequest: {
+            /**
+             * @description code: people type it. automatic: everybody gets it. free_delivery: with a code or without.
+             * @enum {string}
+             */
+            kind: "code" | "automatic" | "free_delivery";
+            /** @description What you call it, such as Welcome. Text, or {"en": …, "ar": …}. */
+            name: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description What people type: 3 to 32 letters and digits, kept in capitals. */
+            code?: string | null;
+            /** @description What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`. */
+            percent_bp?: number | null;
+            /** @description What comes off, in the currency's smallest unit. Never more than the order costs. */
+            amount_minor?: number | null;
+            /** @description Only for these, or anything in `category_ids`. Both empty: everything. */
+            listing_ids?: number[];
+            /** @description Only for these sections of the menu. */
+            category_ids?: number[];
+            /** @description Only for a customer's first order. */
+            first_order?: boolean;
+            /** @description Keys of plugins' conditions that must all hold. */
+            conditions?: string[];
+            /** @description The least the order comes to, without delivery. */
+            min_subtotal_minor?: number | null;
+            /**
+             * Format: date-time
+             * @description From when, with its offset; null for right away.
+             */
+            starts_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The first moment it no longer counts.
+             */
+            ends_at?: string | null;
+            /** @description By everybody together; null for no limit. */
+            max_uses?: number | null;
+            /** @description By each customer; null for no limit. */
+            max_per_customer?: number | null;
+            /** @description True to stop it for now; nobody gets it until it is false again. */
+            paused?: boolean;
+        };
+        CataloguePromotionUpdateRequest: {
+            /** @description What you call it. Text, or {"en": …, "ar": …}. */
+            name?: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description What people type: 3 to 32 letters and digits, kept in capitals. */
+            code?: string | null;
+            /** @description What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`. */
+            percent_bp?: number | null;
+            /** @description What comes off, in the currency's smallest unit. Never more than the order costs. */
+            amount_minor?: number | null;
+            /** @description Only for these, or anything in `category_ids`. Both empty: everything. */
+            listing_ids?: number[];
+            /** @description Only for these sections of the menu. */
+            category_ids?: number[];
+            /** @description Only for a customer's first order. */
+            first_order?: boolean;
+            /** @description Keys of plugins' conditions that must all hold. */
+            conditions?: string[];
+            /** @description The least the order comes to, without delivery. */
+            min_subtotal_minor?: number | null;
+            /**
+             * Format: date-time
+             * @description From when, with its offset; null for right away.
+             */
+            starts_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The first moment it no longer counts.
+             */
+            ends_at?: string | null;
+            /** @description By everybody together; null for no limit. */
+            max_uses?: number | null;
+            /** @description By each customer; null for no limit. */
+            max_per_customer?: number | null;
+            /** @description True to stop it for now; nobody gets it until it is false again. */
+            paused?: boolean;
         };
         CatalogueSection: {
             id: number;
@@ -60481,6 +60662,405 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_promotions: {
+        parameters: {
+            query?: {
+                /** @description From 1. */
+                page?: number;
+                /** @description 50 by default, up to 200. */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The promotions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CataloguePromotion"][];
+                        conditions: {
+                            key: string;
+                            label: {
+                                [key: string]: string;
+                            };
+                        }[];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_catalogue_promotions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CataloguePromotionRequest"];
+            };
+        };
+        responses: {
+            /** @description The promotion */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CataloguePromotion"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_promotions_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The promotion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CataloguePromotion"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_catalogue_promotions_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_catalogue_promotions_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CataloguePromotionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The promotion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CataloguePromotion"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

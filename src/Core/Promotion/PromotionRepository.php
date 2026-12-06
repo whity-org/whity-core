@@ -6,6 +6,8 @@ namespace Whity\Core\Promotion;
 
 use PDO;
 use Whity\Core\Db\DbBool;
+use Whity\Sdk\Promotions\PromotionRejected;
+use Whity\Sdk\Promotions\PromotionRules;
 
 /**
  * Early birds, offers and promo codes — stored as one thing.
@@ -188,12 +190,7 @@ final class PromotionRepository
      */
     public static function normalizeCode(?string $code): ?string
     {
-        if ($code === null) {
-            return null;
-        }
-        $code = strtoupper(trim($code));
-
-        return $code === '' ? null : $code;
+        return PromotionRules::normalizeCode($code);
     }
 
     /** @return array<string, mixed>|null */
@@ -389,36 +386,8 @@ final class PromotionRepository
             }
 
             $promo = self::normalizeRow($row);
-            $nowTs = $nowUtc !== null ? strtotime($nowUtc) : time();
-            if (!$promo['is_active']) {
-                if ($ownTx) {
-                    $this->db->commit();
-                }
-
-                return null;
-            }
-            if ($promo['starts_at'] !== null && strtotime($promo['starts_at']) > $nowTs) {
-                if ($ownTx) {
-                    $this->db->commit();
-                }
-
-                return null;
-            }
-            if ($promo['ends_at'] !== null && strtotime($promo['ends_at']) < $nowTs) {
-                if ($ownTx) {
-                    $this->db->commit();
-                }
-
-                return null;
-            }
-            if ($promo['max_redemptions'] !== null && $this->redemptionCount($promotionId) >= $promo['max_redemptions']) {
-                if ($ownTx) {
-                    $this->db->commit();
-                }
-
-                return null;
-            }
-            if ($promo['max_redemptions_per_tenant'] !== null && $this->redemptionCountForTenant($promotionId, $tenantId) >= $promo['max_redemptions_per_tenant']) {
+            $nowTs = $nowUtc !== null ? (int) strtotime($nowUtc) : time();
+            if (!$promo['is_active'] || self::outsideWindow($promo, $nowTs) !== null || $this->overLimit($promo, $tenantId) !== null) {
                 if ($ownTx) {
                     $this->db->commit();
                 }
@@ -439,6 +408,45 @@ final class PromotionRepository
             }
             throw $e;
         }
+    }
+
+    /**
+     * The shared rules ({@see PromotionRules}) on one of these rows, in this
+     * module's words.
+     *
+     * @param array<string, mixed> $promotion
+     * @return string|null a {@see PromotionEligibility} reason
+     */
+    public static function outsideWindow(array $promotion, int $now): ?string
+    {
+        $at = static fn (mixed $v): ?int => $v === null ? null : (int) strtotime((string) $v);
+
+        return match (PromotionRules::outsideWindow($at($promotion['starts_at']), $at($promotion['ends_at']), $now)) {
+            PromotionRejected::NOT_STARTED => PromotionEligibility::NOT_STARTED,
+            PromotionRejected::EXPIRED => PromotionEligibility::EXPIRED,
+            default => null,
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $promotion
+     * @return string|null a {@see PromotionEligibility} reason
+     */
+    public function overLimit(array $promotion, int $tenantId): ?string
+    {
+        $id = (int) $promotion['id'];
+        $max = $promotion['max_redemptions'] === null ? null : (int) $promotion['max_redemptions'];
+
+        return match (PromotionRules::overLimit(
+            $max,
+            $max === null ? 0 : $this->redemptionCount($id),
+            (int) $promotion['max_redemptions_per_tenant'],
+            $this->redemptionCountForTenant($id, $tenantId)
+        )) {
+            PromotionRejected::USED_UP => PromotionEligibility::FULLY_REDEEMED,
+            PromotionRejected::ALREADY_USED => PromotionEligibility::ALREADY_REDEEMED,
+            default => null,
+        };
     }
 
     /**

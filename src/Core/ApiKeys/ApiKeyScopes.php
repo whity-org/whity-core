@@ -92,8 +92,8 @@ final class ApiKeyScopes
             'ar' => 'القائمة وأوقات العمل',
             'paths' => '#^/(?:catalogue|opening-hours)(?:/|$)#',
             'except' => null,
-            'read' => [CorePermissions::CATALOGUE_READ],
-            'write' => [CorePermissions::CATALOGUE_WRITE],
+            'read' => [CorePermissions::CATALOGUE_READ, CorePermissions::PROMOTIONS_READ],
+            'write' => [CorePermissions::CATALOGUE_WRITE, CorePermissions::PROMOTIONS_WRITE],
         ],
         'calendar' => [
             'en' => 'Calendar',

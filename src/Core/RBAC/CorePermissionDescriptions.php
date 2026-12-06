@@ -181,6 +181,8 @@ final class CorePermissionDescriptions
         CorePermissions::LEADS_WRITE                  => 'Add, work and convert leads',
         CorePermissions::CATALOGUE_READ               => 'See the menu, its add-ons and opening hours',
         CorePermissions::CATALOGUE_WRITE              => 'Change the menu, its add-ons and opening hours',
+        CorePermissions::PROMOTIONS_READ              => 'See the coupons and offers on what you sell, and how much they were used',
+        CorePermissions::PROMOTIONS_WRITE             => 'Make and change coupons and offers on what you sell',
         CorePermissions::TIME_LOG                     => 'Log your own working time and run a timer',
         CorePermissions::TIME_READ_ALL                => "See everyone's logged time, not only your own",
         CorePermissions::PROPOSALS_READ               => 'See proposals, the option catalog and the price book',
