@@ -136320,6 +136320,13 @@
                     "account_name": {
                         "type": "string"
                     },
+                    "account_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The name in each language, such as `{\"en\": \"Rent\", \"ar\": \"\u0627\u0644\u0625\u064a\u062c\u0627\u0631\"}`."
+                    },
                     "ou_id": {
                         "type": "integer",
                         "nullable": true

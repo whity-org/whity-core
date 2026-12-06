@@ -19789,6 +19789,10 @@ export interface components {
             account_id: number;
             account_code?: string;
             account_name?: string;
+            /** @description The name in each language, such as `{"en": "Rent", "ar": "الإيجار"}`. */
+            account_names?: {
+                [key: string]: string;
+            };
             ou_id?: number | null;
             credits_line_id?: number | null;
         };
