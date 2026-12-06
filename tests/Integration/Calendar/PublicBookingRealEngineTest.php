@@ -208,7 +208,7 @@ final class PublicBookingRealEngineTest extends TestCase
         $this->settings->setTenant(1, 'support_email', 'owner@example.com');
 
         $brand = self::data($this->handler->page(self::request('GET', '/x'), ['workspace' => 'example-bakery']))['data']['brand'];
-        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme'], array_keys($brand), 'only public brand fields');
+        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme', 'built_on_whity'], array_keys($brand), 'only public brand fields');
         self::assertSame('Example Bakery', $brand['name'], 'the workspace name, not the instance name');
         self::assertSame('#b74c05', $brand['main_color']);
         self::assertSame('/api/v1/branding/asset/1/logo_square-abc.png', $brand['logo_square_url']);

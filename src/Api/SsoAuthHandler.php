@@ -1120,6 +1120,14 @@ final class SsoAuthHandler
         return $this->fail($reason);
     }
 
+    private ?\Whity\Core\Signup\SignInSignUpHint $signUpHint = null;
+
+    /** What the sign-in page offers a newcomer; without it the page keeps "Create a workspace". */
+    public function useSignUpHint(\Whity\Core\Signup\SignInSignUpHint $hint): void
+    {
+        $this->signUpHint = $hint;
+    }
+
     /**
      * PUBLIC: the ENABLED SSO providers for the current tenant, for the login
      * screen to render "Sign in with …" buttons. Resolves the tenant by host (as
@@ -1131,8 +1139,11 @@ final class SsoAuthHandler
     {
         // WHIT-1168: whether the page may still offer email and password.
         $passwordSignIn = \Whity\Core\Identity\PasswordSignIn::allowed($this->settings);
+        // What "New here?" may point to: workspace sign-up only when it is
+        // open, or the one workspace's join link.
+        $signUp = $this->signUpHint?->forSignInPage() ?? ['workspace' => true, 'join_slug' => null];
         if (!$this->ssoEnabled()) {
-            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn]);
+            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
         }
 
         $tenantId = $this->resolveTenantId($request);
@@ -1146,7 +1157,7 @@ final class SsoAuthHandler
             }
         }
 
-        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn]);
+        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

@@ -1217,7 +1217,8 @@ class AuthHandler
         int $profileId,
         int $activeTenantId,
         ?int $ouId,
-        Request $request
+        Request $request,
+        bool $audit = true
     ): ?int {
         if ($this->twoFactorPolicyResolver === null) {
             return null;
@@ -1234,7 +1235,9 @@ class AuthHandler
             return null;
         }
 
-        $this->audit('auth.two_factor_policy.enrollment_required', $request, $activeTenantId, $profileId);
+        if ($audit) {
+            $this->audit('auth.two_factor_policy.enrollment_required', $request, $activeTenantId, $profileId);
+        }
 
         return $deadline;
     }
@@ -1471,6 +1474,18 @@ class AuthHandler
                 'tenant_id' => $activeTenantId,
             ],
             'memberships' => $memberships,
+            // The same grace-period reminder sign-in answers with (WC-525), so
+            // the app can show it on every page until the authenticator is set
+            // up: a Unix time, or null. Read only; sign-in already audits it.
+            'two_factor_enrollment_deadline' => $activeTenantId === null
+                ? null
+                : $this->twoFactorPolicyNagDeadline(
+                    $profileId,
+                    $activeTenantId,
+                    $this->activeMembershipOuId($profileId, $activeTenantId),
+                    $request,
+                    false
+                ),
         ], 200);
     }
 
