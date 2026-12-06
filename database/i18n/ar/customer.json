@@ -99,6 +99,8 @@
         "home.title": "الرئيسية",
         "home.waiting": "بانتظارك",
         "home.write": "راسلنا",
+        "invoice.downloadPdf": "نزّل ملف PDF",
+        "invoice.downloadProblem": "تعذّر صنع ملف PDF الآن. حاول بعد دقيقة.",
         "invoice.dueBy": "مستحقة بحلول {date}",
         "invoice.paid": "المدفوع",
         "invoice.toPay": "للدفع",

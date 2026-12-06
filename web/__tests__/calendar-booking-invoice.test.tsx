@@ -55,6 +55,8 @@ describe('Make invoice on a booking', () => {
     expect(screen.getByTestId('booking-invoice')).toHaveTextContent('INV-2026-0007');
     expect(screen.getByTestId('booking-invoice-state')).toHaveTextContent('Partly paid');
     expect(screen.queryByTestId('booking-make-invoice')).toBeNull();
+    // WHIT-1536: the invoice is one press away, whoever is looking.
+    expect(screen.getByTestId('booking-open-invoice')).toHaveAttribute('href', '/money/invoices/51');
   });
 
   it('shows nothing on a booking that is not going ahead, or to someone who can’t invoice', () => {

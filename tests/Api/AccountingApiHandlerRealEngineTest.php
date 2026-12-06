@@ -106,7 +106,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
                 $byRoute[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
             }
         }
-        self::assertCount(14, $byRoute);
+        self::assertCount(17, $byRoute);
         $constants = ['invoices:read' => 'INVOICES_READ', 'invoices:write' => 'INVOICES_WRITE', 'accounting:settings' => 'ACCOUNTING_SETTINGS'];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         foreach ($byRoute as $route => $permission) {
@@ -114,13 +114,15 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
             // invoices:write, and the invoice settings accounting:settings.
             $expected = match (true) {
                 str_starts_with($route, 'GET ') => 'invoices:read',
+                // Printing makes a copy to read; sending is a change (WHIT-1542).
+                str_ends_with($route, '/print') => 'invoices:read',
                 str_contains($route, '/invoice-settings'), str_contains($route, '/tax-codes') => 'accounting:settings',
                 default => 'invoices:write',
             };
             self::assertSame($expected, $permission, $route);
             [$method, $path] = explode(' ', $route, 2);
             self::assertMatchesRegularExpression(
-                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accountingInvoicesHandler, \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
+                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accountingInvoice(?:s|Papers)Handler, \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
                 $index,
                 $route . ' is registered with its permission'
             );
