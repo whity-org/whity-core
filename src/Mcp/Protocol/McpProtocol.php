@@ -171,6 +171,19 @@ final class McpProtocol
     }
 
     /**
+     * The structured content tools/call would derive for this version, derived
+     * now: for a caller about to add a second content item, after which it no
+     * longer could be (WHIT-1532).
+     *
+     * @param array<string, mixed> $result
+     * @return array<string, mixed>
+     */
+    public static function withStructuredContentFor(array $result, string $version): array
+    {
+        return self::atLeast($version, '2025-06-18') ? self::withStructuredContent($result, self::isModern($version)) : $result;
+    }
+
+    /**
      * @param array<array-key, mixed> $result
      * @return array<array-key, mixed>
      */

@@ -469,7 +469,7 @@ export function ConnectWizard({
                 <ConnectionStatus connected={false} waitedLong={false} app={appName} />
               </>
             ) : (
-              <SignInConnected app={appName} workspace={signedInTo.name} />
+              <SignInConnected app={appName} workspace={'all' in signedInTo ? null : signedInTo.name} />
             )}
           </div>
         )}

@@ -71,9 +71,21 @@ final class SignInConnections
     public function record(McpPrincipal $principal, ?string $clientName): void
     {
         $app = self::appOf($clientName);
-        if ($app !== null) {
-            $this->store->increment(self::key($principal->profileId, $principal->tenantId, $app), self::TTL_SECONDS);
+        if ($app === null) {
+            return;
         }
+        // WHIT-1532: an app connected to all the person's workspaces is
+        // counted once, for all of them, whichever one it is working in.
+        $this->store->increment(
+            $principal->allWorkspaces ? self::allKey($principal->profileId, $app) : self::key($principal->profileId, $principal->tenantId, $app),
+            self::TTL_SECONDS,
+        );
+    }
+
+    /** How often the app has connected for this person to all their workspaces at once (WHIT-1532). */
+    public function allOf(int $profileId, string $app): int
+    {
+        return $this->store->count(self::allKey($profileId, $app)) + $this->store->count(self::allKey($profileId, self::UNNAMED));
     }
 
     /**
@@ -89,6 +101,11 @@ final class SignInConnections
             'count' => $this->store->count(self::key($profileId, $workspace['id'], $app))
                 + $this->store->count(self::key($profileId, $workspace['id'], self::UNNAMED)),
         ], OAuthWorkspacesHandler::workspacesOf($this->db, $profileId));
+    }
+
+    private static function allKey(int $profileId, string $app): string
+    {
+        return "mcp.signin:{$profileId}:all:{$app}";
     }
 
     private static function key(int $profileId, int $tenantId, string $app): string

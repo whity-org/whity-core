@@ -37,7 +37,7 @@ function json(body: unknown, status = 200): Response {
 
 /** A fake API. `used` flips the issued token to "last used" for the poll. */
 function api(info: McpConnectInfo = INFO, toolCount: number | null = null) {
-  const state = { used: false, signedIn: false, previews: [] as string[][], issued: [] as unknown[], revoked: [] as string[], polls: 0 };
+  const state = { used: false, signedIn: false, signedInAll: false, previews: [] as string[][], issued: [] as unknown[], revoked: [] as string[], polls: 0 };
   mockApiClient.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === '/api/v1/mcp/connect') return json(info);
     if (path === '/api/v1/mcp/connect/preview') {
@@ -61,6 +61,7 @@ function api(info: McpConnectInfo = INFO, toolCount: number | null = null) {
           { id: 3, name: 'Example Bakery', count: 4 },
           { id: 7, name: 'Olive Grove', count: state.signedIn ? 1 : 0 },
         ],
+        all: state.signedInAll ? 3 : 2,
       });
     }
     if (path === '/api/v1/mcp/tokens' && init?.method === 'POST') {
@@ -196,6 +197,23 @@ describe('ConnectWizard', () => {
     state.signedIn = true;
     expect(await screen.findByText('Gemini is connected to Olive Grove', {}, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+  }, 15_000);
+
+  it('says Gemini is connected to all your workspaces when it signed in for all of them', async () => {
+    const state = api({ ...INFO, signIn: true });
+    const user = userEvent.setup();
+    renderWizard();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gemini' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Gemini' }));
+    // Google lets custom apps be added only on the web, so the steps say where.
+    expect(screen.getByText(/Do this on a computer/)).toBeInTheDocument();
+    expect(screen.getByText(/Choose “All my workspaces”/)).toBeInTheDocument();
+    expect(await screen.findByText('Waiting for Gemini to connect…')).toBeInTheDocument();
+
+    state.signedInAll = true;
+    expect(await screen.findByText('Gemini is connected to all your workspaces', {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByText(/ask it to list your workspaces/)).toBeInTheDocument();
   }, 15_000);
 
   it('opens on Gemini from a link, but not where sign-in is off', async () => {

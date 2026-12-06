@@ -166,7 +166,11 @@ final class McpConnectHandler
             return Response::error('Not found', 404);
         }
 
-        return Response::json(['workspaces' => $this->signIns->of($identity[0], $app)], 200)
+        return Response::json([
+            'workspaces' => $this->signIns->of($identity[0], $app),
+            // WHIT-1532: sign-ins with one connection for all the person's workspaces.
+            'all'        => $this->signIns->allOf($identity[0], $app),
+        ], 200)
             ->withHeaders(['Cache-Control' => 'no-store']);
     }
 
