@@ -167274,6 +167274,10 @@
                                         }
                                     }
                                 },
+                                "tenant_slug": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
                                 "role": {
                                     "type": "string"
                                 },
@@ -167689,6 +167693,10 @@
                                             "type": "string"
                                         }
                                     }
+                                },
+                                "tenant_slug": {
+                                    "type": "string",
+                                    "nullable": true
                                 },
                                 "role": {
                                     "type": "string"
@@ -171286,6 +171294,10 @@
                                                     "type": "string"
                                                 }
                                             }
+                                        },
+                                        "tenant_slug": {
+                                            "type": "string",
+                                            "nullable": true
                                         },
                                         "role": {
                                             "type": "string"

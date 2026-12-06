@@ -29136,6 +29136,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -29261,6 +29262,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -30191,6 +30193,7 @@ export interface components {
                         ar?: string;
                         en?: string;
                     };
+                    tenant_slug?: string | null;
                     role: string;
                     roles?: string[];
                     /** @enum {string} */
