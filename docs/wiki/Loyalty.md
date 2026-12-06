@@ -37,6 +37,18 @@ A customer who signs in to the customer area at `/@handle` sees what they have, 
 
 A contact who collects can't be deleted by undoing the import that made them (409, `in_loyalty`). Archive them instead: they keep what they have.
 
+## The screens
+
+| Where | What it is for |
+| --- | --- |
+| Sales › Loyalty (`/sales/loyalty`) | Who collects, and **Find a customer** by code, name or mobile. Someone new is added to Contacts there |
+| A customer (`/sales/loyalty/customers/{contact}`) | The counter: add stamps or points, hand over a reward, undo, correct a balance |
+| Programmes (`/sales/loyalty/programs`) | Set up programmes and their rewards, make them live, pause or end them |
+| A contact's page | What they have in each programme, with a link to the counter |
+| Rewards in the customer area (`/@handle/loyalty`) | What the customer has, their code, what is ready, and Join |
+
+A request from the counter that got no answer is sent again with the same `external_ref`, so pressing the button twice counts once.
+
 ## The ledger
 
 `loy_entries` is append-only: a database trigger refuses to change or delete an entry while its workspace exists. The balance, the total ever earned and what expires next are worked out from the entries and kept on `loy_accounts` to read quickly. An entry keeps who wrote it and the branch they worked in then, so a report by branch stays right when someone moves. An entry from an API key has no branch.
