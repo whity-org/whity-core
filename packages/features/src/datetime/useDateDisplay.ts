@@ -111,9 +111,10 @@ export interface DateDisplay {
 }
 
 /**
- * How to read instants. Left out, the runtime's zone is used, as before; the
- * calendar passes the WORKSPACE's zone (ADR 0017), because a booking at 09:00
- * in Amman is 09:00 to everyone at the shop, whatever their laptop says.
+ * How to read instants. Left out, the workspace's zone from the provider is
+ * used (WHIT-1536), else the runtime's, as before. The calendar passes the
+ * WORKSPACE's zone itself (ADR 0017), because a booking at 09:00 in Amman is
+ * 09:00 to everyone at the shop, whatever their laptop says.
  */
 export interface DateDisplayOptions {
   /** An IANA zone name such as `Asia/Amman`. */
@@ -123,9 +124,10 @@ export interface DateDisplayOptions {
 const EM_DASH = '—'
 
 export function useDateDisplay(options: DateDisplayOptions = {}): DateDisplay {
-  const { hidden } = useDateDisplayPreferences()
+  const preferences = useDateDisplayPreferences()
+  const hidden = preferences.hidden
   const locale = useFormattingLocale()
-  const timeZone = options.timeZone
+  const timeZone = options.timeZone ?? preferences.timeZone
 
   const date = useCallback(
     (value: string | null | undefined): string | null => (hidden ? null : formatDate(value, locale, timeZone)),

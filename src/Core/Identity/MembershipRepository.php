@@ -342,6 +342,25 @@ final class MembershipRepository
      *
      * @return int Rows affected (1 on success, 0 if not found / wrong tenant).
      */
+    /**
+     * The address a workspace knows a member by, when they joined it with one
+     * of their confirmed addresses that is not their main one (WHIT-1547).
+     * Left alone when already set or when the address is the main one.
+     */
+    public function rememberContactEmail(int $profileId, int $tenantId, string $email): void
+    {
+        $email = strtolower(trim($email));
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $stmt = $this->db->prepare('SELECT 1 FROM profile_emails WHERE profile_id = ? AND email = ? AND verified = TRUE AND is_primary = FALSE');
+        $stmt->execute([$profileId, $email]);
+        if ($stmt->fetchColumn() === false) {
+            return;
+        }
+        $this->db->prepare(
+            'UPDATE memberships SET contact_email = ? WHERE profile_id = ? AND tenant_id = ? AND contact_email IS NULL'
+        )->execute([$email, $profileId, $tenantId]);
+    }
+
     public function accept(int $id, int $tenantId): int
     {
         return $this->setStatus($id, $tenantId, self::STATUS_ACTIVE);

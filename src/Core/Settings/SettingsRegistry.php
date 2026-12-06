@@ -971,6 +971,15 @@ final class SettingsRegistry
     public const NAVIGATION_BACK_TO_PRODUCT_URL = 'navigation.back_to_product_url';
     public const NAVIGATION_BACK_TO_PRODUCT_LABEL = 'navigation.back_to_product_label';
 
+    /**
+     * The operator's credit beside "Built on Whity" on public pages, such as
+     * "Enabled by Example Partner", and an optional https address it links
+     * to. Empty: WHITY_CREDIT_LABEL / _URL, else no credit. GLOBAL-ONLY. See
+     * {@see \Whity\Core\Branding\OperatorCredit}.
+     */
+    public const BRANDING_CREDIT_LABEL = 'branding.credit_label';
+    public const BRANDING_CREDIT_URL = 'branding.credit_url';
+
     // Customer sign-up for one workspace (WHIT-915, #1872), kept in the
     // workspace_signup_settings table until WHIT-1035 folded it in here. Set on
     // the workspace's own Customer sign-up screen (signup:manage), which checks
@@ -1277,6 +1286,9 @@ final class SettingsRegistry
         self::NAVIGATION_HOME_PATH,
         self::NAVIGATION_BACK_TO_PRODUCT_URL,
         self::NAVIGATION_BACK_TO_PRODUCT_LABEL,
+        // Who runs this installation, credited on its public pages.
+        self::BRANDING_CREDIT_LABEL,
+        self::BRANDING_CREDIT_URL,
         // The operator's own website; no workspace has one of these.
         self::WEBSITE_PLANS,
         self::WEBSITE_CONTACT_WORKSPACE,
@@ -1710,6 +1722,9 @@ final class SettingsRegistry
         self::NAVIGATION_HOME_PATH => '',
         self::NAVIGATION_BACK_TO_PRODUCT_URL => '',
         self::NAVIGATION_BACK_TO_PRODUCT_LABEL => '',
+        // Empty: the environment, else no operator credit. See OperatorCredit.
+        self::BRANDING_CREDIT_LABEL => '',
+        self::BRANDING_CREDIT_URL => '',
         // Empty: the plans page shows the active plans as they are, and the
         // contact form is off until a workspace is named.
         self::WEBSITE_PLANS => '',
@@ -2244,6 +2259,8 @@ final class SettingsRegistry
             self::NAVIGATION_HOME_PATH => \Whity\Core\Navigation\HomeLinks::validateHomePath($value),
             self::NAVIGATION_BACK_TO_PRODUCT_URL => \Whity\Core\Navigation\HomeLinks::validateBackUrl($value),
             self::NAVIGATION_BACK_TO_PRODUCT_LABEL => \Whity\Core\Navigation\HomeLinks::validateBackLabel($value),
+            self::BRANDING_CREDIT_LABEL => \Whity\Core\Branding\OperatorCredit::validateLabel($value),
+            self::BRANDING_CREDIT_URL => \Whity\Core\Branding\OperatorCredit::validateUrl($value),
             // #billing free-text. Declared with defaults and no validate() arm,
             // these fell straight through to `default` below — so six keys the
             // registry plainly knows were refused as "Unknown setting key" and

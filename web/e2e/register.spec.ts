@@ -17,14 +17,39 @@ const SIGNUP_OPEN: Record<string, string> = {
  * through the real Next.js proxy → backend path.
  */
 test.describe('Self-service registration (WC-235)', () => {
-  test('the login page links to registration and back', async ({ page }) => {
-    await page.goto('/login');
-    await page.getByRole('link', { name: 'Create a workspace' }).click();
-    await expect(page).toHaveURL(/\/register$/);
-    await expect(page.getByRole('button', { name: 'Create workspace' })).toBeVisible();
+  test('the login page links to registration and back', async ({ page, baseURL }) => {
+    // WHIT-1539: the sign-in page offers "Create a workspace" only while the
+    // operator keeps workspace sign-up open, so open it for this test.
+    const operator = await createAuthedApi(baseURL!, SYSTEM_ADMIN);
+    const read = await operator.get('/api/v1/settings/global');
+    expect(read.status()).toBe(200);
+    const global = ((await read.json()) as { data: { global: Record<string, string> } }).data.global;
+    const key = 'auth.self_registration_enabled';
+    const original = global[key] ?? 'false';
+    const open = await operator.patch('/api/v1/settings/global', { data: { settings: { [key]: 'true' } } });
+    expect(open.ok(), 'opening sign-up as the operator').toBe(true);
+    try {
+      await page.goto('/login');
+      await page.getByRole('link', { name: 'Create a workspace' }).click();
+      await expect(page).toHaveURL(/\/register$/);
+      await expect(page.getByRole('button', { name: 'Create workspace' })).toBeVisible();
 
-    await page.getByRole('link', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/login$/);
+      await page.getByRole('link', { name: 'Sign in' }).click();
+      await expect(page).toHaveURL(/\/login$/);
+    } finally {
+      await operator.patch('/api/v1/settings/global', { data: { settings: { [key]: original } } });
+    }
+  });
+
+  test('the login page offers no workspace sign-up while it is closed', async ({ page, baseURL }) => {
+    const operator = await createAuthedApi(baseURL!, SYSTEM_ADMIN);
+    const read = await operator.get('/api/v1/settings/global');
+    const global = ((await read.json()) as { data: { global: Record<string, string> } }).data.global;
+    test.skip(global['auth.self_registration_enabled'] === 'true', 'this stack keeps sign-up open');
+
+    await page.goto('/login');
+    await expect(page.getByPlaceholder('Enter your password')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Create a workspace' })).toHaveCount(0);
   });
 
   test('empty fields trigger inline client-side validation (no request fired)', async ({
