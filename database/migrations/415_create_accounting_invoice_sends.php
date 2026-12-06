@@ -25,7 +25,7 @@ final class CreateAccountingInvoiceSends
                 invoice_id          INTEGER      NOT NULL REFERENCES acc_invoices(id) ON DELETE CASCADE,
                 sent_to             VARCHAR(254) NOT NULL,
                 language            VARCHAR(8)   NOT NULL DEFAULT \'en\',
-                document_id         BIGINT,
+                document_id         BIGINT                REFERENCES documents(id)    ON DELETE SET NULL,
                 attached            BOOLEAN      NOT NULL DEFAULT FALSE,
                 sent_by_profile_id  INTEGER               REFERENCES profiles(id)     ON DELETE SET NULL,
                 agent_principal_id  VARCHAR(64),
