@@ -52,6 +52,8 @@ final class PlatformSharedTables
      * @var array<string, string> table => what its `platform_id` is for
      */
     private const NOT_READABLE = [
+        // A workspace's customers' payments (WHIT-1518): money stays the vendor's.
+        'pay_intents' => 'the platform a payment was taken on',
     ];
 
     /** @return array<string, string> table => what its `platform_id` is for */

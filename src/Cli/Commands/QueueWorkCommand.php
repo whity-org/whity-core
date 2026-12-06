@@ -178,9 +178,17 @@ final class QueueWorkCommand implements CliCommand
             $messageChannels = new \Whity\Core\Messaging\MessageChannelRegistry();
             \Whity\register_service(\Whity\Core\Messaging\MessageChannelRegistry::class, $messageChannels);
             $workerSecrets = \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV);
+            // With the plugins' declared settings in the catalogue (WHIT-1526): without
+            // them a job reading its own setting was told it never declared it.
+            $pluginSettings = new \Whity\Core\Settings\PluginSettingsRegistry($hookManager);
+            \Whity\register_service(\Whity\Core\Settings\PluginSettingsRegistry::class, $pluginSettings);
+            $settingsCatalog = new \Whity\Core\Settings\SettingsCatalog($pluginSettings);
+            \Whity\register_service(\Whity\Core\Settings\SettingsCatalog::class, $settingsCatalog);
             $workerSettings = new \Whity\Core\Settings\SettingsService(
                 new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
-                new \Whity\Core\Settings\TenantSettingsRepository($pdo)
+                new \Whity\Core\Settings\TenantSettingsRepository($pdo),
+                $settingsCatalog,
+                $hookManager,
             );
             // WHIT-1243: a plugin's job reads its own secrets and settings here
             // exactly as its routes do. The worker isn't a BaseCommand, so the
@@ -247,7 +255,7 @@ final class QueueWorkCommand implements CliCommand
                 false
             );
             $killList = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
-            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name));
+            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.
             $registry->register(
                 \Whity\Core\Document\Issuing\IssueBatchJob::NAME,
@@ -287,6 +295,13 @@ final class QueueWorkCommand implements CliCommand
                     ),
                     $hookManager,
                 ),
+                false
+            );
+            // WHIT-1522: stamps and points past their last day. Internal.
+            $loyaltyDb = new \Whity\Core\Inventory\InventoryDb($pdo);
+            $registry->register(
+                \Whity\Core\Loyalty\LoyaltyExpiryJob::NAME,
+                new \Whity\Core\Loyalty\LoyaltyExpiryJob(new \Whity\Core\Loyalty\LoyaltyAccounts($loyaltyDb, new \Whity\Core\Loyalty\LoyaltyPrograms($loyaltyDb))),
                 false
             );
             // WHIT-1153: reminders before a cash payment's cover ends. Internal.

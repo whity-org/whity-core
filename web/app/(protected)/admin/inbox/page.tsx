@@ -233,7 +233,9 @@ function WaitingForMe() {
                   ? t('inbox.source.stockCost', 'Stock with no cost')
                   : source.key === 'webhooks'
                     ? t('inbox.source.webhooks', 'Paused webhooks')
-                    : source.label;
+                    : source.key === 'payments'
+                      ? t('inbox.source.payments', 'Payments to look at')
+                      : source.label;
   const activeSourceLabel = sourceList.find((s) => s.key === activeSource);
 
   /**
@@ -441,6 +443,11 @@ function WaitingForMe() {
             // A webhook that was paused: its page says why, and resumes it (WHIT-1505).
             if (row.resource_type === 'webhook' && row.resource_id) {
               router.push(`/admin/settings/connections/webhooks/${encodeURIComponent(row.resource_id)}`);
+              return;
+            }
+            // A payment that needs a decision: its page says which, and offers it (WHIT-1518).
+            if (row.resource_type === 'payment' && row.resource_id) {
+              router.push(`/money/takings/${encodeURIComponent(row.resource_id)}`);
               return;
             }
             // C3: an agent's line held for you opens its chat, where you decide it.

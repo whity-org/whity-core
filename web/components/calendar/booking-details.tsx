@@ -81,12 +81,19 @@ export function BookingDetails({
   let paid: string | null = null;
   if (booking !== undefined && booking.price_minor !== null && booking.price_minor !== undefined) {
     const amount = bookingMoney(booking.price_minor, booking.currency ?? '');
-    paid =
-      booking.status === 'pending_payment'
-        ? t('details.waitingPayment', '{amount}, waiting for payment', { amount })
-        : booking.payment_ref
-          ? t('details.paid', '{amount} paid', { amount })
-          : t('details.toPay', '{amount}, not paid yet', { amount });
+    const deposit = booking.deposit ?? null;
+    if (booking.status === 'pending_payment') paid = t('details.waitingPayment', '{amount}, waiting for payment', { amount });
+    else if (!booking.payment_ref) paid = t('details.toPay', '{amount}, not paid yet', { amount });
+    else if (deposit === null || (!deposit.held && deposit.state !== 'refunded' && deposit.state !== 'not_paid' && deposit.amount_minor === booking.price_minor)) {
+      paid = t('details.paid', '{amount} paid', { amount });
+    } else if (deposit.state === 'refunded' || deposit.state === 'not_paid') paid = amount;
+    else {
+      // Only the deposit was paid, or is only reserved (WHIT-1518).
+      const part = bookingMoney(deposit.amount_minor, deposit.currency);
+      paid = deposit.held
+        ? t('details.depositReserved', '{amount}, deposit of {deposit} reserved', { amount, deposit: part })
+        : t('details.depositPaid', '{amount}, deposit of {deposit} paid', { amount, deposit: part });
+    }
   }
   const bookedOn = booking?.created_at ? dates.calendarLabel(booking.created_at, 'dayMonth') : null;
   const how =

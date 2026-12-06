@@ -1223,6 +1223,26 @@
       "since": "0.2.32"
     },
     {
+      "path": "/catalogue",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "catalogue"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/catalogue/items/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "catalogue"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/chat",
       "kind": "page",
       "area": "protected",
@@ -1439,6 +1459,14 @@
       "since": "0.2.21"
     },
     {
+      "path": "/menu/:workspace",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/messages",
       "kind": "page",
       "area": "protected",
@@ -1639,6 +1667,26 @@
       "since": "0.2.32"
     },
     {
+      "path": "/money/takings",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/money/takings/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "money"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
       "path": "/money/trial-balance",
       "kind": "page",
       "area": "protected",
@@ -1695,6 +1743,14 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.29"
+    },
+    {
+      "path": "/paid",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.32"
     },
     {
       "path": "/proposal-questions/:token",
@@ -1794,6 +1850,66 @@
     },
     {
       "path": "/sales/leads/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sales/loyalty",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sales/loyalty/customers/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sales/loyalty/programs",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sales/loyalty/programs/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sales/loyalty/programs/new",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/sales/loyalty/reports",
       "kind": "page",
       "area": "protected",
       "nav_ids": [
@@ -2222,6 +2338,14 @@
     },
     {
       "path": "/w/:handle/home",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.32"
+    },
+    {
+      "path": "/w/:handle/loyalty",
       "kind": "page",
       "area": "public",
       "nav_ids": [],

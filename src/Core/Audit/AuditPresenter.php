@@ -34,6 +34,7 @@ final class AuditPresenter
         'tenant' => ['audit.target.workspace', 'a workspace'],
         'agent' => ['audit.target.agent', 'an agent'],
         'api_key' => ['audit.target.api_key', 'an API key'],
+        'payment' => ['audit.target.payment', 'a payment'],
         'webhook' => ['audit.target.webhook', 'a webhook'],
         'platform' => ['audit.target.platform', 'the platform'],
         'platform_vendor' => ['audit.target.platform_vendor', 'a vendor'],

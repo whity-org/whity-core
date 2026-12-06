@@ -2015,7 +2015,8 @@ your provider says the money arrived, call
 `\Whity\app(\Whity\Sdk\Calendar\Bookings::class)->confirmPaid($tenantId, $bookingId, $ref)`.
 It returns false if the hold lapsed and the time was taken since: refund then.
 Call `release()` when the payment will not happen. One deployment has one
-payment step.
+payment step. A workspace that chose a gateway for its deposits uses that instead:
+to take payments in general, write a gateway ([Payments](Payments.md), SDK 1.193).
 
 **Busy times from outside.** Implement `PluginCalendarBusyInterface::busyTimes()`
 and return `BusyInterval`s in UTC. Core asks when it lists free times and again
@@ -2269,7 +2270,122 @@ public function stock(Request $request): Response
 - A 4xx with a plain `error` sentence is shown to them, and what they typed stays in the box.
 - Up to ten commands. `task`, `remind`, `poll`, `away` and `meet` are Whity's. A bad command is dropped with a logged reason.
 
-## Step 12m — Add to a marketplace (SDK 1.198)
+## Step 12m — Add states to a core record (SDK 1.195)
+
+Some core records go through states: each kind has one machine, with its states, the steps between them, who may take each step, and a history nobody can change. A plugin can put states of its own between two of core's. Implement `Contribute\StateMachineExtensions`:
+
+```php
+public function getStateMachineExtensions(): array
+{
+    return ['order' => [
+        'states' => [
+            ['key' => 'delivery.on_the_way', 'label' => ['en' => 'On the way', 'ar' => 'في الطريق']],
+        ],
+        'steps' => [
+            ['from' => 'ready', 'to' => 'delivery.on_the_way', 'permission' => 'delivery:drive', 'label' => ['en' => 'Picked up', 'ar' => 'استلمها']],
+            ['from' => 'delivery.on_the_way', 'to' => 'completed', 'permission' => 'delivery:drive', 'label' => ['en' => 'Delivered', 'ar' => 'سُلّمت']],
+        ],
+    ]];
+}
+```
+
+(Orders arrive with section 45's MK4. `listing`, what a workspace sells, is there since 1.196; the subjects a host has are in its release notes.)
+
+- **Keys** start with your plugin's namespace (`PluginNamespace::slug()`) and a dot. Each step's `permission` is one of your own. `customer: true` lets the customer take it, `automatic: true` lets a job take it with no person, `needs_reason: true` asks for a few words.
+- **You only add.** You can't remove or change core's states and steps, use another plugin's, or skip: from your state a record reaches a core state only where core has that step from the state your detour began at, or goes back to that one.
+- **A record is never stuck.** Core's own steps stay open while it is in your state, also after your plugin is turned off.
+- **A mistake** drops that record's extension whole, with a logged reason. The same check is `Machine::problemsWith()`, so a test finds it first.
+
+Take a step from your own code as a person, or with no person when the step is automatic:
+
+```php
+$states = \Whity\app(\Whity\Sdk\States\StateMachines::class);
+try {
+    $states?->take('order', $orderId, 'delivery.on_the_way', $courierProfileId);
+} catch (\Whity\Sdk\States\StateRejected $e) {
+    // $e->reason is stable: no_such_step, forbidden, vetoed, conflict…; the message is for people.
+}
+```
+
+To refuse a step of core's, listen to `order.transitioning` and throw `HookVetoException::forEvent()`; the person sees your reason. `order.transitioned` follows a step that was taken (with an `.async` twin that a queue delivers). Both carry `tenant_id`, `id`, `subject`, `from`, `to`, `reason`, `by` (`person`, `customer`, `system`), `acting_profile_id`, `agent_id` and what the record itself adds; the second also `change_id`.
+
+In tests, give `Testing\FakeStateMachines` a machine, your extension and a record, and take steps with no database.
+
+## Step 12n — Use and extend the menu (SDK 1.196)
+
+What a workspace sells is a list of listings, each on top of an inventory item ([The menu and opening hours](Menu-And-Opening-Hours.md)). Read them and price one choice:
+
+```php
+$listings = \Whity\app(\Whity\Sdk\Catalogue\Listings::class);
+try {
+    $price = $listings?->price($listingId, '2', [$oatMilkId]);
+    // $price->totalMinor in $price->currency
+} catch (\Whity\Sdk\Catalogue\CatalogueRejected $e) {
+    // $e->reason is stable; the message is for the buyer.
+}
+```
+
+Don't multiply prices yourself: `price()` checks that the listing is on sale, inside its hours and within its smallest and largest amount, and that the add-ons answer every question it asks.
+
+**Price it your own way.** Implement `Contribute\ListingPricingInterface` on your main class and return your rules:
+
+```php
+final class PerDay implements \Whity\Sdk\Catalogue\ListingPricing
+{
+    public function key(): string { return 'rentals.per_day'; }
+    public function label(): array { return ['en' => 'Price per day', 'ar' => 'السعر لليوم']; }
+    public function price(ListingPriceRequest $r): ListingPrice
+    {
+        $days = /* from $r->options['from'] and ['to'], which core does not check */;
+        if ($days < 1) {
+            throw new CatalogueRejected('Choose the days.', field: 'options');
+        }
+        return new ListingPrice((int) $r->quantity->toDecimal() * $r->priceMinor * $days, ['en' => "$days days", 'ar' => "$days أيام"]);
+    }
+}
+```
+
+The key starts with your plugin's slug and never changes, because listings keep it. The price covers the whole quantity; core adds the add-ons. While your plugin is off, a listing that uses your rule is not on sale, so nobody is charged a price the rule didn't make.
+
+**React.** `catalogue.listing.published` says something is new on the menu. `catalogue.listing.transitioning` lets you refuse a step with a reason, and the state machine (step 12m, subject `listing`) lets you add states.
+
+**Opening hours** come as a value you can ask:
+
+```php
+$hours = \Whity\app(\Whity\Sdk\Hours\OpeningHours::class);
+$schedule = $hours?->of(OpeningHours::BRANCH, $branchId);
+$schedule?->isOpen(new \DateTimeImmutable());   // true when no hours are set
+$schedule?->nextOpening(new \DateTimeImmutable());
+```
+
+## Step 12o — Coupons and offers (SDK 1.197)
+
+If your plugin sells something, let the workspace's coupons count on it ([Coupons and offers](Menu-And-Opening-Hours.md#coupons-and-offers)). Ask what comes off each time the basket changes; nothing is kept:
+
+```php
+$promotions = \Whity\app(\Whity\Sdk\Promotions\Promotions::class);
+$customer = new Customer(profileId: $profileId, guestKey: $confirmedPhone);
+$off = $promotions?->discounts(new Basket('USD', [new BasketLine($listingId, 1200, $categoryId)], $deliveryMinor, $typedCode, $customer, $isFirstOrder));
+// $off->totalMinor() comes off; $off->goods->perLine says how much of each line, to the last cent.
+// $off->code says why the typed code did not count: branch on ->reason, show the message.
+```
+
+Then, **in the transaction that keeps the booking**, count it as used:
+
+```php
+try {
+    $promotions?->redeem($off, 'rentals.booking', $bookingId, $customer);
+} catch (PromotionRejected $e) {
+    // Somebody else took the last one. Roll back, and ask for the discounts again.
+}
+```
+
+`redeem()` locks the promotion and looks at its limits again, so ten people after the last use get one between them. Calling it twice for the same booking counts once. When the booking is cancelled, call `release('rentals.booking', $bookingId)` and the use is free again.
+
+Only give a `guestKey` you confirmed, such as a phone number that got a code: without that, a limit per customer is a limit per phone number somebody typed.
+
+**A condition of your own.** Implement `Contribute\PromotionConditionsInterface` on your main class and return, say, `rentals.members` with a label in both languages. People tick it on a coupon, and core asks your `holds()` each time it prices a basket. Keep it quick and change nothing in it. While your plugin is off, or when `holds()` throws, the coupon doesn't count.
+## Step 12p — Add to a marketplace (SDK 1.198)
 
 A workspace can run a **platform** that other workspaces, its **vendors**, sell on. A workspace is on one platform at most. What a vendor does stays in the vendor's workspace; the platform's own tables are the only ones its owner reads across vendors.
 

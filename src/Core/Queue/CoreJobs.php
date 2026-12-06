@@ -305,6 +305,13 @@ final class CoreJobs
             $registry->register(\Whity\Core\Audit\AuditSealJob::NAME, new \Whity\Core\Audit\AuditSealJob(new \Whity\Core\Audit\AuditSeals($pdo)), false);
             // WHIT-931: MCP idempotency keys older than a day. Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Mcp\Tools\McpCallKeysPruneJob::NAME, new \Whity\Mcp\Tools\McpCallKeysPruneJob(new \Whity\Mcp\Tools\McpCallKeys($pdo)), false);
+            // WHIT-1518: customers' payments nobody is waiting for. The kernel's own
+            // service, with the gateways plugins add. Internal: every five minutes.
+            $registry->register(
+                \Whity\Core\Payments\PaymentSweepJob::NAME,
+                new \Whity\Core\Payments\PaymentSweepJob(static fn (): \Whity\Core\Payments\PaymentIntents => \Whity\app(\Whity\Core\Payments\PaymentIntents::class)),
+                false
+            );
             // WHIT-1505: the log of outgoing webhooks, kept 30 days. Internal: the scheduler queues it daily.
             $registry->register(
                 \Whity\Core\Webhooks\WebhooksPruneJob::NAME,

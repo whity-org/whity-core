@@ -1087,6 +1087,9 @@ final class SettingsRegistry
     //     the environment turns the feed off for the whole deployment.
     public const FEED_ENABLED = 'feed.enabled';
 
+    /** WHIT-1520 (section 45): whether anyone can read the menu at /menu/ and the workspace's handle. Off until turned on. */
+    public const CATALOGUE_MENU_PAGE_ENABLED = 'catalogue.menu_page_enabled';
+
     // ---- The customer area (WHIT-1416, design section 41, CA.22) ----
     //   - enabled: whether the workspace's customers can sign in to their own
     //     area at /@handle (on, Q2).
@@ -1109,7 +1112,7 @@ final class SettingsRegistry
     // who hold its permission).
     public const CUSTOMER_AREA_HIDDEN_SCREENS = 'customer_area.hidden_screens';
     /** The core tabs a workspace may hide or order (CA.13). */
-    public const CUSTOMER_AREA_TABS = ['bookings', 'bills', 'messages'];
+    public const CUSTOMER_AREA_TABS = ['bookings', 'bills', 'loyalty', 'messages'];
 
     /**
      * Keys a dedicated screen and endpoint manage, with checks the generic
@@ -1146,6 +1149,7 @@ final class SettingsRegistry
         self::SALES_EMAIL_INVOICE,
         self::SALES_EMAIL_RECEIPT,
         self::SALES_EMAIL_REMINDER,
+        self::CATALOGUE_MENU_PAGE_ENABLED,
         self::CRM_OWN_DEALS_ONLY,
         self::CRM_WON_ROUTE_TEMPLATE_ID,
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID,
@@ -1324,6 +1328,7 @@ final class SettingsRegistry
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
         self::CALENDAR_BOOKING_PAGE_ENABLED,
+        self::CATALOGUE_MENU_PAGE_ENABLED,
         self::CALENDAR_INSTANT_BOOKING,
         self::CALENDAR_MULTI_SERVICE_BOOKING,
         self::CALENDAR_WALKINS_ENABLED,
@@ -1738,6 +1743,7 @@ final class SettingsRegistry
         self::SALES_EMAIL_INVOICE => 'true',
         self::SALES_EMAIL_RECEIPT => 'true',
         self::SALES_EMAIL_REMINDER => 'true',
+        self::CATALOGUE_MENU_PAGE_ENABLED => 'false',
         self::CRM_OWN_DEALS_ONLY => 'false',
         self::CRM_WON_ROUTE_TEMPLATE_ID => '0',
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID => '0',
@@ -2297,6 +2303,7 @@ final class SettingsRegistry
                 ? null
                 : $key . ' must be a route template id, or 0 for none.',
             self::SALES_EMAIL_QUOTE, self::SALES_EMAIL_INVOICE, self::SALES_EMAIL_RECEIPT, self::SALES_EMAIL_REMINDER => self::validateBoolean($value, $key),
+            self::CATALOGUE_MENU_PAGE_ENABLED => self::validateBoolean($value, $key),
             self::CRM_OWN_DEALS_ONLY => self::validateBoolean($value, $key),
             self::CRM_WON_ROUTE_TEMPLATE_ID => preg_match('/^(0|[1-9][0-9]{0,18})$/', $value) === 1
                 ? null

@@ -86,6 +86,23 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
                   ? t('inbox.item.webhookGone', '{host} said it no longer takes anything', { host: ltr('host') })
                   : t('inbox.item.webhookFailing', '{host} took nothing for 3 days', { host: ltr('host') }),
           };
+        case 'payment_waiting': {
+          const why: Record<string, string> = {
+            amount: t('inbox.item.paymentAmount', 'The customer paid a different amount than was asked for'),
+            currency: t('inbox.item.paymentCurrency', 'The customer paid in another currency than was asked for'),
+            late: t('inbox.item.paymentLate', 'It was paid too late to be used'),
+            hold: t('inbox.item.paymentHold', 'The reserved money was let go before it was taken'),
+            refund: t('inbox.item.paymentRefund', 'A refund needs you to look at it'),
+            hold_ending: t('inbox.item.paymentHoldEnding', 'The reserved money is let go within a day'),
+            refund_pending: t('inbox.item.paymentRefundPending', 'The provider hasn’t confirmed a refund'),
+          };
+          return {
+            title: part('customer')
+              ? t('inbox.item.paymentFrom', 'Payment of {amount} from {name}', { amount: ltr('amount'), name: part('customer') })
+              : t('inbox.item.payment', 'Payment of {amount}', { amount: ltr('amount') }),
+            subtitle: why[part('reason')] ?? item.subtitle,
+          };
+        }
         case 'platform_applied':
           return { title: t('inbox.item.platformApplied', '{name} wants to sell on your platform', { name: part('name') }), subtitle: ltr('handle') };
         case 'platform_invited':

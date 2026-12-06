@@ -32,6 +32,7 @@ describe('useInboxItemText', () => {
     ['platform_applied', { name: 'مخبز المثال', handle: '@example-bakery' }, 'مخبز المثال: طلب بيع على منصتك', '⁦@example-bakery⁩'],
     ['platform_invited', { names: { en: 'Example Market', ar: 'سوق المثال' }, name: 'Example Market', handle: '@example-market' }, 'دعوة إلى البيع على سوق المثال', '⁦@example-market⁩'],
     ['webhook_paused', { name: 'المتجر', host: 'shop.example.com', reason: 'failing' }, 'توقف خطاف الويب مؤقتًا: المتجر', 'لم يستلم ⁦shop.example.com⁩ شيئًا منذ 3 أيام'],
+    ['payment_waiting', { amount: '5.000 JOD', customer: 'دانا', reason: 'late' }, 'دفعة قدرها ⁦5.000 JOD⁩ من دانا', 'دُفعت بعد فوات الأوان'],
   ])('says %s in Arabic', (text, meta, title, subtitle) => {
     expect(say({ title: 'English', subtitle: 'English', meta: { text, ...meta } })).toEqual({ title, subtitle });
   });
