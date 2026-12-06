@@ -16848,7 +16848,7 @@
                 "tags": [
                     "billing"
                 ],
-                "description": "THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only \u2014 so \"your card was declined\" can be shown instead of a silent redirect \u2014 and is null when the billing service could not be asked. Access is decided by `has_access` alone.",
+                "description": "THE QUERY STRING IS EVIDENCE OF NOTHING. The payer arrives at `?checkout=<ref>&status=<s>` in a browser they control, and anyone can type `status=completed` into an address bar. Nothing in it is signed and nothing about it proves a payment ever happened. This route ignores it as an answer and re-reads access from the billing service, which is the authority. `checkout_status` in the reply is read server-to-server for WORDING only \u2014 so \"your card was declined\" can be shown instead of a silent redirect \u2014 and is null when the billing service could not be asked. Access is decided by `has_access` alone. On a deployment that sells no subscriptions, a request without `checkout` answers 200 with `sells_subscriptions: false`; one with `checkout` answers 404.",
                 "responses": {
                     "200": {
                         "description": "What the billing service says about this tenant",
@@ -16881,7 +16881,7 @@
                         }
                     },
                     "404": {
-                        "description": "Not found",
+                        "description": "A checkout came back to a deployment that sells no subscriptions",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -140695,6 +140695,9 @@
                             "checkout_status": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "sells_subscriptions": {
+                                "type": "boolean"
                             }
                         },
                         "required": [
