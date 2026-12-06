@@ -240,7 +240,7 @@ final class FeedKeysRealEngineTest extends TestCase
         self::assertSame(201, $made->getStatusCode());
         $key = json_decode($made->getBody(), true)['data'];
         self::assertMatchesRegularExpression('/^wfk_/', $key['secret']);
-        self::assertSame('https://localhost/odata/v1/', $key['address']);
+        self::assertSame('https://localhost/odata/v1', $key['address']);
         self::assertSame(['Invoices'], $key['datasets']);
         self::assertSame('Amro Saleh', $key['made_by']['name']);
         self::assertSame(['feed.key.created'], array_column($this->audited, 0));

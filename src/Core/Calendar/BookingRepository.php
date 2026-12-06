@@ -44,6 +44,8 @@ final class BookingRepository
         b.contact_id, b.attendance, b.attendance_at, b.attendance_by_profile_id, b.attendance_auto, b.cancel_kind,
         b.started_at, b.finished_at, b.late_minutes, b.late_marked_at, b.updated_at,
         b.deposit_minor, b.deposit_paid_at, b.deposit_refunded_at, b.deposit_refunded_by_profile_id, b.deposit_refund_ref, b.late_moved_at,
+        b.payment_intent_id, (SELECT pi.state FROM pay_intents pi WHERE pi.id = b.payment_intent_id AND pi.tenant_id = b.tenant_id) AS payment_state,
+        (SELECT pt.captured_minor - pt.refunded_minor FROM pay_intents pt WHERE pt.id = b.payment_intent_id AND pt.tenant_id = b.tenant_id) AS payment_taken_minor,
         (SELECT dp.display_name FROM profiles dp WHERE dp.id = b.deposit_refunded_by_profile_id) AS deposit_refunded_by_name,
         (SELECT ou.time_zone FROM calendar_staff cs
            JOIN organizational_units ou ON ou.id = cs.unit_id AND ou.tenant_id = cs.tenant_id
@@ -123,11 +125,20 @@ final class BookingRepository
         return (int) $stmt->fetchColumn();
     }
 
+    /** WHIT-1518: the payment that is this booking's deposit. */
+    public function setPayment(int $tenantId, int $id, int $intentId): void
+    {
+        $this->db->prepare('UPDATE calendar_bookings SET payment_intent_id = :intent WHERE tenant_id = :tenant_id AND id = :id')
+            ->execute([':intent' => $intentId, ':tenant_id' => $tenantId, ':id' => $id]);
+    }
+
     /**
      * WHIT-1445 (AP.26): a person pressed Refund. Only a paid deposit not
      * refunded yet; false when it was not (pressed twice, or not paid).
+     * WHIT-1518: `$by` is null when it was refunded at the provider, or only
+     * reserved and let go.
      */
-    public function markDepositRefunded(int $tenantId, int $id, int $by, string $ref): bool
+    public function markDepositRefunded(int $tenantId, int $id, ?int $by, string $ref): bool
     {
         $stmt = $this->db->prepare(
             'UPDATE calendar_bookings
@@ -818,6 +829,9 @@ final class BookingRepository
                 'refunded_at' => $at($r['deposit_refunded_at'] ?? null),
                 'refunded_by' => isset($r['deposit_refunded_by_profile_id']) ? ['profile_id' => (int) $r['deposit_refunded_by_profile_id'], 'name' => (string) ($r['deposit_refunded_by_name'] ?? '')] : null,
                 'refund_ref' => isset($r['deposit_refund_ref']) ? (string) $r['deposit_refund_ref'] : null,
+                // WHIT-1518: the payment it was taken with, and whether it is reserved and not taken yet.
+                'payment_id' => isset($r['payment_intent_id']) ? (int) $r['payment_intent_id'] : null,
+                'held' => ($r['payment_state'] ?? null) === 'authorised',
             ] : null,
             'late_moved_at' => $at($r['late_moved_at'] ?? null),
         ];

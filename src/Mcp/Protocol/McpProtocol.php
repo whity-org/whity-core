@@ -41,6 +41,7 @@ final class McpProtocol
 
     public const META_VERSION      = 'io.modelcontextprotocol/protocolVersion';
     public const META_SERVER_INFO  = 'io.modelcontextprotocol/serverInfo';
+    public const META_CLIENT_INFO  = 'io.modelcontextprotocol/clientInfo';
 
     /** How long a client may reuse a list before asking again, absent change notifications. */
     public const LIST_TTL_MS     = 60_000;
@@ -167,6 +168,19 @@ final class McpProtocol
             $tool['title'] = $title;
         }
         return $tool;
+    }
+
+    /**
+     * The structured content tools/call would derive for this version, derived
+     * now: for a caller about to add a second content item, after which it no
+     * longer could be (WHIT-1532).
+     *
+     * @param array<string, mixed> $result
+     * @return array<string, mixed>
+     */
+    public static function withStructuredContentFor(array $result, string $version): array
+    {
+        return self::atLeast($version, '2025-06-18') ? self::withStructuredContent($result, self::isModern($version)) : $result;
     }
 
     /**

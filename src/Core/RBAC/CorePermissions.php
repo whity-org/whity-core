@@ -581,6 +581,12 @@ final class CorePermissions
     // granted like the invoice slugs.
     public const PAYMENTS_READ = 'payments:read';
     public const PAYMENTS_WRITE = 'payments:write';
+    // Taking customers' money through a gateway (migration 405, WHIT-1518,
+    // design section 45 §7.6). `payments:write` asks for it and takes it; giving
+    // it back and choosing the gateways are their own. Granted to the roles
+    // holding payments:write and settings:write.
+    public const PAYMENTS_REFUND = 'payments:refund';
+    public const PAYMENTS_SETTINGS = 'payments:settings';
     // Supplier bills and supplier credits (migration 352, WHIT-1318 A3a),
     // granted like the invoice slugs.
     public const BILLS_READ = 'bills:read';
@@ -784,6 +790,8 @@ final class CorePermissions
             self::INVOICES_WRITE,
             self::PAYMENTS_READ,
             self::PAYMENTS_WRITE,
+            self::PAYMENTS_REFUND,
+            self::PAYMENTS_SETTINGS,
             self::BILLS_READ,
             self::BILLS_WRITE,
             self::FEED_USE,

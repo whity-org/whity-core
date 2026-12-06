@@ -2015,7 +2015,8 @@ your provider says the money arrived, call
 `\Whity\app(\Whity\Sdk\Calendar\Bookings::class)->confirmPaid($tenantId, $bookingId, $ref)`.
 It returns false if the hold lapsed and the time was taken since: refund then.
 Call `release()` when the payment will not happen. One deployment has one
-payment step.
+payment step. A workspace that chose a gateway for its deposits uses that instead:
+to take payments in general, write a gateway ([Payments](Payments.md), SDK 1.193).
 
 **Busy times from outside.** Implement `PluginCalendarBusyInterface::busyTimes()`
 and return `BusyInterval`s in UTC. Core asks when it lists free times and again

@@ -414,7 +414,7 @@ export function CustomerChat({
             </Badge>
           )}
           <IconButton
-            tooltip="bottom"
+            tooltip="bottom-end"
             icon="info"
             label={detailsOpen ? tc('details.hide', 'Hide details') : tc('details.show', 'Show details')}
             pressed={detailsOpen}

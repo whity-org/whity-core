@@ -262,7 +262,13 @@ class PluginsApiHandler
                     ];
 
                     $entry += $this->matchLifecycle($id, $lifecycleByName);
-                    $entry += $this->matchMetadata($id, $metadataByName);
+                    // A folder's plugin may declare another name (WHIT-437): one entry,
+                    // under the name it declares, not one per name.
+                    $folderMeta = isset($metadataByName[$id]) ? null : $this->folderMetadata($id);
+                    if ($folderMeta !== null) {
+                        $entry['name'] = $folderMeta['name'];
+                    }
+                    $entry += $this->matchMetadata($entry['name'], $metadataByName);
                     $entry += $this->defaultMetadata($enabled);
 
                     // First entry for this id wins, EXCEPT an enabled file upgrades
@@ -1338,6 +1344,28 @@ class PluginsApiHandler
         foreach ($this->loaderMetadata() as $meta) {
             if ($meta['id'] === $identifier || $meta['name'] === $identifier) {
                 return $meta['id'];
+            }
+        }
+
+        // The listing's id for a folder whose plugin declares another name.
+        return $this->folderMetadata($identifier)['id'] ?? null;
+    }
+
+    /**
+     * The loaded plugin that lives in this plugin folder, whatever name it
+     * declares. The folder is the namespace root of its class (PSR-4).
+     *
+     * @return array{id: string, name: string, version: string, status: string, routes_count: int, permissions_count: int}|null
+     */
+    private function folderMetadata(string $folder): ?array
+    {
+        // Single-file plugins share a namespace root that names no folder.
+        if (!self::isBareName($folder) || !is_dir($this->pluginDir . '/' . $folder)) {
+            return null;
+        }
+        foreach ($this->loaderMetadata() as $meta) {
+            if (str_starts_with($meta['id'], $folder . '\\')) {
+                return $meta;
             }
         }
 

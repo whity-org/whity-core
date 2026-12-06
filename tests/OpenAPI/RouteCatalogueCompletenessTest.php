@@ -149,6 +149,7 @@ final class RouteCatalogueCompletenessTest extends TestCase
         // and an agent has no business walking itself through credential setup.
         'GET /api/mcp/connect',
         'POST /api/mcp/connect/preview',
+        'GET /api/mcp/connect/sign-ins/{app}',
         // WC-email: operator-only email settings — SMTP write-only password +
         // live send-test. OpenAPI schema to follow in a documentation task.
         'GET /api/settings/mail/status',

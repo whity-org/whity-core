@@ -2013,6 +2013,7 @@ class AuthHandler
                 return false;
             }
             $family = isset($rf['fam']) && is_string($rf['fam']) ? $rf['fam'] : null;
+            $epoch = isset($rf['token_epoch']) && is_int($rf['token_epoch']) ? $rf['token_epoch'] : null;
             $expiresAt = isset($rf['exp'])
                 ? date('Y-m-d H:i:s', (int) $rf['exp'])
                 : date('Y-m-d H:i:s', time() + 604800);
@@ -2027,7 +2028,8 @@ class AuthHandler
                     $expiresAt,
                     $request->getHeader('User-Agent'),
                     $this->clientIp($request),
-                    $family
+                    $family,
+                    $epoch
                 );
                 // A browser this account hasn't used before gets the new
                 // sign-in email. Never lets a mail problem touch the sign-in.
@@ -2044,7 +2046,7 @@ class AuthHandler
                 return true;
             }
             if ($rotateFromJti !== null) {
-                return $sessions->rotate($rotateFromJti, $accessJti, $refreshJti, $expiresAt, $activeTenantId, $family);
+                return $sessions->rotate($rotateFromJti, $accessJti, $refreshJti, $expiresAt, $activeTenantId, $family, $epoch);
             }
 
             return false;
