@@ -23,13 +23,13 @@
     "hono": "^4.13.11",
     "glob": "^14.0.7",
     "@ts-morph/common": {
-      "minimatch": "^11.0.9"
+      "minimatch": "^11.0.10"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.9"
+      "minimatch": "^11.0.10"
     },
     "test-exclude": {
-      "minimatch": "^11.0.9"
+      "minimatch": "^11.0.10"
     }
   },
   "devDependencies": {
