@@ -132198,6 +132198,11 @@
                                                 "hideDates": {
                                                     "type": "boolean",
                                                     "description": "When true, no date or time is rendered on any screen (`ui.hide_dates`). It does NOT govern the public document-verification page, which has its own disclosure control, `documents.qr_public_detail`."
+                                                },
+                                                "timeZone": {
+                                                    "type": "string",
+                                                    "nullable": true,
+                                                    "description": "The IANA time zone of the workspace (`timezone`), which every time on a screen is shown in; null when unknown."
                                                 }
                                             },
                                             "required": [
@@ -134770,6 +134775,122 @@
                     },
                     "422": {
                         "description": "Email longer than 255 characters",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/users/{id}/make-staff": {
+            "post": {
+                "operationId": "post_api_v1_users_id_make_staff",
+                "summary": "Make a customer staff, with the role given",
+                "tags": [
+                    "users"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UserMakeStaffRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The person, now staff",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "No role given",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "User or role not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Already staff here, or no staff seat left",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -145783,6 +145904,24 @@
                         "required": [
                             "url",
                             "label"
+                        ]
+                    },
+                    "credit": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "The operator credit shown beside \"Built on Whity\" on public pages, such as \"Enabled by Example Partner\" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text.",
+                        "properties": {
+                            "label": {
+                                "type": "string"
+                            },
+                            "url": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "label",
+                            "url"
                         ]
                     }
                 },
@@ -173521,6 +173660,10 @@
                                         }
                                     }
                                 },
+                                "tenant_slug": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
                                 "role": {
                                     "type": "string"
                                 },
@@ -173937,6 +174080,10 @@
                                         }
                                     }
                                 },
+                                "tenant_slug": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
                                 "role": {
                                     "type": "string"
                                 },
@@ -174041,6 +174188,11 @@
                         "type": "string",
                         "nullable": true,
                         "description": "The new address waiting for its confirmation link, or null."
+                    },
+                    "two_factor_enrollment_deadline": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "GET only: while the grace period of a two-step rule runs and no authenticator is set up, when it starts being enforced (Unix time); otherwise null."
                     },
                     "access_token": {
                         "type": "string"
@@ -178395,6 +178547,10 @@
                                                     "type": "string"
                                                 }
                                             }
+                                        },
+                                        "tenant_slug": {
+                                            "type": "string",
+                                            "nullable": true
                                         },
                                         "role": {
                                             "type": "string"
@@ -186355,6 +186511,13 @@
                                 "type": "boolean",
                                 "description": "Whether the page shows \"Built on Whity\"."
                             },
+                            "allowed_domains": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise."
+                            },
                             "intake": {
                                 "type": "object",
                                 "nullable": true,
@@ -188405,6 +188568,10 @@
                             "light",
                             "dark"
                         ]
+                    },
+                    "built_on_whity": {
+                        "type": "boolean",
+                        "description": "False when the plan of the workspace removes \"Built on Whity\" (brand.remove_badge)."
                     }
                 },
                 "required": [
@@ -192686,6 +192853,22 @@
                     },
                     "password_sign_in": {
                         "type": "boolean"
+                    },
+                    "sign_up": {
+                        "type": "object",
+                        "properties": {
+                            "workspace": {
+                                "type": "boolean"
+                            },
+                            "join_slug": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "workspace",
+                            "join_slug"
+                        ]
                     }
                 },
                 "required": [
@@ -197986,6 +198169,13 @@
                     "status": {
                         "type": "string"
                     },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "member",
+                            "customer"
+                        ]
+                    },
                     "accountStatus": {
                         "type": "string",
                         "enum": [
@@ -198353,6 +198543,19 @@
                     "data",
                     "pagination"
                 ]
+            },
+            "UserMakeStaffRequest": {
+                "type": "object",
+                "properties": {
+                    "role_id": {
+                        "type": "integer",
+                        "description": "The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not."
+                    },
+                    "role": {
+                        "type": "string",
+                        "description": "The staff role by name, instead of role_id."
+                    }
+                }
             },
             "UserResponse": {
                 "type": "object",

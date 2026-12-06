@@ -104,4 +104,25 @@ describe('useDateDisplay', () => {
     expect(screen.getByTestId('hidden')).toHaveTextContent('false')
     expect(screen.getByTestId('dateTime')).not.toHaveTextContent('NULL')
   })
+
+  /*
+   * WHIT-1536: the workspace's zone travels in the provider, so contact, deal
+   * and proposal times read 16:00 for a 13:00 UTC booking in Amman whatever
+   * the laptop says. A caller naming another zone still wins.
+   */
+  it('reads times in the workspace zone from the provider, unless the caller names one', () => {
+    function Zoned({ zone }: { zone?: string }) {
+      const { time } = useDateDisplay(zone !== undefined ? { timeZone: zone } : {})
+      return <span data-testid={`zoned-${zone ?? 'default'}`}>{time('2026-12-06T13:00:00Z') ?? 'NULL'}</span>
+    }
+    mount(
+      <DateDisplayProvider hidden={false} timeZone="Asia/Amman">
+        <Zoned />
+        <Zoned zone="UTC" />
+      </DateDisplayProvider>
+    )
+
+    expect(screen.getByTestId('zoned-default')).toHaveTextContent('16:00')
+    expect(screen.getByTestId('zoned-UTC')).toHaveTextContent('13:00')
+  })
 })

@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { backendUrl } from '@/lib/backend-url';
 import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
+import { readUiPreferences, type UiPreferences } from '@/lib/ui-preferences-shape';
 
 /**
  * How this tenant wants its interface to present itself (#1068), resolved on
@@ -37,9 +38,7 @@ import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
  * nothing here is a confidentiality control and the timestamps are on the wire
  * either way.
  */
-export type UiPreferences = {
-  hideDates: boolean;
-};
+export type { UiPreferences } from '@/lib/ui-preferences-shape';
 
 const FALLBACK: UiPreferences = { hideDates: false };
 
@@ -62,9 +61,7 @@ export const getUiPreferences = cache(async (): Promise<UiPreferences> => {
     });
     if (!res.ok) return FALLBACK;
 
-    const body = (await res.json()) as { data?: { hideDates?: unknown } };
-
-    return { hideDates: body?.data?.hideDates === true };
+    return readUiPreferences(await res.json());
   } catch {
     return FALLBACK;
   }

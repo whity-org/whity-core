@@ -320,7 +320,7 @@ final class MessagingRealEngineTest extends TestCase
 
         $info = json_decode($chat->info(new Request('GET', '/api/public/chat/bakery', ['Host' => 'app.whity.test']), ['workspace' => 'bakery'])->getBody(), true);
         $brand = $info['data']['brand'];
-        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme'], array_keys($brand), 'only public brand fields');
+        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme', 'built_on_whity'], array_keys($brand), 'only public brand fields');
         self::assertSame('Example Bakery', $brand['name']);
         self::assertSame('#b74c05', $brand['main_color']);
         self::assertStringNotContainsString('owner@example.com', (string) json_encode($info));
