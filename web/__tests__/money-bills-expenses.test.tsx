@@ -143,6 +143,54 @@ it('pays an open bill through payments made', async () => {
   expect(request.body).toMatchObject({ contact_id: 12, amount_minor: 232000, invoice_id: 30 });
 });
 
+it('warns, without blocking, when paying in cash would take Cash below zero', async () => {
+  GET.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === '/api/v1/accounting/overview'
+        ? ok({ data: { as_of: '2026-11-30', currency: 'JOD', money: { cash_minor: 32000, bank_minor: 900000, cheques_to_collect_minor: 0, at_providers_minor: 0 } } })
+        : ok({ data: bill({ status: 'issued', number: 'BIL-2026-0001' }) })
+    )
+  );
+  POST.mockResolvedValue(ok({ data: { id: 9, direction: 'out', number: 'PAY-2026-0001', amount_minor: 232000, currency: 'JOD', method: 'cash', status: 'posted', unallocated_minor: 0, paid_on: '2026-11-30' } }, 201));
+  await renderAsync(<BillPage params={Promise.resolve({ id: '30' })} />);
+
+  fireEvent.click(await screen.findByTestId('invoice-record-payment'));
+  const warning = await screen.findByTestId('money-out-warning');
+  expect(warning).toHaveTextContent('more than the books show in cash');
+  expect(warning).toHaveTextContent('−JOD 200.000');
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('payment-record-confirm'));
+  });
+  await waitFor(() => expect(POST).toHaveBeenCalled());
+});
+
+it('names who claimed an expense and shows no tax split when it has none', async () => {
+  GET.mockResolvedValue(
+    ok({
+      data: bill({
+        status: 'issued',
+        number: 'BIL-2026-0002',
+        contact_name: 'Ahmad Khalil',
+        claimant_profile_id: 7,
+        supplier_number: null,
+        subtotal_minor: 7500,
+        tax_minor: 0,
+        total_minor: 7500,
+        lines: [{ ...bill().lines[0], description: 'Taxi', tax_minor: 0, tax_rate_bp: 0, net_minor: 7500, total_minor: 7500 }],
+      }),
+    })
+  );
+  await renderAsync(<BillPage params={Promise.resolve({ id: '30' })} />);
+
+  expect(await screen.findByText('Claimed by')).toBeInTheDocument();
+  expect(screen.queryByText('Supplier')).toBeNull();
+  expect(screen.queryByText('Before tax')).toBeNull();
+  expect(screen.queryByText('Sales tax')).toBeNull();
+  const account = screen.getByTestId('bill-line-account');
+  expect(within(account).getByText('5100')).toBeInTheDocument();
+  expect(within(account).getByText('Cost of goods sold')).toBeInTheDocument();
+});
+
 it('pays back an expense claim and never offers to credit it', async () => {
   GET.mockResolvedValue(ok({ data: bill({ status: 'issued', number: 'BIL-2026-0002', contact_name: 'Ahmad Khalil', claimant_profile_id: 7, supplier_number: null }) }));
   POST.mockResolvedValue(ok({ data: { id: 10 } }));
@@ -187,6 +235,40 @@ it('sends a claim with each line’s amount in minor units', async () => {
   const [path, request] = POST.mock.calls[0] as [string, { body: Record<string, unknown> }];
   expect(path).toBe('/api/v1/accounting/expense-claims');
   expect(request.body).toMatchObject({ lines: [{ description: 'Taxi to the supplier', amount_minor: 7500 }] });
+});
+
+it('sends a claim line at no tax unless its receipt shows a rate', async () => {
+  permissions = ['expenses:submit'];
+  GET.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === '/api/v1/accounting/tax-codes'
+        ? ok({
+            data: [
+              { id: 4, code: 'JO-GST-IN-16', name: 'Sales tax on purchases 16%', direction: 'input', rate_bp: 1600, treatment: 'standard', archived: false },
+              { id: 5, code: 'JO-GST-IN-0', name: 'Zero-rated purchases', direction: 'input', rate_bp: 0, treatment: 'zero', archived: false },
+              { id: 6, code: 'JO-EXEMPT-IN', name: 'Exempt purchases', direction: 'input', rate_bp: 0, treatment: 'exempt', archived: false },
+            ],
+          })
+        : ok({ data: [] })
+    )
+  );
+  POST.mockResolvedValue(ok({ data: bill() }, 201));
+  await renderAsync(<ExpensesPage />);
+
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('claim-new'));
+  });
+  await waitFor(() => expect(GET).toHaveBeenCalledWith('/api/v1/accounting/tax-codes', { params: { query: { direction: 'input' } } }));
+  const dialog = screen.getByTestId('claim-dialog');
+  expect(within(dialog).getByTestId('expense-tax')).toHaveTextContent('No tax');
+  fireEvent.change(within(dialog).getByLabelText('What for'), { target: { value: 'Taxi' } });
+  fireEvent.change(within(dialog).getByLabelText('Paid, with tax'), { target: { value: '7.5' } });
+  await act(async () => {
+    fireEvent.click(within(dialog).getByTestId('expense-save'));
+  });
+  await waitFor(() => expect(POST).toHaveBeenCalled());
+  const [, request] = POST.mock.calls[0] as [string, { body: Record<string, unknown> }];
+  expect(request.body).toMatchObject({ lines: [{ description: 'Taxi', amount_minor: 7500, tax_code: 6 }] });
 });
 
 it('shows an accountant the petty cash box and everyone’s claims', async () => {

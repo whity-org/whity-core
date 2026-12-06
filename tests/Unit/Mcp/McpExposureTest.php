@@ -64,8 +64,23 @@ final class McpExposureTest extends TestCase
             'PATCH /api/connections/webhooks/{id:\d+}',
             'POST /api/connections/webhooks/{id:\d+}/secret',
             'POST /api/connections/webhooks/{id:\d+}/test',
+            // WHIT-1518: agents read payments, and never move money.
+            'POST /api/payments/intents',
+            'POST /api/payments/intents/{id:\d+}/capture',
+            'POST /api/payments/intents/{id:\d+}/void',
+            'POST /api/payments/intents/{id:\d+}/refunds',
+            'POST /api/payments/intents/{id:\d+}/refunds/{refund:\d+}/settle',
+            'PATCH /api/payments/gateways/{gateway}',
+            'POST /api/webhooks/payments/{gateway}',
             // WHIT-802: the authorization server's workspace lookup.
             'GET /api/oauth/workspaces',
+            // WHIT-1519: only a person signs a workspace up to a platform, or takes it off one.
+            'POST /api/platform/signup/{handle:[a-z0-9-]+}',
+            'POST /api/platform/signup/{handle:[a-z0-9-]+}/uploads',
+            'POST /api/platform/membership/{id:\d+}/accept',
+            'POST /api/platform/membership/{id:\d+}/decline',
+            'POST /api/platform/leave',
+            'GET /api/public/platforms/{handle}',
         ] as $hidden) {
             self::assertArrayHasKey($hidden, $exposed, "route moved: {$hidden}");
             self::assertFalse($exposed[$hidden], "should not be offered to agents: {$hidden}");
@@ -75,10 +90,14 @@ final class McpExposureTest extends TestCase
             'GET /api/me',
             'GET /api/me/notifications',
             'GET /api/me/inbox',
+            'GET /api/platform/vendors',
+            'POST /api/platform/vendors/{id:\d+}/approve',
+            'GET /api/platform/membership',
             'POST /api/data-types/{type}/{id}/trash',
             'POST /api/documents/{id:\d+}/routes/{routeId:\d+}/actions',
             'GET /api/users',
             'GET /api/connections/webhooks',
+            'GET /api/payments/intents',
             'GET /api/connections/webhooks/{id:\d+}/deliveries',
         ] as $shown) {
             self::assertTrue($exposed[$shown] ?? false, "should be offered to agents: {$shown}");

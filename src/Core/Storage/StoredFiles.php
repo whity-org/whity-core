@@ -44,7 +44,10 @@ final class StoredFiles
     /** WHIT-1502: the picture of a page somebody linked to in Chat. */
     public const CHAT_LINK_PICTURE = 'chat_link_picture';
 
-    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER, self::CHAT_LINK_PICTURE];
+    /** WHIT-1520 (MK.9): a photo of something the workspace sells. */
+    public const CATALOGUE_PHOTO = 'catalogue_photo';
+
+    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER, self::CHAT_LINK_PICTURE, self::CATALOGUE_PHOTO];
 
     private const KEY_ENTROPY_BYTES = 16;
 

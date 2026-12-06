@@ -119,6 +119,26 @@ final class ItemService
         return $this->presentMany($tenantId, [$row])[0];
     }
 
+    /**
+     * Several items at once, archived ones too, by id; an id from elsewhere is left out.
+     *
+     * @param list<int> $ids
+     * @return array<int, array<string, mixed>>
+     */
+    public function byIds(int $tenantId, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $in = self::inList($ids, 'i');
+        $rows = $this->db->all(
+            'SELECT ' . self::prefixed('i') . ' FROM inv_items i WHERE i.tenant_id = :tenant_id AND i.id IN (' . $in['sql'] . ')',
+            [':tenant_id' => $tenantId] + $in['params']
+        );
+
+        return array_column($this->presentMany($tenantId, $rows), null, 'id');
+    }
+
     /** The workspace's currency, for prices given without one (CU.1). */
     public function currencyFor(int $tenantId): string
     {

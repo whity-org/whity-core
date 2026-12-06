@@ -328,6 +328,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1518: customers' payments that ran out, reservations to take or let
+        // go, and refunds nobody answered about, every five minutes.
+        if ((int) $now->format('i') % 5 === 0) {
+            $this->queue->dispatch(\Whity\Core\Payments\PaymentSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'payments-sweep-' . $bucket,
+            ]);
+        }
+
         // WHIT-1339: settled audit rows into the hash chain, every five minutes.
         if ((int) $now->format('i') % 5 === 0) {
             $this->queue->dispatch(\Whity\Core\Audit\AuditSealJob::NAME, [], [

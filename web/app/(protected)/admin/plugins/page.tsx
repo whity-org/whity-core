@@ -64,12 +64,30 @@ type PluginEntry = components['schemas']['PluginEntry'];
 
 // Extended type for backend plugin failure details
 interface ExtendedPluginEntry extends PluginEntry {
+  /** The loader's lifecycle state; `failed` also covers a plugin it refused to load. */
+  state?: string;
   consecutive_errors?: number;
   last_error?: {
     message?: string;
     type?: string;
     trace?: string;
   };
+}
+
+/**
+ * A plugin the loader refused (a newer SDK, a missing dependency) never loaded,
+ * so its `status` stays `enabled`: only its lifecycle `state` says it failed.
+ */
+function hasFailed(plugin: PluginEntry): boolean {
+  return (
+    plugin.status === 'failed' ||
+    (plugin.enabled && (plugin as ExtendedPluginEntry).state === 'failed')
+  );
+}
+
+/** Refused for what it requires: trying again can't help, a new version can. */
+function wasRefused(plugin: PluginEntry): boolean {
+  return hasFailed(plugin) && (plugin as ExtendedPluginEntry).last_error?.type === 'quarantine';
 }
 
 // Map a version tier to a Badge variant (distinct styling per tier).
@@ -544,7 +562,7 @@ export default function PluginsPage() {
     if (pending === 'disabling' || pending === 'uninstalling') {
       return { label: t('plugins.state.waiting', 'Waiting'), variant: 'outline' };
     }
-    switch (plugin.status) {
+    switch (hasFailed(plugin) ? 'failed' : plugin.status) {
       case 'active':
         return { label: t('plugins.state.active', 'Active'), variant: 'success' };
       case 'failed':
@@ -652,12 +670,12 @@ export default function PluginsPage() {
               {t('plugins.action.update', 'Update to {version}', { version: available.latest_version })}
             </DropdownMenuItem>
           )}
-          {plugin.status === 'failed' && isOperator && hasPermission(PLUGINS_ENABLE) && (
+          {hasFailed(plugin) && !wasRefused(plugin) && isOperator && hasPermission(PLUGINS_ENABLE) && (
             <DropdownMenuItem disabled={isPending} onClick={() => handleReEnable(plugin.id)}>
               {t('plugins.action.tryAgain', 'Try again')}
             </DropdownMenuItem>
           )}
-          {plugin.status !== 'failed' && toggleAllowed && (
+          {!hasFailed(plugin) && toggleAllowed && (
             <DropdownMenuItem disabled={isPending} onClick={() => togglePluginState(plugin)}>
               {isActive ? t('plugins.action.turnOff', 'Turn off') : t('plugins.action.turnOn', 'Turn on')}
             </DropdownMenuItem>
@@ -1008,12 +1026,16 @@ export default function PluginsPage() {
                   </div>
                 ) : null}
 
-                {detailPlugin.status === 'failed' && (
+                {hasFailed(detailPlugin) && (
                   <div className="space-y-2 rounded-card border border-destructive/30 bg-destructive/5 p-3">
                     <p className="flex items-center gap-1.5 font-semibold text-destructive">
                       <IconAlertCircle size={16} />
                       {t('plugins.detail.failedPlain', 'This plugin did not load, so its screens and blocks are switched off.')}
                     </p>
+                    {/* The server's own words for what is missing. Operators only: the API leaves them out for everyone else. */}
+                    {wasRefused(detailPlugin) && detailFailure.last_error?.message && (
+                      <p dir="auto">{detailFailure.last_error.message}</p>
+                    )}
                     <TechnicalDetails>
                       {detailFailure.consecutive_errors !== undefined && (
                         <p className="text-xs">
@@ -1038,7 +1060,7 @@ export default function PluginsPage() {
                         </div>
                       )}
                     </TechnicalDetails>
-                    {isOperator && hasPermission(PLUGINS_ENABLE) && (
+                    {isOperator && hasPermission(PLUGINS_ENABLE) && !wasRefused(detailPlugin) && (
                       <Button
                         variant="outline"
                         disabled={Boolean(pendingActions[detailPlugin.id])}
