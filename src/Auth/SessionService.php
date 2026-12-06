@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Auth;
 
 use PDO;
+use Whity\Core\Notification\Push\PushSubscriptionRepository;
 
 /**
  * Lifecycle for interactive login sessions (WC-f-sessions-table).
@@ -35,7 +36,8 @@ final class SessionService
     /**
      * Record a NEW interactive session (on login / tenant-selection completion).
      *
-     * @param string $expiresAt 'Y-m-d H:i:s' of the refresh token's expiry.
+     * @param string   $expiresAt  'Y-m-d H:i:s' of the refresh token's expiry.
+     * @param int|null $tokenEpoch The epoch the tokens carry (WHIT-1521).
      */
     public function start(
         int $profileId,
@@ -46,11 +48,12 @@ final class SessionService
         ?string $userAgent,
         ?string $ip,
         ?string $family = null,
+        ?int $tokenEpoch = null,
     ): void {
         $stmt = $this->db->prepare(
             'INSERT INTO sessions
-                 (profile_id, tenant_id, refresh_jti, access_jti, user_agent, ip_address, expires_at, family)
-             VALUES (:profile_id, :tenant_id, :refresh_jti, :access_jti, :user_agent, :ip, :expires_at, :family)'
+                 (profile_id, tenant_id, refresh_jti, access_jti, user_agent, ip_address, expires_at, family, token_epoch)
+             VALUES (:profile_id, :tenant_id, :refresh_jti, :access_jti, :user_agent, :ip, :expires_at, :family, :token_epoch)'
         );
         $stmt->execute([
             ':profile_id'  => $profileId,
@@ -61,6 +64,7 @@ final class SessionService
             ':ip'          => $ip !== null ? substr($ip, 0, 45) : null,
             ':expires_at'  => $expiresAt,
             ':family'      => $family,
+            ':token_epoch' => $tokenEpoch,
         ]);
     }
 
@@ -167,6 +171,7 @@ final class SessionService
      *
      * @param string $matchJti  The caller's CURRENT access or refresh jti.
      * @param string $expiresAt 'Y-m-d H:i:s' of the new refresh token's expiry.
+     * @param int|null $tokenEpoch The epoch the new tokens carry (WHIT-1521).
      */
     public function rotate(
         string $matchJti,
@@ -175,6 +180,7 @@ final class SessionService
         string $expiresAt,
         ?int $tenantId = null,
         ?string $family = null,
+        ?int $tokenEpoch = null,
     ): bool {
         // @tenant-guard-ignore: matched by the caller's own current jti (access OR refresh), unique platform-wide.
         $previous = $this->db->prepare(
@@ -194,7 +200,8 @@ final class SessionService
             'UPDATE sessions
                 SET refresh_jti = :new_refresh, access_jti = :new_access,
                     last_seen_at = NOW(), expires_at = :expires_at,
-                    previous_refresh_jti = :replaced_refresh, rotated_at = :rotated_at'
+                    previous_refresh_jti = :replaced_refresh, rotated_at = :rotated_at,
+                    token_epoch = :token_epoch'
                 . ($tenantId !== null ? ', tenant_id = :tenant_id' : '')
                 . ($family !== null ? ', family = :family' : '') . '
               WHERE refresh_jti = :replaced_refresh AND revoked_at IS NULL'
@@ -207,6 +214,7 @@ final class SessionService
             ':expires_at'       => $expiresAt,
             ':replaced_refresh' => $replacedRefreshJti,
             ':rotated_at'       => date('Y-m-d H:i:s'),
+            ':token_epoch'      => $tokenEpoch,
         ];
         if ($family !== null) {
             $params[':family'] = $family;
@@ -400,7 +408,8 @@ final class SessionService
 
     /**
      * Blacklist a session's current jti(s) into the shared revoked_tokens table
-     * (so validateAccessToken rejects them immediately) and stamp revoked_at.
+     * (so validateAccessToken rejects them immediately), stamp revoked_at, and
+     * stop push to the devices it turned on (WHIT-1521).
      */
     private function blacklistAndStamp(int $id, ?string $accessJti, string $refreshJti, string $expiresAt): void
     {
@@ -414,5 +423,6 @@ final class SessionService
 
         // @tenant-guard-ignore: $id was resolved from a profile_id+tenant_id-scoped SELECT by the caller (revokeById / revokeAllExcept), so this by-id update is already tenant-bounded.
         $this->db->prepare('UPDATE sessions SET revoked_at = NOW() WHERE id = ?')->execute([$id]);
+        (new PushSubscriptionRepository($this->db))->forgetSession($id);
     }
 }

@@ -172,6 +172,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?PluginBillingPortals $billingPortals = null;
     private ?InboxSourceRegistry $inboxSources = null;
     private ?CalendarPlugins $calendarPlugins = null;
+
+    private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
     private ?MessageChannelRegistry $messageChannels = null;
 
     /** Where a plugin's licence seller goes (SDK 1.86); null means plugins cannot sell licences. */
@@ -535,6 +537,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setCalendarPlugins(CalendarPlugins $calendarPlugins): void
     {
         $this->calendarPlugins = $calendarPlugins;
+    }
+
+    /** Accept ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518). */
+    public function setPaymentGateways(\Whity\Core\Payments\Gateways $gateways): void
+    {
+        $this->paymentGateways = $gateways;
     }
 
     /** Accept plugins' inbox sources (SDK 1.97, #881), stored as `<plugin>:<key>`. */
@@ -5372,6 +5380,21 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
         if ($this->calendarPlugins !== null && $plugin instanceof PluginCalendarBusyInterface) {
             $this->calendarPlugins->addBusyPlugin($plugin->getName(), $plugin);
+        }
+        // 2a-ter-ter. Accept a plugin's PAYMENT GATEWAYS (SDK 1.193, WHIT-1518).
+        //     A key someone else has is refused: payments are kept under it.
+        $gateways = $this->paymentGateways;
+        if ($gateways !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginPaymentGatewaysInterface) {
+            try {
+                foreach ($plugin->getPaymentGateways() as $gateway) {
+                    $refused = $gateways->offer($plugin->getName(), $gateway);
+                    if ($refused !== null) {
+                        $this->logWarning("Plugin {$pluginKey} offers a payment gateway that was not used: {$refused}.");
+                    }
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getPaymentGateways');
+            }
         }
 
         // 2a-quater. Accept a plugin BILLING PORTAL (SDK 1.77, WHIT-1010). One

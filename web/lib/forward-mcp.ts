@@ -1,4 +1,5 @@
 import { backendUrl } from '@/lib/backend-url';
+import { fetchBackend } from '@/lib/fetch-backend';
 import { setClientIpHeaders, stripClientIpHeaders, trustedClientIp, trustedForwardedHost } from '@/lib/trusted-client-ip';
 
 /**
@@ -57,7 +58,7 @@ export async function forwardMcp(request: Request, upstreamPath: string): Promis
       }
     }
 
-    const upstream = await fetch(`${backendUrl()}${upstreamPath}${url.search}`, init);
+    const upstream = await fetchBackend(`${backendUrl()}${upstreamPath}${url.search}`, init, request.signal);
     const responseHeaders = new Headers(upstream.headers);
     responseHeaders.delete('transfer-encoding');
     responseHeaders.delete('content-encoding');

@@ -335,14 +335,22 @@ function YearReopenDialog({ year, name, onOpenChange, onReopened }: { year: Year
 function ChecklistLine({ item }: { item: ChecklistItem }) {
   const t = useTranslation('admin');
   const text: Record<string, string> = {
-    drafts: item.ok ? t('money.check.draftsOk', 'No drafts waiting.') : t('money.check.drafts', '{count} drafts dated in it are still waiting: issue, post or cancel them.', { count: item.count }),
+    drafts: item.ok
+      ? t('money.check.draftsOk', 'No drafts waiting.')
+      : item.count === 1
+        ? t('money.check.draftsOne', '1 draft dated in it is still waiting: issue, post or cancel it.')
+        : t('money.check.drafts', '{count} drafts dated in it are still waiting: issue, post or cancel them.', { count: item.count }),
     trial_balance: item.ok ? t('money.check.balancedOk', 'The books balance.') : t('money.check.balanced', 'The books don’t balance. Ask your accountant first.'),
     cheques_due: item.ok
       ? t('money.check.chequesOk', 'No cheques waiting past their date.')
-      : t('money.check.cheques', '{count} cheques to collect have reached their date: deposit them or record a bounce.', { count: item.count }),
+      : item.count === 1
+        ? t('money.check.chequesOne', '1 cheque to collect has reached its date: deposit it or record a bounce.')
+        : t('money.check.cheques', '{count} cheques to collect have reached their date: deposit them or record a bounce.', { count: item.count }),
     stock_without_cost: item.ok
       ? t('money.check.stockOk', 'All stock moves are in the books.')
-      : t('money.check.stock', '{count} stock moves posted nothing for want of a cost: give them one in Money settings.', { count: item.count }),
+      : item.count === 1
+        ? t('money.check.stockOne', '1 stock move posted nothing for want of a cost: give it one in Money settings.')
+        : t('money.check.stock', '{count} stock moves posted nothing for want of a cost: give them one in Money settings.', { count: item.count }),
     year_ended: item.ok ? t('money.check.endedOk', 'The year has ended.') : t('money.check.ended', 'The year hasn’t ended yet.'),
     earlier_years: item.ok ? t('money.check.earlierOk', 'Earlier years are closed.') : t('money.check.earlier', 'Close the earlier years first.'),
   };

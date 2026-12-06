@@ -71,6 +71,20 @@ final class BookingInvoices
 
             return $data;
         });
+        // WHIT-1518: a reserved deposit is money only once it is taken, which is after the visit.
+        $hooks->listen(Events::PAYMENT_CAPTURED, function (array $data): array {
+            $tenantId = (int) ($data['tenant_id'] ?? 0);
+            $bookingId = ($data['subject_type'] ?? null) === 'booking' ? (int) ($data['subject_id'] ?? 0) : 0;
+            if ($tenantId > 0 && $bookingId > 0) {
+                try {
+                    $this->onTaken($tenantId, $bookingId);
+                } catch (\Throwable $e) {
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] a booking deposit was not settled on its invoice when it was taken', $e);
+                }
+            }
+
+            return $data;
+        });
     }
 
     /**
@@ -153,6 +167,15 @@ final class BookingInvoices
         $this->settleDeposit($tenantId, $booking, $this->invoices->get($tenantId, $invoiceId), $actor);
     }
 
+    private function onTaken(int $tenantId, int $bookingId): void
+    {
+        $invoice = $this->invoiceFor($tenantId, $bookingId);
+        $booking = $invoice !== null ? $this->bookings->find($tenantId, $bookingId) : null;
+        if ($invoice !== null && $booking !== null) {
+            $this->settleDeposit($tenantId, $booking, $this->invoices->get($tenantId, $invoice['id']), null);
+        }
+    }
+
     /**
      * Record an applied deposit once, and settle the invoice with it when
      * the invoice is open.
@@ -166,16 +189,21 @@ final class BookingInvoices
         if ($state === Deposits::NONE || in_array($state, [Deposits::KEPT, Deposits::REFUNDED, Deposits::TO_REFUND, Deposits::NOT_PAID], true)) {
             return self::DEPOSIT_NONE;
         }
-        if ($state !== Deposits::APPLIED) {
+        if ($state !== Deposits::APPLIED || ($booking['payment_state'] ?? null) === 'authorised') {
             return self::DEPOSIT_NOT_YET;
         }
         $bookingId = (int) $booking['id'];
+        // What was really taken: someone may take or give back only a part of it.
+        $taken = (int) ($booking['payment_taken_minor'] ?? $booking['deposit_minor']);
+        if ($taken <= 0) {
+            return self::DEPOSIT_NONE;
+        }
         $paidOn = substr((string) $booking['deposit_paid_at'], 0, 10);
         try {
             $recorded = $this->payments->receive($tenantId, $actor, [
                 'contact_id' => (int) $invoice['contact_id'],
                 'paid_on' => $paidOn,
-                'amount_minor' => (int) $booking['deposit_minor'],
+                'amount_minor' => $taken,
                 'method' => 'whity_pay',
                 'reference' => mb_substr(trim((string) ($booking['payment_ref'] ?? '')), 0, 200),
                 'notes' => 'Deposit paid online for the booking',

@@ -369,6 +369,7 @@ final class McpTokenHandlerTest extends TestCase
             ['GET', '/api/mcp/tokens/starting-grant'],
             ['GET', '/api/mcp/connect'],
             ['POST', '/api/mcp/connect/preview'],
+            ['GET', '/api/mcp/connect/sign-ins/{app:[a-z]+}'],
         ] as [$method, $path]) {
             self::assertStringNotContainsString('MCP_TOKENS_MANAGE', $line($method, $path), "{$method} {$path}");
         }

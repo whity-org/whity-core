@@ -377,3 +377,71 @@ describe('the states a dataRecord owns', () => {
     expect(await screen.findByDisplayValue('Regional manager')).toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------------------
+// WHIT-1526: one record after another in the same tree
+// ---------------------------------------------------------------------------
+
+describe('a second record opened in the same modal (WHIT-1526)', () => {
+  const PEOPLE: Record<string, string> = { '1': 'Ada Lovelace', '2': 'Grace Hopper' };
+
+  const TREE = [
+    {
+      type: 'dataTable',
+      source: '/api/v1/people',
+      columns: [{ key: 'id', label: 'Number' }],
+      rowActions: [{ label: 'Edit', open: 'edit' }],
+    },
+    {
+      type: 'modal',
+      id: 'edit',
+      title: 'Edit person',
+      children: [
+        {
+          type: 'dataRecord',
+          id: 'person',
+          source: '/api/v1/people/{edit.id}',
+          fields: [{ field: 'name', label: 'Name' }],
+          children: [
+            {
+              type: 'form',
+              submit: { method: 'PATCH', endpoint: '/api/v1/people/{edit.id}' },
+              children: [
+                { type: 'textInput', name: 'name', label: 'Name', defaultFrom: 'person.name' },
+                { type: 'submitButton', label: 'Save' },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  it('fills the form with the record that was opened, and saves that one', async () => {
+    const user = userEvent.setup();
+    mockApiClient.mockImplementation((url: unknown) => {
+      const id = String(url).split('/').pop() ?? '';
+      return Promise.resolve(
+        stubResponse({ data: PEOPLE[id] ? { id, name: PEOPLE[id] } : [{ id: '1' }, { id: '2' }] })
+      );
+    });
+    renderTree(TREE);
+
+    await user.click((await screen.findAllByRole('button', { name: 'Edit' }))[0]);
+    expect(await screen.findByDisplayValue('Ada Lovelace')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByText('Edit person')).not.toBeInTheDocument());
+
+    await user.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+    const input = await screen.findByRole('textbox', { name: 'Name' });
+    expect(input).toHaveValue('Grace Hopper');
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(mockApiClient).toHaveBeenCalledWith(
+        '/api/v1/people/2',
+        expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ name: 'Grace Hopper' }) })
+      )
+    );
+  });
+});

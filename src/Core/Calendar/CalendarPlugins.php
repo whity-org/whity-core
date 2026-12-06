@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Calendar;
 
 use Psr\Log\LoggerInterface;
+use Whity\Core\Payments\BookingDeposits;
 use Whity\Sdk\Calendar\BookingPaymentStep;
 use Whity\Sdk\PluginCalendarBusyInterface;
 
@@ -17,6 +18,7 @@ final class CalendarPlugins
 {
     private ?BookingPaymentStep $paymentStep = null;
     private ?string $paymentPlugin = null;
+    private ?BookingDeposits $deposits = null;
 
     /** @var list<ExternalBusySource> */
     private array $busy = [];
@@ -60,7 +62,28 @@ final class CalendarPlugins
         $this->busy[] = new PluginBusySource($plugin, $source, $this->logger);
     }
 
-    public function paymentStep(): ?BookingPaymentStep
+    /** WHIT-1518: core's own step, for a workspace that chose a gateway for its deposits. */
+    public function setDeposits(BookingDeposits $deposits): void
+    {
+        $this->deposits = $deposits;
+    }
+
+    public function deposits(): ?BookingDeposits
+    {
+        return $this->deposits;
+    }
+
+    /** What takes this workspace's deposits: the gateway it chose, or else the step a plugin gives. */
+    public function paymentStep(?int $tenantId = null): ?BookingPaymentStep
+    {
+        if ($tenantId !== null && $this->deposits?->isChosen($tenantId) === true) {
+            return $this->deposits->step($tenantId);
+        }
+
+        return $this->pluginPaymentStep();
+    }
+
+    public function pluginPaymentStep(): ?BookingPaymentStep
     {
         return $this->off($this->paymentPlugin) ? null : $this->paymentStep;
     }
