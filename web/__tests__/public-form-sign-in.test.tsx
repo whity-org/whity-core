@@ -78,8 +78,49 @@ test('a sign-in the workspace could not take is explained on the form', async ()
   await renderForm();
 
   expect(await screen.findByTestId('form-sso-outcome')).toHaveTextContent(
-    'only accepts sign-ups from some email domains'
+    'uses an email address this workspace doesn’t accept'
   );
+});
+
+// WHIT-1546: a workspace that takes sign-ups only from some domains.
+const DOMAIN_FORM = { data: { ...SIGN_IN_FORM.data, allowed_domains: ['ammanu.edu.jo'] } };
+
+test('the accepted domains are named before anyone signs in', async () => {
+  global.fetch = jest.fn().mockResolvedValue(json(200, DOMAIN_FORM));
+
+  await renderForm();
+
+  expect(await screen.findByTestId('form-sign-in-domains')).toHaveTextContent('@ammanu.edu.jo');
+});
+
+test('no domain line when the workspace takes any address', async () => {
+  await renderForm();
+
+  await screen.findByRole('link', { name: 'Sign in to fill it in' });
+  expect(screen.queryByTestId('form-sign-in-domains')).toBeNull();
+});
+
+test('a domain refusal names the domains and signs in again asking which account', async () => {
+  global.fetch = jest.fn().mockResolvedValue(json(200, DOMAIN_FORM));
+  window.history.replaceState(null, '', `/f/${SLUG}?sso=domain`);
+
+  await renderForm();
+
+  expect(await screen.findByTestId('form-sso-outcome')).toHaveTextContent('It accepts addresses ending in @ammanu.edu.jo');
+  const link = screen.getByRole('link', { name: 'Sign in with another account' });
+  const href = new URL(link.getAttribute('href') ?? '', 'https://app.test');
+  expect(href.searchParams.get('form')).toBe(SLUG);
+  expect(href.searchParams.get('choose')).toBe('1');
+});
+
+test('waiting for approval is not a refusal: the usual sign-in, no account chooser', async () => {
+  window.history.replaceState(null, '', `/f/${SLUG}?sso=pending`);
+
+  await renderForm();
+
+  await screen.findByTestId('form-sso-outcome');
+  const link = screen.getByRole('link', { name: 'Sign in to fill it in' });
+  expect(new URL(link.getAttribute('href') ?? '', 'https://app.test').searchParams.get('choose')).toBeNull();
 });
 
 test('an unknown outcome in the address says nothing', async () => {

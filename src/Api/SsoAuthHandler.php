@@ -567,7 +567,16 @@ final class SsoAuthHandler
             // A fresh sign-in: the provider asks again even when it remembers
             // the person, and reports when they signed in.
             // Linking asks too, so the person picks the account they mean.
-            $reauth !== null ? ['prompt' => 'login', 'max_age' => '0'] : ($linkProfileId !== null ? ['prompt' => 'login'] : []),
+            $reauth !== null ? ['prompt' => 'login', 'max_age' => '0'] : ($linkProfileId !== null ? ['prompt' => 'login'] : (
+                // WHIT-1546: trying again after a form or sign-up page refused
+                // the account (its address is not on the workspace's list)
+                // asks the provider which account to use. Without it the
+                // provider signs the same account straight back in, and the
+                // person sees the same refusal with no way to pick another.
+                ($form !== null || $joinTenantId !== null) && $this->query('choose') === '1'
+                    ? ['prompt' => 'select_account']
+                    : []
+            )),
         );
 
         return new Response(302, '', ['Location' => $authorizeUrl]);

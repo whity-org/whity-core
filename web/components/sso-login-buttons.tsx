@@ -21,13 +21,14 @@ interface SsoProvider {
 /** Begin the hosted OIDC flow. A full-page navigation (NOT a client route):
  * the backend 302s to the provider and, on return, back to /dashboard or
  * /login?sso_error=… — so this must be a real document navigation. */
-function startUrl(providerKey: string, invite?: string, form?: string): string {
+function startUrl(providerKey: string, invite?: string, form?: string, choose?: boolean): string {
   const base = `/api/v1/auth/sso/${encodeURIComponent(providerKey)}/start`;
   // WHIT-1168: an invitation accepted by signing in rides along to the callback.
   if (invite) return `${base}?invite=${encodeURIComponent(invite)}`;
   // #2355: signing in from a form's public link joins the form's workspace
   // under its sign-up rules and comes back to the form.
-  return form ? `${base}?form=${encodeURIComponent(form)}` : base;
+  // WHIT-1546: `choose` has the provider ask which account, after the form refused one.
+  return form ? `${base}?form=${encodeURIComponent(form)}${choose ? '&choose=1' : ''}` : base;
 }
 
 /** What the sign-in, sign-up and invitation pages learn from the providers list. */
@@ -76,6 +77,7 @@ export function SsoLoginButtons({
   onLoaded,
   invite,
   form,
+  choose,
 }: {
   /** Told once the list is in, so the page can drop the password form when it is off. */
   onLoaded?: (info: SsoSignInInfo) => void;
@@ -83,6 +85,8 @@ export function SsoLoginButtons({
   invite?: string;
   /** A form's public slug: signing in joins its workspace and returns to it (#2355). */
   form?: string;
+  /** With `form`: ask the provider which account to use (WHIT-1546). */
+  choose?: boolean;
 } = {}) {
   const t = useTranslation('auth');
   const [providers, setProviders] = useState<SsoProvider[]>([]);
@@ -137,7 +141,7 @@ export function SsoLoginButtons({
           className="w-full gap-2"
           data-testid={`sso-start-${provider.provider_key}`}
         >
-          <a href={startUrl(provider.provider_key, invite, form)}>
+          <a href={startUrl(provider.provider_key, invite, form, choose)}>
             <ProviderIcon providerKey={provider.provider_key} />
             {t('sso.signInWith', 'Continue with {provider}', {
               provider: provider.display_name,

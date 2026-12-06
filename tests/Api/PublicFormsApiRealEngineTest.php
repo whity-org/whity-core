@@ -82,6 +82,9 @@ final class PublicFormsApiRealEngineTest extends TestCase
     private FormFieldRepository $fields;
     private FormsApiHandler $manage;
     private PublicFormsApiHandler $public;
+    /** WHIT-1546: the same handler, told the workspace's sign-up rules. */
+    private PublicFormsApiHandler $publicWithSignup;
+    private \Whity\Core\Signup\WorkspaceSignupSettings $signupSettings;
     private RouteRecipientRepository $recipients;
     private string $storageRoot;
 
@@ -159,6 +162,15 @@ final class PublicFormsApiRealEngineTest extends TestCase
             $issuer,
             new DatabaseSharedStore($this->pdo),
             new FormUploadStore($storage, $uploadRows),
+        );
+        $this->signupSettings = new \Whity\Core\Signup\WorkspaceSignupSettings($this->pdo);
+        $this->publicWithSignup = new PublicFormsApiHandler(
+            $this->forms,
+            $this->fields,
+            $issuer,
+            new DatabaseSharedStore($this->pdo),
+            new FormUploadStore($storage, $uploadRows),
+            signup: $this->signupSettings,
         );
     }
 
@@ -441,6 +453,9 @@ final class PublicFormsApiRealEngineTest extends TestCase
                 'sign_in_required', 'form_id',
                 // WHIT-932: whether the page shows "Built on Whity".
                 'built_on_whity',
+                // WHIT-1546: with sign-in, the email domains the workspace
+                // accepts, the list its join page already shows.
+                'allowed_domains',
                 // READINESS TM-20: the instance's bot-check provider and its
                 // PUBLIC site key (the same pair the booking page shows), or
                 // null. Never the secret.
@@ -455,6 +470,35 @@ final class PublicFormsApiRealEngineTest extends TestCase
             ],
             array_keys(self::asList($data['fields'])[0])
         );
+    }
+
+    /**
+     * WHIT-1546: a form that asks people to sign in names the email domains
+     * its workspace accepts, so a newcomer makes their account with one of
+     * them. Nothing when the form needs no sign-in or sign-ups are off.
+     */
+    public function testASignInFormNamesTheDomainsItsWorkspaceAccepts(): void
+    {
+        $settings = $this->signupSettings;
+        $formId = $this->publishedForm();
+        $slug = $this->openLink($formId);
+        $domains = function () use ($slug): mixed {
+            TenantContext::reset();
+
+            return self::data($this->publicWithSignup->render(
+                new Request('GET', '/api/v1/public/forms/' . $slug, ['X-Whity-Client-Ip' => '198.51.100.4'], ''),
+                ['slug' => $slug]
+            ))['allowed_domains'];
+        };
+
+        $settings->save(self::TENANT, 'open', null, ['ammanu.edu.jo'], null);
+        self::assertSame([], $domains(), 'no sign-in, no list');
+
+        $this->pdo->exec('UPDATE forms SET public_requires_sign_in = TRUE WHERE id = ' . $formId);
+        self::assertSame(['ammanu.edu.jo'], $domains());
+
+        $settings->save(self::TENANT, 'off', null, ['ammanu.edu.jo'], null);
+        self::assertSame([], $domains(), 'sign-ups off');
     }
 
     /**

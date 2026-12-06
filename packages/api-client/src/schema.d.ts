@@ -32898,6 +32898,8 @@ export interface components {
                 form_id?: number | null;
                 /** @description Whether the page shows "Built on Whity". */
                 built_on_whity?: boolean;
+                /** @description When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise. */
+                allowed_domains?: string[];
                 /** @description With `?intake=` from a booking's form link: what the customer gave when they booked, to fill in. Left out otherwise. */
                 intake?: {
                     name?: string;
