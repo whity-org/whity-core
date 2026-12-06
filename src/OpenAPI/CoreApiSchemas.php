@@ -4997,6 +4997,8 @@ final class CoreApiSchemas
             'tenant_name' => self::str(),
             'tenant_name_language' => self::str(),
             'tenant_names' => self::localizedText(),
+            // WHIT-1534: the workspace's @handle; null when it has none.
+            'tenant_slug' => self::str(true),
             // The primary role; `roles` names every role held in the workspace.
             'role' => self::str(),
             'roles' => ['type' => 'array', 'items' => ['type' => 'string']],
@@ -13344,6 +13346,14 @@ final class CoreApiSchemas
                     'description' => 'A link at the top of the sidebar back to the product Whity runs beside (navigation.back_to_product_url and _label, else WHITY_BACK_TO_PRODUCT_URL and _LABEL), or null for none.',
                     'properties' => ['url' => self::str(), 'label' => self::str()],
                     'required' => ['url', 'label'],
+                ],
+                // The operator's credit beside "Built on Whity".
+                'credit' => [
+                    'type' => 'object',
+                    'nullable' => true,
+                    'description' => 'The operator credit shown beside "Built on Whity" on public pages, such as "Enabled by Example Partner" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text.',
+                    'properties' => ['label' => self::str(), 'url' => self::str(true)],
+                    'required' => ['label', 'url'],
                 ],
             ], ['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable']),
             // GET /api/branding — the standard data envelope around Branding.

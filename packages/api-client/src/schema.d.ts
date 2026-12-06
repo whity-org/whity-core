@@ -21346,6 +21346,11 @@ export interface components {
                 url: string;
                 label: string;
             } | null;
+            /** @description The operator credit shown beside "Built on Whity" on public pages, such as "Enabled by Example Partner" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text. */
+            credit?: {
+                label: string;
+                url: string | null;
+            } | null;
         };
         BrandingHostReadResponse: {
             data: {
@@ -29353,6 +29358,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -29478,6 +29484,7 @@ export interface components {
                     ar?: string;
                     en?: string;
                 };
+                tenant_slug?: string | null;
                 role: string;
                 roles?: string[];
                 /** @enum {string} */
@@ -30586,6 +30593,7 @@ export interface components {
                         ar?: string;
                         en?: string;
                     };
+                    tenant_slug?: string | null;
                     role: string;
                     roles?: string[];
                     /** @enum {string} */
