@@ -808,6 +808,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounting/invoices/{id}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print an invoice or credit note
+         * @description Its PDF through the workspace's document theme, `{lang: "en" | "ar" | "both"}` (default: the workspace's language): the number and dates, both tax numbers, the lines, the tax at each rate, the totals with what is paid and still due, and the tax authority's reference and QR once the e-invoice is accepted. Printing again returns the same copy until something on it changes (a payment, a credit). A draft prints a working copy. The id of the document is in `X-Document-Id`. When this instance cannot make PDFs, the answer is JSON naming the document, with 202.
+         */
+        post: operations["post_api_v1_accounting_invoices_id_print"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/invoices/{id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email an issued invoice to its customer
+         * @description To `to` (start from the customer's email), in `lang`, with its PDF attached and one button that opens it in the customer area. Each send is kept on the invoice. An agent's send waits for its person to approve it. A draft or a credit note is refused (409); when the email could not go out the answer is 503 and nothing is kept.
+         */
+        post: operations["post_api_v1_accounting_invoices_id_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/invoices/{id}/sends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * When an invoice was sent to its customer
+         * @description Newest first, with the address a new send starts with (the customer's email) and the workspace's language.
+         */
+        get: operations["get_api_v1_accounting_invoices_id_sends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/journals": {
         parameters: {
             query?: never;
@@ -4091,6 +4151,307 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalogue/addon-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the add-ons
+         * @description Groups of choices, such as Milk. Any listing can use any group.
+         */
+        get: operations["get_api_v1_catalogue_addon_groups"];
+        put?: never;
+        /**
+         * Add a group of add-ons
+         * @description Priced in the workspace's currency. `min_choices` of 1 or more makes it a question the customer must answer.
+         */
+        post: operations["post_api_v1_catalogue_addon_groups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/addon-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a group of add-ons
+         * @description What used it no longer offers it.
+         */
+        delete: operations["delete_api_v1_catalogue_addon_groups_id"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a group of add-ons
+         * @description For every listing that uses it. `choices`, when sent, is the whole list: one with an `id` changes, one without is added, one left out goes.
+         */
+        patch: operations["patch_api_v1_catalogue_addon_groups_id"];
+        trace?: never;
+    };
+    "/api/v1/catalogue/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the menu's sections */
+        get: operations["get_api_v1_catalogue_categories"];
+        put?: never;
+        /** Add a section to the menu */
+        post: operations["post_api_v1_catalogue_categories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a section
+         * @description What was in it stays on the menu, without a section.
+         */
+        delete: operations["delete_api_v1_catalogue_categories_id"];
+        options?: never;
+        head?: never;
+        /** Rename a section or move it */
+        patch: operations["patch_api_v1_catalogue_categories_id"];
+        trace?: never;
+    };
+    "/api/v1/catalogue/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what is sold
+         * @description In the menu's order: by section, then place.
+         */
+        get: operations["get_api_v1_catalogue_listings"];
+        put?: never;
+        /**
+         * Add something to sell
+         * @description A draft until it is put on sale. Send `item_id` for an item in Inventory; or only a `name` and a `price_minor`, and the item is made too (that needs inventory:write).
+         */
+        post: operations["post_api_v1_catalogue_listings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/listings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one thing that is sold
+         * @description With `steps`: what you may do with its state now.
+         */
+        get: operations["get_api_v1_catalogue_listings_id"];
+        put?: never;
+        post?: never;
+        /**
+         * Take a listing off the menu for good
+         * @description The item stays in Inventory. To bring it back later, hide it instead.
+         */
+        delete: operations["delete_api_v1_catalogue_listings_id"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a listing
+         * @description Fields left out keep their value. A `name` or `description` of null goes back to the item's. Its currency never changes, and its state has its own steps.
+         */
+        patch: operations["patch_api_v1_catalogue_listings_id"];
+        trace?: never;
+    };
+    "/api/v1/catalogue/listings/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What happened to a listing
+         * @description Every change of its state, oldest first.
+         */
+        get: operations["get_api_v1_catalogue_listings_id_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/listings/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a photo
+         * @description Multipart, with the photo in `file`: JPEG, PNG or WebP, up to 10 MB; up to 10 a listing. The first is the one the menu shows.
+         */
+        post: operations["post_api_v1_catalogue_listings_id_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/listings/{id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a photo */
+        delete: operations["delete_api_v1_catalogue_listings_id_photos_photo_id"];
+        options?: never;
+        head?: never;
+        /** Describe a photo or move it */
+        patch: operations["patch_api_v1_catalogue_listings_id_photos_photo_id"];
+        trace?: never;
+    };
+    "/api/v1/catalogue/listings/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a listing on sale, mark it sold out or hide it
+         * @description One step from the state it is in; `steps` on the listing names them. A plugin or the listing's own rule may refuse (409), and of two people at once one wins.
+         */
+        post: operations["post_api_v1_catalogue_listings_id_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/photos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A photo's bytes */
+        get: operations["get_api_v1_catalogue_photos_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List coupons and offers
+         * @description Newest first, each with how often it was used and how much it took off. `conditions` are what plugins add that a promotion may ask for.
+         */
+        get: operations["get_api_v1_catalogue_promotions"];
+        put?: never;
+        /**
+         * Make a coupon or an offer
+         * @description A `code` people type, an `automatic` offer everybody gets, or `free_delivery` with a code or without. On one order at most one takes money off and one pays for delivery: whichever takes most off.
+         */
+        post: operations["post_api_v1_catalogue_promotions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/promotions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a coupon or offer */
+        get: operations["get_api_v1_catalogue_promotions_id"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a coupon or offer
+         * @description What was already taken off stays. To stop it for a while, pause it instead.
+         */
+        delete: operations["delete_api_v1_catalogue_promotions_id"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a coupon or offer
+         * @description Fields left out keep their value. Its kind and currency never change, and what was already taken off stays.
+         */
+        patch: operations["patch_api_v1_catalogue_promotions_id"];
+        trace?: never;
+    };
+    "/api/v1/catalogue/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The menu's settings */
+        get: operations["get_api_v1_catalogue_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Put the menu online or take it down */
+        patch: operations["patch_api_v1_catalogue_settings"];
+        trace?: never;
+    };
     "/api/v1/chat/active": {
         parameters: {
             query?: never;
@@ -6693,6 +7054,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-area/{handle}/bills/invoices/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download one of the customer's invoices or credit notes as a PDF
+         * @description In the language the customer reads, as the invoice stands now (what is paid and still due). 404 when it is not theirs, or has no PDF here.
+         */
+        get: operations["get_api_v1_customer_area_handle_bills_invoices_id_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-area/{handle}/bills/proposals/{id}": {
         parameters: {
             query?: never;
@@ -6968,6 +7349,46 @@ export interface paths {
          * @description Takes no body. Staff leave from My workspaces instead (409).
          */
         post: operations["post_api_v1_customer_area_handle_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/loyalty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The loyalty programmes the customer collects in or can join, with their rewards
+         * @description A programme they haven't joined has `account` null.
+         */
+        get: operations["get_api_v1_customer_area_handle_loyalty"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/loyalty/{id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start collecting in a programme
+         * @description Also answers when they already do. Takes no body.
+         */
+        post: operations["post_api_v1_customer_area_handle_loyalty_id_join"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11122,6 +11543,245 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/loyalty/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get what one customer has in every programme, with the rewards
+         * @description What the person at the counter needs. A live programme they haven't joined has `account` null: the first stamp or point joins them.
+         */
+        get: operations["get_api_v1_loyalty_contacts_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/earn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add stamps or points at the counter
+         * @description So many (`points`), or what a purchase earns (`amount_minor`) where the programme counts what customers spend.
+         */
+        post: operations["post_api_v1_loyalty_earn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/entries/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo an entry with a new one
+         * @description Once each. Your own for 24 hours; anyone's at any time with `loyalty:manage`.
+         */
+        post: operations["post_api_v1_loyalty_entries_id_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who collects
+         * @description The latest first.
+         */
+        get: operations["get_api_v1_loyalty_members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/members/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get what one customer has in a programme, with the latest entries */
+        get: operations["get_api_v1_loyalty_members_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/members/{id}/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct a balance
+         * @description Up or down, with the reason. It doesn't count towards a tier.
+         */
+        post: operations["post_api_v1_loyalty_members_id_adjust"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/members/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a member's entries, the newest first */
+        get: operations["get_api_v1_loyalty_members_id_entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/programs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List loyalty programmes with their rewards
+         * @description Live ones first, ended ones last, each with how many people collect in it.
+         */
+        get: operations["get_api_v1_loyalty_programs"];
+        put?: never;
+        /**
+         * Make a loyalty programme
+         * @description Stamps or points. It starts as a draft, which customers don't see, unless `status` says `live`.
+         */
+        post: operations["post_api_v1_loyalty_programs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/programs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a loyalty programme with its rewards */
+        get: operations["get_api_v1_loyalty_programs_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a loyalty programme, or make it live, pause or end it
+         * @description What you leave out stays as it is. A change counts from now on: what someone was given keeps the last day it had. A programme never goes back to a draft.
+         */
+        patch: operations["patch_api_v1_loyalty_programs_id"];
+        trace?: never;
+    };
+    "/api/v1/loyalty/programs/{id}/rewards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a reward
+         * @description Something handed over, and what it costs in stamps or points. Never cash or store credit.
+         */
+        post: operations["post_api_v1_loyalty_programs_id_rewards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand over a reward at the counter
+         * @description Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few.
+         */
+        post: operations["post_api_v1_loyalty_redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/rewards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change or remove a reward
+         * @description `archived` true removes it, false brings it back. Rewards already given keep the name they had.
+         */
+        patch: operations["patch_api_v1_loyalty_rewards_id"];
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -13002,6 +13662,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/opening-hours/{type}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Opening hours
+         * @description Of the `workspace` (id 0), a branch (`ou`) or something sold (`listing`): its `own`, and the ones `in_force`, which for a branch with none are the workspace's. With no hours at all it is always open.
+         */
+        get: operations["get_api_v1_opening_hours_type_id"];
+        /**
+         * Set opening hours
+         * @description Replaces them all. Both lists empty: none of its own.
+         */
+        put: operations["put_api_v1_opening_hours_type_id"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ou-types": {
         parameters: {
             query?: never;
@@ -13683,6 +14367,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get this workspace's platform
+         * @description The platform this workspace owns, with how many vendors have each status; null when it has none.
+         */
+        get: operations["get_api_v1_platform"];
+        put?: never;
+        /**
+         * Start a platform
+         * @description A workspace can have one. It starts as a draft nobody else can see; open it with `status: live`.
+         */
+        post: operations["post_api_v1_platform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change this workspace's platform, open it or pause it
+         * @description What you leave out stays as it is. The currency can't change once the platform has plans.
+         */
+        patch: operations["patch_api_v1_platform"];
+        trace?: never;
+    };
+    "/api/v1/platform/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the platform's categories
+         * @description In the order people see them, each followed by the ones under it.
+         */
+        get: operations["get_api_v1_platform_categories"];
+        put?: never;
+        /** Add a category to the platform */
+        post: operations["post_api_v1_platform_categories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a category of the platform that nothing is in */
+        delete: operations["delete_api_v1_platform_categories_id"];
+        options?: never;
+        head?: never;
+        /** Rename or move one of the platform's categories */
+        patch: operations["patch_api_v1_platform_categories_id"];
+        trace?: never;
+    };
+    "/api/v1/platform/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave the platform, or take back an application */
+        post: operations["post_api_v1_platform_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/membership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the platform this workspace sells on
+         * @description The platform it is on or applied to, the invitations waiting for it, and the last one that ended.
+         */
+        get: operations["get_api_v1_platform_membership"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/membership/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a platform's invitation
+         * @description On the terms you read: if the platform has changed them since, nothing happens.
+         */
+        post: operations["post_api_v1_platform_membership_id_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/membership/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a platform's invitation */
+        post: operations["post_api_v1_platform_membership_id_decline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the plans the platform has for its vendors */
+        get: operations["get_api_v1_platform_plans"];
+        put?: never;
+        /** Add a plan for vendors */
+        post: operations["post_api_v1_platform_plans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a plan for vendors, archive it or bring it back
+         * @description The price and how often it is paid stay as they are once a vendor has been on the plan: archive it and add another.
+         */
+        patch: operations["patch_api_v1_platform_plans_id"];
+        trace?: never;
+    };
     "/api/v1/platform/renderer": {
         parameters: {
             query?: never;
@@ -13694,6 +14557,306 @@ export interface paths {
         get: operations["get_api_v1_platform_renderer"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the platform's reports */
+        get: operations["get_api_v1_platform_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/reports/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run one of the platform's reports */
+        get: operations["get_api_v1_platform_reports_key"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the platform's rules
+         * @description Each with its value now and the next one waiting. Commission is in basis points: 1000 is 10%.
+         */
+        get: operations["get_api_v1_platform_rules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/rules/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a rule, now or from a later day
+         * @description What it was before stays on record: a past order keeps the rule it was made under.
+         */
+        put: operations["put_api_v1_platform_rules_key"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/rules/{key}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every value a rule has had
+         * @description Newest first, with who set each.
+         */
+        get: operations["get_api_v1_platform_rules_key_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/signup/{handle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get what a platform asks of a workspace that wants to sell
+         * @description Its form and what its plugins ask, or why this workspace can't apply.
+         */
+        get: operations["get_api_v1_platform_signup_handle"];
+        put?: never;
+        /**
+         * Apply to sell on a platform
+         * @description For the workspace you have open. A refused answer carries `details.field_key`.
+         */
+        post: operations["post_api_v1_platform_signup_handle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/signup/{handle}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach a file to an application
+         * @description MULTIPART, one part named `file`: PDF, PNG, JPEG or Word. Answer the form's question with the `reference`.
+         */
+        post: operations["post_api_v1_platform_signup_handle_uploads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the platform's vendors
+         * @description Those waiting for an answer first, then by name. Nothing of a vendor's own workspace is here.
+         */
+        get: operations["get_api_v1_platform_vendors"];
+        put?: never;
+        /**
+         * Invite a workspace to sell on the platform
+         * @description By its @handle, with the plan, categories and commission it gets if it accepts. Inviting it again changes them. `own_commission_bp` takes `platform:rules` too.
+         */
+        post: operations["post_api_v1_platform_vendors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/vendors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a vendor and what it sent to join
+         * @description With each of its applications, newest first. Read the one that is waiting before you decide: the decision names it.
+         */
+        get: operations["get_api_v1_platform_vendors_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a vendor's plan, categories or commission
+         * @description `own_commission_bp` takes `platform:rules` too; null goes back to the plan's or the platform's.
+         */
+        patch: operations["patch_api_v1_platform_vendors_id"];
+        trace?: never;
+    };
+    "/api/v1/platform/vendors/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a vendor's application
+         * @description It can sell from now on. `application_id` is the application you read: if the vendor has sent another since, nothing happens.
+         */
+        post: operations["post_api_v1_platform_vendors_id_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/vendors/{id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refuse a vendor's application
+         * @description The vendor reads the reason, and can apply again.
+         */
+        post: operations["post_api_v1_platform_vendors_id_refuse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/vendors/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a vendor's membership
+         * @description It leaves the platform, reads the reason, and can apply again.
+         */
+        post: operations["post_api_v1_platform_vendors_id_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/vendors/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End a vendor's suspension */
+        post: operations["post_api_v1_platform_vendors_id_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/vendors/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a vendor
+         * @description It can't sell on the platform until you end the suspension. Its own workspace works as before, and it reads the reason.
+         */
+        post: operations["post_api_v1_platform_vendors_id_suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/vendors/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back an invitation */
+        post: operations["post_api_v1_platform_vendors_id_withdraw"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15907,6 +17070,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/menu/{workspace}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A workspace's menu (public)
+         * @description What is on sale or sold out, with add-ons, photos and hours, and the workspace's brand. An unknown workspace, one whose menu is not online, and a host naming another workspace all answer the same 404.
+         */
+        get: operations["get_api_v1_public_menu_workspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/menu/{workspace}/photos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A photo from the menu (public)
+         * @description Only while what it shows is on the menu.
+         */
+        get: operations["get_api_v1_public_menu_workspace_photos_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/messages/inbound/{channel}/{workspace}": {
         parameters: {
             query?: never;
@@ -15939,6 +17142,26 @@ export interface paths {
          * @description Built from the active plans, their monthly prices and limits, plus the website.plans setting. Prices are decimal strings in normal units, or null when not set. Cached for five minutes; readable from the website origins (WHITY_SITE_ORIGINS).
          */
         get: operations["get_api_v1_public_plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/platforms/{handle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A platform's page: its name, brand, words and categories (public)
+         * @description An unknown handle, a workspace without a platform, one that is not open and a host naming another workspace all answer the same 404.
+         */
+        get: operations["get_api_v1_public_platforms_handle"];
         put?: never;
         post?: never;
         delete?: never;
@@ -20019,6 +21242,13 @@ export interface components {
             ou_id?: number | null;
             credits_line_id?: number | null;
         };
+        AccountingInvoicePrintRequest: {
+            /**
+             * @description English, Arabic, or both side by side. Default: the workspace's language.
+             * @enum {string}
+             */
+            lang?: "en" | "ar" | "both";
+        };
         AccountingInvoiceRequest: {
             /** @description The customer: a contact marked as a customer. */
             contact_id: number;
@@ -20061,6 +21291,33 @@ export interface components {
             }[];
             /** @description Retrying with the same key returns the same draft. */
             idempotency_key?: string;
+        };
+        AccountingInvoiceSend: {
+            id: number;
+            sent_to: string;
+            language: string;
+            document_id: number | null;
+            /** @description Whether the PDF went with it. */
+            attached: boolean;
+            sent_by_profile_id: number | null;
+            sent_by_name: string | null;
+            /** @description An agent proposed it and its person approved. */
+            by_agent: boolean;
+            sent_at: string;
+        };
+        AccountingInvoiceSendRequest: {
+            /** @description The address to send it to. */
+            to: string;
+            /**
+             * @description The language of the email and the PDF. Default: the workspace's language.
+             * @enum {string}
+             */
+            lang?: "en" | "ar" | "both";
+        };
+        AccountingInvoiceSends: {
+            suggested_to: string | null;
+            language: string;
+            sends: components["schemas"]["AccountingInvoiceSend"][];
         };
         AccountingInvoiceSettings: {
             /** @description The route invoices travel before they are issued; null for none. */
@@ -22706,6 +23963,487 @@ export interface components {
             /** @description Why it is voided */
             reason: string;
         };
+        CatalogueAddonGroup: {
+            id: number;
+            /** @description By language: {"en": …, "ar": …}. */
+            name: {
+                [key: string]: string;
+            };
+            min_choices: number;
+            max_choices: number | null;
+            currency: string;
+            choices: {
+                id: number;
+                /** @description By language: {"en": …, "ar": …}. */
+                name: {
+                    [key: string]: string;
+                };
+                /** @description Added to the price. In the currency's smallest unit, such as 350 for $3.50. */
+                price_minor: number;
+                /** @description Chosen already when a customer opens it. */
+                is_default: boolean;
+                /** @description False when it has run out. */
+                available: boolean;
+                /** @description The inventory variant it takes from stock, if any. */
+                variant_id: number | null;
+                /** @description How much of it, in its own unit. */
+                variant_quantity: string | null;
+                variant_unit: string | null;
+            }[];
+            /** @description How many listings offer it. */
+            used_by: number;
+        };
+        CatalogueAddonGroupRequest: {
+            /** @description Such as Milk. Text, or {"en": …, "ar": …}. */
+            name: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description The fewest a customer chooses; 1 or more and they must choose. */
+            min_choices?: number;
+            /** @description The most; null for no limit. */
+            max_choices?: number | null;
+            /** @description What a customer chooses from, in order; replaces the list. */
+            choices: {
+                /** @description One the group has, to change it. */
+                id?: number | null;
+                /** @description Such as Oat milk. Text, or {"en": …, "ar": …}. */
+                name: (string | {
+                    en?: string;
+                    ar?: string;
+                }) | null;
+                /** @description Added to the price. In the currency's smallest unit, such as 350 for $3.50. */
+                price_minor?: number;
+                /** @description Chosen already when a customer opens it. */
+                is_default?: boolean;
+                /** @description False when it has run out. */
+                available?: boolean;
+                /** @description The inventory variant it takes from stock, if any. */
+                variant_id?: number | null;
+                /** @description How much of it, in its own unit. */
+                variant_quantity?: string | null;
+            }[];
+        };
+        CatalogueAddonGroupUpdateRequest: {
+            /** @description Such as Milk. Text, or {"en": …, "ar": …}. */
+            name?: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description The fewest a customer chooses; 1 or more and they must choose. */
+            min_choices?: number;
+            /** @description The most; null for no limit. */
+            max_choices?: number | null;
+            /** @description What a customer chooses from, in order; replaces the list. */
+            choices?: {
+                /** @description One the group has, to change it. */
+                id?: number | null;
+                /** @description Such as Oat milk. Text, or {"en": …, "ar": …}. */
+                name: (string | {
+                    en?: string;
+                    ar?: string;
+                }) | null;
+                /** @description Added to the price. In the currency's smallest unit, such as 350 for $3.50. */
+                price_minor?: number;
+                /** @description Chosen already when a customer opens it. */
+                is_default?: boolean;
+                /** @description False when it has run out. */
+                available?: boolean;
+                /** @description The inventory variant it takes from stock, if any. */
+                variant_id?: number | null;
+                /** @description How much of it, in its own unit. */
+                variant_quantity?: string | null;
+            }[];
+        };
+        CatalogueListing: {
+            id: number;
+            item_id: number;
+            /** @description By language: {"en": …, "ar": …}. */
+            item_name: {
+                [key: string]: string;
+            };
+            variant_id: number | null;
+            /** @description By language: {"en": …, "ar": …}. */
+            name: {
+                [key: string]: string;
+            };
+            has_own_name: boolean;
+            /** @description By language: {"en": …, "ar": …}. */
+            description: {
+                [key: string]: string;
+            } | null;
+            has_own_description: boolean;
+            /** @description For one of the unit. In the currency's smallest unit, such as 350 for $3.50. */
+            price_minor: number;
+            currency: string;
+            tax_code: string;
+            /** @description draft, live, sold_out, hidden, or a plugin's state. */
+            status: string;
+            /**
+             * @description unit: whole ones. weight: any part the item's unit allows.
+             * @enum {string}
+             */
+            sell_by: "unit" | "weight";
+            unit: {
+                code: string;
+                /** @description By language: {"en": …, "ar": …}. */
+                name: {
+                    [key: string]: string;
+                };
+                decimals: number;
+            };
+            min_quantity: string | null;
+            max_quantity: string | null;
+            /**
+             * @description If it runs out after it was ordered: ask the customer, give something similar, or refund it.
+             * @enum {string}
+             */
+            when_out: "ask" | "similar" | "refund";
+            pricing_key: string | null;
+            category_id: number | null;
+            position: number;
+            /** @description What a customer picks from, when there is more than one. */
+            variants: {
+                id: number;
+                /** @description By language: {"en": …, "ar": …}. */
+                options: {
+                    [key: string]: string;
+                };
+                /** @description For one. In the currency's smallest unit, such as 350 for $3.50. */
+                price_minor: number;
+            }[];
+            default_variant_id: number;
+            addon_groups: components["schemas"]["CatalogueAddonGroup"][];
+            media: {
+                id: number;
+                /** @description By language: {"en": …, "ar": …}. */
+                alt: {
+                    [key: string]: string;
+                } | null;
+            }[];
+            /** @description False when its item is archived or its pricing plugin is off; the menu then leaves it out. */
+            sellable: boolean;
+            /** @description In stock now, for something kept in stock. */
+            on_hand: string | null;
+            fields: Record<string, never>;
+            published_at: string | null;
+            created_at: string;
+            updated_at: string;
+            /** @description What you may do with its state now; only on one listing. */
+            steps?: {
+                to: string;
+                /** @description By language: {"en": …, "ar": …}. */
+                label: {
+                    [key: string]: string;
+                };
+                needs_reason: boolean;
+            }[];
+        };
+        CatalogueListingChange: {
+            id: number;
+            from: string;
+            to: string;
+            /** @description By language: {"en": …, "ar": …}. */
+            to_label: {
+                [key: string]: string;
+            } | null;
+            /** @enum {string} */
+            by: "person" | "customer" | "system";
+            profile_id: number | null;
+            person: string | null;
+            agent_id: number | null;
+            reason: string;
+            /** @description UTC. */
+            at: string;
+        };
+        CatalogueListingRequest: {
+            /** @description An inventory item. Left out: one is made with this name and price. */
+            item_id?: number | null;
+            /** @description Sell only this variant; left out, the customer picks. */
+            variant_id?: number | null;
+            /** @description A three-letter code; the item's or the workspace's by default. It never changes later. */
+            currency?: string;
+            /** @description The new item's unit code, such as kg; pc by default. */
+            unit?: string;
+            /** @description Its own name; the item's without one. Text, or {"en": …, "ar": …}. */
+            name?: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description What it is, for customers; the item's without one. Text, or {"en": …, "ar": …}. */
+            description?: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description For one of the item's unit; the item's sale price when left out. In the currency's smallest unit, such as 350 for $3.50. */
+            price_minor?: number;
+            /** @description How it is taxed; the item's when left out. */
+            tax_code?: string;
+            /**
+             * @description unit: whole ones. weight: any part the item's unit allows.
+             * @enum {string}
+             */
+            sell_by?: "unit" | "weight";
+            /** @description The least someone buys, such as "0.250". */
+            min_quantity?: string | null;
+            /** @description The most someone buys at once. */
+            max_quantity?: string | null;
+            /**
+             * @description If it runs out after it was ordered: ask the customer, give something similar, or refund it.
+             * @enum {string}
+             */
+            when_out?: "ask" | "similar" | "refund";
+            /** @description Another way to price it, from a plugin (see the settings); null for price times quantity. */
+            pricing_key?: string | null;
+            /** @description Its section of the menu. */
+            category_id?: number | null;
+            /** @description The add-ons it offers, in order; replaces the list. */
+            addon_group_ids?: number[];
+            /** @description The workspace's own fields, by key. */
+            fields?: Record<string, never>;
+        };
+        CatalogueListingStepRequest: {
+            /** @description live, sold_out or hidden, or a plugin's state. */
+            to: string;
+            /** @description Why, kept in its history; some steps need one. */
+            reason?: string;
+        };
+        CatalogueListingUpdateRequest: {
+            /** @description Its own name; the item's without one. Text, or {"en": …, "ar": …}. */
+            name?: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description What it is, for customers; the item's without one. Text, or {"en": …, "ar": …}. */
+            description?: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description For one of the item's unit; the item's sale price when left out. In the currency's smallest unit, such as 350 for $3.50. */
+            price_minor?: number;
+            /** @description How it is taxed; the item's when left out. */
+            tax_code?: string;
+            /**
+             * @description unit: whole ones. weight: any part the item's unit allows.
+             * @enum {string}
+             */
+            sell_by?: "unit" | "weight";
+            /** @description The least someone buys, such as "0.250". */
+            min_quantity?: string | null;
+            /** @description The most someone buys at once. */
+            max_quantity?: string | null;
+            /**
+             * @description If it runs out after it was ordered: ask the customer, give something similar, or refund it.
+             * @enum {string}
+             */
+            when_out?: "ask" | "similar" | "refund";
+            /** @description Another way to price it, from a plugin (see the settings); null for price times quantity. */
+            pricing_key?: string | null;
+            /** @description Its section of the menu. */
+            category_id?: number | null;
+            /** @description The add-ons it offers, in order; replaces the list. */
+            addon_group_ids?: number[];
+            /** @description The workspace's own fields, by key. */
+            fields?: Record<string, never>;
+            /** @description Its place in its section, from 0. */
+            position?: number;
+        };
+        CataloguePhotoUpdateRequest: {
+            /** @description What it shows, for people who can't see it. Text, or {"en": …, "ar": …}. */
+            alt?: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description From 0, which is the one the menu shows. */
+            position?: number;
+        };
+        CataloguePromotion: {
+            id: number;
+            /** @enum {string} */
+            kind: "code" | "automatic" | "free_delivery";
+            /** @enum {string} */
+            state: "running" | "scheduled" | "paused" | "used_up" | "ended";
+            currency: string;
+            used_count: number;
+            /** @description What it took off so far. */
+            discounted_minor: number;
+            created_at: string;
+            updated_at: string;
+            /** @description By language: {"en": …, "ar": …}. */
+            name: {
+                [key: string]: string;
+            };
+            /** @description What people type: 3 to 32 letters and digits, kept in capitals. */
+            code: string | null;
+            /** @description What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`. */
+            percent_bp: number | null;
+            /** @description What comes off, in the currency's smallest unit. Never more than the order costs. */
+            amount_minor: number | null;
+            /** @description Only for these, or anything in `category_ids`. Both empty: everything. */
+            listing_ids: number[];
+            /** @description Only for these sections of the menu. */
+            category_ids: number[];
+            /** @description Only for a customer's first order. */
+            first_order: boolean;
+            /** @description Keys of plugins' conditions that must all hold. */
+            conditions: string[];
+            /** @description The least the order comes to, without delivery. */
+            min_subtotal_minor: number | null;
+            /**
+             * Format: date-time
+             * @description From when, with its offset; null for right away.
+             */
+            starts_at: string | null;
+            /**
+             * Format: date-time
+             * @description The first moment it no longer counts.
+             */
+            ends_at: string | null;
+            /** @description By everybody together; null for no limit. */
+            max_uses: number | null;
+            /** @description By each customer; null for no limit. */
+            max_per_customer: number | null;
+            /** @description True to stop it for now; nobody gets it until it is false again. */
+            paused: boolean;
+        };
+        CataloguePromotionRequest: {
+            /**
+             * @description code: people type it. automatic: everybody gets it. free_delivery: with a code or without.
+             * @enum {string}
+             */
+            kind: "code" | "automatic" | "free_delivery";
+            /** @description What you call it, such as Welcome. Text, or {"en": …, "ar": …}. */
+            name: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description What people type: 3 to 32 letters and digits, kept in capitals. */
+            code?: string | null;
+            /** @description What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`. */
+            percent_bp?: number | null;
+            /** @description What comes off, in the currency's smallest unit. Never more than the order costs. */
+            amount_minor?: number | null;
+            /** @description Only for these, or anything in `category_ids`. Both empty: everything. */
+            listing_ids?: number[];
+            /** @description Only for these sections of the menu. */
+            category_ids?: number[];
+            /** @description Only for a customer's first order. */
+            first_order?: boolean;
+            /** @description Keys of plugins' conditions that must all hold. */
+            conditions?: string[];
+            /** @description The least the order comes to, without delivery. */
+            min_subtotal_minor?: number | null;
+            /**
+             * Format: date-time
+             * @description From when, with its offset; null for right away.
+             */
+            starts_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The first moment it no longer counts.
+             */
+            ends_at?: string | null;
+            /** @description By everybody together; null for no limit. */
+            max_uses?: number | null;
+            /** @description By each customer; null for no limit. */
+            max_per_customer?: number | null;
+            /** @description True to stop it for now; nobody gets it until it is false again. */
+            paused?: boolean;
+        };
+        CataloguePromotionUpdateRequest: {
+            /** @description What you call it. Text, or {"en": …, "ar": …}. */
+            name?: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description What people type: 3 to 32 letters and digits, kept in capitals. */
+            code?: string | null;
+            /** @description What comes off, in hundredths of a percent: 1250 is 12.5%. This or `amount_minor`. */
+            percent_bp?: number | null;
+            /** @description What comes off, in the currency's smallest unit. Never more than the order costs. */
+            amount_minor?: number | null;
+            /** @description Only for these, or anything in `category_ids`. Both empty: everything. */
+            listing_ids?: number[];
+            /** @description Only for these sections of the menu. */
+            category_ids?: number[];
+            /** @description Only for a customer's first order. */
+            first_order?: boolean;
+            /** @description Keys of plugins' conditions that must all hold. */
+            conditions?: string[];
+            /** @description The least the order comes to, without delivery. */
+            min_subtotal_minor?: number | null;
+            /**
+             * Format: date-time
+             * @description From when, with its offset; null for right away.
+             */
+            starts_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The first moment it no longer counts.
+             */
+            ends_at?: string | null;
+            /** @description By everybody together; null for no limit. */
+            max_uses?: number | null;
+            /** @description By each customer; null for no limit. */
+            max_per_customer?: number | null;
+            /** @description True to stop it for now; nobody gets it until it is false again. */
+            paused?: boolean;
+        };
+        CatalogueSection: {
+            id: number;
+            /** @description By language: {"en": …, "ar": …}. */
+            name: {
+                [key: string]: string;
+            };
+            position: number;
+            listing_count: number;
+        };
+        CatalogueSectionRequest: {
+            /** @description Such as Breakfast. Text, or {"en": …, "ar": …}. */
+            name: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+        };
+        CatalogueSectionUpdateRequest: {
+            /** @description Such as Breakfast. Text, or {"en": …, "ar": …}. */
+            name?: (string | {
+                en?: string;
+                ar?: string;
+            }) | null;
+            /** @description Its place on the menu, from 0. */
+            position?: number;
+        };
+        CatalogueSettings: {
+            /** @description Whether anyone can read the menu at /menu/ and the workspace's handle. */
+            menu_page_enabled: boolean;
+            /** @description The address to give customers; null when the workspace has no handle. */
+            menu_page_url: string | null;
+            /** @description The first day of the week here, such as saturday. */
+            week_start: string;
+            /** @description What new listings and add-ons are priced in. */
+            currency: string;
+            /** @description Other ways to price, from plugins. */
+            pricing_rules: {
+                key: string;
+                /** @description By language: {"en": …, "ar": …}. */
+                label: {
+                    [key: string]: string;
+                };
+            }[];
+            /** @description The states a listing can be in, those of plugins too. */
+            states: {
+                key: string;
+                /** @description By language: {"en": …, "ar": …}. */
+                label: {
+                    [key: string]: string;
+                };
+            }[];
+        };
+        CatalogueSettingsRequest: {
+            /** @description True to let anyone read the menu; false to close the page. */
+            menu_page_enabled: boolean;
+        };
         Chat: {
             id: number;
             /** @enum {string} */
@@ -24772,7 +26510,7 @@ export interface components {
                 staff: boolean;
             } | null;
             tabs: {
-                /** @description `bookings`, `bills`, `messages`, or `x:<screen id>` for a plugin tab (SDK 1.174). */
+                /** @description `bookings`, `bills`, `loyalty`, `messages`, or `x:<screen id>` for a plugin tab (SDK 1.174). */
                 id: string;
                 count: number;
                 /** @description A plugin tab label: a string or {en, ar}. */
@@ -24924,6 +26662,53 @@ export interface components {
             }[];
             how_to_pay: components["schemas"]["CustomerAreaText"];
         };
+        CustomerAreaLoyalty: {
+            programs: {
+                id: number;
+                /** @enum {string} */
+                kind: "stamps" | "points";
+                names: components["schemas"]["LoyaltyText"];
+                descriptions: components["schemas"]["LoyaltyText"] | null;
+                /** @enum {string} */
+                status: "live" | "paused";
+                earn: {
+                    points: number;
+                    /** @description For each of this much spent, in the currency's smallest unit. */
+                    per_amount_minor: number;
+                    /** @description Three letters, such as USD. */
+                    currency: string;
+                } | null;
+                tiers: components["schemas"]["LoyaltyTier"][];
+                expire_days: number | null;
+                account: {
+                    /** @description What they say or show at the counter. */
+                    code: string;
+                    balance: number;
+                    lifetime: number;
+                    tier: components["schemas"]["LoyaltyTier"] | null;
+                    next_tier: components["schemas"]["LoyaltyTier"] | null;
+                    expires_next: components["schemas"]["LoyaltyExpiring"] | null;
+                    /** @description The latest, newest first. */
+                    entries: {
+                        id: number;
+                        /** @enum {string} */
+                        kind: "earn" | "redeem" | "expire" | "adjust" | "reverse";
+                        points: number;
+                        reward_names: components["schemas"]["LoyaltyText"] | null;
+                        reversed: boolean;
+                        /** Format: date-time */
+                        at: string;
+                    }[];
+                } | null;
+                rewards: {
+                    id: number;
+                    names: components["schemas"]["LoyaltyText"];
+                    cost: number;
+                    /** @description They have enough for it now. */
+                    ready: boolean;
+                }[];
+            }[];
+        };
         CustomerAreaMessage: {
             id: number;
             /** @enum {string} */
@@ -25044,8 +26829,8 @@ export interface components {
         };
         CustomerAreaSettingsRequest: {
             enabled?: boolean;
-            hidden_tabs?: ("bookings" | "bills" | "messages")[];
-            tab_order?: ("bookings" | "bills" | "messages")[];
+            hidden_tabs?: ("bookings" | "bills" | "loyalty" | "messages")[];
+            tab_order?: ("bookings" | "bills" | "loyalty" | "messages")[];
             welcome_en?: string;
             welcome_ar?: string;
             how_to_pay_en?: string;
@@ -29410,6 +31195,254 @@ export interface components {
         LogoutResponse: {
             status: string;
         };
+        LoyaltyAdjustRequest: {
+            /** @description Below 0 takes away. */
+            points: number;
+            /** @description Why. */
+            note: string;
+            /** @description Your own reference. Sent twice, it counts once. */
+            external_ref?: string;
+        };
+        LoyaltyContact: {
+            contact: {
+                id: number;
+                name: string;
+                mobile: string;
+            };
+            programs: {
+                program: components["schemas"]["LoyaltyProgramBase"];
+                account: components["schemas"]["LoyaltyMember"] | null;
+                rewards: {
+                    id: number;
+                    name: string;
+                    names: components["schemas"]["LoyaltyText"];
+                    cost: number;
+                    /** @description They have enough for it now. */
+                    ready: boolean;
+                }[];
+            }[];
+        };
+        LoyaltyEarnRequest: {
+            /** @description The id of the loyalty programme. */
+            program_id: number;
+            /** @description The customer: the id of a contact. */
+            contact_id: number;
+            /** @description How many to add. Leave it out with `amount_minor`. */
+            points?: number;
+            /** @description What was spent, in the programme's currency and its smallest unit. */
+            amount_minor?: number;
+            /** @description A note for staff. The customer never sees it. */
+            note?: string;
+            /** @description Your own reference. Sent twice, it counts once. */
+            external_ref?: string;
+        };
+        LoyaltyEntry: {
+            id: number;
+            /** @enum {string} */
+            kind: "earn" | "redeem" | "expire" | "adjust" | "reverse";
+            /** @description Below 0 when it took some away. */
+            points: number;
+            reward_names: components["schemas"]["LoyaltyText"] | null;
+            reverses_entry_id: number | null;
+            /** @description Undone by a later entry. */
+            reversed: boolean;
+            /** Format: date */
+            expires_on: string | null;
+            note: string;
+            by: {
+                profile_id: number;
+                name: string;
+            } | null;
+            /** Format: date-time */
+            at: string;
+        };
+        LoyaltyEntryPage: {
+            entries: components["schemas"]["LoyaltyEntry"][];
+            more: boolean;
+        };
+        LoyaltyExpiring: {
+            points: number;
+            /**
+             * Format: date
+             * @description The last day they can be used.
+             */
+            on: string;
+        };
+        LoyaltyMember: {
+            id: number;
+            program_id: number;
+            /** @enum {string} */
+            kind: "stamps" | "points";
+            contact: {
+                id: number;
+                name: string;
+                mobile: string;
+                archived: boolean;
+            };
+            /** @description What the customer says or shows at the counter. */
+            code: string;
+            /** @description What they can use now. */
+            balance: number;
+            /** @description Everything they ever earned, which decides the tier. */
+            lifetime: number;
+            tier: components["schemas"]["LoyaltyTier"] | null;
+            next_tier: components["schemas"]["LoyaltyTier"] | null;
+            expires_next: components["schemas"]["LoyaltyExpiring"] | null;
+            /** Format: date-time */
+            last_entry_at: string | null;
+            /** Format: date-time */
+            joined_at: string;
+        };
+        LoyaltyProgram: components["schemas"]["LoyaltyProgramBase"] & {
+            /** @description How many people collect in it. */
+            members: number;
+            rewards: components["schemas"]["LoyaltyReward"][];
+        };
+        LoyaltyProgramBase: {
+            id: number;
+            /** @enum {string} */
+            kind: "stamps" | "points";
+            name: string;
+            names: components["schemas"]["LoyaltyText"];
+            descriptions: components["schemas"]["LoyaltyText"] | null;
+            /**
+             * @description Draft: customers don't see it. Paused: nothing new is added, rewards are still given. Ended: kept to look back at.
+             * @enum {string}
+             */
+            status: "draft" | "live" | "paused" | "ended";
+            earn: {
+                points: number;
+                /** @description For each of this much spent, in the currency's smallest unit. */
+                per_amount_minor: number;
+                /** @description Three letters, such as USD. */
+                currency: string;
+            } | null;
+            most_at_once: number;
+            tiers: components["schemas"]["LoyaltyTier"][];
+            expire_days: number | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        LoyaltyProgramRequest: {
+            /**
+             * @description What customers collect. It never changes later.
+             * @enum {string}
+             */
+            kind: "stamps" | "points";
+            /** @description A string, or one per language: {en, ar}. */
+            name: string | components["schemas"]["LoyaltyText"];
+            /** @description A string, or one per language: {en, ar}. */
+            description?: (string | components["schemas"]["LoyaltyText"]) | null;
+            /**
+             * @description Draft: customers don't see it. Paused: nothing new is added, rewards are still given. Ended: kept to look back at.
+             * @enum {string}
+             */
+            status?: "draft" | "live" | "paused" | "ended";
+            /** @description What a purchase earns; only for points. */
+            earn?: {
+                points: number;
+                /** @description For each of this much spent, in the currency's smallest unit. */
+                per_amount_minor: number;
+                /** @description Three letters, such as USD. */
+                currency: string;
+            } | null;
+            /** @description The most someone can add at once. 10 stamps or 1,000 points when left out. */
+            most_at_once?: number;
+            /** @description Levels by how many someone ever collected, such as Silver from 100. Replaces the list. */
+            tiers?: {
+                /** @description A string, or one per language: {en, ar}. */
+                name: string | components["schemas"]["LoyaltyText"];
+                /** @description From this many ever collected. */
+                from: number;
+                /** @description What a purchase earns in this tier, in percent of the usual. 100 when left out. */
+                earn_percent?: number;
+            }[];
+            /** @description Each stamp or point lasts this many days after it was given; null for ever. */
+            expire_days?: number | null;
+        };
+        LoyaltyProgramUpdateRequest: {
+            /** @description A string, or one per language: {en, ar}. */
+            name?: string | components["schemas"]["LoyaltyText"];
+            /** @description A string, or one per language: {en, ar}. */
+            description?: (string | components["schemas"]["LoyaltyText"]) | null;
+            /**
+             * @description Draft: customers don't see it. Paused: nothing new is added, rewards are still given. Ended: kept to look back at.
+             * @enum {string}
+             */
+            status?: "draft" | "live" | "paused" | "ended";
+            /** @description What a purchase earns; only for points. */
+            earn?: {
+                points: number;
+                /** @description For each of this much spent, in the currency's smallest unit. */
+                per_amount_minor: number;
+                /** @description Three letters, such as USD. */
+                currency: string;
+            } | null;
+            /** @description The most someone can add at once. 10 stamps or 1,000 points when left out. */
+            most_at_once?: number;
+            /** @description Levels by how many someone ever collected, such as Silver from 100. Replaces the list. */
+            tiers?: {
+                /** @description A string, or one per language: {en, ar}. */
+                name: string | components["schemas"]["LoyaltyText"];
+                /** @description From this many ever collected. */
+                from: number;
+                /** @description What a purchase earns in this tier, in percent of the usual. 100 when left out. */
+                earn_percent?: number;
+            }[];
+            /** @description Each stamp or point lasts this many days after it was given; null for ever. */
+            expire_days?: number | null;
+        };
+        LoyaltyRedeemRequest: {
+            /** @description The id of the reward. */
+            reward_id: number;
+            /** @description The customer: the id of a contact. */
+            contact_id: number;
+            /** @description A note for staff. The customer never sees it. */
+            note?: string;
+            /** @description Your own reference. Sent twice, it counts once. */
+            external_ref?: string;
+        };
+        LoyaltyReverseRequest: {
+            /** @description A note for staff. The customer never sees it. */
+            note?: string;
+            /** @description Your own reference. Sent twice, it counts once. */
+            external_ref?: string;
+        };
+        LoyaltyReward: {
+            id: number;
+            program_id: number;
+            name: string;
+            names: components["schemas"]["LoyaltyText"];
+            cost: number;
+            archived: boolean;
+        };
+        LoyaltyRewardRequest: {
+            /** @description A string, or one per language: {en, ar}. */
+            name: string | components["schemas"]["LoyaltyText"];
+            /** @description What it costs, in stamps or points. */
+            cost: number;
+        };
+        LoyaltyRewardUpdateRequest: {
+            /** @description A string, or one per language: {en, ar}. */
+            name?: string | components["schemas"]["LoyaltyText"];
+            /** @description What it costs, in stamps or points. */
+            cost?: number;
+            /** @description True removes the reward, false brings it back. */
+            archived?: boolean;
+        };
+        LoyaltyText: {
+            en?: string;
+            ar?: string;
+        };
+        LoyaltyTier: {
+            names: components["schemas"]["LoyaltyText"];
+            from: number;
+            earn_percent: number;
+        };
+        LoyaltyWritten: {
+            account: components["schemas"]["LoyaltyMember"];
+            entry: components["schemas"]["LoyaltyEntry"];
+        };
         ManifestImpact: {
             plugin: string;
             /** @description The live version, or null for a new plugin */
@@ -30161,6 +32194,114 @@ export interface components {
         OpenApiDocumentResponse: {
             [key: string]: unknown;
         };
+        OpeningHours: {
+            subject_type: string;
+            subject_id: number;
+            own: {
+                time_zone: string;
+                weekly: {
+                    /** @description 1 is Monday, 7 is Sunday. */
+                    weekday: number;
+                    /** @description Such as 08:30. */
+                    opens: string;
+                    /** @description At or before `opens`: the next day. */
+                    closes: string;
+                }[];
+                dates: {
+                    /** Format: date */
+                    date: string;
+                    times: {
+                        /** @description Such as 08:30. */
+                        opens: string;
+                        /** @description At or before `opens`: the next day. */
+                        closes: string;
+                    }[];
+                    /** @description By language: {"en": …, "ar": …}. */
+                    note: {
+                        [key: string]: string;
+                    } | null;
+                }[];
+                /** @description False when there are no hours, which means always open. */
+                is_set: boolean;
+                open_now: boolean;
+                /**
+                 * Format: date-time
+                 * @description When it is open and has hours.
+                 */
+                closes_at: string | null;
+                /**
+                 * Format: date-time
+                 * @description When it is closed and opens again within 60 days.
+                 */
+                opens_at: string | null;
+            };
+            in_force: {
+                time_zone: string;
+                weekly: {
+                    /** @description 1 is Monday, 7 is Sunday. */
+                    weekday: number;
+                    /** @description Such as 08:30. */
+                    opens: string;
+                    /** @description At or before `opens`: the next day. */
+                    closes: string;
+                }[];
+                dates: {
+                    /** Format: date */
+                    date: string;
+                    times: {
+                        /** @description Such as 08:30. */
+                        opens: string;
+                        /** @description At or before `opens`: the next day. */
+                        closes: string;
+                    }[];
+                    /** @description By language: {"en": …, "ar": …}. */
+                    note: {
+                        [key: string]: string;
+                    } | null;
+                }[];
+                /** @description False when there are no hours, which means always open. */
+                is_set: boolean;
+                open_now: boolean;
+                /**
+                 * Format: date-time
+                 * @description When it is open and has hours.
+                 */
+                closes_at: string | null;
+                /**
+                 * Format: date-time
+                 * @description When it is closed and opens again within 60 days.
+                 */
+                opens_at: string | null;
+            };
+        };
+        OpeningHoursRequest: {
+            /** @description The hours of an ordinary week, several ranges a day if need be; replaces them. */
+            weekly?: {
+                /** @description 1 is Monday, 7 is Sunday. */
+                weekday: number;
+                /** @description Such as 08:30. */
+                opens: string;
+                /** @description At or before `opens`: the next day. */
+                closes: string;
+            }[];
+            /** @description Days with other hours, such as a holiday; replaces them. */
+            dates?: {
+                /** Format: date */
+                date: string;
+                /** @description Empty: closed all day. */
+                times?: {
+                    /** @description Such as 08:30. */
+                    opens: string;
+                    /** @description At or before `opens`: the next day. */
+                    closes: string;
+                }[];
+                /** @description Why it differs, such as Eid. Text, or {"en": …, "ar": …}. */
+                note?: (string | {
+                    en?: string;
+                    ar?: string;
+                }) | null;
+            }[];
+        };
         OperatorLinkRequest: {
             token: string;
         };
@@ -30863,6 +33004,154 @@ export interface components {
         PlanUsageResponse: {
             data: components["schemas"]["PlanUsage"];
         };
+        Platform: {
+            id: number;
+            handle: string;
+            name: components["schemas"]["LocalizedLabel"];
+            /** @enum {string} */
+            status: "draft" | "live" | "paused";
+            /**
+             * @description closed: by invitation; approval: a person decides each one; open: a workspace joins at once the first time.
+             * @enum {string}
+             */
+            join_mode: "closed" | "approval" | "open";
+            currency: string;
+            about: components["schemas"]["LocalizedLabel"];
+            signup_form_id: number | null;
+            created_at: string;
+        };
+        PlatformAcceptRequest: {
+            /** @description The invitation's `terms`. */
+            terms: string;
+        };
+        PlatformApplication: {
+            id: number;
+            applicant: {
+                id: number;
+                name: string;
+            } | null;
+            /** @description Its answers to the platform's form, among this workspace's submissions. */
+            form_submission_id: number | null;
+            /** @description To what plugins asked, by key. */
+            answers: {
+                [key: string]: unknown;
+            };
+            /** @description approved, refused or withdrawn; null while it waits. */
+            outcome: string | null;
+            reason: string | null;
+            /**
+             * Format: date-time
+             * @description When it was sent.
+             */
+            applied_at: string | null;
+            /**
+             * Format: date-time
+             * @description When it was decided.
+             */
+            decided_at: string | null;
+            decided_by: {
+                id: number;
+                name: string;
+            } | null;
+        };
+        PlatformApplicationRequest: {
+            /** @description Answers to the form, by field key. */
+            data?: {
+                [key: string]: unknown;
+            };
+            /** @description Answers to `questions`, by key. */
+            answers?: {
+                [key: string]: unknown;
+            };
+        };
+        PlatformApprovalRequest: {
+            /** @description The application you read. */
+            application_id: number;
+            /** @description One of the platform's plans; null for none. */
+            plan_id?: number | null;
+            /** @description Categories of the platform it sells in, by id. */
+            category_ids?: number[];
+            /** @description Its own commission in basis points; null for the plan's or the platform's. */
+            own_commission_bp?: number | null;
+        };
+        PlatformCategory: {
+            id: number;
+            parent_id: number | null;
+            key: string;
+            name: components["schemas"]["LocalizedLabel"];
+            sort: number;
+            /** @description 1 to 3. */
+            level: number;
+            /** @description Answers to what plugins ask, by key. */
+            fields: {
+                [key: string]: unknown;
+            };
+        };
+        PlatformCategoryRequest: {
+            /** @description 2 to 60 small letters, digits and dashes, starting with a letter; it never changes. */
+            key: string;
+            /** @description The category's name: text, or {en, ar}. */
+            name: string | {
+                en?: string | null;
+                ar?: string | null;
+            };
+            /** @description The category it is under; null for the top. */
+            parent_id?: number | null;
+            /** @description Its place in the list, smallest first. */
+            sort?: number;
+            /** @description Answers to what plugins ask, by key. */
+            fields?: {
+                [key: string]: unknown;
+            };
+        };
+        PlatformCategoryUpdateRequest: {
+            /** @description The category's name: text, or {en, ar}. */
+            name?: string | {
+                en?: string | null;
+                ar?: string | null;
+            };
+            /** @description The category it is under; null for the top. */
+            parent_id?: number | null;
+            /** @description Its place in the list, smallest first. */
+            sort?: number;
+            /** @description Answers to what plugins ask, by key. */
+            fields?: {
+                [key: string]: unknown;
+            };
+        };
+        PlatformDetail: components["schemas"]["Platform"] & {
+            /** @description How many vendors have each status. */
+            vendors: {
+                [key: string]: number;
+            };
+            /** @description Screens plugins add to the platform. */
+            screens: {
+                plugin: string;
+                id: string;
+            }[];
+        };
+        PlatformField: {
+            /** @description `<plugin>.<key>`. */
+            key: string;
+            type: string;
+            label: components["schemas"]["LocalizedLabel"];
+            help: components["schemas"]["LocalizedLabel"] | null;
+            required: boolean;
+            choices: {
+                value: string;
+                label: components["schemas"]["LocalizedLabel"];
+            }[];
+        };
+        PlatformInvitationRequest: {
+            /** @description The workspace's @handle. */
+            handle: string;
+            /** @description One of the platform's plans; null for none. */
+            plan_id?: number | null;
+            /** @description Categories of the platform it sells in, by id. */
+            category_ids?: number[];
+            /** @description Its own commission in basis points; null for the plan's or the platform's. */
+            own_commission_bp?: number | null;
+        };
         PlatformLatestReleaseResponse: {
             /** @enum {string} */
             status: "up_to_date" | "update_available" | "ahead" | "no_releases" | "check_failed";
@@ -30875,6 +33164,134 @@ export interface components {
             failure_reason?: string | null;
             detail?: string | null;
         };
+        PlatformMembership: {
+            current: components["schemas"]["PlatformPlace"] | null;
+            invitations: components["schemas"]["PlatformPlace"][];
+            last: components["schemas"]["PlatformPlace"] | null;
+        };
+        PlatformPlace: {
+            id: number;
+            platform: {
+                handle: string;
+                name: components["schemas"]["LocalizedLabel"];
+                status: string;
+            };
+            /** @enum {string} */
+            status: "invited" | "applied" | "approved" | "suspended" | "refused" | "left";
+            plan: {
+                name: components["schemas"]["LocalizedLabel"];
+                price_minor: number;
+                currency: string;
+                /**
+                 * @description How often the plan is paid.
+                 * @enum {string}
+                 */
+                interval: "month" | "year";
+                /** @description By name, such as `listings.max`; a name left out has no limit. */
+                limits: {
+                    [key: string]: number;
+                };
+            } | null;
+            commission_bp: number;
+            /** @description Send it back to accept exactly what you read. */
+            terms: string;
+            /**
+             * Format: date-time
+             * @description When it was invited.
+             */
+            invited_at: string | null;
+            /**
+             * Format: date-time
+             * @description When it applied or accepted.
+             */
+            applied_at: string | null;
+            /**
+             * Format: date-time
+             * @description When it was decided.
+             */
+            decided_at: string | null;
+            reason: string | null;
+        };
+        PlatformPlan: {
+            id: number;
+            key: string;
+            name: components["schemas"]["LocalizedLabel"];
+            price_minor: number;
+            currency: string;
+            /**
+             * @description How often the plan is paid.
+             * @enum {string}
+             */
+            interval: "month" | "year";
+            /** @description By name, such as `listings.max`; a name left out has no limit. */
+            limits: {
+                [key: string]: number;
+            };
+            /** @description The commission of vendors on it; null for the platform's. */
+            commission_bp: number | null;
+            sort: number;
+            archived: boolean;
+            /** @description How many vendors are on it. */
+            vendors: number;
+        };
+        PlatformPlanRequest: {
+            /** @description 2 to 60 small letters, digits and dashes, starting with a letter; it never changes. */
+            key: string;
+            /** @description The plan's name: text, or {en, ar}. */
+            name: string | {
+                en?: string | null;
+                ar?: string | null;
+            };
+            /** @description In the currency's smallest unit; 0 is free. */
+            price_minor?: number;
+            /**
+             * @description How often the plan is paid.
+             * @enum {string}
+             */
+            interval?: "month" | "year";
+            /** @description By name, such as `listings.max`; a name left out has no limit. */
+            limits?: {
+                [key: string]: number;
+            };
+            /** @description The commission of vendors on it; null for the platform's. */
+            commission_bp?: number | null;
+            /** @description Its place in the list, smallest first. */
+            sort?: number;
+        };
+        PlatformPlanUpdateRequest: {
+            /** @description The plan's name: text, or {en, ar}. */
+            name?: string | {
+                en?: string | null;
+                ar?: string | null;
+            };
+            /** @description In the currency's smallest unit; 0 is free. */
+            price_minor?: number;
+            /**
+             * @description How often the plan is paid.
+             * @enum {string}
+             */
+            interval?: "month" | "year";
+            /** @description By name, such as `listings.max`; a name left out has no limit. */
+            limits?: {
+                [key: string]: number;
+            };
+            /** @description The commission of vendors on it; null for the platform's. */
+            commission_bp?: number | null;
+            /** @description Its place in the list, smallest first. */
+            sort?: number;
+            /** @description No vendor can be put on an archived plan; those on it stay. */
+            archived?: boolean;
+        };
+        PlatformReasonRequest: {
+            /** @description The vendor reads it. */
+            reason: string;
+        };
+        PlatformRefusalRequest: {
+            /** @description The application you read. */
+            application_id: number;
+            /** @description The vendor reads it. */
+            reason: string;
+        };
         PlatformRendererResponse: {
             /** @enum {string} */
             state: "ready" | "not_configured" | "secret_missing" | "unreachable" | "secret_mismatch" | "version_mismatch";
@@ -30885,6 +33302,189 @@ export interface components {
             fix: string;
             switched_on: boolean;
             printing: boolean;
+        };
+        PlatformReport: {
+            key: string;
+            label: components["schemas"]["LocalizedLabel"];
+            columns: components["schemas"]["PlatformReportColumn"][];
+            from: string;
+            until: string;
+            /** @description At most 1000, by column key. */
+            rows: {
+                [key: string]: unknown;
+            }[];
+        };
+        PlatformReportColumn: {
+            key: string;
+            label: components["schemas"]["LocalizedLabel"];
+            /** @enum {string} */
+            kind: "text" | "number" | "money" | "percent" | "date";
+        };
+        PlatformRequest: {
+            /** @description The platform's name: text, or {en, ar}. */
+            name: string | {
+                en?: string | null;
+                ar?: string | null;
+            };
+            /**
+             * @description closed: by invitation; approval: a person decides each one; open: a workspace joins at once the first time.
+             * @enum {string}
+             */
+            join_mode?: "closed" | "approval" | "open";
+            /** @description Such as USD; the workspace's own by default. */
+            currency?: string;
+            /** @description What vendors read before they apply: text, or {en, ar}. */
+            about?: string | {
+                en?: string | null;
+                ar?: string | null;
+            };
+            /** @description One of this workspace's published forms, asked when a workspace applies. */
+            signup_form_id?: number | null;
+        };
+        PlatformRule: {
+            key: string;
+            /** @description `core`, or the plugin that has it. */
+            source: string;
+            type: string;
+            label: components["schemas"]["LocalizedLabel"];
+            help: components["schemas"]["LocalizedLabel"] | null;
+            unit: string | null;
+            min: number | null;
+            max: number | null;
+            choices: {
+                value: string;
+                label: components["schemas"]["LocalizedLabel"];
+            }[];
+            /** @description A whole number, yes or no, or text, as the `type` of the rule says. */
+            default: number | boolean | string;
+            /** @description A whole number, yes or no, or text, as the `type` of the rule says. */
+            value: number | boolean | string;
+            /** @description Nobody has set it. */
+            is_default: boolean;
+            /**
+             * Format: date-time
+             * @description Since when it is so; null for the default.
+             */
+            since: string | null;
+            next: {
+                /** @description A whole number, yes or no, or text, as the `type` of the rule says. */
+                value: number | boolean | string;
+                /**
+                 * Format: date-time
+                 * @description From when.
+                 */
+                from: string | null;
+            } | null;
+        };
+        PlatformRuleRequest: {
+            /** @description A whole number, yes or no, or text, as the `type` of the rule says. */
+            value: number | boolean | string;
+            /**
+             * Format: date-time
+             * @description From when, up to a year ahead; now by default.
+             */
+            from?: string | null;
+        };
+        PlatformRuleValue: {
+            /** @description A whole number, yes or no, or text, as the `type` of the rule says. */
+            value: number | boolean | string;
+            /**
+             * Format: date-time
+             * @description From when.
+             */
+            from: string | null;
+            /**
+             * Format: date-time
+             * @description When it was set.
+             */
+            set_at: string | null;
+            set_by: {
+                id: number;
+                name: string;
+            } | null;
+        };
+        PlatformSignup: {
+            can_apply: boolean;
+            why_not: {
+                code: string;
+                message: string;
+            } | null;
+            /** @description The platform's form, as a public form is: `name`, `title`, `description`, `fields`, `sections`. */
+            form: {
+                [key: string]: unknown;
+            } | null;
+            questions: components["schemas"]["PlatformField"][];
+        };
+        PlatformUpdateRequest: {
+            /** @description The platform's name: text, or {en, ar}. */
+            name?: string | {
+                en?: string | null;
+                ar?: string | null;
+            };
+            /**
+             * @description closed: by invitation; approval: a person decides each one; open: a workspace joins at once the first time.
+             * @enum {string}
+             */
+            join_mode?: "closed" | "approval" | "open";
+            /** @description Such as USD; the workspace's own by default. */
+            currency?: string;
+            /** @description What vendors read before they apply: text, or {en, ar}. */
+            about?: string | {
+                en?: string | null;
+                ar?: string | null;
+            };
+            /** @description One of this workspace's published forms, asked when a workspace applies. */
+            signup_form_id?: number | null;
+            /**
+             * @description live: vendors can join and sell; paused: nobody new can join.
+             * @enum {string}
+             */
+            status?: "live" | "paused";
+        };
+        PlatformVendor: {
+            id: number;
+            name: string;
+            handle: string;
+            /** @enum {string} */
+            status: "invited" | "applied" | "approved" | "suspended" | "refused" | "left";
+            plan: {
+                id: number;
+                name: components["schemas"]["LocalizedLabel"];
+            } | null;
+            /** @description Categories of the platform it sells in, by id. */
+            category_ids: number[];
+            /** @description Its own commission, or null. */
+            own_commission_bp: number | null;
+            /** @description The commission that counts for it: its own, its plan's or the platform's. */
+            commission_bp: number;
+            /**
+             * Format: date-time
+             * @description When it applied or accepted.
+             */
+            applied_at: string | null;
+            /**
+             * Format: date-time
+             * @description When it was decided.
+             */
+            decided_at: string | null;
+            decided_by: {
+                id: number;
+                name: string;
+            } | null;
+            reason: string | null;
+        };
+        PlatformVendorDetail: components["schemas"]["PlatformVendor"] & {
+            applications: components["schemas"]["PlatformApplication"][];
+            /** @description What plugins ask, to read the answers by. */
+            questions: components["schemas"]["PlatformField"][];
+        };
+        PlatformVendorTerms: {
+            /** @description One of the platform's plans; null for none. */
+            plan_id?: number | null;
+            /** @description Categories of the platform it sells in, by id. */
+            category_ids?: number[];
+            /** @description Its own commission in basis points; null for the plan's or the platform's. */
+            own_commission_bp?: number | null;
         };
         PlatformVersionResponse: {
             core_version: string;
@@ -32945,6 +35545,8 @@ export interface components {
                 form_id?: number | null;
                 /** @description Whether the page shows "Built on Whity". */
                 built_on_whity?: boolean;
+                /** @description When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise. */
+                allowed_domains?: string[];
                 /** @description With `?intake=` from a booking's form link: what the customer gave when they booked, to fill in. Left out otherwise. */
                 intake?: {
                     name?: string;
@@ -32967,6 +35569,169 @@ export interface components {
         PublicLocalizedText: {
             en: string;
             ar?: string;
+        };
+        PublicMenu: {
+            workspace: {
+                name: string;
+                slug: string;
+            };
+            /** @description The workspace's name, logos, main colour and theme, as on its other public pages. */
+            brand: Record<string, never>;
+            hours: {
+                time_zone: string;
+                weekly: {
+                    /** @description 1 is Monday, 7 is Sunday. */
+                    weekday: number;
+                    /** @description Such as 08:30. */
+                    opens: string;
+                    /** @description At or before `opens`: the next day. */
+                    closes: string;
+                }[];
+                dates: {
+                    /** Format: date */
+                    date: string;
+                    times: {
+                        /** @description Such as 08:30. */
+                        opens: string;
+                        /** @description At or before `opens`: the next day. */
+                        closes: string;
+                    }[];
+                    /** @description By language: {"en": …, "ar": …}. */
+                    note: {
+                        [key: string]: string;
+                    } | null;
+                }[];
+                /** @description False when there are no hours, which means always open. */
+                is_set: boolean;
+                open_now: boolean;
+                /**
+                 * Format: date-time
+                 * @description When it is open and has hours.
+                 */
+                closes_at: string | null;
+                /**
+                 * Format: date-time
+                 * @description When it is closed and opens again within 60 days.
+                 */
+                opens_at: string | null;
+            };
+            sections: {
+                id: number | null;
+                /** @description By language: {"en": …, "ar": …}. */
+                name: {
+                    [key: string]: string;
+                } | null;
+                listings: {
+                    id: number;
+                    /** @description By language: {"en": …, "ar": …}. */
+                    name: {
+                        [key: string]: string;
+                    };
+                    /** @description By language: {"en": …, "ar": …}. */
+                    description: {
+                        [key: string]: string;
+                    } | null;
+                    /** @description For one of the unit. In the currency's smallest unit, such as 350 for $3.50. */
+                    price_minor: number;
+                    currency: string;
+                    /**
+                     * @description unit: whole ones. weight: any part the item's unit allows.
+                     * @enum {string}
+                     */
+                    sell_by: "unit" | "weight";
+                    unit: {
+                        code: string;
+                        /** @description By language: {"en": …, "ar": …}. */
+                        name: {
+                            [key: string]: string;
+                        };
+                        decimals: number;
+                    };
+                    min_quantity: string | null;
+                    max_quantity: string | null;
+                    /** @description What a customer picks from, when there is more than one. */
+                    variants: {
+                        id: number;
+                        /** @description By language: {"en": …, "ar": …}. */
+                        options: {
+                            [key: string]: string;
+                        };
+                        /** @description For one. In the currency's smallest unit, such as 350 for $3.50. */
+                        price_minor: number;
+                    }[];
+                    media: {
+                        id: number;
+                        /** @description By language: {"en": …, "ar": …}. */
+                        alt: {
+                            [key: string]: string;
+                        } | null;
+                    }[];
+                    /** @description The price is where it starts; what is asked for decides the rest. */
+                    priced_by_rule: boolean;
+                    addon_groups: {
+                        id: number;
+                        /** @description By language: {"en": …, "ar": …}. */
+                        name: {
+                            [key: string]: string;
+                        };
+                        min_choices: number;
+                        max_choices: number | null;
+                        choices: {
+                            id: number;
+                            /** @description By language: {"en": …, "ar": …}. */
+                            name: {
+                                [key: string]: string;
+                            };
+                            /** @description Added to the price. In the currency's smallest unit, such as 350 for $3.50. */
+                            price_minor: number;
+                            /** @description Chosen already when a customer opens it. */
+                            is_default: boolean;
+                            /** @description False when it has run out. */
+                            available: boolean;
+                        }[];
+                    }[];
+                    sold_out: boolean;
+                    /** @description Only when it is sold at certain times. */
+                    hours: {
+                        time_zone: string;
+                        weekly: {
+                            /** @description 1 is Monday, 7 is Sunday. */
+                            weekday: number;
+                            /** @description Such as 08:30. */
+                            opens: string;
+                            /** @description At or before `opens`: the next day. */
+                            closes: string;
+                        }[];
+                        dates: {
+                            /** Format: date */
+                            date: string;
+                            times: {
+                                /** @description Such as 08:30. */
+                                opens: string;
+                                /** @description At or before `opens`: the next day. */
+                                closes: string;
+                            }[];
+                            /** @description By language: {"en": …, "ar": …}. */
+                            note: {
+                                [key: string]: string;
+                            } | null;
+                        }[];
+                        /** @description False when there are no hours, which means always open. */
+                        is_set: boolean;
+                        open_now: boolean;
+                        /**
+                         * Format: date-time
+                         * @description When it is open and has hours.
+                         */
+                        closes_at: string | null;
+                        /**
+                         * Format: date-time
+                         * @description When it is closed and opens again within 60 days.
+                         */
+                        opens_at: string | null;
+                    } | null;
+                }[];
+            }[];
         };
         PublicPlansResponse: {
             version: number;
@@ -32994,6 +35759,19 @@ export interface components {
             dedicatedHosting: {
                 fromMonthly: string | null;
             };
+        };
+        PublicPlatform: {
+            handle: string;
+            name: components["schemas"]["LocalizedLabel"];
+            about: components["schemas"]["LocalizedLabel"];
+            takes_applications: boolean;
+            joins_at_once: boolean;
+            categories: {
+                key: string;
+                name: components["schemas"]["LocalizedLabel"];
+                level: number;
+            }[];
+            brand: components["schemas"]["PublicWorkspaceBrand"] | null;
         };
         PublicProposal: {
             number: string;
@@ -41158,6 +43936,291 @@ export interface operations {
             };
             /** @description A value that doesn't look right */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_accounting_invoices_id_print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingInvoicePrintRequest"];
+            };
+        };
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Issued, with no PDF here */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            document_id: number;
+                            number: string | null;
+                            title: string;
+                            pdf: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_accounting_invoices_id_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingInvoiceSendRequest"];
+            };
+        };
+        responses: {
+            /** @description The send */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingInvoiceSend"];
+                        document_id: number | null;
+                        emailed: boolean;
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_accounting_invoices_id_sends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sends */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingInvoiceSends"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -58097,6 +61160,2072 @@ export interface operations {
             };
         };
     };
+    get_api_v1_catalogue_addon_groups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueAddonGroup"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_catalogue_addon_groups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueAddonGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description The group */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueAddonGroup"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_catalogue_addon_groups_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_catalogue_addon_groups_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueAddonGroupUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueAddonGroup"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sections, in order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueSection"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_catalogue_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueSectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The section */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueSection"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_catalogue_categories_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_catalogue_categories_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueSectionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The section */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueSection"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_listings: {
+        parameters: {
+            query?: {
+                /** @description Words in the name, in any language. */
+                q?: string;
+                /** @description draft, live, sold_out, hidden, or a plugin's state. */
+                status?: string;
+                /** @description Only this section of the menu. */
+                category_id?: number;
+                /** @description From 1. */
+                page?: number;
+                /** @description 50 by default, up to 200. */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The listings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueListing"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_catalogue_listings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueListingRequest"];
+            };
+        };
+        responses: {
+            /** @description The listing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueListing"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_listings_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueListing"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_catalogue_listings_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_catalogue_listings_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueListingUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueListing"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_listings_id_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueListingChange"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_catalogue_listings_id_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The listing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueListing"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_catalogue_listings_id_photos_photo_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                photo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueListing"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_catalogue_listings_id_photos_photo_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                photo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CataloguePhotoUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueListing"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_catalogue_listings_id_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueListingStepRequest"];
+            };
+        };
+        responses: {
+            /** @description The listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueListing"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible from its state, or refused; `code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_photos_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_promotions: {
+        parameters: {
+            query?: {
+                /** @description From 1. */
+                page?: number;
+                /** @description 50 by default, up to 200. */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The promotions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CataloguePromotion"][];
+                        conditions: {
+                            key: string;
+                            label: {
+                                [key: string]: string;
+                            };
+                        }[];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_catalogue_promotions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CataloguePromotionRequest"];
+            };
+        };
+        responses: {
+            /** @description The promotion */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CataloguePromotion"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_promotions_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The promotion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CataloguePromotion"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_catalogue_promotions_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_catalogue_promotions_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CataloguePromotionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The promotion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CataloguePromotion"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueSettings"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_catalogue_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogueSettings"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_chat_active: {
         parameters: {
             query?: never;
@@ -71813,6 +76942,75 @@ export interface operations {
             };
         };
     };
+    get_api_v1_customer_area_handle_bills_invoices_id_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_customer_area_handle_bills_proposals_id: {
         parameters: {
             query?: never;
@@ -73118,6 +78316,165 @@ export interface operations {
                         data: {
                             result: string;
                         };
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_customer_area_handle_loyalty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The programmes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CustomerAreaLoyalty"];
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_customer_area_handle_loyalty_id_join: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The programmes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CustomerAreaLoyalty"];
                     };
                 };
             };
@@ -95886,6 +101243,1271 @@ export interface operations {
             };
         };
     };
+    get_api_v1_loyalty_contacts_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyContact"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_earn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltyEarnRequest"];
+            };
+        };
+        responses: {
+            /** @description This `external_ref` was sent before: the entry it made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyWritten"];
+                    };
+                };
+            };
+            /** @description The new entry, and what the customer has now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyWritten"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_entries_id_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltyReverseRequest"];
+            };
+        };
+        responses: {
+            /** @description This `external_ref` was sent before: the entry it made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyWritten"];
+                    };
+                };
+            };
+            /** @description The new entry, and what the customer has now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyWritten"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_members: {
+        parameters: {
+            query?: {
+                /** @description Find by name, mobile or code. */
+                q?: string;
+                /** @description Only this programme. */
+                program_id?: number;
+                /** @description How many, up to 200; 50 when left out. */
+                limit?: number;
+                /** @description How many to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who collects */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyMember"][];
+                        meta: {
+                            total: number;
+                            limit: number;
+                            offset: number;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_members_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyMember"] & components["schemas"]["LoyaltyEntryPage"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_members_id_adjust: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltyAdjustRequest"];
+            };
+        };
+        responses: {
+            /** @description This `external_ref` was sent before: the entry it made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyWritten"];
+                    };
+                };
+            };
+            /** @description The new entry, and what the customer has now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyWritten"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_members_id_entries: {
+        parameters: {
+            query?: {
+                /** @description Only entries before this id. */
+                before?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyEntryPage"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_programs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The programmes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyProgram"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_programs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltyProgramRequest"];
+            };
+        };
+        responses: {
+            /** @description The programme */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyProgram"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_programs_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The programme */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyProgram"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_loyalty_programs_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltyProgramUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The programme */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyProgram"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_programs_id_rewards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltyRewardRequest"];
+            };
+        };
+        responses: {
+            /** @description The reward */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyReward"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_redeem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltyRedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description This `external_ref` was sent before: the entry it made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyWritten"];
+                    };
+                };
+            };
+            /** @description The new entry, and what the customer has now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyWritten"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_loyalty_rewards_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltyRewardUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The reward */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltyReward"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me: {
         parameters: {
             query?: never;
@@ -105231,6 +111853,168 @@ export interface operations {
             };
         };
     };
+    get_api_v1_opening_hours_type_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hours */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OpeningHours"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_opening_hours_type_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpeningHoursRequest"];
+            };
+        };
+        responses: {
+            /** @description The hours */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OpeningHours"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_ou_types: {
         parameters: {
             query?: never;
@@ -109322,6 +116106,1163 @@ export interface operations {
             };
         };
     };
+    get_api_v1_platform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The platform, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformDetail"] | null;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformRequest"];
+            };
+        };
+        responses: {
+            /** @description The platform */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Platform"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_platform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The platform */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Platform"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The categories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformCategory"][];
+                        meta: {
+                            /** @description What plugins ask about a category. */
+                            fields: components["schemas"]["PlatformField"][];
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformCategory"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_platform_categories_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: number;
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_platform_categories_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformCategoryUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformCategory"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where this workspace stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformMembership"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_membership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where this workspace stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformMembership"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_membership_id_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Where this workspace stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformMembership"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such invitation */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_membership_id_decline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where this workspace stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformMembership"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such invitation */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_plans: {
+        parameters: {
+            query?: {
+                /** @description `true` to include archived plans. */
+                archived?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plans */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformPlan"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description The plan */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformPlan"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_platform_plans_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformPlanUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformPlan"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_platform_renderer: {
         parameters: {
             query?: never;
@@ -109369,6 +117310,1606 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            key: string;
+                            label: components["schemas"]["LocalizedLabel"];
+                            columns: components["schemas"]["PlatformReportColumn"][];
+                        }[];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_reports_key: {
+        parameters: {
+            query?: {
+                /** @description The first day (YYYY-MM-DD); a year before the last by default. */
+                from?: string;
+                /** @description The last day (YYYY-MM-DD); today by default. */
+                until?: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformReport"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformRule"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_platform_rules_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description The rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformRule"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_rules_key_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The values */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformRuleValue"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_signup_handle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is asked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformSignup"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such platform, or it is not open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_signup_handle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformApplicationRequest"];
+            };
+        };
+        responses: {
+            /** @description Where this workspace stands */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformMembership"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such platform, or it is not open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many for now */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_signup_handle_uploads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored file */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            reference: string;
+                            filename?: string | null;
+                            content_type: string;
+                            byte_size: number;
+                        };
+                    };
+                };
+            };
+            /** @description No part named `file` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such platform, or it is not open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many for now */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_vendors: {
+        parameters: {
+            query?: {
+                /** @description invited, applied, approved, suspended, refused or left. */
+                status?: string;
+                /** @description Only vendors on this plan. */
+                plan_id?: number;
+                /** @description Only vendors in this category. */
+                category_id?: number;
+                /** @description Part of a name or @handle. */
+                q?: string;
+                /** @description How many, 50 by default. */
+                limit?: number;
+                /** @description How many to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The vendors */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformVendor"][];
+                        meta: {
+                            total: number;
+                            /** @description How many vendors have each status. */
+                            counts: {
+                                [key: string]: number;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_vendors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description The invited vendor */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformVendor"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many for now */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_vendors_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformVendorDetail"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_platform_vendors_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformVendorTerms"];
+            };
+        };
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformVendor"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_vendors_id_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformVendor"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_vendors_id_refuse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformRefusalRequest"];
+            };
+        };
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformVendor"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_vendors_id_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformVendor"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_vendors_id_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformVendor"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_vendors_id_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The vendor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformVendor"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_vendors_id_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken back */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: number;
+                            withdrawn: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible as it is now, or a plugin objected; `details.code` says which */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -120366,6 +129907,127 @@ export interface operations {
             };
         };
     };
+    get_api_v1_public_menu_workspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle, without the @. */
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The menu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicMenu"];
+                    };
+                };
+            };
+            /** @description This menu is not available */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests; Retry-After says when */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_public_menu_workspace_photos_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle, without the @. */
+                workspace: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            /** @description This menu is not available */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests; Retry-After says when */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_public_messages_inbound_channel_workspace: {
         parameters: {
             query?: never;
@@ -120474,6 +130136,67 @@ export interface operations {
             };
             /** @description The plans could not be read */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_public_platforms_handle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The @handle of the workspace that owns it. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The platform */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicPlatform"];
+                    };
+                };
+            };
+            /** @description This page is not available */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many for now */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -134469,6 +144192,8 @@ export interface operations {
                         data?: {
                             /** @description When true, no date or time is rendered on any screen (`ui.hide_dates`). It does NOT govern the public document-verification page, which has its own disclosure control, `documents.qr_public_detail`. */
                             hideDates: boolean;
+                            /** @description The IANA time zone of the workspace (`timezone`), which every time on a screen is shown in; null when unknown. */
+                            timeZone?: string | null;
                         };
                     };
                 };

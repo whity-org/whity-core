@@ -51,15 +51,16 @@ final class ApiKeyScopes
         'sales' => [
             'en' => 'Sales',
             'ar' => 'المبيعات',
-            'paths' => '#^/(?:crm|sales|proposals)(?:/|$)#',
+            'paths' => '#^/(?:crm|sales|proposals|loyalty)(?:/|$)#',
             'except' => null,
             'read' => [
                 CorePermissions::QUOTES_READ, CorePermissions::DEALS_READ, CorePermissions::DEALS_REPORTS,
-                CorePermissions::LEADS_READ, CorePermissions::PROPOSALS_READ,
+                CorePermissions::LEADS_READ, CorePermissions::PROPOSALS_READ, CorePermissions::LOYALTY_READ,
             ],
             'write' => [
                 CorePermissions::QUOTES_WRITE, CorePermissions::DEALS_WRITE, CorePermissions::DEALS_MANAGE,
                 CorePermissions::LEADS_WRITE, CorePermissions::PROPOSALS_WRITE, CorePermissions::PROPOSALS_CATALOG,
+                CorePermissions::LOYALTY_WRITE, CorePermissions::LOYALTY_MANAGE,
             ],
         ],
         'money' => [
@@ -86,6 +87,14 @@ final class ApiKeyScopes
                 CorePermissions::INVENTORY_WRITE, CorePermissions::STOCK_ADJUST, CorePermissions::STOCK_COUNT,
                 CorePermissions::STOCK_TRANSFER, CorePermissions::PURCHASES_WRITE,
             ],
+        ],
+        'catalogue' => [
+            'en' => 'Menu and opening hours',
+            'ar' => 'القائمة وأوقات العمل',
+            'paths' => '#^/(?:catalogue|opening-hours)(?:/|$)#',
+            'except' => null,
+            'read' => [CorePermissions::CATALOGUE_READ, CorePermissions::PROMOTIONS_READ],
+            'write' => [CorePermissions::CATALOGUE_WRITE, CorePermissions::PROMOTIONS_WRITE],
         ],
         'calendar' => [
             'en' => 'Calendar',

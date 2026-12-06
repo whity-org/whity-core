@@ -38,11 +38,11 @@ final class PlatformRules
      *
      * @return list<array<string, mixed>>
      */
-    public function list(int $platformId): array
+    public function list(OwnedPlatform $platform): array
     {
         $rows = $this->db->all(
             'SELECT key, value, effective_from FROM platform_rules WHERE platform_id = :platform_id ORDER BY effective_from, id',
-            [':platform_id' => $platformId]
+            [':platform_id' => $platform->id]
         );
         $now = $this->stamp($this->now());
         $current = $next = [];
@@ -55,7 +55,7 @@ final class PlatformRules
             }
         }
         $out = [];
-        foreach ($this->registry->all() as ['rule' => $rule, 'source' => $source, 'inUse' => $inUse]) {
+        foreach ($this->registry->all($platform->ownerTenantId) as ['rule' => $rule, 'source' => $source, 'inUse' => $inUse]) {
             if (!$inUse) {
                 continue;
             }
@@ -95,17 +95,21 @@ final class PlatformRules
     /**
      * Set a rule from a moment on (now when null).
      *
-     * @return int the new row
+     * @return array{id: int, value: int|bool|string, from: string} the new row
      */
-    public function set(OwnedPlatform $platform, string $key, mixed $value, ?int $actor, mixed $from = null): int
+    public function set(OwnedPlatform $platform, string $key, mixed $value, ?int $actor, mixed $from = null): array
     {
-        $rule = $this->registry->get($key) ?? throw PlatformRejectedException::notFound('Rule');
-        $problem = $rule->problem($value);
-        if ($problem !== null) {
-            throw PlatformRejectedException::field('value', $problem);
+        $rule = null;
+        foreach ($this->registry->all($platform->ownerTenantId) as $one) {
+            $rule = $one['rule']->key === $key ? $one['rule'] : $rule;
         }
+        $problem = $rule === null ? throw PlatformRejectedException::notFound('Rule') : $rule->problem($value);
+        if ($problem !== null || (!is_int($value) && !is_bool($value) && !is_string($value))) {
+            throw PlatformRejectedException::field('value', $problem ?? 'This can\'t be its value.');
+        }
+        $starts = $this->from($from);
 
-        return $this->append($platform->id, $key, $value, $actor, $this->from($from));
+        return ['id' => $this->append($platform->id, $key, $value, $actor, $starts), 'value' => $value, 'from' => (string) PlatformInput::iso($this->stamp($starts))];
     }
 
     /**

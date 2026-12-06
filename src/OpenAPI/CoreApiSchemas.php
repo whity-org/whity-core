@@ -185,6 +185,9 @@ final class CoreApiSchemas
             ImportApiSchemas::routes(),
             SalesApiSchemas::routes(),
             CrmApiSchemas::routes(),
+            CatalogueApiSchemas::routes(),
+            PlatformApiSchemas::routes(),
+            LoyaltyApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             PaymentsApiSchemas::routes(),
@@ -4586,6 +4589,13 @@ final class CoreApiSchemas
                                                     . '(`ui.hide_dates`). It does NOT govern the public '
                                                     . 'document-verification page, which has its own '
                                                     . 'disclosure control, `documents.qr_public_detail`.',
+                                            ],
+                                            'timeZone' => [
+                                                'type' => 'string',
+                                                'nullable' => true,
+                                                'description' =>
+                                                    'The IANA time zone of the workspace (`timezone`), which every '
+                                                    . 'time on a screen is shown in; null when unknown.',
                                             ],
                                         ],
                                         'required' => ['hideDates'],
@@ -10753,6 +10763,8 @@ final class CoreApiSchemas
                 'form_id' => self::int(true) + ['description' => 'Given only when sign-in is required: the form to fill in once signed in.'],
                 // WHIT-932: false when the workspace's plan removes the credit.
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
+                // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
+                'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
                 // WHIT-1443 (AP.20): from the customer's own booking link only.
                 'intake' => ['type' => 'object', 'nullable' => true, 'description' => 'With `?intake=` from a booking\'s form link: what the customer gave when they booked, to fill in. Left out otherwise.', 'properties' => [
                     'name' => self::str(),
@@ -14177,7 +14189,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**

@@ -1,0 +1,203 @@
+'use client';
+
+/**
+ * Rewards (WHIT-1522, design section 41 and 45 §11, MK.29): what the customer
+ * collected at this business. Each programme shows the code to say or show at
+ * the counter, what they have, which reward is next and which are ready, what
+ * expires next, and what happened lately. A live programme they aren't in yet
+ * says what it gives, with Join. No staff names and no notes.
+ */
+
+import { useState } from 'react';
+import type { components } from '@whity/api-client';
+import { api } from '@/lib/api/client';
+import { useCustomerArea } from '@/lib/customer-area';
+import { LoadState, Outcome, PageTitle, serverText, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
+import { StampRow } from '@/components/loyalty/stamp-row';
+import { countText, nextReward, useCount, useEntryWords } from '@/components/loyalty/words';
+import { UserText } from '@/components/ui/user-text';
+import { Alert, AlertDescription } from '@whity/ui/alert';
+import { Badge } from '@whity/ui/badge';
+import { Button } from '@whity/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@whity/ui/card';
+import { Money } from '@whity/ui/money/money';
+import { useDateDisplay } from '@whity/features/datetime';
+import { useTranslation } from '@whity/features/i18n';
+
+type Loyalty = components['schemas']['CustomerAreaLoyalty'];
+type Program = Loyalty['programs'][number];
+
+export default function CustomerLoyalty() {
+  const t = useTranslation('customer');
+  const { handle, reload } = useCustomerArea();
+  const [state, retry] = useAreaLoad<Loyalty>(() => api.GET('/api/v1/customer-area/{handle}/loyalty', { params: { path: { handle } } }), [handle]);
+  const [joined, setJoined] = useState<Loyalty | null>(null);
+  const programs = state.kind === 'ready' ? (joined ?? state.data).programs : [];
+  // One filled Join on the page; the rest are outline.
+  const first = programs.find((p) => p.account === null)?.id;
+
+  return (
+    <div className="space-y-5">
+      <PageTitle>{t('tab.loyalty', 'Rewards')}</PageTitle>
+      <LoadState state={state} onRetry={retry} />
+      {state.kind === 'ready' && programs.length === 0 && (
+        <Outcome icon="star" tone="muted" title={t('loyalty.none', 'Nothing to collect yet')} body={t('loyalty.noneBody', 'When the business gives stamps or points, yours will show here.')} />
+      )}
+      {programs.map((program) => (
+        <ProgramCard
+          key={program.id}
+          handle={handle}
+          program={program}
+          primary={program.id === first}
+          onJoined={(data) => {
+            setJoined(data);
+            reload();
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ProgramCard({ handle, program, primary, onJoined }: { handle: string; program: Program; primary: boolean; onJoined: (data: Loyalty) => void }) {
+  const t = useTranslation('customer');
+  const name = useLocalized();
+  const count = useCount();
+  const words = useEntryWords();
+  const dates = useDateDisplay();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { account, rewards, earn } = program;
+  const balance = account?.balance ?? 0;
+  const next = nextReward(rewards, balance);
+  const goal = next ?? rewards[rewards.length - 1] ?? null;
+
+  const join = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const { data, error, response } = await api.POST('/api/v1/customer-area/{handle}/loyalty/{id}/join', { params: { path: { handle, id: program.id } }, body: {} as never });
+      if (response.ok && data) onJoined((data as { data: Loyalty }).data);
+      else setProblem(response.status === 409 ? t('loyalty.closed', 'Nobody can join this now.') : (serverText(error) ?? t('loyalty.joinFailed', 'You weren’t added. Try again.')));
+    } catch {
+      setProblem(t('loyalty.joinFailed', 'You weren’t added. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="text-sm" data-testid="customer-loyalty-card">
+      <CardHeader>
+        <CardTitle className="text-base font-semibold">
+          <UserText>{name(program.names)}</UserText>
+        </CardTitle>
+        {program.descriptions && <UserText className="block text-muted-foreground">{name(program.descriptions)}</UserText>}
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {account ? (
+          <>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0 space-y-3">
+                <p className="text-3xl font-semibold" data-testid="customer-loyalty-balance">
+                  {count(program.kind, balance)}
+                </p>
+                {program.kind === 'stamps' && goal && <StampRow have={Math.min(balance, goal.cost)} of={goal.cost} />}
+                {next ? (
+                  <p className="text-muted-foreground">{t('loyalty.toNext', '{count} to go for {reward}', { count: count(program.kind, next.cost - balance), reward: name(next.names) })}</p>
+                ) : (
+                  goal && <p className="text-muted-foreground">{t('loyalty.enough', 'You have enough for every reward')}</p>
+                )}
+              </div>
+              <div className="rounded-lg border border-border px-4 py-3 max-sm:w-full max-sm:text-center">
+                <p className="text-sm text-muted-foreground">{t('loyalty.code', 'Show this code at the counter')}</p>
+                <p dir="ltr" className="font-mono text-2xl font-medium tracking-widest" data-testid="customer-loyalty-code">
+                  {account.code}
+                </p>
+              </div>
+            </div>
+            {program.status === 'paused' && (
+              <Alert>
+                <AlertDescription>{t('loyalty.paused', 'Nothing new is added for now. You can still use what you have.')}</AlertDescription>
+              </Alert>
+            )}
+            {(account.tier || account.next_tier || account.expires_next) && (
+              <ul className="space-y-1">
+                {account.tier && <li>{t('loyalty.level', 'Your level: {name}', { name: name(account.tier.names) })}</li>}
+                {account.next_tier && (
+                  <li className="text-muted-foreground">
+                    {t('loyalty.nextLevel', '{count} to go for the level {name}', { name: name(account.next_tier.names), count: count(program.kind, account.next_tier.from - account.lifetime) })}
+                  </li>
+                )}
+                {account.expires_next && (
+                  <li>{t('loyalty.expires', 'Use {count} by {date}', { count: count(program.kind, account.expires_next.points), date: dates.date(account.expires_next.on) ?? '' })}</li>
+                )}
+              </ul>
+            )}
+          </>
+        ) : (
+          earn && (
+            <p>
+              {t('loyalty.earn', 'You get {count} for each', { count: count(program.kind, earn.points) })} <Money minor={earn.per_amount_minor} currency={earn.currency} />
+            </p>
+          )
+        )}
+
+        {rewards.length > 0 && (
+          <div className="space-y-2">
+            <h3 className="font-semibold">{t('loyalty.rewards', 'What you can get')}</h3>
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {rewards.map((reward) => (
+                <li key={reward.id} className="flex min-h-12 items-center gap-3 px-4 py-2" data-testid="customer-loyalty-reward">
+                  <UserText className="min-w-0 flex-1 font-medium">{name(reward.names)}</UserText>
+                  {reward.ready ? (
+                    <Badge variant="success" icon="check">
+                      {t('loyalty.ready', 'Ready')}
+                    </Badge>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">{count(program.kind, reward.cost)}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {rewards.some((r) => r.ready) && <p className="text-sm text-muted-foreground">{t('loyalty.howReady', 'Ask for it at the counter and show your code.')}</p>}
+          </div>
+        )}
+
+        {account && account.entries.length > 0 && (
+          <div className="space-y-2">
+            <h3 className="font-semibold">{t('loyalty.history', 'Lately')}</h3>
+            <ul className="divide-y divide-border">
+              {account.entries.map((entry) => (
+                <li key={entry.id} className="flex min-h-12 items-center gap-4 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block">
+                      {words(entry, name(entry.reward_names))}
+                      {entry.reversed && <span className="text-muted-foreground"> · {t('loyalty.wasUndone', 'undone')}</span>}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">{dates.date(entry.at)}</span>
+                  </span>
+                  <bdi dir="ltr" className={`font-mono tabular-nums ${entry.reversed ? 'text-muted-foreground line-through' : ''}`}>
+                    {entry.points < 0 ? '−' : '+'}
+                    {countText(entry.points)}
+                  </bdi>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {problem && (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{problem}</AlertDescription>
+          </Alert>
+        )}
+        {account === null && (
+          <Button size="lg" variant={primary ? 'default' : 'outline'} loading={busy} onClick={() => void join()} className="max-sm:w-full" data-testid="customer-loyalty-join">
+            {t('loyalty.join', 'Join')}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

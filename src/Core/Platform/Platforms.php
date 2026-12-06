@@ -81,7 +81,7 @@ final class Platforms
         if ($this->owned($tenantId) !== null) {
             throw PlatformRejectedException::conflict('exists', 'This workspace already has a platform.');
         }
-        $name = PlatformInput::name($data['name'] ?? null, 'name');
+        $name = self::name($data['name'] ?? null);
         $currency = self::currency($data['currency'] ?? ($this->defaultCurrency)($tenantId));
         $mode = self::joinMode($data['join_mode'] ?? 'approval');
         $settings = $this->settings($tenantId, $data, []);
@@ -111,7 +111,7 @@ final class Platforms
             $row = $this->row($platform->ownerTenantId, true) ?? throw PlatformRejectedException::notFound('Platform');
             $name = LocalizedText::decode($row['name']);
             if (array_key_exists('name', $changes)) {
-                $name = PlatformInput::name($changes['name'], 'name', $name);
+                $name = self::name($changes['name'], $name);
             }
             $this->db->run(
                 'UPDATE platforms SET name = :name, status = :status, join_mode = :mode, currency = :currency, settings = :settings, updated_at = CURRENT_TIMESTAMP
@@ -128,6 +128,19 @@ final class Platforms
         });
 
         return $this->get($platform->ownerTenantId) ?? throw PlatformRejectedException::notFound('Platform');
+    }
+
+    /**
+     * Vendors get emails that start with it, so it is never a link.
+     *
+     * @param array<string, string> $existing
+     * @return array<string, string>
+     */
+    private static function name(mixed $raw, array $existing = []): array
+    {
+        $name = PlatformInput::name($raw, 'name', $existing);
+
+        return preg_match('~://|www\.~i', implode(' ', $name)) === 1 ? throw PlatformRejectedException::field('name', 'A name has no web address in it') : $name;
     }
 
     /**

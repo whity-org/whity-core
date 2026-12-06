@@ -28,6 +28,7 @@ import { UserText } from '@/components/ui/user-text';
 import { InvoiceForm } from '@/components/money/invoice-form';
 import { InvoiceStatus, useInvoiceStatusLabel } from '@/components/money/money-status';
 import { CreditNoteDialog, RecordPaymentDialog, ReimburseDialog } from '@/components/money/payment-dialogs';
+import { InvoicePrintMenu, InvoiceSendButton, InvoiceSendDialog, InvoiceSendsSection, useInvoiceSends } from '@/components/money/invoice-papers';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
@@ -77,6 +78,9 @@ export function InvoiceRecord({ side, id }: { side: Side; id: number }) {
   const [confirm, setConfirm] = useState<'issue' | 'cancel' | null>(null);
   const [paying, setPaying] = useState(false);
   const [crediting, setCrediting] = useState(false);
+  const [sending, setSending] = useState(false);
+  const sendable = !buying && invoice?.kind === 'sale' && ['issued', 'partly_paid', 'paid'].includes(invoice.status);
+  const { data: sends, refetch: refetchSends } = useInvoiceSends(invoice, sendable);
 
   const area = buying ? t('money.bills.area', 'bills') : t('money.invoices.area', 'invoices');
   if (!accessLoading && !has(readPermission)) {
@@ -161,6 +165,8 @@ export function InvoiceRecord({ side, id }: { side: Side; id: number }) {
       actions = (
         <>
           <InvoiceStatus status={invoice.status} overdue={invoice.overdue === true} />
+          {!buying && <InvoicePrintMenu invoice={invoice} />}
+          {sendable && canWrite && <InvoiceSendButton onClick={() => setSending(true)} />}
           {canWrite && !isClaim && (
             <Button variant="outline" onClick={() => setCrediting(true)} data-testid="invoice-credit">
               {buying ? t('money.bill.credit', 'Supplier credit') : t('money.invoice.credit', 'Credit note')}
@@ -172,6 +178,13 @@ export function InvoiceRecord({ side, id }: { side: Side; id: number }) {
               {isClaim ? t('money.reimburse.confirm', 'Pay back') : buying ? t('money.bill.pay', 'Pay') : t('money.pay.record', 'Record payment')}
             </Button>
           )}
+        </>
+      );
+    } else if (isCredit && !buying && invoice.number) {
+      actions = (
+        <>
+          <InvoiceStatus status={invoice.status} />
+          <InvoicePrintMenu invoice={invoice} />
         </>
       );
     }
@@ -242,6 +255,7 @@ export function InvoiceRecord({ side, id }: { side: Side; id: number }) {
       ) : (
         <InvoiceBody invoice={invoice} side={side} />
       )}
+      {!editing && sendable && <InvoiceSendsSection sends={sends} />}
 
       <ConfirmAction
         open={confirm === 'issue'}
@@ -301,6 +315,18 @@ export function InvoiceRecord({ side, id }: { side: Side; id: number }) {
             setPaying(false);
             toast.addToast(t('money.reimburse.done', 'Paid back.'), 'success');
             refetch();
+          }}
+        />
+      )}
+      {sending && (
+        <InvoiceSendDialog
+          invoice={invoice}
+          sends={sends}
+          onOpenChange={setSending}
+          onSent={(to) => {
+            setSending(false);
+            toast.addToast(t('money.papers.sent', 'Sent to {to}.', { to }), 'success');
+            refetchSends();
           }}
         />
       )}

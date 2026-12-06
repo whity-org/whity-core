@@ -11,7 +11,7 @@ use Whity\Core\i18n\LocalizedText;
  * A platform's browse tree (WHIT-1519, design section 45 §4.1): what customers
  * look through and vendors are put under. At most three levels.
  *
- * @phpstan-type Category array{id: int, parent_id: ?int, key: string, name: array<string, string>, sort: int, level: int}
+ * @phpstan-type Category array{id: int, parent_id: ?int, key: string, name: array<string, string>, sort: int, level: int, fields: array<string, mixed>}
  */
 final class PlatformCategories
 {
@@ -30,7 +30,7 @@ final class PlatformCategories
     public function list(int $platformId): array
     {
         $rows = $this->db->all(
-            'SELECT id, parent_id, key, name, sort FROM platform_categories WHERE platform_id = :platform_id ORDER BY sort, id',
+            'SELECT id, parent_id, key, name, sort, fields FROM platform_categories WHERE platform_id = :platform_id ORDER BY sort, id',
             [':platform_id' => $platformId]
         );
         $under = [];
@@ -42,12 +42,13 @@ final class PlatformCategories
     }
 
     /**
-     * @param array<string, mixed> $data `key`, `name`, `parent_id`, `sort`
+     * @param array<string, mixed>                              $data  `key`, `name`, `parent_id`, `sort`, `fields` (by `<plugin>.<key>`)
+     * @param array<string, \Whity\Sdk\Platform\PlatformField> $asked the fields plugins add in the owner's workspace
      * @return Category
      */
-    public function create(OwnedPlatform $platform, array $data): array
+    public function create(OwnedPlatform $platform, array $data, array $asked = []): array
     {
-        return $this->alone($platform, function (array $all) use ($platform, $data): int {
+        return $this->alone($platform, function (array $all) use ($platform, $data, $asked): int {
             if (count($all) >= self::MOST) {
                 throw new PlatformRejectedException('A platform can have up to ' . self::MOST . ' categories');
             }
@@ -59,30 +60,34 @@ final class PlatformCategories
             }
 
             return $this->db->insert(
-                'INSERT INTO platform_categories (platform_id, parent_id, key, name, sort) VALUES (:platform_id, :parent, :key, :name, :sort)',
+                'INSERT INTO platform_categories (platform_id, parent_id, key, name, sort, fields) VALUES (:platform_id, :parent, :key, :name, :sort, :fields)',
                 [
                     ':platform_id' => $platform->id, ':parent' => $parent, ':key' => $key,
                     ':name' => LocalizedText::encode(PlatformInput::name($data['name'] ?? null, 'name')),
                     ':sort' => PlatformInput::sort($data['sort'] ?? $beside),
+                    ':fields' => self::encode(PlatformPart::answers($asked, $data['fields'] ?? null, 'fields')),
                 ]
             );
         });
     }
 
     /**
-     * @param array<string, mixed> $changes `name`, `parent_id`, `sort`; a key never changes, links use it
+     * @param array<string, mixed>                              $changes `name`, `parent_id`, `sort`, `fields`; a key never changes, links use it
+     * @param array<string, \Whity\Sdk\Platform\PlatformField> $asked   the fields plugins add in the owner's workspace
      * @return Category
      */
-    public function update(OwnedPlatform $platform, int $id, array $changes): array
+    public function update(OwnedPlatform $platform, int $id, array $changes, array $asked = []): array
     {
-        return $this->alone($platform, function (array $all) use ($platform, $id, $changes): int {
+        return $this->alone($platform, function (array $all) use ($platform, $id, $changes, $asked): int {
             $now = $all[$id] ?? throw PlatformRejectedException::notFound('Category');
             $this->db->run(
-                'UPDATE platform_categories SET name = :name, parent_id = :parent, sort = :sort, updated_at = CURRENT_TIMESTAMP WHERE platform_id = :platform_id AND id = :id',
+                'UPDATE platform_categories SET name = :name, parent_id = :parent, sort = :sort, fields = :fields, updated_at = CURRENT_TIMESTAMP WHERE platform_id = :platform_id AND id = :id',
                 [
                     ':name' => LocalizedText::encode(array_key_exists('name', $changes) ? PlatformInput::name($changes['name'], 'name', $now['name']) : $now['name']),
                     ':parent' => array_key_exists('parent_id', $changes) ? $this->parent($all, $changes['parent_id'], $id) : $now['parent_id'],
                     ':sort' => array_key_exists('sort', $changes) ? PlatformInput::sort($changes['sort']) : $now['sort'],
+                    // Values of a plugin that is off are kept for when it is on again.
+                    ':fields' => self::encode(array_key_exists('fields', $changes) ? PlatformPart::answers($asked, $changes['fields'], 'fields') + array_diff_key($now['fields'], $asked) : $now['fields']),
                     ':platform_id' => $platform->id,
                     ':id' => $id,
                 ]
@@ -156,6 +161,12 @@ final class PlatformCategories
         return array_column($this->list($platform->id), null, 'id')[$id] ?? throw PlatformRejectedException::notFound('Category');
     }
 
+    /** @param array<string, mixed> $fields */
+    private static function encode(array $fields): string
+    {
+        return $fields === [] ? '{}' : PlatformInput::encode($fields);
+    }
+
     /**
      * @param array<int, list<array<string, mixed>>> $under
      * @return list<Category>
@@ -166,7 +177,7 @@ final class PlatformCategories
         foreach ($under[$parent] ?? [] as $row) {
             $out[] = [
                 'id' => (int) $row['id'], 'parent_id' => InventoryDb::int($row['parent_id']), 'key' => (string) $row['key'],
-                'name' => LocalizedText::decode($row['name']), 'sort' => (int) $row['sort'], 'level' => $level,
+                'name' => LocalizedText::decode($row['name']), 'sort' => (int) $row['sort'], 'level' => $level, 'fields' => PlatformInput::json($row['fields']),
             ];
             array_push($out, ...self::branch($under, (int) $row['id'], $level + 1));
         }

@@ -379,10 +379,19 @@ class EnforceTenantIsolation
         '#^/api/v1/public/booking/[a-z0-9-]+/waitlist$#',
         '#^/api/v1/public/waitlist-offers/[^/]+$#',
         '#^/api/v1/public/waitlist-offers/[^/]+/accept$#',
+        // WHIT-1520: a workspace's menu and its photos, read-only, by slug
+        // checked against the host. PublicMenuApiHandler throttles per IP
+        // before looking anything up.
+        '#^/api/v1/public/menu/[a-z0-9-]+$#',
+        '#^/api/v1/public/menu/[a-z0-9-]+/photos/\d+$#',
         // WHIT-1179: the visitor's own name and email. The handler validates
         // the session cookie itself, as /api/v1/me does, and reads only the
         // caller's own profile; signed out, it answers null.
         '#^/api/v1/public/booking/[a-z0-9-]+/me$#',
+        // WHIT-1519: a platform's own page, where a workspace applies to sell.
+        // Its name, brand, words and categories, by @handle, throttled per IP;
+        // nothing of its vendors. Applying itself needs a signed-in person.
+        '#^/api/v1/public/platforms/[a-z0-9-]+$#',
         // WHIT-1445 (AP.24): the embed's frame-ancestors, by slug, throttled per IP.
         '#^/api/v1/public/booking/[a-z0-9-]+/embed$#',
         // Any single segment, so a mistyped link reaches the router and gets
@@ -414,10 +423,12 @@ class EnforceTenantIsolation
         // in the handle's workspace, honours confinement, and binds every query
         // to the caller's own contacts. Exactly these shapes.
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}$#',
-        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/(join|home|bookings|bills|messages|account|leave)$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/(join|home|bookings|bills|messages|loyalty|account|leave)$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/[0-9]{1,18}/join$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bookings/[0-9]{1,18}(/(slots|move|cancel))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/quotes/[0-9]{1,18}(/(accept|decline))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/(invoices|receipts)/[0-9]{1,18}$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/invoices/[0-9]{1,18}/pdf$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/proposals/[0-9]{1,18}(/(pdf|phases/[0-9]{1,18}/(accept|decline)))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/messages/[0-9]{1,18}$#',
         // SDK 1.174 (WHIT-1424): a plugin's screen for customers, and its token.

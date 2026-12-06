@@ -196,6 +196,7 @@ final class TenantOwnedTables
         'chat_channel_events' => '402_create_chat_channel_events.php',
         // The workspace a person last chose for an all-workspaces app (WHIT-1532).
         'mcp_workspace_choices' => '414_create_mcp_workspace_choices.php',
+        'acc_invoice_sends' => '415_create_accounting_invoice_sends.php',
         // The threads each person follows, and how far they read them (WHIT-1498).
         'chat_thread_follows' => '396_add_chat_threads_and_unread.php',
         // Who has Whity open now (WHIT-1495).
@@ -727,6 +728,14 @@ final class TenantOwnedTables
         'crm_deal_moves' => '374_create_crm_pipeline.php',
         'crm_activities' => '376_create_crm_activities.php',
         'crm_leads' => '378_create_crm_leads.php',
+        // Loyalty (WHIT-1522, design section 45 §11). ONE unpredicated read, with an
+        // explicit `@tenant-guard-ignore`: LoyaltyAccounts::due() lists, for the
+        // hourly job, the accounts with something past its last day in any
+        // workspace; what it then writes binds each one's own.
+        'loy_programs' => '412_create_loyalty.php',
+        'loy_rewards' => '412_create_loyalty.php',
+        'loy_accounts' => '412_create_loyalty.php',
+        'loy_entries' => '412_create_loyalty.php',
         // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
         'time_codes' => '381_create_time_log.php',
         'time_entries' => '381_create_time_log.php',
@@ -799,6 +808,21 @@ final class TenantOwnedTables
         // platform's owner reads it by: see PlatformSharedTables.
         'platform_vendors' => '406_create_platforms.php',
         'platform_applications' => '406_create_platforms.php',
+        // The history of every record that goes through states (WHIT-1520, MK.10).
+        'state_changes' => '408_create_state_changes.php',
+        // What a business sells and when it is open (WHIT-1520, design section 45 §6.1).
+        'cat_addon_groups' => '409_create_catalogue.php',
+        'cat_addons' => '409_create_catalogue.php',
+        'cat_categories' => '409_create_catalogue.php',
+        'cat_listing_groups' => '409_create_catalogue.php',
+        'cat_listings' => '409_create_catalogue.php',
+        'cat_media' => '409_create_catalogue.php',
+        'opening_hours' => '409_create_catalogue.php',
+
+        // WHIT-1520: coupons and offers on what a workspace sells, and who used
+        // them. The operator's `promotions` above are something else.
+        'promo_rules' => '410_create_shop_promotions.php',
+        'promo_redemptions' => '410_create_shop_promotions.php',
         // A workspace's earlier @handles, held 90 days (design section 36,
         // HD.4). ONE unpredicated read: Handles::heldBy() resolves an old
         // handle to the workspace still holding it, the same shape as the

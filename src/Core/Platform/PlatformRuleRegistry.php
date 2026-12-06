@@ -29,7 +29,11 @@ final class PlatformRuleRegistry implements HostWiredService
     /** @var array<string, array{rule: PlatformRule, source: string}> */
     private array $rules = [];
 
-    public function __construct()
+    /**
+     * @param (\Closure(?int): list<PlatformPart>)|null $plugins what plugins add: those on in a workspace, or with null
+     *                                                            every running one's, so a value set earlier keeps its meaning
+     */
+    public function __construct(private readonly ?\Closure $plugins = null)
     {
         foreach (self::core() as $rule) {
             $this->rules[$rule->key] = ['rule' => $rule, 'source' => 'core'];
@@ -54,16 +58,34 @@ final class PlatformRuleRegistry implements HostWiredService
 
     public function get(string $key): ?PlatformRule
     {
-        return $this->rules[$key]['rule'] ?? null;
+        return $this->with(null)[$key]['rule'] ?? null;
     }
 
-    /** @return list<array{rule: PlatformRule, source: string, inUse: bool}> */
-    public function all(): array
+    /**
+     * The rules a platform's owner can set: plugins' while they are on there.
+     *
+     * @return list<array{rule: PlatformRule, source: string, inUse: bool}>
+     */
+    public function all(?int $ownerTenantId = null): array
     {
         return array_values(array_map(
             static fn (array $r): array => $r + ['inUse' => $r['source'] !== 'core' || !in_array($r['rule']->key, self::LATER, true)],
-            $this->rules
+            $this->with($ownerTenantId)
         ));
+    }
+
+    /** @return array<string, array{rule: PlatformRule, source: string}> */
+    private function with(?int $ownerTenantId): array
+    {
+        $rules = $this->rules;
+        foreach ($this->plugins === null ? [] : ($this->plugins)($ownerTenantId) as $part) {
+            foreach ($part->rules as $rule) {
+                // PlatformPart has checked that a key starts with its plugin's name.
+                $rules[$rule->key] ??= ['rule' => $rule, 'source' => $part->plugin];
+            }
+        }
+
+        return $rules;
     }
 
     /** @return list<PlatformRule> */

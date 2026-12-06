@@ -2094,6 +2094,13 @@ final class BookingService
         $booking = BookingRepository::toApi($row);
         $booking['service'] = $this->services->find($tenantId, (int) $row['service_id']);
         $booking['staff_name'] = $this->calendar->displayName((int) $row['profile_id']);
+        // WHIT-1536: the names the lists carry, so a booking answered after a
+        // desk step replaces the desk's copy without losing its service.
+        $names = $this->bookings->namesOf($tenantId, $id);
+        if ($names !== null) {
+            $booking['service_name'] = $names['service_name'];
+            $booking['room_name'] = $names['room_name'];
+        }
         // WHIT-1417 (AP.14): every reminder sent, with its channel and outcome.
         $booking['reminders'] = $this->bookings->reminderLog($tenantId, $id);
         // WHIT-1427 (AP.8): the customer's flag.
@@ -2122,6 +2129,7 @@ final class BookingService
                 $booking['service']['price_minor'] = $booking['price_minor'];
             }
             $booking['staff_name'] = BookingRepository::joinedStaff($booking['items']);
+            $booking['service_name'] = BookingRepository::joinedNames($booking['items']);
         }
 
         return $booking;

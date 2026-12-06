@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.194.0",
+    "sdk_version": "1.199.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -115,6 +115,25 @@
             "plan": "later"
         },
         {
+            "id": "loyalty",
+            "group": "people",
+            "name": "Loyalty",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Loyalty\\WalletPassIssuer: the contract for a customer's loyalty card in Apple Wallet or Google Wallet, with a fake and a contract test (Testing\\FakeWalletPassIssuer, Testing\\WalletPassIssuerContractTestCase)",
+                    "since": "1.199"
+                }
+            ],
+            "missing": [
+                "A way to offer an issuer to core, and core telling it what a customer has",
+                "A host service to read what a customer has and to add stamps or points",
+                "Events when something is earned or a reward is handed over"
+            ],
+            "security": "A customer's balance and code are theirs: a reader must be pinned to the current workspace, and a write must act as a person with loyalty:write.",
+            "plan": "later"
+        },
+        {
             "id": "crm",
             "group": "workflow",
             "name": "Sales pipeline (deals and pipelines)",
@@ -146,6 +165,36 @@
                 "$ctx->crm() binding writes to the plugin"
             ],
             "security": "Deals hold customers' personal data and the business's figures. Reads are trusted to the plugin; writes check the acting person's permissions and the workspace's own-deals-only switch like the routes do.",
+            "plan": "later"
+        },
+        {
+            "id": "platforms",
+            "group": "workflow",
+            "name": "Marketplaces (platforms and their vendors)",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Platform\\Platforms host service: the platform the workspace is on or owns, a rule as it is or was, a vendor's commission and what its plan limits (reads only), with Testing\\FakePlatforms for a plugin's tests",
+                    "since": "1.198"
+                },
+                {
+                    "what": "What a plugin adds to a platform: typed rules, sign-up questions, category fields, reports and screens (Contribute\\PlatformRulesInterface, PlatformSignupInterface, PlatformCategoryFieldsInterface, PlatformReportsInterface, PlatformScreensInterface)",
+                    "since": "1.198"
+                },
+                {
+                    "what": "Events platform.vendor.approving (veto), platform.vendor.applied, approved, refused, suspended and left, and platform.rule.changed, all in the owner's workspace",
+                    "since": "1.198"
+                },
+                {
+                    "what": "Tables a platform's owner reads across its vendors, in the isolation kit (Tenant\\TenantTableRegistry::withPlatformTable)",
+                    "since": "1.194"
+                }
+            ],
+            "missing": [
+                "Orders, the ledger and payouts of a platform (MK4, MK7)",
+                "Deciding about vendors from a plugin"
+            ],
+            "security": null,
             "plan": "later"
         },
         {
@@ -366,6 +415,37 @@
                 "A costing-method extension point (FIFO, standard cost): core keeps the moving average only"
             ],
             "security": "Reads are trusted to the plugin. Writes check the acting person's permissions like the routes do, and a plugin's moves are named by the host, never by the plugin.",
+            "plan": "later"
+        },
+        {
+            "id": "catalogue",
+            "group": "workflow",
+            "name": "Menu, opening hours and coupons",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Catalogue\\Listings host service: what is on sale, the price of one choice with its add-ons, adding and changing a listing as a person; Catalogue\\PriceCalculator; catalogue.listing.* events, one that may refuse; Testing\\FakeListings",
+                    "since": "1.196"
+                },
+                {
+                    "what": "Contribute\\ListingPricingInterface: a plugin's own way to price a listing, such as by the day",
+                    "since": "1.196"
+                },
+                {
+                    "what": "Hours\\OpeningHours host service and the Hours\\Schedule value: open now, closes at, opens next; Testing\\FakeOpeningHours",
+                    "since": "1.196"
+                },
+                {
+                    "what": "Promotions\\Promotions host service: what coupons and offers take off a basket, counting a use and freeing it; Contribute\\PromotionConditionsInterface for a plugin's own condition; Testing\\FakePromotions",
+                    "since": "1.197"
+                }
+            ],
+            "missing": [
+                "Carts and orders, and choosing a rental period on a public page (design section 45, MK4)",
+                "Writing photos, categories, add-on groups and opening hours from a plugin; use the API as the person",
+                "Making a coupon from a plugin; use the API as the person"
+            ],
+            "security": null,
             "plan": "later"
         },
         {
@@ -938,6 +1018,23 @@
             "missing": [
                 "Lifecycle events (trashed, restored, deleted)",
                 "Data types as document merge fields"
+            ],
+            "security": null,
+            "plan": "later"
+        },
+        {
+            "id": "states",
+            "group": "workflow",
+            "name": "State machines",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Contribute\\StateMachineExtensions: a plugin's own states and steps on a core record, as a detour on a step core has; States\\StateMachines host service: the machine, a record's state, steps and history, and taking a step as a person or a job; vetoes and events per step; Testing\\FakeStateMachines",
+                    "since": "1.195"
+                }
+            ],
+            "missing": [
+                "Only listings use it so far (subject listing, 1.196): orders, field jobs, posts and reviews come with their own milestones (design section 45)"
             ],
             "security": null,
             "plan": "later"
