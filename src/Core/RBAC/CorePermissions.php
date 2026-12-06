@@ -604,6 +604,15 @@ final class CorePermissions
     // other programs are told when something happens. Granted to the roles
     // holding settings:write (Owner, Admin).
     public const WEBHOOKS_MANAGE = 'webhooks:manage';
+    // Platforms (migration 407, WHIT-1519, design section 45 §4.4, MK.2-MK.6):
+    // the first four run the platform this workspace owns, the last speaks for
+    // this workspace on someone else's. Granted to the roles holding
+    // settings:write (Owner, Admin).
+    public const PLATFORM_READ = 'platform:read';
+    public const PLATFORM_VENDORS = 'platform:vendors';
+    public const PLATFORM_RULES = 'platform:rules';
+    public const PLATFORM_MONEY = 'platform:money';
+    public const PLATFORM_MEMBERSHIP = 'platform:membership';
     // A person claims back money they spent (migration 353, WHIT-1318 A3b).
     public const EXPENSES_SUBMIT = 'expenses:submit';
     // TASKS on Taskaat (A10, T.3). Tasks and boards live in the workspace's
@@ -798,6 +807,11 @@ final class CorePermissions
             self::API_KEYS_USE,
             self::API_KEYS_MANAGE,
             self::WEBHOOKS_MANAGE,
+            self::PLATFORM_READ,
+            self::PLATFORM_VENDORS,
+            self::PLATFORM_RULES,
+            self::PLATFORM_MONEY,
+            self::PLATFORM_MEMBERSHIP,
             self::EXPENSES_SUBMIT,
             self::FIELDS_MANAGE,
             self::TASKS_READ,

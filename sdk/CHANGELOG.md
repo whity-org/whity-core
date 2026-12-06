@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.198
+
+MARKETPLACES (design section 45 §4.4, §4.5): `Platform\Platforms`, a host service that says which platform the workspace the call runs in is on (`Platform\Membership`) or owns, reads a rule as it is or was, the commission of a vendor, and what a vendor's plan limits; refusals throw `Platform\PlatformRefused`. Five optional interfaces in `Contribute` for what a plugin adds to a platform while it is on in the owner's workspace: `PlatformRulesInterface`, `PlatformSignupInterface` (questions when a workspace applies) and `PlatformCategoryFieldsInterface` (both of `Platform\PlatformField`), `PlatformReportsInterface` (`Platform\PlatformReport`) and `PlatformScreensInterface`. New events `platform.vendor.applied`, `approved`, `refused`, `suspended` and `left` and `platform.rule.changed`, each with its `.async` twin, and the veto `platform.vendor.approving`; all of them run in the workspace that owns the platform, whoever acted. `Testing\FakePlatforms`: the service in memory, for plugins' tests. Core: the API of platforms and their vendors, sign-up with a form, and both sides in Waiting for you (migration 407, WHIT-1519).
+
+Purely additive: one new host service, five optional interfaces, new events and new classes.
+
 ## 1.197
 
 PROMOTIONS (design section 45 §6.2, §6.6): `Promotions\Promotions`, a host service from the container, says what a workspace's coupons and offers take off a basket, counts them as used when it is bought and frees them when it is cancelled, safely when many people use the last ones at once. `Promotions\PromotionRules` is the arithmetic, the same one core uses: at most one promotion takes money off and one pays for delivery, whichever takes most off. A code that doesn't count says why with a stable reason (`Promotions\PromotionRejected`). `Contribute\PromotionConditionsInterface` and `Promotions\PromotionCondition` add a condition of your own, such as only for members. `Testing\FakePromotions` for a plugin's tests (WHIT-1520).

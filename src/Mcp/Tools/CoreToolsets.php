@@ -124,6 +124,11 @@ final class CoreToolsets
             'titleAr'     => 'القائمة وأوقات العمل',
             'description' => 'What the workspace sells: prices, sections, add-ons, photos, coupons, and what is on sale or sold out; and when it is open.',
         ],
+        'core.marketplace' => [
+            'title' => 'Marketplace',
+            'titleAr' => 'المنصة',
+            'description' => 'The platform this workspace runs: vendors and their applications, rules, plans, categories and reports; and the platform it sells on.',
+        ],
         'core.convening' => [
             'title'       => 'Meetings',
             'titleAr'     => 'الاجتماعات',
@@ -210,6 +215,7 @@ final class CoreToolsets
         'sales'                    => 'core.sales',
         'crm'                      => 'core.crm',
         'catalogue'                => 'core.catalogue',
+        'marketplace'              => 'core.marketplace',
         'accounting'               => 'core.accounting',
         'payments'                 => 'core.accounting',
         'chat'                     => 'core.chat',

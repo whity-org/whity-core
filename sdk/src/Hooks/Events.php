@@ -711,6 +711,41 @@ final class Events
      */
     public const CATALOGUE_LISTING_PUBLISHED = 'catalogue.listing.published';
     public const CATALOGUE_LISTING_PUBLISHED_ASYNC = 'catalogue.listing.published.async';
+    // ---- platforms (SDK 1.198, WHIT-1519, design section 45 §4.4) ----
+    /**
+     * FILTER hook, before a vendor is approved (SDK 1.198). Every `platform.*`
+     * event runs in the workspace that OWNS the platform, whoever acted, so a
+     * plugin hears it while it is on there. Payload: `tenant_id` (the owner's),
+     * `platform_id`, `vendor_id`, `way` (`applied`: a person approves it;
+     * `open`: it joins an open platform; `invited`: it accepts an invitation, so
+     * it was asked nothing), `answers` (to plugins' questions, by
+     * `<plugin>.<key>`), `form_submission_id` and `acting_profile_id`. Return the
+     * payload unchanged; refuse with {@see HookVetoException} and your reason is
+     * shown. A workspace refused on an open platform waits for a person instead.
+     */
+    public const PLATFORM_VENDOR_APPROVING = 'platform.vendor.approving';
+    /**
+     * A workspace applied. This and every `platform.vendor.*` notification below
+     * carry `tenant_id` (the owner's), `platform_id`, `vendor_id` and
+     * `acting_profile_id`.
+     */
+    public const PLATFORM_VENDOR_APPLIED = 'platform.vendor.applied';
+    public const PLATFORM_VENDOR_APPLIED_ASYNC = 'platform.vendor.applied.async';
+    /** A vendor may sell: approved, let in, an invitation accepted, or a suspension ended. Also carries `way`: `applied`, `open`, `invited` or `resumed`. */
+    public const PLATFORM_VENDOR_APPROVED = 'platform.vendor.approved';
+    public const PLATFORM_VENDOR_APPROVED_ASYNC = 'platform.vendor.approved.async';
+    /** An application was refused. Also carries `reason`. */
+    public const PLATFORM_VENDOR_REFUSED = 'platform.vendor.refused';
+    public const PLATFORM_VENDOR_REFUSED_ASYNC = 'platform.vendor.refused.async';
+    /** A vendor can't sell for now. Also carries `reason`. */
+    public const PLATFORM_VENDOR_SUSPENDED = 'platform.vendor.suspended';
+    public const PLATFORM_VENDOR_SUSPENDED_ASYNC = 'platform.vendor.suspended.async';
+    /** A vendor left, or the owner ended its membership (`removed`, with a `reason`). Also carries `was`, its status before. */
+    public const PLATFORM_VENDOR_LEFT = 'platform.vendor.left';
+    public const PLATFORM_VENDOR_LEFT_ASYNC = 'platform.vendor.left.async';
+    /** A platform rule was set. Payload: `tenant_id`, `platform_id`, `key`, `value`, `from` (the moment it counts from) and `acting_profile_id`. */
+    public const PLATFORM_RULE_CHANGED = 'platform.rule.changed';
+    public const PLATFORM_RULE_CHANGED_ASYNC = 'platform.rule.changed.async';
 
     // ---- time log (SDK 1.185, WHIT-1466, design section 44 §6) ----
     /**

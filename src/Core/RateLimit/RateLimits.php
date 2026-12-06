@@ -133,6 +133,30 @@ final class RateLimits
         return RateLimitRule::keyed('team_invitations.workspace', 100, self::HOUR);
     }
 
+    /** Workspaces a platform invites to sell on it (WHIT-1519). */
+    public static function platformInvitationsPerWorkspace(): RateLimitRule
+    {
+        return RateLimitRule::keyed('platform.invitations', 50, self::DAY);
+    }
+
+    /** Applying to a platform, per person (WHIT-1519). */
+    public static function platformApplyPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('platform.apply', 20, self::HOUR);
+    }
+
+    /** Files sent with an application to a platform, per person (WHIT-1519). */
+    public static function platformUploadPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('platform.upload', 20, self::HOUR);
+    }
+
+    /** Opening a platform's public page, per address (WHIT-1519). */
+    public static function publicPlatformPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_platform.page', 240, self::HOUR);
+    }
+
     /** Signed-in form uploads, per person (per workspace for a service principal). */
     public static function formUploadsPerPerson(): RateLimitRule
     {

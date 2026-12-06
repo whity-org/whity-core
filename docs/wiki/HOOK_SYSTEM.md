@@ -456,6 +456,24 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `catalogue.listing.published` | `CATALOGUE_LISTING_PUBLISHED` | observe | 1.196 | `tenant_id`, `id`, `item_id`, `platform_id`, `acting_profile_id`, `agent_id` | Something went on sale that wasn't on the menu; coming back from sold out isn't this. |
 | `catalogue.listing.published.async` | `CATALOGUE_LISTING_PUBLISHED_ASYNC` | queued | 1.196 |  |  |
 
+### Platforms
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `platform.vendor.approving` | `PLATFORM_VENDOR_APPROVING` | veto | 1.198 | `tenant_id`, `platform_id`, `vendor_id`, `acting_profile_id`, `way`, `answers`, `form_submission_id` | Before a vendor is approved, joins an open platform or accepts an invitation; refuse with HookVetoException and your reason is shown (SDK 1.198). Every platform event runs in the workspace that owns the platform. |
+| `platform.vendor.applied` | `PLATFORM_VENDOR_APPLIED` | observe | 1.198 | `tenant_id`, `platform_id`, `vendor_id`, `acting_profile_id` | A workspace applied to the platform (SDK 1.198). |
+| `platform.vendor.applied.async` | `PLATFORM_VENDOR_APPLIED_ASYNC` | queued | 1.198 |  |  |
+| `platform.vendor.approved` | `PLATFORM_VENDOR_APPROVED` | observe | 1.198 | `tenant_id`, `platform_id`, `vendor_id`, `acting_profile_id`, `way` | A vendor may sell: approved, let in, an invitation accepted, or a suspension ended. |
+| `platform.vendor.approved.async` | `PLATFORM_VENDOR_APPROVED_ASYNC` | queued | 1.198 |  |  |
+| `platform.vendor.refused` | `PLATFORM_VENDOR_REFUSED` | observe | 1.198 | `tenant_id`, `platform_id`, `vendor_id`, `acting_profile_id`, `reason` | An application was refused. |
+| `platform.vendor.refused.async` | `PLATFORM_VENDOR_REFUSED_ASYNC` | queued | 1.198 |  |  |
+| `platform.vendor.suspended` | `PLATFORM_VENDOR_SUSPENDED` | observe | 1.198 | `tenant_id`, `platform_id`, `vendor_id`, `acting_profile_id`, `reason` | A vendor can not sell for now. |
+| `platform.vendor.suspended.async` | `PLATFORM_VENDOR_SUSPENDED_ASYNC` | queued | 1.198 |  |  |
+| `platform.vendor.left` | `PLATFORM_VENDOR_LEFT` | observe | 1.198 | `tenant_id`, `platform_id`, `vendor_id`, `acting_profile_id`, `was`, `removed`, `reason` | A vendor left, or the owner ended its membership. |
+| `platform.vendor.left.async` | `PLATFORM_VENDOR_LEFT_ASYNC` | queued | 1.198 |  |  |
+| `platform.rule.changed` | `PLATFORM_RULE_CHANGED` | observe | 1.198 | `tenant_id`, `platform_id`, `key`, `value`, `from`, `acting_profile_id` | A platform rule was set, from a moment on. |
+| `platform.rule.changed.async` | `PLATFORM_RULE_CHANGED_ASYNC` | queued | 1.198 |  |  |
+
 ### Time log
 
 | Event | Constant | Kind | Since | Payload | Notes |
