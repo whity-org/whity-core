@@ -875,6 +875,19 @@ final class CustomerAreaApiHandler
         $p->execute([':id' => $profileId]);
         $name = trim((string) ($p->fetchColumn() ?: ''));
         $email = is_string($claims['email'] ?? null) ? strtolower(trim($claims['email'])) : '';
+        // WHIT-1534: an account made from an invitation is named after its
+        // email address ("sara.haddad"). The workspace knows the person by the
+        // name on their contact here, so that is the name the area uses then.
+        if (self::madeFromEmail($name, $email)) {
+            $contact = $this->db->prepare(
+                "SELECT name FROM contacts WHERE tenant_id = :tid AND profile_id = :pid AND archived_at IS NULL AND name <> '' ORDER BY id LIMIT 1"
+            );
+            $contact->execute([':tid' => $tenantId, ':pid' => $profileId]);
+            $known = trim((string) ($contact->fetchColumn() ?: ''));
+            if ($known !== '') {
+                $name = $known;
+            }
+        }
 
         return [
             'profile_id' => $profileId,
@@ -886,6 +899,18 @@ final class CustomerAreaApiHandler
     }
 
     // ---- Helpers ----
+
+    /** Whether a profile's name is empty or only its email address, or the part before the @. */
+    private static function madeFromEmail(string $name, string $email): bool
+    {
+        $name = mb_strtolower(trim($name));
+        if ($name === '' || str_contains($name, '@')) {
+            return true;
+        }
+        $at = strpos($email, '@');
+
+        return $at !== false && $name === substr($email, 0, $at);
+    }
 
     /**
      * The tabs to show between Home and Account, with counts (CA.13).

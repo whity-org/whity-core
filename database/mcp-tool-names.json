@@ -3751,5 +3751,10 @@
   "get_api_platform_membership": {
     "en": "Get the platform this workspace sells on",
     "ar": "عرض المنصة التي تبيع عليها مساحة العمل هذه"
+
+  },
+  "post_api_users_id_make_staff": {
+    "en": "Make a customer staff, with a role",
+    "ar": "نقل عميل إلى الفريق بدور محدد"
   }
 }

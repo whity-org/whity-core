@@ -42,9 +42,12 @@ final class ProfileProvisioner
      *
      * @param string $email        The address, already validated by the caller.
      * @param string $passwordHash A hash for the profile, when one is created.
+     * @param string|null $displayName the new profile's name (WHIT-1534: an invited
+     *        contact's name); the part of the address before the @ when null or empty.
+     *        An existing profile keeps its own name.
      * @return int The profile id, existing or new.
      */
-    public function findOrCreate(string $email, string $passwordHash): int
+    public function findOrCreate(string $email, string $passwordHash, ?string $displayName = null): int
     {
         $profileId = $this->verifiedOwner($email);
         if ($profileId !== null) {
@@ -62,7 +65,8 @@ final class ProfileProvisioner
                   two_factor_backup_codes_version, token_epoch, created_at, updated_at)
              VALUES (?, ?, false, 0, 0, NOW(), NOW())'
         );
-        $profile->execute([self::localPart($email), $passwordHash]);
+        $name = trim((string) $displayName);
+        $profile->execute([$name !== '' ? mb_substr($name, 0, 255) : self::localPart($email), $passwordHash]);
         $newId = (int) $this->db->lastInsertId();
 
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)

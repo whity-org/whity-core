@@ -188,6 +188,7 @@ final class AuditSentences
      *   audit.sentence.user_created = {actor} added {target}
      *   audit.sentence.user_deleted = {actor} removed {target}
      *   audit.sentence.user_group_deleted = {actor} deleted a group
+     *   audit.sentence.user_made_staff = {actor} made {target} staff
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
      *   audit.sentence.user_membership_removed = {actor} removed {target} from the workspace
      *   audit.sentence.user_updated = {actor} changed {target}
@@ -370,6 +371,7 @@ final class AuditSentences
         'tenant.updated' => '{actor} changed workspace {target}',
         'user.created' => '{actor} added {target}',
         'user.deleted' => '{actor} removed {target}',
+        'user.made_staff' => '{actor} made {target} staff',
         'user.membership.added' => '{actor} added {target} to the workspace',
         'user.membership.removed' => '{actor} removed {target} from the workspace',
         'user.updated' => '{actor} changed {target}',
