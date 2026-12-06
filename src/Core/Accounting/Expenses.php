@@ -45,7 +45,7 @@ final class Expenses
      * the bill route when the workspace has one.
      *
      * @param array<string, mixed> $data `date`, `lines` (each `description`, `amount` as paid, tax included, or
-     *     `amount_minor`, `tax_category` or `tax_code`, `account_id` or `account_code`), `notes`, `receipt_stored_file_id`
+     *     `amount_minor`, `tax_category` or `tax_code` (neither: no tax, WHIT-1537), `account_id` or `account_code`), `notes`, `receipt_stored_file_id`
      * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string} $meta
      * @return array<string, mixed> the claim, as an invoice of kind `purchase`
      */
@@ -235,6 +235,7 @@ final class Expenses
         }
         $currency = $this->workspace->books($tenantId)['base_currency'];
         $out = [];
+        $noTax = null;
         foreach ($raw as $i => $line) {
             $field = 'lines[' . $i . ']';
             if (!is_array($line)) {
@@ -255,12 +256,18 @@ final class Expenses
             if (!is_int($amount) || $amount <= 0) {
                 throw AccountingRejectedException::field($field . '.amount', $field . '.amount must be more than 0');
             }
+            // WHIT-1537: a receipt that names no tax has none, as on the
+            // screen; nothing splits a silent 16% out of what was paid.
+            $taxCode = $line['tax_code'] ?? null;
+            if ($taxCode === null && ($line['tax_category'] ?? null) === null) {
+                $taxCode = $noTax ??= $this->noTaxCode($tenantId, $field);
+            }
             $out[] = array_filter([
                 'description' => $line['description'] ?? null,
                 'quantity' => '1',
                 'unit_price_minor' => $amount,
                 'tax_category' => $line['tax_category'] ?? null,
-                'tax_code' => $line['tax_code'] ?? null,
+                'tax_code' => $taxCode,
                 'account_id' => $line['account_id'] ?? null,
                 'account_code' => $line['account_code'] ?? null,
                 'ou_id' => $line['ou_id'] ?? null,
@@ -268,6 +275,26 @@ final class Expenses
         }
 
         return $out;
+    }
+
+    /**
+     * The purchase code meaning "no tax on this receipt", as the screen picks
+     * it: out of scope, then exempt, then zero-rated (WHIT-1537).
+     */
+    private function noTaxCode(int $tenantId, string $field): int
+    {
+        $row = $this->db->one(
+            "SELECT id FROM acc_tax_codes
+              WHERE tenant_id = :tenant_id AND direction = 'input' AND rate_bp = 0 AND archived_at IS NULL
+              ORDER BY CASE treatment WHEN 'out_of_scope' THEN 0 WHEN 'exempt' THEN 1 WHEN 'zero' THEN 2 ELSE 3 END, id
+              LIMIT 1",
+            [':tenant_id' => $tenantId]
+        );
+        if ($row === null) {
+            throw AccountingRejectedException::field($field . '.tax_code', 'This workspace has no tax code for a receipt with no tax. Name the tax_code the receipt shows.');
+        }
+
+        return (int) $row['id'];
     }
 
     /** The person's own contact, made a supplier, created the first time they claim. */

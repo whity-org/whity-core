@@ -4144,7 +4144,7 @@
                 "tags": [
                     "accounting"
                 ],
-                "description": "Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made.",
+                "description": "Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made. A line that names no tax_code or tax_category has no tax.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -8217,7 +8217,7 @@
                 "tags": [
                     "accounting"
                 ],
-                "description": "A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included.",
+                "description": "A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included. A line that names no tax_code or tax_category has no tax.",
                 "requestBody": {
                     "required": true,
                     "content": {
