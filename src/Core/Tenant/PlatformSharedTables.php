@@ -52,6 +52,8 @@ final class PlatformSharedTables
     private const NOT_READABLE = [
         // A workspace's customers' payments (WHIT-1518): money stays the vendor's.
         'pay_intents' => 'the platform a payment was taken on',
+        'state_changes' => 'the platform a record was on when it changed state',
+        'cat_listings' => 'the platform a listing is sold on',
     ];
 
     /** @return array<string, string> table => what its `platform_id` is for */
