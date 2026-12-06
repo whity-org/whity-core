@@ -178,6 +178,8 @@ final class SettingsRegistryTest extends TestCase
              'sales.quote_valid_days', 'sales.quote_route_template_id',
              // WHIT-1323: the trading emails' switches.
              'sales.email_quote', 'sales.email_invoice', 'sales.email_receipt', 'sales.email_reminder',
+             // WHIT-1520: the menu page.
+             'catalogue.menu_page_enabled',
              // WHIT-1451: the sales pipeline.
              'crm.own_deals_only',
             'crm.won_route_template_id',
@@ -561,7 +563,8 @@ final class SettingsRegistryTest extends TestCase
         // 189 since WHIT-1496: chat.channels_admins_only.
         // 190 since WHIT-1502: chat.link_previews.
         // 192: branding.credit_label and branding.credit_url.
-        self::assertCount(192, $describe);
+        // 193 since WHIT-1520: catalogue.menu_page_enabled.
+        self::assertCount(193, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

@@ -183,6 +183,30 @@ final class StateMachines
         ));
     }
 
+    /**
+     * The names of the people in a history, by profile id.
+     *
+     * @param list<StateChange> $changes
+     * @return array<int, string>
+     */
+    public function peopleIn(int $tenantId, array $changes): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn (StateChange $c): int => $c->profileId ?? 0, $changes))));
+        if ($ids === []) {
+            return [];
+        }
+        $names = [];
+        foreach ($this->db->all(
+            'SELECT p.id, p.display_name FROM profiles p
+              WHERE p.id IN (' . implode(',', $ids) . ') AND EXISTS (SELECT 1 FROM state_changes s WHERE s.tenant_id = :tenant_id AND s.profile_id = p.id)',
+            [':tenant_id' => $tenantId]
+        ) as $row) {
+            $names[(int) $row['id']] = (string) $row['display_name'];
+        }
+
+        return $names;
+    }
+
     private function subject(string $subject): StateSubject
     {
         return $this->subjects[$subject] ?? throw new StateRejected("There are no states for {$subject}.", 404, StateRejected::UNKNOWN_SUBJECT);

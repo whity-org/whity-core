@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.195.0",
+    "sdk_version": "1.196.0",
     "core_version": "0.2.32",
     "updated": "2026-11-25",
     "ratings": {
@@ -366,6 +366,32 @@
                 "A costing-method extension point (FIFO, standard cost): core keeps the moving average only"
             ],
             "security": "Reads are trusted to the plugin. Writes check the acting person's permissions like the routes do, and a plugin's moves are named by the host, never by the plugin.",
+            "plan": "later"
+        },
+        {
+            "id": "catalogue",
+            "group": "workflow",
+            "name": "Menu and opening hours",
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Catalogue\\Listings host service: what is on sale, the price of one choice with its add-ons, adding and changing a listing as a person; Catalogue\\PriceCalculator; catalogue.listing.* events, one that may refuse; Testing\\FakeListings",
+                    "since": "1.196"
+                },
+                {
+                    "what": "Contribute\\ListingPricingInterface: a plugin's own way to price a listing, such as by the day",
+                    "since": "1.196"
+                },
+                {
+                    "what": "Hours\\OpeningHours host service and the Hours\\Schedule value: open now, closes at, opens next; Testing\\FakeOpeningHours",
+                    "since": "1.196"
+                }
+            ],
+            "missing": [
+                "Carts and orders, and choosing a rental period on a public page (design section 45, MK4)",
+                "Writing photos, categories, add-on groups and opening hours from a plugin; use the API as the person"
+            ],
+            "security": null,
             "plan": "later"
         },
         {
@@ -954,7 +980,7 @@
                 }
             ],
             "missing": [
-                "Core records that use it yet: orders, field jobs, posts and reviews come with their own milestones (design section 45)"
+                "Only listings use it so far (subject listing, 1.196): orders, field jobs, posts and reviews come with their own milestones (design section 45)"
             ],
             "security": null,
             "plan": "later"

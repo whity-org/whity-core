@@ -1253,6 +1253,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      */
     private array $stateExtensions = [];
 
+    /**
+     * Pricing rules each plugin adds to what workspaces sell (SDK 1.196,
+     * WHIT-1520), checked, by plugin key.
+     *
+     * @var array<string, list<\Whity\Sdk\Catalogue\ListingPricing>>
+     */
+    private array $listingPricing = [];
+
     /** @var (\Closure(string): ?\Whity\Sdk\States\Machine)|null core's machine for a subject */
     private ?\Closure $coreMachine = null;
 
@@ -1486,6 +1494,68 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return $out;
+    }
+
+    /**
+     * The pricing rules of the plugins that are on in a workspace (SDK 1.196,
+     * WHIT-1520), in load order.
+     *
+     * @return list<\Whity\Sdk\Catalogue\ListingPricing>
+     */
+    public function getListingPricing(int $tenantId): array
+    {
+        $out = [];
+        foreach ($this->listingPricing as $pluginKey => $rules) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && !$this->isOffForWorkspace($pluginKey, $tenantId)) {
+                $out = [...$out, ...$rules];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * A plugin's pricing rules (SDK 1.196). One with a mistake is dropped
+     * alone, with a logged reason.
+     *
+     * @return list<\Whity\Sdk\Catalogue\ListingPricing>
+     */
+    private function collectListingPricing(PluginInterface $plugin, string $pluginKey): array
+    {
+        $slug = \Whity\Sdk\PluginNamespace::slug($plugin->getName());
+        if (!$plugin instanceof \Whity\Sdk\Contribute\ListingPricingInterface || $slug === null) {
+            return [];
+        }
+        $out = [];
+        try {
+            // Read untyped: a plugin's array is runtime data whatever its declared shape.
+            /** @var array<mixed> $declared */
+            $declared = $plugin->getListingPricing();
+            foreach ($declared as $i => $rule) {
+                $key = $rule instanceof \Whity\Sdk\Catalogue\ListingPricing ? $rule->key() : '';
+                /** @var array<mixed> $label */
+                $label = $rule instanceof \Whity\Sdk\Catalogue\ListingPricing ? $rule->label() : [];
+                if (!$rule instanceof \Whity\Sdk\Catalogue\ListingPricing || preg_match('/^' . preg_quote($slug, '/') . '\.[a-z0-9_]{1,30}$/D', $key) !== 1
+                    || isset($out[$key]) || !self::isBilingual($label)) {
+                    $this->logWarning("[Plugin:{$pluginKey}] getListingPricing(): rule {$i} dropped: its key is {$slug}.<name>, used once, and its label is in English and Arabic");
+                    continue;
+                }
+                $out[$key] = $rule;
+            }
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getListingPricing');
+
+            return [];
+        }
+
+        return array_values($out);
+    }
+
+    /** @param array<mixed> $label */
+    private static function isBilingual(array $label): bool
+    {
+        return is_string($label['en'] ?? null) && trim($label['en']) !== '' && is_string($label['ar'] ?? null) && trim($label['ar']) !== '';
     }
 
     /**
@@ -5694,6 +5764,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($stateExtension !== null) {
             $this->stateExtensions[$pluginKey] = $stateExtension;
         }
+
+        // 4c'''. Ways to price what workspaces sell (SDK 1.196, WHIT-1520).
+        $this->listingPricing[$pluginKey] = $this->collectListingPricing($plugin, $pluginKey);
 
         // 4d. Workspace templates (SDK 1.116, WHIT-1194): data only, each
         //     checked alone.
