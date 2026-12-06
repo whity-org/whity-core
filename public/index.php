@@ -3189,6 +3189,8 @@ $router->register('POST', '/api/workspace/templates/{key:[a-z][a-z0-9-]*}/setup/
 $router->register('POST', '/api/workspace/templates/{key:[a-z][a-z0-9-]*}/setup/{kind:business|hours|services|team|booking}', [$workspaceTemplatesHandler, 'setupSave'], null, null, \Whity\Core\RBAC\CorePermissions::SETTINGS_WRITE);
 // EM.1: workspace emails carry the workspace's brand, and white-label by plan.
 $brandedEmailSender->useBranding(new \Whity\Core\Branding\BrandingService($settingsService, entitlements: $entitlementService));
+// WHIT-1536: emails of a workspace with no site name of its own carry its name, not "Whity".
+$brandedEmailSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()));
 $tenantEntitlementsHandler = new \Whity\Api\TenantEntitlementsApiHandler(
     $db->getPdo(),
     $entitlementService,
@@ -4133,6 +4135,9 @@ $sourceDocumentPrinter = new \Whity\Core\Document\Print\SourceDocumentPrinter(
     new \Whity\Core\Document\Print\PrintLabels($serverLabels),
     $letterheadLogo,
     $documentThemeRepository,
+    // WHIT-1536: issued papers (proposals, quotes, invoices) print the
+    // workspace's own name when it set no company or site name, never "Whity".
+    new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()),
 );
 $documentIssuing = new \Whity\Core\Document\Issuing\DocumentIssuing(
     $sourceDocumentPrinter,

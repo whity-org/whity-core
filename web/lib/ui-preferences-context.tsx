@@ -36,7 +36,7 @@ import { DateDisplayProvider } from '@whity/features/datetime';
 
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
-import type { UiPreferences } from '@/lib/ui-preferences';
+import { readUiPreferences, type UiPreferences } from '@/lib/ui-preferences-shape';
 
 export function UiPreferencesProvider({
   initial,
@@ -81,15 +81,8 @@ export function UiPreferencesProvider({
         const { data: body, response } = await api.GET('/api/v1/ui/preferences');
         if (!response.ok) return;
 
-        const hideDates =
-          typeof body === 'object' &&
-          body !== null &&
-          'data' in body &&
-          typeof (body as { data: unknown }).data === 'object' &&
-          (body as { data: { hideDates?: unknown } }).data !== null &&
-          (body as { data: { hideDates?: unknown } }).data.hideDates === true;
-
-        if (!cancelled) setPreferences({ hideDates });
+        const next = readUiPreferences(body);
+        if (!cancelled) setPreferences(next);
       } catch {
         // Keep whatever we have. The server already gave us this tenant's
         // answer at render time, and a transient network failure is not a
@@ -104,5 +97,9 @@ export function UiPreferencesProvider({
     };
   }, [userId, tenantId]);
 
-  return <DateDisplayProvider hidden={preferences.hideDates}>{children}</DateDisplayProvider>;
+  return (
+    <DateDisplayProvider hidden={preferences.hideDates} timeZone={preferences.timeZone}>
+      {children}
+    </DateDisplayProvider>
+  );
 }

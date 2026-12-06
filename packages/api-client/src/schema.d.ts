@@ -134424,6 +134424,8 @@ export interface operations {
                         data?: {
                             /** @description When true, no date or time is rendered on any screen (`ui.hide_dates`). It does NOT govern the public document-verification page, which has its own disclosure control, `documents.qr_public_detail`. */
                             hideDates: boolean;
+                            /** @description The IANA time zone of the workspace (`timezone`), which every time on a screen is shown in; null when unknown. */
+                            timeZone?: string | null;
                         };
                     };
                 };
