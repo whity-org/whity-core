@@ -11601,6 +11601,7 @@ final class CoreApiSchemas
                 'embed_script' => self::str(true) + ['description' => 'The script tag to paste into the website.'],
                 'deposits_connected' => self::bool() + ['description' => 'A payment provider takes deposits; without one, a booking with a deposit is a request.'],
                 'refunds_connected' => self::bool() + ['description' => 'The provider can also refund a deposit from Whity.'],
+                'bot_check_ready' => self::bool() + ['description' => 'False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only.'],
             ], ['time_zone', 'booking_page_enabled', 'min_notice_minutes', 'max_advance_days', 'slot_step_minutes', 'reminder_hours_before', 'payment_hold_minutes', 'week_start', 'weekend_days', 'currency']),
             'CalendarSettingsRequest' => self::object([
                 'booking_page_enabled' => self::bool() + ['description' => 'Turn the public booking page on or off.'],

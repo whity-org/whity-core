@@ -22088,6 +22088,8 @@ export interface components {
             deposits_connected?: boolean;
             /** @description The provider can also refund a deposit from Whity. */
             refunds_connected?: boolean;
+            /** @description False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only. */
+            bot_check_ready?: boolean;
         };
         CalendarSettingsRequest: {
             /** @description Turn the public booking page on or off. */
