@@ -49,10 +49,10 @@ const preview: Preview = {
       matchers: { color: /(background|color)$/i, date: /Date$/i },
     },
   },
+  initialGlobals: { theme: "light", direction: "ltr" },
   globalTypes: {
     theme: {
       description: "Light / dark token set",
-      defaultValue: "light",
       toolbar: {
         title: "Theme",
         icon: "contrast",
@@ -69,7 +69,6 @@ const preview: Preview = {
     // per-component RTL story.
     direction: {
       description: "Text/layout direction",
-      defaultValue: "ltr",
       toolbar: {
         title: "Direction",
         icon: "transfer",
