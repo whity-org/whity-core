@@ -31,7 +31,7 @@ serde_json = "1"
 # Local persistence for the DemoCatalog pilot feature — "bundled" links a
 # vendored SQLite (no system libsqlite3-dev needed), matching the "just
 # works out of the box" bar this boilerplate is for.
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 
 # Stable client-side identity for offline-first sync (WC-desktop-sync): each row
 # gets a UUID at creation so an offline-created record has a durable id that can
@@ -98,7 +98,7 @@ keyring = { version = "3", features = ["windows-native"] }
 # RunEvent::ExitRequested cannot catch. Standard pattern (Chrome, VS Code,
 # Docker Desktop use it for helper processes).
 win32job = "2"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
