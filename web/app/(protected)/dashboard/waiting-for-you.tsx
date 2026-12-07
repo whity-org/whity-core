@@ -24,6 +24,7 @@ import { useToast } from '@/lib/toast-context';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
 import { proposalsInboxHref } from '@/lib/proposals/api';
+import { platformInboxHref } from '@/lib/platform/api';
 import { useInboxItemText } from '@/lib/inbox-item-text';
 import { routingHref, routingMeta, type InboxItem } from '@/components/documents/routing-wire';
 
@@ -107,7 +108,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
                 ? `/contacts/${encodeURIComponent(row.item.resource_id)}`
                 : row.item.meta?.text === 'stock_no_cost'
                   ? '/money/settings'
-                  : (proposalsInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
+                  : (proposalsInboxHref(row.item) ?? platformInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
       }];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -599,6 +599,16 @@ final class InvitationService
         return $items;
     }
 
+    /** WHIT-1534: the name on the invited contact in this workspace, or null. */
+    private function contactName(int $tenantId, int $contactId): ?string
+    {
+        $stmt = $this->db->prepare('SELECT name FROM contacts WHERE tenant_id = ? AND id = ?');
+        $stmt->execute([$tenantId, $contactId]);
+        $name = trim((string) ($stmt->fetchColumn() ?: ''));
+
+        return $name === '' ? null : $name;
+    }
+
     /**
      * What the invitee is shown before they accept, without consuming anything.
      *
@@ -680,7 +690,9 @@ final class InvitationService
 
             if ($profileId === null) {
                 try {
-                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash);
+                    // WHIT-1534: an invited contact's new account carries the
+                    // contact's name, not the part of their address before the @.
+                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $byStaff ? $this->contactName($tenantId, (int) $contactId) : null);
                 } catch (UnconfirmedEmailClaimException) {
                     // #2245: the address is another account's unconfirmed sign-in
                     // address. Nothing was written; the invitation stays as it is.

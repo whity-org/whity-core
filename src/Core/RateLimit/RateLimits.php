@@ -133,6 +133,36 @@ final class RateLimits
         return RateLimitRule::keyed('team_invitations.workspace', 100, self::HOUR);
     }
 
+    /** Workspaces a platform invites to sell on it (WHIT-1519). */
+    public static function platformInvitationsPerWorkspace(): RateLimitRule
+    {
+        return RateLimitRule::keyed('platform.invitations', 50, self::DAY);
+    }
+
+    /** Applying to a platform, per person (WHIT-1519). */
+    public static function platformApplyPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('platform.apply', 20, self::HOUR);
+    }
+
+    /** Files sent with an application to a platform, per person (WHIT-1519). */
+    public static function platformUploadPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('platform.upload', 20, self::HOUR);
+    }
+
+    /** Paying for a plan on a platform and asking the provider about it, per person (WHIT-1519). */
+    public static function platformPaymentPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('platform.payment', 30, self::HOUR);
+    }
+
+    /** Opening a platform's public page, per address (WHIT-1519). */
+    public static function publicPlatformPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_platform.page', 240, self::HOUR);
+    }
+
     /** Signed-in form uploads, per person (per workspace for a service principal). */
     public static function formUploadsPerPerson(): RateLimitRule
     {
@@ -143,6 +173,12 @@ final class RateLimits
     public static function inboundMessagesPerAddress(): RateLimitRule
     {
         return RateLimitRule::keyed('inbound_messages.address', 120, self::MINUTE);
+    }
+
+    /** Phones fetching loyalty cards, per address. A shop's Wi-Fi or a mobile network is one address for many of them. */
+    public static function walletCardsPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('wallet_cards.address', 600, self::MINUTE);
     }
 
     /** Opening a public booking page, per address. */
@@ -179,6 +215,18 @@ final class RateLimits
     public static function publicQuoteAnswerPerAddress(): RateLimitRule
     {
         return RateLimitRule::keyed('public_quote.answer', 20, self::HOUR);
+    }
+
+    /** Opening a workspace's menu page, per address (WHIT-1520). */
+    public static function publicMenuPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_menu.page', 240, self::HOUR);
+    }
+
+    /** The photos on it, per address: a long menu has many, and a café's guests share one address. */
+    public static function publicMenuPhotosPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_menu.photo', 6000, self::HOUR);
     }
 
     /** Making a public booking, per address. */

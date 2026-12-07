@@ -21,7 +21,7 @@
  */
 
 import React from 'react';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
 import type { Block } from '@/lib/plugin-features';
@@ -318,6 +318,27 @@ describe('BlockRenderer', () => {
     );
     const link = screen.getByRole('link', { name: 'Go' });
     expect(link).toHaveAttribute('href', '/admin/x/dash');
+  });
+
+  it('leaves a button to an API file to the browser', () => {
+    render(
+      <BlockRenderer
+        blocks={[
+          { type: 'button', label: 'Download', href: '/api/v1/cards/request' },
+        ]}
+      />
+    );
+    const link = screen.getByRole('link', { name: 'Download' });
+    expect(link).toHaveAttribute('href', '/api/v1/cards/request');
+    const handled = jest.fn();
+    const seen = (event: MouseEvent) => {
+      handled(event.defaultPrevented);
+      event.preventDefault();
+    };
+    document.addEventListener('click', seen);
+    fireEvent.click(link);
+    document.removeEventListener('click', seen);
+    expect(handled).toHaveBeenCalledWith(false);
   });
 
   // ----- Defensive / security -----

@@ -113,14 +113,10 @@ final class PromotionService
             return PromotionEligibility::no(PromotionEligibility::INACTIVE);
         }
 
-        $now = ($this->clock)();
-
-        if ($promotion['starts_at'] !== null && $now < strtotime((string) $promotion['starts_at'])) {
-            return PromotionEligibility::no(PromotionEligibility::NOT_STARTED);
-        }
         // Exclusive: a promotion ending at midnight is not usable at midnight.
-        if ($promotion['ends_at'] !== null && $now >= strtotime((string) $promotion['ends_at'])) {
-            return PromotionEligibility::no(PromotionEligibility::EXPIRED);
+        $outside = PromotionRepository::outsideWindow($promotion, ($this->clock)());
+        if ($outside !== null) {
+            return PromotionEligibility::no($outside);
         }
 
         // Structural mismatches BEFORE availability — see the note above.
@@ -144,18 +140,8 @@ final class PromotionService
             }
         }
 
-        $id = (int) $promotion['id'];
+        $over = $this->repo->overLimit($promotion, $tenantId);
 
-        if ($promotion['max_redemptions'] !== null
-            && $this->repo->redemptionCount($id) >= (int) $promotion['max_redemptions']
-        ) {
-            return PromotionEligibility::no(PromotionEligibility::FULLY_REDEEMED);
-        }
-
-        if ($this->repo->redemptionCountForTenant($id, $tenantId) >= (int) $promotion['max_redemptions_per_tenant']) {
-            return PromotionEligibility::no(PromotionEligibility::ALREADY_REDEEMED);
-        }
-
-        return PromotionEligibility::yes($promotion);
+        return $over === null ? PromotionEligibility::yes($promotion) : PromotionEligibility::no($over);
     }
 }

@@ -24,6 +24,10 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
       const part = (key: string): string => (typeof meta[key] === 'string' || typeof meta[key] === 'number' ? String(meta[key]) : '');
       // Amounts and numbers stay left to right inside an Arabic sentence.
       const ltr = (key: string): string => `⁦${part(key)}⁩`;
+      const named = (): string => {
+        const names = (meta.names ?? {}) as Record<string, unknown>;
+        return typeof names[language] === 'string' && names[language] !== '' ? (names[language] as string) : part('name');
+      };
 
       switch (meta.text) {
         case 'next_step': {
@@ -49,6 +53,10 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             title: t('inbox.item.proposalAccepted', 'Proposal accepted: mark {deal} as won?', { deal: part('deal_title') }),
             subtitle: t('inbox.item.customerAccepted', 'The customer accepted {number}', { number: ltr('number') }),
           };
+        case 'platform_applied':
+          return { title: t('inbox.item.platformApplied', '{name} wants to sell on your platform', { name: part('name') }), subtitle: ltr('handle') };
+        case 'platform_invited':
+          return { title: t('inbox.item.platformInvited', '{name} invites your workspace to sell there', { name: named() }), subtitle: ltr('handle') };
         case 'questions_answered':
           return {
             title: t('inbox.item.questionsAnswered', '{name} answered your questions', { name: part('contact_name') }),
@@ -62,8 +70,7 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
               : t('inbox.item.rateFirst', 'Costs and hours moved: {rate} an hour', { rate: ltr('rate') }),
           };
         case 'new_hours': {
-          const names = (meta.names ?? {}) as Record<string, unknown>;
-          const name = typeof names[language] === 'string' && names[language] !== '' ? (names[language] as string) : part('name');
+          const name = named();
           return {
             title: t('inbox.item.newHours', 'New usual hours for {name}?', { name }),
             subtitle: t('inbox.item.hoursMoved', '{count} finished projects took about {hours} hours, not {usual}', {
@@ -83,6 +90,27 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
                   ? t('inbox.item.webhookGone', '{host} said it no longer takes anything', { host: ltr('host') })
                   : t('inbox.item.webhookFailing', '{host} took nothing for 3 days', { host: ltr('host') }),
           };
+        case 'payment_waiting': {
+          const why: Record<string, string> = {
+            amount: t('inbox.item.paymentAmount', 'The customer paid a different amount than was asked for'),
+            currency: t('inbox.item.paymentCurrency', 'The customer paid in another currency than was asked for'),
+            late: t('inbox.item.paymentLate', 'It was paid too late to be used'),
+            hold: t('inbox.item.paymentHold', 'The reserved money was let go before it was taken'),
+            refund: t('inbox.item.paymentRefund', 'A refund needs you to look at it'),
+            hold_ending: t('inbox.item.paymentHoldEnding', 'The reserved money is let go within a day'),
+            refund_pending: t('inbox.item.paymentRefundPending', 'The provider hasn’t confirmed a refund'),
+          };
+          return {
+            title: part('customer')
+              ? t('inbox.item.paymentFrom', 'Payment of {amount} from {name}', { amount: ltr('amount'), name: part('customer') })
+              : t('inbox.item.payment', 'Payment of {amount}', { amount: ltr('amount') }),
+            subtitle: why[part('reason')] ?? item.subtitle,
+          };
+        }
+        case 'platform_applied':
+          return { title: t('inbox.item.platformApplied', '{name} wants to sell on your platform', { name: part('name') }), subtitle: ltr('handle') };
+        case 'platform_invited':
+          return { title: t('inbox.item.platformInvited', '{name} invites your workspace to sell there', { name: named() }), subtitle: ltr('handle') };
         case 'stock_no_cost':
           return {
             title: item.title,

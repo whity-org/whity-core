@@ -16,11 +16,15 @@ Welcome to the Whity Core documentation.
 
 - **[Architecture](Architecture.md)** — Full system guide: request lifecycle, plugins, RBAC, multi-tenancy, schema, deployment (start here).
 - **[Running headless](Headless.md)** — Your own frontend on the API and MCP: deploying without the bundled admin, `CORS_ALLOWED_ORIGINS` + `FRONTEND_URL`, cookie vs token-mode auth, OpenAPI discovery.
+- **[Marketplaces](Marketplaces.md)** — One workspace runs a platform others sell on: joining, deciding about vendors, rules, plans, commission, permissions and events.
 - **[API keys](API-Keys.md)** — Call the API from another program: making a key, what it can reach, safe repeats with `Idempotency-Key`, limits and refusals.
+- **[Loyalty](Loyalty.md)** — Stamps, points, tiers and rewards: setting up, the counter, what customers see, the ledger.
 - **[Webhooks](Webhooks.md)** — Tell another program when something happens here: the events, checking the signature, retries, the worker.
+- **[Taking customers' payments](Payments.md)** — Gateways and cash, booking deposits, refunds, the API and events, writing a gateway plugin.
 - **[Permission System](PERMISSION_SYSTEM.md)** — RBAC permissions, registry, role hierarchy, enforcement.
 - **[Tenant Isolation](TENANT_ISOLATION.md)** — Multi-tenancy, `TenantContext`, query scoping.
 - **[Monetization & Metering](Monetization-and-Metering.md)** — Entitlements → plans → subscriptions → payment wall → rate limits: the one runtime access gate, per-tenant enforcement modes, and plan-driven throughput (the operator never walls themselves).
+- **[The menu, opening hours and coupons](Menu-And-Opening-Hours.md)** — What a workspace sells, with add-ons, photos, hours and coupons, and its public menu page.
 - **[Customer sign-up for a workspace](Customer-Signup.md)** — Let customers join one workspace on their own: Off / Approval required / Open, customer-safe starting roles, allowed email domains, the approval queue, and how it differs from platform sign-up.
 - **[Sign in with Google (SSO)](SSO-Google-Setup.md)** — End-to-end federated sign-in setup: Google OAuth client, provider config, trust tiers, first-login behaviour, troubleshooting.
 - **[Sign in only with an identity provider](Whity-ID-Only-Sign-In.md)** — Turn password sign-in off so everyone signs in and up through the server's provider (Whity ID on app.whity.dev), and the break-glass that turns it back on.
@@ -41,6 +45,7 @@ Welcome to the Whity Core documentation.
 - **[Stable routes and ids](Stable-Routes-And-Ids.md)** — The route manifest at `/web-build/routes.json` and the nav and settings ids that stay the same across minor releases (#2386).
 - **[Hiding pages](Hiding-Pages.md)** — Remove menu items and Settings pages from an installation by id (`navigation.hidden_ids`, `WHITY_HIDDEN_NAV_IDS`); their routes answer 404 (#2386).
 - **[Home page and back link](Home-Page-And-Back-Link.md)** — Where people land after signing in (`navigation.home_path`, `WHITY_HOME_PATH`) and an optional link back to the product Whity runs beside (#2386).
+- **[Operator credit](Operator-Credit.md)** — A line beside "Built on Whity" that names who runs the installation (`branding.credit_label`, `WHITY_CREDIT_LABEL`).
 - **[Navigation Customization](Navigation-Customization.md)** — Design for a customizable sidebar: tenant default layout + per-user overrides gated by a tenant setting; server resolves RBAC ∩ tenant ∩ user.
 - **[Internationalization](Internationalization.md)** — Translation keys derived from the code that renders them: `t('key', 'English')` → extracted catalogue → seeded rows → the console where a translator closes the gap. Includes the CI drift gate and how dynamic keys are declared.
 - **[Feature Flags](Feature-Flags.md)** — The `SettingsRegistry`-based capability toggle mechanism: how a flag gates code, the generic admin page, the recipe for adding a new one, and the current inventory.

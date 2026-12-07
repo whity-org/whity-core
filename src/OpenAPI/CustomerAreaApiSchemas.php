@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\OpenAPI;
 
+use Whity\Core\Settings\SettingsRegistry;
+
 /**
  * Route and component schemas for the customer area (WHIT-1416, design
  * section 41). Merged into {@see CoreApiSchemas}.
@@ -136,10 +138,35 @@ final class CustomerAreaApiSchemas
                 'parameters' => [$handle, $id],
                 'responses' => [200 => self::json('The invoice', self::data(SchemaBuilder::ref('CustomerAreaInvoice')))] + $common,
             ]),
+            $route('GET', '/bills/invoices/{id:\d+}/pdf', [
+                'summary' => 'Download one of the customer\'s invoices or credit notes as a PDF',
+                'description' => 'In the language the customer reads, as the invoice stands now (what is paid and still due). 404 when it is not theirs, or has no PDF here.',
+                'parameters' => [$handle, $id],
+                'responses' => [200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]] + $common,
+            ]),
             $route('GET', '/bills/receipts/{id:\d+}', [
                 'summary' => 'One of the customer\'s receipts',
                 'parameters' => [$handle, $id],
                 'responses' => [200 => self::json('The receipt', self::data(SchemaBuilder::ref('CustomerAreaReceipt')))] + $common,
+            ]),
+            $route('GET', '/loyalty', [
+                'summary' => 'The loyalty programmes the customer collects in or can join, with their rewards',
+                'description' => 'A programme they haven\'t joined has `account` null.',
+                'parameters' => [$handle],
+                'responses' => [200 => self::json('The programmes', self::data(SchemaBuilder::ref('CustomerAreaLoyalty')))] + $common,
+            ]),
+            $route('POST', '/loyalty/{id:\d+}/join', [
+                'summary' => 'Start collecting in a programme',
+                'description' => 'Also answers when they already do. Takes no body.',
+                'parameters' => [$handle, $id],
+                'responses' => [200 => self::json('The programmes', self::data(SchemaBuilder::ref('CustomerAreaLoyalty')))] + $common + $refused,
+            ]),
+            $route('POST', '/loyalty/wallet', [
+                'summary' => 'Where the customer adds their card to their phone\'s wallet',
+                'description' => 'Only for the wallets in `wallets`. The address opens this card and no other: open it on their phone.',
+                'parameters' => [$handle],
+                'request' => 'CustomerAreaLoyaltyWallet',
+                'responses' => [200 => self::json('The address', self::data(SchemaBuilder::ref('CustomerAreaLoyaltyWalletLink')))] + $common + [503 => self::error('The card can\'t be made now')],
             ]),
             $route('GET', '/messages', [
                 'summary' => 'The customer\'s conversations with the workspace',
@@ -245,6 +272,8 @@ final class CustomerAreaApiSchemas
             'id' => self::int(), 'status' => self::str(), 'starts_at' => self::str(), 'ends_at' => self::str(),
             'service_name' => $named, 'staff_name' => self::str(true), 'room_name' => self::str(true),
             'price_minor' => self::int(true), 'currency' => self::str(true), 'checked_in' => self::bool(),
+            'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+            'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
         ], ['id', 'status', 'starts_at', 'ends_at']);
         $bill = self::object([
             'kind' => self::str() + ['enum' => ['quote', 'invoice', 'credit_note', 'receipt']],
@@ -271,7 +300,7 @@ final class CustomerAreaApiSchemas
                     'staff' => self::bool(),
                 ], ['name', 'email', 'state', 'staff']) + ['nullable' => true],
                 'tabs' => ['type' => 'array', 'items' => self::object([
-                    'id' => self::str() + ['description' => '`bookings`, `bills`, `messages`, or `x:<screen id>` for a plugin tab (SDK 1.174).'],
+                    'id' => self::str() + ['description' => '`bookings`, `bills`, `loyalty`, `messages`, or `x:<screen id>` for a plugin tab (SDK 1.174).'],
                     'count' => self::int(),
                     'label' => ['description' => 'A plugin tab label: a string or {en, ar}.'],
                     'icon' => self::str(true),
@@ -307,6 +336,8 @@ final class CustomerAreaApiSchemas
             'CustomerAreaBooking' => self::object([
                 'id' => self::int(), 'status' => self::str(), 'suggested' => self::bool(), 'starts_at' => self::str(), 'ends_at' => self::str(),
                 'service' => ['type' => 'object'], 'staff_name' => self::str(), 'price_minor' => self::int(true), 'currency' => self::str(true),
+                'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
                 'customer' => self::object(['name' => self::str(), 'email' => self::str()], []),
                 'services' => ['type' => 'array', 'items' => ['type' => 'object']],
                 'room_name' => self::str(true), 'can_change' => self::bool(), 'time_zone' => self::str(),
@@ -379,8 +410,8 @@ final class CustomerAreaApiSchemas
             ], ['enabled', 'hidden_tabs', 'tab_order', 'welcome_en', 'welcome_ar', 'how_to_pay_en', 'how_to_pay_ar', 'handle', 'tabs', 'hidden_screens', 'screens']),
             'CustomerAreaSettingsRequest' => self::object([
                 'enabled' => self::bool(),
-                'hidden_tabs' => ['type' => 'array', 'items' => self::str() + ['enum' => ['bookings', 'bills', 'messages']]],
-                'tab_order' => ['type' => 'array', 'items' => self::str() + ['enum' => ['bookings', 'bills', 'messages']]],
+                'hidden_tabs' => ['type' => 'array', 'items' => self::str() + ['enum' => SettingsRegistry::CUSTOMER_AREA_TABS]],
+                'tab_order' => ['type' => 'array', 'items' => self::str() + ['enum' => SettingsRegistry::CUSTOMER_AREA_TABS]],
                 'welcome_en' => self::str() + ['maxLength' => 300], 'welcome_ar' => self::str() + ['maxLength' => 300],
                 'how_to_pay_en' => self::str() + ['maxLength' => 2000], 'how_to_pay_ar' => self::str() + ['maxLength' => 2000],
                 'hidden_screens' => ['type' => 'array', 'maxItems' => 200, 'items' => self::str() + ['pattern' => '^[a-z][a-z0-9-]{0,63}$'], 'description' => 'Plugin screens turned off, by id.'],

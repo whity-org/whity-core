@@ -5,6 +5,7 @@ import { backendUrl } from '@/lib/backend-url';
 import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
 import { brandThemeCss } from '@/lib/brand-theme-css';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath, type BackToProduct } from '@/lib/home-path';
+import { parseOperatorCredit, type OperatorCredit } from '@/lib/operator-credit';
 
 export type Branding = {
   siteName: string;
@@ -22,6 +23,8 @@ export type Branding = {
   homePath?: string;
   /** #2386: the sidebar's link back to the product Whity runs beside. */
   backToProduct?: BackToProduct | null;
+  /** The operator's credit beside "Built on Whity", or null for none. */
+  credit?: OperatorCredit | null;
 };
 
 const FALLBACK: Branding = {
@@ -32,6 +35,7 @@ const FALLBACK: Branding = {
   builtOnWhity: true,
   homePath: DEFAULT_HOME_PATH,
   backToProduct: null,
+  credit: null,
 };
 
 /**
@@ -106,6 +110,7 @@ export const getBranding = cache(async (): Promise<Branding> => {
     currency: typeof d.currency === 'string' && /^[A-Z]{3}$/.test(d.currency) ? d.currency : undefined,
     homePath: safeHomePath(d.homePath),
     backToProduct: parseBackToProduct(d.backToProduct),
+    credit: parseOperatorCredit(d.credit),
   };
 });
 

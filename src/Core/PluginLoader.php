@@ -172,7 +172,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?PluginBillingPortals $billingPortals = null;
     private ?InboxSourceRegistry $inboxSources = null;
     private ?CalendarPlugins $calendarPlugins = null;
+
+    private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
     private ?MessageChannelRegistry $messageChannels = null;
+
+    private ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null;
 
     /** Where a plugin's licence seller goes (SDK 1.86); null means plugins cannot sell licences. */
     private ?HostLicenceSales $licenceSales = null;
@@ -537,6 +541,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->calendarPlugins = $calendarPlugins;
     }
 
+    /** Accept ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518). */
+    public function setPaymentGateways(\Whity\Core\Payments\Gateways $gateways): void
+    {
+        $this->paymentGateways = $gateways;
+    }
+
     /** Accept plugins' inbox sources (SDK 1.97, #881), stored as `<plugin>:<key>`. */
     public function setInboxSources(InboxSourceRegistry $inboxSources): void
     {
@@ -547,6 +557,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setMessageChannels(MessageChannelRegistry $messageChannels): void
     {
         $this->messageChannels = $messageChannels;
+    }
+
+    /** Accept plugins' loyalty card issuers (SDK 1.201, WHIT-1525). */
+    public function setWalletIssuers(\Whity\Core\Loyalty\WalletIssuers $walletIssuers): void
+    {
+        $this->walletIssuers = $walletIssuers;
     }
 
     /** Accept a plugin's store-licence seller (SDK 1.86, WHIT-1013). One per deployment. */
@@ -1238,6 +1254,41 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private array $chatCommands = [];
 
     /**
+     * States and steps each plugin adds to core's records (SDK 1.195,
+     * WHIT-1520), checked, by plugin key.
+     *
+     * @var array<string, array{plugin: string, permissions: list<string>, subjects: array<string, array<string, mixed>>}>
+     */
+    private array $stateExtensions = [];
+
+    /**
+     * Pricing rules each plugin adds to what workspaces sell (SDK 1.196,
+     * WHIT-1520), checked, by plugin key.
+     *
+     * @var array<string, list<\Whity\Sdk\Catalogue\ListingPricing>>
+     */
+    private array $listingPricing = [];
+
+    /**
+     * The same for conditions a plugin adds to promotions (SDK 1.197).
+     *
+     * @var array<string, list<\Whity\Sdk\Promotions\PromotionCondition>>
+     */
+    private array $promotionConditions = [];
+
+    /** @var (\Closure(string): ?\Whity\Sdk\States\Machine)|null core's machine for a subject */
+    private ?\Closure $coreMachine = null;
+
+    /**
+     * Events a broken listener refuses instead of letting through: what it checks
+     * is whether someone outside the workspace may come in (WHIT-1519).
+     */
+    private const REFUSES_WHEN_BROKEN = [\Whity\Sdk\Hooks\Events::PLATFORM_VENDOR_APPROVING];
+
+    /** @var array<string, \Whity\Core\Platform\PlatformPart|null> what each plugin adds to platforms (SDK 1.198) */
+    private array $platformParts = [];
+
+    /**
      * Each plugin's screens for the workspace's customers (SDK 1.174,
      * WHIT-1424), validated: id, label, placement, screen, permission, icon,
      * order, and blocks, embed or count.
@@ -1436,6 +1487,181 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return $out;
+    }
+
+    /**
+     * Core's state machines, to check what plugins add to them against. Set
+     * before {@see load()}; without it no plugin adds any.
+     *
+     * @param \Closure(string): ?\Whity\Sdk\States\Machine $coreMachine
+     */
+    public function useStateMachines(\Closure $coreMachine): void
+    {
+        $this->coreMachine = $coreMachine;
+    }
+
+    /**
+     * What the plugins that are on in a workspace add to core's records (SDK
+     * 1.195, WHIT-1520), in load order.
+     *
+     * @return list<array{plugin: string, permissions: list<string>, subjects: array<string, array<string, mixed>>}>
+     */
+    public function getStateMachineExtensions(int $tenantId): array
+    {
+        $out = [];
+        foreach ($this->stateExtensions as $pluginKey => $extension) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            $out[] = $extension;
+        }
+
+        return $out;
+    }
+
+    /**
+     * What plugins add to platforms (SDK 1.198, WHIT-1519). With a workspace,
+     * only those on there; without one, of every running plugin, so a rule set
+     * while a plugin was on keeps its meaning.
+     *
+     * @return list<\Whity\Core\Platform\PlatformPart>
+     */
+    public function getPlatformParts(?int $ownerTenantId = null): array
+    {
+        $out = [];
+        foreach ($this->platformParts as $pluginKey => $part) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($part === null || isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive()
+                || ($ownerTenantId !== null && $this->isOffForWorkspace($pluginKey, $ownerTenantId))) {
+                continue;
+            }
+            $out[] = $part;
+        }
+
+        return $out;
+    }
+
+    /**
+     * The pricing rules of the plugins that are on in a workspace (SDK 1.196,
+     * WHIT-1520), in load order.
+     *
+     * @return list<\Whity\Sdk\Catalogue\ListingPricing>
+     */
+    public function getListingPricing(int $tenantId): array
+    {
+        return $this->ofPluginsOnIn($tenantId, $this->listingPricing);
+    }
+
+    /**
+     * What plugins on in this workspace add that a promotion may ask for (SDK
+     * 1.197, WHIT-1520).
+     *
+     * @return list<\Whity\Sdk\Promotions\PromotionCondition>
+     */
+    public function getPromotionConditions(int $tenantId): array
+    {
+        return $this->ofPluginsOnIn($tenantId, $this->promotionConditions);
+    }
+
+    /**
+     * @template T
+     * @param array<string, list<T>> $byPlugin
+     * @return list<T>
+     */
+    private function ofPluginsOnIn(int $tenantId, array $byPlugin): array
+    {
+        $out = [];
+        foreach ($byPlugin as $pluginKey => $theirs) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && !$this->isOffForWorkspace($pluginKey, $tenantId)) {
+                $out = [...$out, ...$theirs];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * A plugin's small objects with a key and a label: pricing rules (SDK
+     * 1.196) and promotion conditions (1.197). One with a mistake is dropped
+     * alone, with a logged reason.
+     *
+     * @template T of \Whity\Sdk\Catalogue\ListingPricing|\Whity\Sdk\Promotions\PromotionCondition
+     * @param class-string<T> $type
+     * @param \Closure(): array<mixed> $declare read untyped: a plugin's array is runtime data whatever its declared shape
+     * @return list<T>
+     */
+    private function collectLabelled(PluginInterface $plugin, string $pluginKey, string $type, string $method, \Closure $declare): array
+    {
+        $slug = \Whity\Sdk\PluginNamespace::slug($plugin->getName());
+        if ($slug === null) {
+            return [];
+        }
+        $out = [];
+        try {
+            foreach ($declare() as $i => $one) {
+                $key = $one instanceof $type ? $one->key() : '';
+                /** @var array<mixed> $label */
+                $label = $one instanceof $type ? $one->label() : [];
+                if (!$one instanceof $type || preg_match('/^' . preg_quote($slug, '/') . '\.[a-z0-9_]{1,30}$/D', $key) !== 1
+                    || isset($out[$key]) || !self::isBilingual($label)) {
+                    $this->logWarning("[Plugin:{$pluginKey}] {$method}(): number {$i} dropped: its key is {$slug}.<name>, used once, and its label is in English and Arabic");
+                    continue;
+                }
+                $out[$key] = $one;
+            }
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, $method);
+
+            return [];
+        }
+
+        return array_values($out);
+    }
+
+    /** @param array<mixed> $label */
+    private static function isBilingual(array $label): bool
+    {
+        return is_string($label['en'] ?? null) && trim($label['en']) !== '' && is_string($label['ar'] ?? null) && trim($label['ar']) !== '';
+    }
+
+    /**
+     * The states and steps a plugin adds (SDK 1.195). One with a mistake, or
+     * for a kind of record core doesn't have, is dropped whole with a logged
+     * reason; the others and the plugin stay.
+     *
+     * @return array{plugin: string, permissions: list<string>, subjects: array<string, array<string, mixed>>}|null
+     */
+    private function collectStateExtensions(PluginInterface $plugin, string $pluginKey): ?array
+    {
+        $slug = \Whity\Sdk\PluginNamespace::slug($plugin->getName());
+        $coreMachine = $this->coreMachine;
+        if (!$plugin instanceof \Whity\Sdk\Contribute\StateMachineExtensions || $coreMachine === null || $slug === null) {
+            return null;
+        }
+        try {
+            // Read untyped: a plugin's array is runtime data whatever its declared shape.
+            /** @var array<mixed> $declared */
+            $declared = $plugin->getStateMachineExtensions();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getStateMachineExtensions');
+
+            return null;
+        }
+        $permissions = array_values($plugin->getPermissions());
+        $subjects = [];
+        foreach ($declared as $subject => $extension) {
+            $machine = $coreMachine((string) $subject);
+            $problems = $machine === null ? ['core has no states for it here'] : $machine->problemsWith($extension, $slug, $permissions);
+            if ($problems !== [] || !is_array($extension)) {
+                $this->logWarning("[Plugin:{$pluginKey}] getStateMachineExtensions(): {$subject} dropped: " . implode('; ', $problems));
+                continue;
+            }
+            $subjects[(string) $subject] = $extension;
+        }
+
+        return $subjects === [] ? null : ['plugin' => $slug, 'permissions' => $permissions, 'subjects' => $subjects];
     }
 
     /**
@@ -5293,6 +5519,21 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($this->calendarPlugins !== null && $plugin instanceof PluginCalendarBusyInterface) {
             $this->calendarPlugins->addBusyPlugin($plugin->getName(), $plugin);
         }
+        // 2a-ter-ter. Accept a plugin's PAYMENT GATEWAYS (SDK 1.193, WHIT-1518).
+        //     A key someone else has is refused: payments are kept under it.
+        $gateways = $this->paymentGateways;
+        if ($gateways !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginPaymentGatewaysInterface) {
+            try {
+                foreach ($plugin->getPaymentGateways() as $gateway) {
+                    $refused = $gateways->offer($plugin->getName(), $gateway);
+                    if ($refused !== null) {
+                        $this->logWarning("Plugin {$pluginKey} offers a payment gateway that was not used: {$refused}.");
+                    }
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getPaymentGateways');
+            }
+        }
 
         // 2a-quater. Accept a plugin BILLING PORTAL (SDK 1.77, WHIT-1010). One
         //     per deployment: the slot refuses a second and says so, because two
@@ -5333,6 +5574,21 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $this->logWarning("Plugin {$pluginKey} declares an invalid message channel: " . $e->getMessage());
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getMessageChannels');
+            }
+        }
+
+        // 2a-quater-ter. Accept a plugin's LOYALTY CARD ISSUERS (SDK 1.201, WHIT-1525).
+        if ($this->walletIssuers !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginWalletPassIssuersInterface) {
+            try {
+                $walletIssuers = $this->walletIssuers;
+                foreach ($plugin->getWalletPassIssuers() as $issuer) {
+                    $refused = $walletIssuers->offer($plugin->getName(), $issuer);
+                    if ($refused !== null) {
+                        $this->logWarning("Plugin {$pluginKey} offers a wallet card issuer that was not used: {$refused}.");
+                    }
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getWalletPassIssuers');
             }
         }
 
@@ -5584,6 +5840,27 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
         // 4c'. Commands it adds to team chat (SDK 1.191, WHIT-1503).
         $this->chatCommands[$pluginKey] = $this->collectChatCommands($plugin, $pluginKey, $registeredWriteRoutes);
+
+        // 4c''. States and steps it adds to core's records (SDK 1.195, WHIT-1520).
+        unset($this->stateExtensions[$pluginKey]);
+        $stateExtension = $this->collectStateExtensions($plugin, $pluginKey);
+        if ($stateExtension !== null) {
+            $this->stateExtensions[$pluginKey] = $stateExtension;
+        }
+
+        // 4c'''. Ways to price what workspaces sell (SDK 1.196, WHIT-1520).
+        $this->listingPricing[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\ListingPricingInterface
+            ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Catalogue\ListingPricing::class, 'getListingPricing', $plugin->getListingPricing(...)) : [];
+        $this->promotionConditions[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\PromotionConditionsInterface
+            ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Promotions\PromotionCondition::class, 'getPromotionConditions', $plugin->getPromotionConditions(...)) : [];
+
+        // 4c''''. What it adds to platforms (SDK 1.198, WHIT-1519): data only,
+        //       each checked alone.
+        $this->platformParts[$pluginKey] = \Whity\Core\Platform\PlatformPart::of(
+            $plugin,
+            $screenIds,
+            fn (string $why) => $this->logWarning("[Plugin:{$pluginKey}] {$why}"),
+        );
 
         // 4d. Workspace templates (SDK 1.116, WHIT-1194): data only, each
         //     checked alone.
@@ -6975,15 +7252,19 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param callable $callback The raw hook callback.
+     * @param string|null $refuse The event's name when it is one of
+     *        {@see REFUSES_WHEN_BROKEN}: a fault then vetoes it. It doesn't count
+     *        towards the three strikes, because what the plugin is given there
+     *        comes from another workspace.
      * @return callable(array<mixed>, array<mixed>): array<mixed>
      */
-    private function wrapHookCallback(string $pluginKey, callable $callback): callable
+    private function wrapHookCallback(string $pluginKey, callable $callback, ?string $refuse = null): callable
     {
-        return function (array $data, array $context = []) use ($pluginKey, $callback): array {
+        return function (array $data, array $context = []) use ($pluginKey, $callback, $refuse): array {
             $lifecycle = $this->lifecycles[$pluginKey] ?? null;
 
-            if ($lifecycle !== null && $lifecycle->isFailed()) {
-                return $data;
+            if ($lifecycle !== null && $lifecycle->isFailed() && !$this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
+                return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
 
             // Off for the workspace this event belongs to (WHIT-1123): the
@@ -7002,10 +7283,15 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $this->logVeto($pluginKey, $e);
                 throw $e;
             } catch (Throwable $e) {
-                $this->handlePluginThrowable($pluginKey, $e, 'hook callback');
-                return $data;
+                $this->handlePluginThrowable($pluginKey, $e, 'hook callback', $refuse === null);
+                return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
         };
+    }
+
+    private static function brokenCheck(string $event): HookVetoException
+    {
+        return new HookVetoException($event, 'A plugin that checks this is not working right now. Try again later.');
     }
 
     /**
@@ -7162,7 +7448,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $subscribe = function (callable $callback, int $priority = 10, bool $observe = false) use ($hooks, $pluginKey, $eventName, &$registered): void {
             $wrapped = $observe
                 ? $this->wrapObserveOnlyCallback($pluginKey, $callback)
-                : $this->wrapHookCallback($pluginKey, $callback);
+                : $this->wrapHookCallback($pluginKey, $callback, in_array($eventName, self::REFUSES_WHEN_BROKEN, true) ? $eventName : null);
             $hooks->listen($eventName, $wrapped, $priority);
             $registered[] = $wrapped;
         };

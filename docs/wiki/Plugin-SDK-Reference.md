@@ -65,6 +65,11 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | Service | What for | Workspace | Since |
 |---|---|---|---|
 | `Contacts\Contacts` | List, get, find by field, create and update contacts as the acting person; refusals throw `ContactRejected`. From a plugin, use `$ctx->contacts()` (`Contacts\WorkspaceContacts`, 1.161). | argument | 1.119 |
+| `Catalogue\Listings` | What the workspace sells: read it, the price of one choice with its add-ons now, add and change a listing as a person with `catalogue:write`; refusals throw `CatalogueRejected`. In tests, `Testing\FakeListings`. | current | 1.196 |
+| `Hours\OpeningHours` | The opening hours of the workspace, a branch or a listing as an `Hours\Schedule`: open now, closes at, opens next. In tests, `Testing\FakeOpeningHours`. | current | 1.196 |
+| `Promotions\Promotions` | What the workspace's coupons and offers take off a basket; count a use, free it when it is cancelled; refusals are `PromotionRejected`. `Promotions\PromotionCondition` is a condition of your own. In tests, `Testing\FakePromotions`. | current | 1.197 |
+| `States\StateMachines` | Read a record's states, the steps a person may take and its history, and take a step as a person who holds its permission, or as a job when the step is automatic; refusals throw `StateRejected`. In tests, `Testing\FakeStateMachines`. | current | 1.195 |
+| `Platform\Platforms` | The marketplace this workspace is on or owns, its rules as they are or were, a vendor's commission, and what its plan limits. Reads only; refusals throw `PlatformRefused`. `Testing\FakePlatforms` stands in for it in your tests. | current | 1.198 |
 | `Crm\PipelineReports` | Read the pipeline's figures: open deals per stage, the forecast by expected close month and the win rate in a period, with money per currency. Reads only. | current | 1.182 |
 | `Proposals\Calibration` | Read estimated against logged hours: the options with enough finished work, with a suggested default when one is due, and one proposal's accepted options. Reads only; refusals throw `ProposalsRejected`. | current | 1.188 |
 | `Proposals\Proposals` | Draft a proposal from a template, an earlier one or a catalog, pick options with what they need, read its prices and phases, and send it as one quote per phase, as a person with `proposals:write`; refusals throw `ProposalsRejected`. | current | 1.187 |
@@ -191,6 +196,10 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `Health\PluginHealthProbesInterface` | Health probes | [Plugin-Operations](Plugin-Operations.md) |
 | `PluginMcpToolsInterface`, `PluginMcpToolsetsInterface`, `PluginMcpResourcesInterface`, `PluginMcpInterface` | MCP tools, toolsets, resources, and prompts (`PluginMcpInterface` declares prompts) | Plugin-Development |
 | `PluginAgentsInterface`, `PluginAgentPresetsInterface` | Agents (a persona, toolsets, where a person's grant starts) under your own root; agent presets | Plugin-Development |
+| `Contribute\ListingPricingInterface` | Your own way to price a listing, such as by the day, chosen on the listing (1.196) | [Plugin-Development](Plugin-Development.md) |
+| `Contribute\PromotionConditionsInterface` | Your own condition on a coupon or offer, such as only for members (1.197) | [Plugin-Development](Plugin-Development.md) |
+| `Contribute\StateMachineExtensions` | States and steps on a core record, under your own namespace and permissions, as a detour on a step core has (1.195) | [Plugin-Development](Plugin-Development.md) |
+| `Contribute\PlatformRulesInterface`, `PlatformSignupInterface`, `PlatformCategoryFieldsInterface`, `PlatformReportsInterface`, `PlatformScreensInterface` | What your plugin adds to a marketplace while it is on in its owner's workspace: rules the owner sets, questions for workspaces that apply, fields of a category, reports and screens (1.198) | [Plugin-Development](Plugin-Development.md) |
 | `Contribute\PluginChatCommandsInterface` | Commands people type in team chat, each one of your POST routes under your own permission; the answer is shown to them only, with a button to send it (1.191) | [Plugin-Development](Plugin-Development.md) |
 | `PluginInboxSourcesInterface` | Inbox sources (`Inbox\InboxSource`, `Inbox\KeysetInboxSource`) | Plugin-Development |
 | `Contribute\CorePermissionRequestsInterface` | Core permissions your roles need, granted only when an operator approves them per role and workspace (1.130). Check with the host service `Contribute\CorePermissionGrants`. | this page |
@@ -209,11 +218,13 @@ A plugin hands the host an object that does the work. The host decides when to c
 
 | Interface | Contributed through | Does |
 |---|---|---|
-| `Billing\BillingPortal` (+ `TrialCheckout`, `QuantityCheckout`, `HostedCheckoutPage`, `ProvidedBy`) | `PluginBillingPortalInterface` | A billing provider. `HostedCheckoutPage` gives it a public `GET /api/billing/checkout-page` for providers whose checkout must run on the seller's own page. That page is unauthenticated, so it shows only what the provider's checkout shows and checks every reference with the provider. |
+| `Billing\BillingPortal` (+ `TrialCheckout`, `QuantityCheckout`, `SellerCheckout`, `HostedCheckoutPage`, `ProvidedBy`) | `PluginBillingPortalInterface` | A billing provider. `HostedCheckoutPage` gives it a public `GET /api/billing/checkout-page` for providers whose checkout must run on the seller's own page. That page is unauthenticated, so it shows only what the provider's checkout shows and checks every reference with the provider. `SellerCheckout` (1.200) sells for a workspace, such as a platform's plan to a vendor: without it the host shows no payment step, so the money never reaches the wrong seller. |
 | `Billing\LicenceSales` | `PluginLicenceSalesInterface` | Sells store licences |
 | `Mail\BillingEmails` purpose | `PluginBillingEmailsInterface` | Billing emails |
 | `Calendar\BookingPaymentStep` | `PluginBookingPaymentInterface` | Payment before a booking is confirmed |
+| `Payments\PaymentGateway` | `PluginPaymentGatewaysInterface` (1.193) | A way to take a workspace's customers' money. See [Payments](Payments.md) |
 | busy times | `PluginCalendarBusyInterface` | External busy intervals on a person's calendar |
+| `Loyalty\WalletPassIssuer` | `Contribute\PluginWalletPassIssuersInterface` (1.201) | A customer's [loyalty](Loyalty.md) card in Apple Wallet or Google Wallet. `Loyalty\WalletPassServer` adds a public address for a wallet that calls back |
 | `Messaging\MessageChannel` | `PluginMessageChannelsInterface` | A channel (WhatsApp, SMS) for customer messages |
 | `Notification\NotificationTransport` | core's `TransportRegistry` (no plugin registration path yet) | A delivery transport for notifications |
 | `Auth\ExternalAuthProvider` | core's OIDC engine (no plugin registration path yet, #1690) | A sign-in provider |

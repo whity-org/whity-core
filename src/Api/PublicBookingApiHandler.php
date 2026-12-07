@@ -87,6 +87,8 @@ final class PublicBookingApiHandler
         private readonly ?BrandingService $branding = null,
         // WHIT-1179: the signed-in visitor's own account. Null: never prefilled.
         private readonly ?BookingVisitor $visitor = null,
+        // WHIT-1535: prices as the workspace shows them to customers. Null: as stored.
+        private readonly ?\Whity\Core\Calendar\CustomerPrices $prices = null,
     ) {
     }
 
@@ -103,7 +105,9 @@ final class PublicBookingApiHandler
             $bookable = array_map(static fn (array $s): int => $s['profile_id'], $staff);
             $services = [];
             // WHIT-1445 (AP.26): a deposit needs a payment provider; without one the booking is a request.
-            $depositsConnected = $this->booking->depositsConnected();
+            $depositsConnected = $this->booking->depositsConnected($tenantId);
+            // WHIT-1535: prices as the workspace shows them, worked out afresh for this request.
+            $prices = $this->prices?->fresh();
             foreach ($this->services->list($tenantId, true, true) as $service) {
                 $offered = array_values(array_intersect($service['staff_profile_ids'], $bookable));
                 if ($offered === []) {
@@ -115,17 +119,19 @@ final class PublicBookingApiHandler
                     'description' => $service['description'],
                     'duration_minutes' => $service['duration_minutes'],
                     'price_minor' => $service['price_minor'],
+                    ...self::shown($prices, $tenantId, (int) $service['id'], $service['price_minor']),
                     'currency' => $service['currency'],
                     'staff_profile_ids' => $offered,
                     // WHIT-1440 (AP.19): each person's own length and price, so the
                     // page shows theirs, or a range ("30–45 min") for anyone.
-                    'staff' => array_map(static function (int $profileId) use ($service): array {
+                    'staff' => array_map(static function (int $profileId) use ($service, $tenantId, $prices): array {
                         $own = ServiceRepository::forPerson($service, $profileId);
 
                         return [
                             'profile_id' => $profileId,
                             'duration_minutes' => (int) $own['duration_minutes'],
                             'price_minor' => $own['price_minor'],
+                            ...self::shown($prices, $tenantId, (int) $service['id'], $own['price_minor']),
                             // WHIT-1445 (AP.26): the deposit with this person, from their price.
                             'deposit_minor' => Deposits::amountFor(Deposits::clean($service['deposit'] ?? null), $own['price_minor']),
                         ];
@@ -321,7 +327,7 @@ final class PublicBookingApiHandler
 
             // With a payment step (SDK 1.98) the booking is held and the page
             // sends the customer to `payment.url`; they come back to the manage page.
-            return Response::json(['data' => self::forCustomer($booking) + [
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + [
                 'manage_token' => $booking['manage_token'] ?? null,
                 'payment' => $booking['payment'] ?? null,
                 // WHIT-1443 (AP.20): the forms to fill before the visit.
@@ -343,7 +349,7 @@ final class PublicBookingApiHandler
 
             $name = $this->tenants->findNameById($tenantId) ?? '';
 
-            return Response::json(['data' => self::forCustomer($booking) + [
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + [
                 // WHIT-1445 (AP.25, §9.2): free to cancel or move until when, and whether it can still move online.
                 'policy' => $this->policyFor($tenantId, $booking),
                 'workspace' => ['name' => $name],
@@ -384,7 +390,7 @@ final class PublicBookingApiHandler
             // WHIT-1445 (§9.2): once online inside the window.
             $booking = $this->booking->moveByCustomer($tenantId, $bookingId, $start);
 
-            return Response::json(['data' => self::forCustomer($booking) + ['policy' => $this->policyFor($tenantId, $booking), 'manage_token' => $booking['manage_token'] ?? null]]);
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + ['policy' => $this->policyFor($tenantId, $booking), 'manage_token' => $booking['manage_token'] ?? null]]);
         });
     }
 
@@ -399,7 +405,7 @@ final class PublicBookingApiHandler
         return $this->withLink($request, $params, function (int $tenantId, int $bookingId): Response {
             $booking = $this->booking->acceptSuggestion($tenantId, $bookingId);
 
-            return Response::json(['data' => self::forCustomer($booking) + ['manage_token' => $booking['manage_token'] ?? null]]);
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + ['manage_token' => $booking['manage_token'] ?? null]]);
         });
     }
 
@@ -413,7 +419,7 @@ final class PublicBookingApiHandler
     public function coming(Request $request, array $params): Response
     {
         return $this->withLink($request, $params, function (int $tenantId, int $bookingId): Response {
-            return Response::json(['data' => self::forCustomer($this->booking->confirmByCustomer($tenantId, $bookingId))]);
+            return Response::json(['data' => self::forCustomer($this->booking->confirmByCustomer($tenantId, $bookingId), $this->prices?->fresh(), $tenantId)]);
         });
     }
 
@@ -424,7 +430,7 @@ final class PublicBookingApiHandler
             $reason = JsonBody::parsed($request)['reason'] ?? '';
             $booking = $this->booking->cancel($tenantId, $bookingId, 'customer', is_string($reason) ? trim($reason) : '');
 
-            return Response::json(['data' => self::forCustomer($booking)]);
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId)]);
         });
     }
 
@@ -483,9 +489,21 @@ final class PublicBookingApiHandler
      * @param array<string, mixed> $booking
      * @return array<string, mixed>
      */
-    public static function forCustomer(array $booking): array
+    public static function forCustomer(array $booking, ?\Whity\Core\Calendar\CustomerPrices $prices = null, int $tenantId = 0): array
     {
         $service = is_array($booking['service'] ?? null) ? $booking['service'] : [];
+        $items = is_array($booking['items'] ?? null) ? array_values($booking['items']) : [];
+        $serviceId = isset($booking['service_id']) ? (int) $booking['service_id'] : (isset($service['id']) ? (int) $service['id'] : null);
+        // WHIT-1535: as the workspace shows prices to customers; without it, as stored.
+        $show = static fn (?int $id, mixed $price): array => $prices !== null
+            ? $prices->show($tenantId, $id, $price === null ? null : (int) $price)
+            : ['price_shown_minor' => $price === null ? null : (int) $price, 'price_tax' => null];
+        $total = $prices !== null
+            ? $prices->showTotal($tenantId, $serviceId, $booking['price_minor'] === null ? null : (int) $booking['price_minor'], array_map(
+                static fn (array $i): array => ['service_id' => (int) $i['service_id'], 'price_minor' => $i['price_minor'] === null ? null : (int) $i['price_minor']],
+                $items,
+            ))
+            : $show($serviceId, $booking['price_minor']);
 
         return [
             'id' => $booking['id'],
@@ -501,22 +519,25 @@ final class PublicBookingApiHandler
             ],
             'staff_name' => $booking['staff_name'] ?? '',
             'price_minor' => $booking['price_minor'],
+            ...$total,
             'currency' => $booking['currency'],
             'customer' => ['name' => $booking['customer']['name'] ?? '', 'email' => $booking['customer']['email'] ?? ''],
             // WHIT-1173: each service of a booking of several, in order; empty for one.
-            'services' => count($booking['items'] ?? []) > 1 ? array_map(static fn (array $i): array => [
+            'services' => count($items) > 1 ? array_map(static fn (array $i): array => [
                 'name' => $i['service_name'],
                 'staff_name' => $i['staff_name'],
                 'starts_at' => $i['starts_at'],
                 'ends_at' => $i['ends_at'],
                 'duration_minutes' => $i['duration_minutes'],
                 'price_minor' => $i['price_minor'],
-            ], $booking['items']) : [],
+                ...$show((int) $i['service_id'], $i['price_minor']),
+            ], $items) : [],
             // WHIT-1445 (AP.26): the deposit and what happened to it; never who refunded it.
             'deposit' => is_array($booking['deposit'] ?? null) ? [
                 'amount_minor' => $booking['deposit']['amount_minor'],
                 'currency' => $booking['deposit']['currency'],
                 'state' => $booking['deposit']['state'],
+                'held' => ($booking['deposit']['held'] ?? false) === true,
             ] : null,
         ];
     }
@@ -670,7 +691,7 @@ final class PublicBookingApiHandler
                 return Response::error($message, 409, ['code' => $result['outcome']]);
             }
 
-            return Response::json(['data' => self::forCustomer($result['booking']) + [
+            return Response::json(['data' => self::forCustomer($result['booking'], $this->prices?->fresh(), (int) $offer['tenant_id']) + [
                 'manage_token' => $result['booking']['manage_token'] ?? null,
             ]], 201);
         });
@@ -716,6 +737,18 @@ final class PublicBookingApiHandler
 
             return Response::error('Something went wrong. Please try again.', 500);
         }
+    }
+
+    /**
+     * WHIT-1535: a price as the workspace shows it to customers.
+     *
+     * @return array{price_shown_minor: int|null, price_tax: string|null}
+     */
+    private static function shown(?\Whity\Core\Calendar\CustomerPrices $prices, int $tenantId, int $serviceId, mixed $priceMinor): array
+    {
+        $price = $priceMinor === null ? null : (int) $priceMinor;
+
+        return $prices?->show($tenantId, $serviceId, $price) ?? ['price_shown_minor' => $price, 'price_tax' => null];
     }
 
     /**

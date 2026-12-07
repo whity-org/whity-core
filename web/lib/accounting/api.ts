@@ -533,7 +533,30 @@ export const accountingApi = {
       }),
       'What customers owe could not be loaded'
     ),
+
+  // ── Printing and sending an invoice (WHIT-1542) ─────────────────────────
+  /**
+   * A sales invoice or credit note printed from the workspace's template in a
+   * language; the PDF is null when this server makes no PDFs (the copy is
+   * still kept in Documents).
+   */
+  printInvoice: async (id: number, lang: InvoicePaperLanguage): Promise<Blob | null> => {
+    const result = await api.POST('/api/v1/accounting/invoices/{id}/print', { params: { path: { id } }, body: { lang }, parseAs: 'blob' });
+    if (result.response.status === 403) throw new ForbiddenError();
+    if (!result.response.ok) throw refused(result as Result, 'The invoice could not be printed');
+    if (result.response.status === 202) return null;
+    return result.data as unknown as Blob;
+  },
+  invoiceSends: async (id: number) =>
+    read<InvoiceSends>(await api.GET('/api/v1/accounting/invoices/{id}/sends', { params: { path: { id } } }), 'Who it was sent to could not be loaded'),
+  sendInvoice: async (id: number, body: { to: string; lang: InvoicePaperLanguage }) =>
+    send<InvoiceSend>(await api.POST('/api/v1/accounting/invoices/{id}/send', { params: { path: { id } }, body }), 'The invoice could not be sent'),
 };
+
+/** The language an invoice is printed or sent in: the customer's, not the screen's. */
+export type InvoicePaperLanguage = 'en' | 'ar' | 'both';
+export type InvoiceSend = components['schemas']['AccountingInvoiceSend'];
+export type InvoiceSends = components['schemas']['AccountingInvoiceSends'];
 
 export type AgedBasis = 'due_date' | 'invoice_date';
 export type Branch = { id: number; name: string; in_books: boolean };

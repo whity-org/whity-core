@@ -13,9 +13,13 @@ use Whity\Core\Branding\TenantHostRepository;
 use Whity\Core\Calendar\BookingService;
 use Whity\Core\Calendar\CalendarRejectedException;
 use Whity\Core\Calendar\Interval;
+use Whity\Core\Contacts\CustomerContacts;
 use Whity\Core\CustomerArea\CustomerRecords;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Loyalty\LoyaltyAccounts;
+use Whity\Core\Loyalty\LoyaltyRejectedException;
+use Whity\Core\Loyalty\LoyaltyWallets;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
@@ -38,6 +42,7 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 use Whity\Http\Validation\Field;
 use Whity\Http\Validation\FieldValidator;
+use Whity\Sdk\Loyalty\WalletPassException;
 use Whity\Sdk\Messaging\InboundMessage;
 
 /**
@@ -98,7 +103,32 @@ final class CustomerAreaApiHandler
         private readonly ?\Closure $hasPermission = null,
         private readonly ?\Whity\Auth\JwtParser $jwt = null,
         private readonly ?ProposalAnswers $proposals = null,
+        private readonly ?LoyaltyAccounts $loyalty = null,
+        /** @var (\Closure(int): string)|null the language a profile reads, `en` when absent (WHIT-1526) */
+        private readonly ?\Closure $languageOf = null,
+        /** @var (\Closure(int, int, string): (array{bytes: string, content_type: string, number: string}|null))|null workspace, invoice, language => its PDF (WHIT-1542) */
+        private readonly ?\Closure $invoicePdf = null,
+        private readonly ?LoyaltyWallets $wallets = null,
     ) {
+    }
+
+    /**
+     * A plugin screen's blocks in the reader's language (WHIT-1526): a plugin may
+     * write its text as {en, ar}, and the block renderer draws plain strings only.
+     * Read from the customer's own profile: these paths skip tenant isolation, so
+     * the request's language was never set to theirs.
+     *
+     * @param array<string, mixed> $screen
+     * @return list<array<string, mixed>>
+     */
+    private function blocksOf(array $screen, int $profileId): array
+    {
+        $language = $this->languageOf !== null ? ($this->languageOf)($profileId) : 'en';
+
+        return array_values(array_map(
+            static fn (array $block): array => \Whity\Sdk\Frontend\Blocks\BlockText::resolve($block, $language),
+            $screen['blocks'] ?? [],
+        ));
     }
 
     // ---- The area itself ----
@@ -207,10 +237,10 @@ final class CustomerAreaApiHandler
                 $latest = ['id' => (int) $c['id'], 'last_message_at' => (string) $c['last_message_at'], 'message' => $last];
             }
 
-            $cards = array_map(static fn (array $sc): array => [
+            $cards = array_map(fn (array $sc): array => [
                 'id' => $sc['id'],
                 'label' => $sc['label'],
-                'blocks' => $sc['blocks'] ?? [],
+                'blocks' => $this->blocksOf($sc, $me['profile_id']),
                 'api_paths' => \Whity\Core\Plugin\PluginCustomerRoutes::pathsOf((string) $sc['namespace']),
             ], $this->visibleScreens($tenantId, $me['profile_id'], 'home'));
 
@@ -245,7 +275,7 @@ final class CustomerAreaApiHandler
         return $this->ownBooking($request, $params, false, function (int $tenantId, int $id): Response {
             $booking = $this->booking->bookingOrFail($tenantId, $id);
 
-            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking) + [
+            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId) + [
                 'room_name' => is_string($booking['room_name'] ?? null) ? $booking['room_name'] : null,
                 'can_change' => in_array($booking['status'], \Whity\Core\Calendar\BookingRepository::LIVE, true)
                     && (string) $booking['starts_at'] > Interval::toApi($this->booking->now()),
@@ -285,7 +315,7 @@ final class CustomerAreaApiHandler
                 ?? throw new CalendarRejectedException('Choose a time', 422);
             $booking = $this->booking->moveByCustomer($tenantId, $id, $start);
 
-            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking)]);
+            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId)]);
         });
     }
 
@@ -296,7 +326,7 @@ final class CustomerAreaApiHandler
             $checked = FieldValidator::check(JsonBody::parsed($request), ['reason' => Field::text()->truncate(500)]);
             $booking = $this->booking->cancel($tenantId, $id, 'customer', $checked->value('reason'));
 
-            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking)]);
+            return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId)]);
         });
     }
 
@@ -433,6 +463,27 @@ final class CustomerAreaApiHandler
         });
     }
 
+    /**
+     * The PDF of one of the person's invoices or credit notes (WHIT-1542), in
+     * the language they read. Someone else's answers 404, as does one with no
+     * printed copy on an instance that keeps no PDFs.
+     *
+     * @param array<string, string> $params
+     */
+    public function invoicePdf(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, function (array $ws, array $me) use ($params): Response {
+            $id = self::id($params);
+            if ($this->invoicePdf === null || $this->records->invoice($ws['id'], $me['profile_id'], $id) === null) {
+                return Response::error(self::NOT_FOUND, 404);
+            }
+            $lang = $this->languageOf !== null && ($this->languageOf)($me['profile_id']) === 'ar' ? 'ar' : 'en';
+            $pdf = ($this->invoicePdf)($ws['id'], $id, $lang);
+
+            return $pdf === null ? Response::error(self::NOT_FOUND, 404) : AccountingInvoicePapersApiHandler::pdf($pdf, $pdf['number']);
+        });
+    }
+
     /** @param array<string, string> $params */
     public function receipt(Request $request, array $params): Response
     {
@@ -543,6 +594,119 @@ final class CustomerAreaApiHandler
         });
     }
 
+    // ---- Loyalty (WHIT-1522, section 45 §11) ----
+
+    /**
+     * The programmes the customer collects in or can join, with their rewards.
+     *
+     * @param array<string, string> $params
+     */
+    public function loyalty(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, fn (array $ws, array $me): Response => $this->loyaltyPage($ws['id'], $me['profile_id']));
+    }
+
+    /**
+     * Start collecting. What they collect is added by the workspace.
+     *
+     * @param array<string, string> $params
+     */
+    public function joinLoyalty(Request $request, array $params): Response
+    {
+        return $this->write($request, $params, function (array $ws, array $me) use ($params): Response {
+            if ($this->loyalty === null) {
+                return Response::error(self::NOT_FOUND, 404);
+            }
+            foreach ($this->loyaltyCards($ws['id'], $me['profile_id']) as $card) {
+                if ($card['program']['id'] === self::id($params) && $card['account'] !== null) {
+                    return $this->loyaltyPage($ws['id'], $me['profile_id']);
+                }
+            }
+            $this->loyalty->join($ws['id'], self::id($params), $this->ownContact($ws['id'], $me));
+
+            return $this->loyaltyPage($ws['id'], $me['profile_id']);
+        });
+    }
+
+    /**
+     * Where the customer adds one of their own cards to their phone's wallet
+     * (WHIT-1525). The code is the card's, so it can only be one they see.
+     *
+     * @param array<string, string> $params
+     */
+    public function loyaltyWallet(Request $request, array $params): Response
+    {
+        return $this->write($request, $params, function (array $ws, array $me) use ($request): Response {
+            $asked = JsonBody::parsed($request);
+            $wallet = $asked['wallet'] ?? null;
+            foreach ($this->loyaltyCards($ws['id'], $me['profile_id']) as ['account' => $account]) {
+                if ($account === null || $account['code'] !== ($asked['code'] ?? null)) {
+                    continue;
+                }
+                if ($this->wallets === null || !is_string($wallet) || !in_array($wallet, $this->wallets->wallets($ws['id']), true)) {
+                    break;
+                }
+                try {
+                    return Response::json(['data' => ['url' => $this->wallets->link($ws['id'], $account['id'], $wallet)]]);
+                } catch (WalletPassException $e) {
+                    ScrubbedErrorLog::failure('[loyalty] a card for ' . $wallet . ' was not made', $e);
+
+                    return Response::error('The card can\'t be made now. Try again later.', 503);
+                }
+            }
+
+            return Response::error(self::NOT_FOUND, 404);
+        });
+    }
+
+    private function loyaltyPage(int $tenantId, int $profileId): Response
+    {
+        return Response::json(['data' => ['wallets' => $this->wallets?->wallets($tenantId) ?? [], 'programs' => array_map(function (array $card) use ($tenantId): array {
+            ['program' => $program, 'account' => $account] = $card;
+
+            return [
+                'id' => $program['id'], 'kind' => $program['kind'], 'names' => $program['names'], 'descriptions' => $program['descriptions'],
+                'status' => $program['status'], 'earn' => $program['earn'], 'tiers' => $program['tiers'], 'expire_days' => $program['expire_days'],
+                'account' => $account === null ? null : array_intersect_key($account, array_flip(['code', 'balance', 'lifetime', 'tier', 'next_tier', 'expires_next'])) + [
+                    // What happened, without who did it and the notes staff wrote.
+                    'entries' => array_map(
+                        static fn (array $e): array => array_intersect_key($e, array_flip(['id', 'kind', 'points', 'reward_names', 'reversed', 'at'])),
+                        $this->loyalty?->entries($tenantId, $account['id'])['entries'] ?? []
+                    ),
+                ],
+                'rewards' => array_map(static fn (array $r): array => ['id' => $r['id'], 'names' => $r['names'], 'cost' => $r['cost'], 'ready' => $r['ready']], $card['rewards']),
+            ];
+        }, $this->loyaltyCards($tenantId, $profileId))]]);
+    }
+
+    /** @return list<array{program: array<string, mixed>, account: array<string, mixed>|null, rewards: list<array<string, mixed>>}> */
+    private function loyaltyCards(int $tenantId, int $profileId): array
+    {
+        return $this->loyalty?->cards($tenantId, $this->records->contactIds($tenantId, $profileId), ['live', 'paused']) ?? [];
+    }
+
+    /**
+     * The customer's contact here, made when they have none. An address that is
+     * already someone else's contact never gives them that contact.
+     *
+     * @param array<string, mixed> $me
+     */
+    private function ownContact(int $tenantId, array $me): int
+    {
+        $this->link($tenantId, $me['profile_id']);
+        $own = $this->records->contactIds($tenantId, $me['profile_id']);
+        if ($own !== []) {
+            return $own[0];
+        }
+        $contacts = new CustomerContacts($this->db);
+        $made = $contacts->forCustomer($tenantId, self::nameOf($me), $this->verifiedEmailFor($me) ?? '', '', $me['profile_id']);
+        if ($made === null || !in_array($made, $this->records->contactIds($tenantId, $me['profile_id']), true)) {
+            $made = $contacts->forCustomer($tenantId, self::nameOf($me), '', '', $me['profile_id']);
+        }
+
+        return $made ?? throw LoyaltyRejectedException::notFound('Contact');
+    }
+
     // ---- Plugin screens (SDK 1.174, CA.17) ----
 
     /**
@@ -567,7 +731,7 @@ final class CustomerAreaApiHandler
                 'api_paths' => \Whity\Core\Plugin\PluginCustomerRoutes::pathsOf((string) $screen['namespace']),
             ];
             if ($screen['screen'] === 'blocks') {
-                $out['blocks'] = $screen['blocks'] ?? [];
+                $out['blocks'] = $this->blocksOf($screen, $me['profile_id']);
             } else {
                 $out['embed'] = $screen['embed'] ?? [];
             }
@@ -782,6 +946,8 @@ final class CustomerAreaApiHandler
                 return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
             } catch (ProposalsRejectedException $e) {
                 return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
+            } catch (LoyaltyRejectedException $e) {
+                return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
             } catch (MessagingException $e) {
                 return Response::error($e->plain(), 422);
             } catch (\Throwable $e) {
@@ -854,6 +1020,19 @@ final class CustomerAreaApiHandler
         $p->execute([':id' => $profileId]);
         $name = trim((string) ($p->fetchColumn() ?: ''));
         $email = is_string($claims['email'] ?? null) ? strtolower(trim($claims['email'])) : '';
+        // WHIT-1534: an account made from an invitation is named after its
+        // email address ("sara.haddad"). The workspace knows the person by the
+        // name on their contact here, so that is the name the area uses then.
+        if (self::madeFromEmail($name, $email)) {
+            $contact = $this->db->prepare(
+                "SELECT name FROM contacts WHERE tenant_id = :tid AND profile_id = :pid AND archived_at IS NULL AND name <> '' ORDER BY id LIMIT 1"
+            );
+            $contact->execute([':tid' => $tenantId, ':pid' => $profileId]);
+            $known = trim((string) ($contact->fetchColumn() ?: ''));
+            if ($known !== '') {
+                $name = $known;
+            }
+        }
 
         return [
             'profile_id' => $profileId,
@@ -865,6 +1044,18 @@ final class CustomerAreaApiHandler
     }
 
     // ---- Helpers ----
+
+    /** Whether a profile's name is empty or only its email address, or the part before the @. */
+    private static function madeFromEmail(string $name, string $email): bool
+    {
+        $name = mb_strtolower(trim($name));
+        if ($name === '' || str_contains($name, '@')) {
+            return true;
+        }
+        $at = strpos($email, '@');
+
+        return $at !== false && $name === substr($email, 0, $at);
+    }
 
     /**
      * The tabs to show between Home and Account, with counts (CA.13).
@@ -889,6 +1080,9 @@ final class CustomerAreaApiHandler
                 'bookings' => $bookingOn || $this->records->hasBookings($tenantId, $profileId) ? ['id' => 'bookings', 'count' => 0] : null,
                 'bills' => ($bills = $this->records->bills($tenantId, $profileId)) !== []
                     ? ['id' => 'bills', 'count' => count(array_filter($bills, static fn (array $b): bool => $b['waiting'] === true))]
+                    : null,
+                'loyalty' => ($cards = $this->loyaltyCards($tenantId, $profileId)) !== []
+                    ? ['id' => 'loyalty', 'count' => count(array_filter(array_merge(...array_column($cards, 'rewards')), static fn (array $r): bool => $r['ready'] === true))]
                     : null,
                 'messages' => $chatOn || $this->messaging->conversations()->listForCustomer($tenantId, $profileId, 1) !== []
                     ? ['id' => 'messages', 'count' => 0]

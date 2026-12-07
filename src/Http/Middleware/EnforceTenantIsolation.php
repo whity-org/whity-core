@@ -293,6 +293,12 @@ class EnforceTenantIsolation
         // GET to this path is a 404 from the router rather than an
         // unauthenticated read that got this far.
         '#^/api/v1/payments/webhook/[^/]+$#',
+        // WHIT-1518: a provider telling a WORKSPACE about one of its customers'
+        // payments. Public for the same reason and as safe for the same one: the
+        // gateway verifies the raw body with that workspace's own secret before
+        // anything is read. The `key` in the query only names the workspace.
+        // Exactly one segment, for the same reason again.
+        '#^/api/v1/webhooks/payments/[^/]+$#',
         // Migration 149: the EXTERNAL billing service's notification endpoint.
         // Same reasoning as the callback above and the same non-negotiable
         // consequence: without this entry the route 401s before it is routed, so
@@ -373,10 +379,19 @@ class EnforceTenantIsolation
         '#^/api/v1/public/booking/[a-z0-9-]+/waitlist$#',
         '#^/api/v1/public/waitlist-offers/[^/]+$#',
         '#^/api/v1/public/waitlist-offers/[^/]+/accept$#',
+        // WHIT-1520: a workspace's menu and its photos, read-only, by slug
+        // checked against the host. PublicMenuApiHandler throttles per IP
+        // before looking anything up.
+        '#^/api/v1/public/menu/[a-z0-9-]+$#',
+        '#^/api/v1/public/menu/[a-z0-9-]+/photos/\d+$#',
         // WHIT-1179: the visitor's own name and email. The handler validates
         // the session cookie itself, as /api/v1/me does, and reads only the
         // caller's own profile; signed out, it answers null.
         '#^/api/v1/public/booking/[a-z0-9-]+/me$#',
+        // WHIT-1519: a platform's own page, where a workspace applies to sell.
+        // Its name, brand, words and categories, by @handle, throttled per IP;
+        // nothing of its vendors. Applying itself needs a signed-in person.
+        '#^/api/v1/public/platforms/[a-z0-9-]+$#',
         // WHIT-1445 (AP.24): the embed's frame-ancestors, by slug, throttled per IP.
         '#^/api/v1/public/booking/[a-z0-9-]+/embed$#',
         // Any single segment, so a mistyped link reaches the router and gets
@@ -408,10 +423,12 @@ class EnforceTenantIsolation
         // in the handle's workspace, honours confinement, and binds every query
         // to the caller's own contacts. Exactly these shapes.
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}$#',
-        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/(join|home|bookings|bills|messages|account|leave)$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/(join|home|bookings|bills|messages|loyalty|account|leave)$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet)$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bookings/[0-9]{1,18}(/(slots|move|cancel))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/quotes/[0-9]{1,18}(/(accept|decline))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/(invoices|receipts)/[0-9]{1,18}$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/invoices/[0-9]{1,18}/pdf$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/proposals/[0-9]{1,18}(/(pdf|phases/[0-9]{1,18}/(accept|decline)))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/messages/[0-9]{1,18}$#',
         // SDK 1.174 (WHIT-1424): a plugin's screen for customers, and its token.
@@ -434,6 +451,11 @@ class EnforceTenantIsolation
         // the workspace's own secret before anything is read, and every answer is
         // the same 202. Anchored to exactly the channel key and the slug.
         '#^/api/v1/public/messages/inbound/[a-z][a-z0-9_]*(?::|%3A)?[a-z0-9_]*/[a-z0-9-]+$#',
+
+        // A customer's phone fetching its loyalty card (WHIT-1525). A wallet app
+        // holds no session: the plugin that made the card checks the card's own
+        // secret. Reaches only WalletPassServer::answer(), never another route.
+        '#^/api/v1/public/wallet-cards/[0-9]{1,18}/[a-z][a-z0-9-]{1,39}/.{1,1000}$#',
 
         // What the page of a plugin's public form needs to show its bot check
         // (WHIT-906). The key in the path is the only thing it answers to.

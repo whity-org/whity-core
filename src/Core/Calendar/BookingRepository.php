@@ -44,6 +44,8 @@ final class BookingRepository
         b.contact_id, b.attendance, b.attendance_at, b.attendance_by_profile_id, b.attendance_auto, b.cancel_kind,
         b.started_at, b.finished_at, b.late_minutes, b.late_marked_at, b.updated_at,
         b.deposit_minor, b.deposit_paid_at, b.deposit_refunded_at, b.deposit_refunded_by_profile_id, b.deposit_refund_ref, b.late_moved_at,
+        b.payment_intent_id, (SELECT pi.state FROM pay_intents pi WHERE pi.id = b.payment_intent_id AND pi.tenant_id = b.tenant_id) AS payment_state,
+        (SELECT pt.captured_minor - pt.refunded_minor FROM pay_intents pt WHERE pt.id = b.payment_intent_id AND pt.tenant_id = b.tenant_id) AS payment_taken_minor,
         (SELECT dp.display_name FROM profiles dp WHERE dp.id = b.deposit_refunded_by_profile_id) AS deposit_refunded_by_name,
         (SELECT ou.time_zone FROM calendar_staff cs
            JOIN organizational_units ou ON ou.id = cs.unit_id AND ou.tenant_id = cs.tenant_id
@@ -123,11 +125,20 @@ final class BookingRepository
         return (int) $stmt->fetchColumn();
     }
 
+    /** WHIT-1518: the payment that is this booking's deposit. */
+    public function setPayment(int $tenantId, int $id, int $intentId): void
+    {
+        $this->db->prepare('UPDATE calendar_bookings SET payment_intent_id = :intent WHERE tenant_id = :tenant_id AND id = :id')
+            ->execute([':intent' => $intentId, ':tenant_id' => $tenantId, ':id' => $id]);
+    }
+
     /**
      * WHIT-1445 (AP.26): a person pressed Refund. Only a paid deposit not
      * refunded yet; false when it was not (pressed twice, or not paid).
+     * WHIT-1518: `$by` is null when it was refunded at the provider, or only
+     * reserved and let go.
      */
-    public function markDepositRefunded(int $tenantId, int $id, int $by, string $ref): bool
+    public function markDepositRefunded(int $tenantId, int $id, ?int $by, string $ref): bool
     {
         $stmt = $this->db->prepare(
             'UPDATE calendar_bookings
@@ -161,6 +172,34 @@ final class BookingRepository
         $row['items'] = $this->itemsFor($tenantId, [$id])[$id] ?? [];
 
         return $row;
+    }
+
+    /**
+     * A booking's service and room names, as the lists carry them (WHIT-1536):
+     * a single booking answered after a desk step or a Didn't come mark must
+     * read the same as the list it replaces, or the desk loses the service.
+     *
+     * @return array{service_name: array<string, string>, room_name: ?array<string, string>}|null
+     */
+    public function namesOf(int $tenantId, int $id): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT s.name AS service_name, r.name AS room_name
+               FROM calendar_bookings b
+               JOIN calendar_services s ON s.id = b.service_id AND s.tenant_id = b.tenant_id
+               LEFT JOIN calendar_resources r ON r.id = b.room_id AND r.tenant_id = b.tenant_id
+              WHERE b.tenant_id = :tenant_id AND b.id = :id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return [
+            'service_name' => LocalizedText::decode((string) $row['service_name'], languages: LocalizedText::BILINGUAL),
+            'room_name' => isset($row['room_name']) ? LocalizedText::decode((string) $row['room_name'], languages: LocalizedText::BILINGUAL) : null,
+        ];
     }
 
     /**
@@ -818,6 +857,9 @@ final class BookingRepository
                 'refunded_at' => $at($r['deposit_refunded_at'] ?? null),
                 'refunded_by' => isset($r['deposit_refunded_by_profile_id']) ? ['profile_id' => (int) $r['deposit_refunded_by_profile_id'], 'name' => (string) ($r['deposit_refunded_by_name'] ?? '')] : null,
                 'refund_ref' => isset($r['deposit_refund_ref']) ? (string) $r['deposit_refund_ref'] : null,
+                // WHIT-1518: the payment it was taken with, and whether it is reserved and not taken yet.
+                'payment_id' => isset($r['payment_intent_id']) ? (int) $r['payment_intent_id'] : null,
+                'held' => ($r['payment_state'] ?? null) === 'authorised',
             ] : null,
             'late_moved_at' => $at($r['late_moved_at'] ?? null),
         ];

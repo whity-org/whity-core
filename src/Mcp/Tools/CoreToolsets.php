@@ -119,6 +119,21 @@ final class CoreToolsets
             'titleAr'     => 'مسار المبيعات',
             'description' => 'Deals and their pipelines: adding, moving through stages, winning and losing, and the stages and lost reasons.',
         ],
+        'core.catalogue' => [
+            'title'       => 'Menu and opening hours',
+            'titleAr'     => 'القائمة وأوقات العمل',
+            'description' => 'What the workspace sells: prices, sections, add-ons, photos, coupons, and what is on sale or sold out; and when it is open.',
+        ],
+        'core.marketplace' => [
+            'title' => 'Marketplace',
+            'titleAr' => 'المنصة',
+            'description' => 'The platform this workspace runs: vendors and their applications, rules, plans, categories and reports; and the platform it sells on.',
+        ],
+        'core.loyalty' => [
+            'title'       => 'Loyalty',
+            'titleAr'     => 'برنامج الولاء',
+            'description' => 'Stamps, points and rewards: the programmes, who collects, adding, handing over a reward and undoing.',
+        ],
         'core.convening' => [
             'title'       => 'Meetings',
             'titleAr'     => 'الاجتماعات',
@@ -204,7 +219,11 @@ final class CoreToolsets
         'inventory'                => 'core.inventory',
         'sales'                    => 'core.sales',
         'crm'                      => 'core.crm',
+        'catalogue'                => 'core.catalogue',
+        'marketplace'              => 'core.marketplace',
+        'loyalty'                  => 'core.loyalty',
         'accounting'               => 'core.accounting',
+        'payments'                 => 'core.accounting',
         'chat'                     => 'core.chat',
         'taxonomy'                 => 'core.taxonomy',
         'data-types'               => 'core.taxonomy',

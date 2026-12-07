@@ -71,11 +71,16 @@ function words(ar: boolean) {
     ? {
         book: 'احجز موعدًا',
         bookWith: (n: string) => `احجز موعدًا مع ${n}.`,
+        menu: 'القائمة',
+        menuHint: (n: string) => `ما يبيعه ${n} وأسعاره.`,
         form: 'نموذج',
         formHint: 'نموذج تملؤه دون حساب.',
         join: (n: string) => `انضم إلى ${n}`,
         askJoin: 'اطلب الانضمام. يوافق أحدهم هناك على الأشخاص الجدد.',
         joinEmail: 'انضم ببريدك الإلكتروني.',
+        sell: (n: string) => `بِع على ${n}`,
+        sellPlain: 'بِع على منصة',
+        sellBody: 'شروط البيع، وكيف تبدأ.',
         document: (r: string) => `المستند ${r}`,
         aDocument: 'مستند',
         check: 'تحقق من مستند',
@@ -85,11 +90,16 @@ function words(ar: boolean) {
     : {
         book: 'Book a time',
         bookWith: (n: string) => `Book a time with ${n}.`,
+        menu: 'Menu',
+        menuHint: (n: string) => `What ${n} sells, and for how much.`,
         form: 'A form',
         formHint: 'A form to fill in, no account needed.',
         join: (n: string) => `Join ${n}`,
         askJoin: 'Ask to join. Someone there approves new people.',
         joinEmail: 'Join with your email address.',
+        sell: (n: string) => `Sell on ${n}`,
+        sellPlain: 'Sell on a platform',
+        sellBody: 'What selling there means, and how to start.',
         document: (r: string) => `Document ${r}`,
         aDocument: 'A document',
         check: 'Check a document',
@@ -124,6 +134,29 @@ export async function bookingShare(workspace: string): Promise<PageShare> {
       title: w.book,
       subtitle: subtitle || null,
       address: await address(`/book/${workspace}`),
+    },
+  };
+}
+
+export async function menuShare(workspace: string): Promise<PageShare> {
+  const menu = await get<{ workspace?: { name?: string }; brand?: PublicBrand | null; sections?: { name?: unknown }[] }>(
+    `/api/v1/public/menu/${encodeURIComponent(workspace)}`
+  );
+  const name = menu?.brand?.name ?? menu?.workspace?.name ?? workspace;
+  const ar = isArabic(name);
+  const w = words(ar);
+  const subtitle = (menu?.sections ?? []).map((s) => text(s.name, ar)).filter(Boolean).slice(0, 3).join(' · ');
+  return {
+    title: `${w.menu} · ${name}`,
+    description: subtitle || w.menuHint(name),
+    card: {
+      kind: 'workspace',
+      workspace: name,
+      logo: await logoData(menu?.brand?.logo_square_url, backendUrl()),
+      color: menu?.brand?.main_color ?? null,
+      title: w.menu,
+      subtitle: subtitle || null,
+      address: await address(`/menu/${workspace}`),
     },
   };
 }
@@ -172,6 +205,15 @@ export async function joinShare(workspace: string): Promise<PageShare> {
       address: await address(`/join/${workspace}`),
     },
   };
+}
+
+/** A platform's page for vendors, `/@handle/sell` (WHIT-1519): its name and its own words. */
+export async function sellShare(handle: string): Promise<{ title: string; description: string }> {
+  const page = await get<{ name?: Record<string, string>; about?: Record<string, string> }>(`/api/v1/public/platforms/${encodeURIComponent(handle)}`);
+  const text = (value: Record<string, string> | undefined) => value?.en ?? value?.ar ?? '';
+  const name = text(page?.name);
+  const w = words(isArabic(name));
+  return { title: name === '' ? w.sellPlain : w.sell(name), description: text(page?.about).slice(0, 200) || w.sellBody };
 }
 
 /**

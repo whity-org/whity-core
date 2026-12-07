@@ -23,6 +23,7 @@ import { TreatmentPlansCard } from '@/components/calendar/treatment-plans';
 import { CALENDAR_WRITE } from '@/lib/calendar/api';
 import { SupplierActivity } from '@/components/contacts/supplier-activity';
 import { ContactMoney } from '@/components/money/contact-money';
+import { ContactLoyalty } from '@/components/loyalty/contact-loyalty';
 import { CompanyPeople, ContactActivityTimeline, ContactDeals } from '@/components/crm/contact-deals';
 import { fieldLabel, isEditableHere } from '@/components/contacts/field-input';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -39,6 +40,7 @@ import {
   CONTACTS_READ,
   CONTACTS_WRITE,
   FIELDS_MANAGE,
+  ContactRequestError,
   contactErrorText,
   contactsApi,
   customFieldsApi,
@@ -63,6 +65,8 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
+  /** WHIT-1534: where an invitation that was refused is fixed, shown under the reason. */
+  const [problemLink, setProblemLink] = useState<{ href: string; label: string } | null>(null);
 
   const [changed, setChanged] = useState<Contact | null>(null);
   const { data, loading, error, forbidden, refetch } = useFetch(async () => {
@@ -102,6 +106,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
   const archive = async (archived: boolean) => {
     setBusy(true);
     setProblem(null);
+    setProblemLink(null);
     try {
       const next = archived ? await contactsApi.archive(contact.id) : await contactsApi.restore(contact.id);
       setContact(next);
@@ -120,11 +125,37 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
   const invite = async () => {
     setBusy(true);
     setProblem(null);
+    setProblemLink(null);
     try {
       const sent = await contactsApi.invite(contact.id);
       toast.addToast(t('contacts.invite.sent', 'Invitation sent to {email}.', { email: sent.email }), 'success');
     } catch (e) {
-      setProblem(contactErrorText(e));
+      // WHIT-1534: say why, in the reader's language, and where to fix it.
+      const reason = e instanceof ContactRequestError && e.status === 409 ? e.reason : null;
+      switch (reason) {
+        case 'no_customer_role':
+          setProblem(t('contacts.invite.noCustomerRole', 'Choose the role customers get before you invite them. You do this in Settings › Sign-up.'));
+          setProblemLink({ href: '/admin/settings/customer-signup', label: t('contacts.invite.openSignup', 'Open Sign-up settings') });
+          break;
+        case 'customer_area_off':
+          setProblem(t('contacts.invite.areaOff', 'The customer area is off. Turn it on in Settings › Customer area first.'));
+          setProblemLink({ href: '/admin/settings/customer-area', label: t('contacts.invite.openArea', 'Open Customer area settings') });
+          break;
+        case 'no_email':
+          setProblem(t('contacts.invite.noEmail', 'Add an email address to this contact first.'));
+          break;
+        case 'has_account':
+          setProblem(t('contacts.invite.hasAccount', 'This contact already has an account.'));
+          break;
+        case 'already_member':
+          setProblem(t('contacts.invite.alreadyMember', 'This address already has an account here. Link the contact to them instead.'));
+          break;
+        case 'archived':
+          setProblem(t('contacts.invite.archived', 'This contact is archived. Restore it to invite them.'));
+          break;
+        default:
+          setProblem(e instanceof ContactRequestError && e.status === 409 && e.serverMessage !== null ? e.serverMessage : contactErrorText(e));
+      }
     } finally {
       setBusy(false);
       setInviting(false);
@@ -186,8 +217,15 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
         </Alert>
       )}
       {problem && (
-        <Alert variant="destructive">
-          <AlertDescription>{problem}</AlertDescription>
+        <Alert variant="destructive" data-testid="contact-problem">
+          <AlertDescription className="space-y-1">
+            <span className="block">{problem}</span>
+            {problemLink && (
+              <Link href={problemLink.href} className="block font-medium underline" data-testid="contact-problem-link">
+                {problemLink.label}
+              </Link>
+            )}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -308,6 +346,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
       </div>
 
       <CompanyPeople contact={contact} />
+      {contact.is_customer && <ContactLoyalty contactId={contact.id} />}
       {contact.is_customer && <ContactDeals contactId={contact.id} />}
       {contact.is_customer && <ContactActivityTimeline contactId={contact.id} />}
       {contact.is_customer && <ContactMoney contactId={contact.id} />}

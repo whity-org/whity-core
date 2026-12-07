@@ -19,6 +19,8 @@ use Whity\Mcp\Tools\ToolsListHandler;
  *                                    and the scopes behind each plain-language preset
  *   POST /api/mcp/connect/preview  — the tools an app holding a given scope would
  *                                    see, for the caller, before any token exists
+ *   GET  /api/mcp/connect/sign-ins/{app} — how often an app that signs in has
+ *                                    connected for the caller, per workspace (WHIT-1528)
  *
  * Neither has a route permission, like token issuance, where the wizard ends: a
  * person connects their own AI app (#1623). The info is the workspace's settings
@@ -37,6 +39,8 @@ final class McpConnectHandler
      * @param \Closure(int): bool $tenantMcpEnabled The same check the MCP transport applies.
      * @param string|null         $endpoint         The public MCP URL, or null when the
      *                                              deployment does not know its own address.
+     * @param SignInConnections|null $signIns       Null when apps cannot sign in here (no
+     *                                              authorization server is configured).
      */
     public function __construct(
         private readonly TokenValidator $tokenValidator,
@@ -45,6 +49,7 @@ final class McpConnectHandler
         private readonly \Closure $tenantMcpEnabled,
         private readonly bool $serverEnabled,
         private readonly ?string $endpoint,
+        private readonly ?SignInConnections $signIns = null,
     ) {}
 
     /**
@@ -79,6 +84,7 @@ final class McpConnectHandler
             'endpoint'      => $this->endpoint,
             'serverEnabled' => $this->serverEnabled,
             'tenantEnabled' => ($this->tenantMcpEnabled)($tenantId),
+            'signIn'        => $this->signIns !== null,
             'presets'       => [
                 'everything' => McpScope::CAPABILITIES,
                 // Without a single read permission this preset would carry no
@@ -141,6 +147,31 @@ final class McpConnectHandler
         );
 
         return Response::json(['tools' => $tools], 200);
+    }
+
+    /**
+     * The wizard asks when it opens and again until a count moves. Every workspace
+     * of the caller, not the open one: they pick the workspace while signing in.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function signIns(Request $request, array $params = []): Response
+    {
+        $identity = $this->identity($request);
+        if ($identity === null) {
+            return Response::error('Unauthenticated', 401);
+        }
+        $app = is_string($params['app'] ?? null) ? $params['app'] : '';
+        if ($this->signIns === null || !SignInConnections::knows($app)) {
+            return Response::error('Not found', 404);
+        }
+
+        return Response::json([
+            'workspaces' => $this->signIns->of($identity[0], $app),
+            // WHIT-1532: sign-ins with one connection for all the person's workspaces.
+            'all'        => $this->signIns->allOf($identity[0], $app),
+        ], 200)
+            ->withHeaders(['Cache-Control' => 'no-store']);
     }
 
     /**

@@ -103,7 +103,7 @@ final class OAuthWorkspacesHandler
 
         $body = $link === null
             ? ['linked' => false, 'workspaces' => []]
-            : ['linked' => true, 'workspaces' => $this->workspaces((int) $link['profile_id'])];
+            : ['linked' => true, 'workspaces' => self::workspacesOf($this->db, (int) $link['profile_id'])];
 
         return Response::json($body)->withHeaders(['Cache-Control' => 'no-store']);
     }
@@ -137,10 +137,10 @@ final class OAuthWorkspacesHandler
      *
      * @return list<array{id: int, name: string, slug: string|null}>
      */
-    private function workspaces(int $profileId): array
+    public static function workspacesOf(PDO $db, int $profileId): array
     {
         // Lists which tenants a profile belongs to before any tenant is chosen, so there is none to scope by; scoped by the profile the issuer-signed assertion resolved to
-        $stmt = $this->db->prepare(
+        $stmt = $db->prepare(
             "SELECT DISTINCT t.id, t.name, t.slug FROM memberships m JOIN tenants t ON t.id = m.tenant_id
              JOIN profiles p ON p.id = m.profile_id
              WHERE m.profile_id = ? AND m.status = 'active' AND m.tenant_id <> 0

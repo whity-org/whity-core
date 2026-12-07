@@ -297,7 +297,7 @@ final class AccountingApiSchemas
             ]),
             self::route('POST', '/api/accounting/expense-claims', 'expenses:submit', [
                 'summary' => 'Claim back money you spent',
-                'description' => 'Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made.',
+                'description' => 'Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made. A line that names no tax_code or tax_category has no tax.',
                 'tags' => $tags,
                 'request' => 'AccountingExpenseClaimRequest',
                 'responses' => [201 => self::json('The claim', $claim)] + $refused + self::auth(),
@@ -324,7 +324,7 @@ final class AccountingApiSchemas
             ]),
             self::route('POST', '/api/accounting/petty-cash/spends', 'payments:write', [
                 'summary' => 'Record money spent from petty cash',
-                'description' => 'A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included.',
+                'description' => 'A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included. A line that names no tax_code or tax_category has no tax.',
                 'tags' => $tags,
                 'request' => 'AccountingExpenseClaimRequest',
                 'responses' => [201 => self::json('The bill and its payment', self::data(self::object([
@@ -643,6 +643,38 @@ final class AccountingApiSchemas
                 'tags' => $tags,
                 'request' => 'AccountingCreditNoteRequest',
                 'responses' => [201 => self::json('The credit note', $invoice), 200 => self::json('The same credit note, already made with this key', $invoice)] + $notFound + $refused + self::auth(),
+            ]),
+            self::route('POST', '/api/accounting/invoices/{id:\d+}/print', 'invoices:read', [
+                'summary' => 'Print an invoice or credit note',
+                'description' => 'Its PDF through the workspace\'s document theme, `{lang: "en" | "ar" | "both"}` (default: the workspace\'s language): the number and dates, both tax numbers, '
+                    . 'the lines, the tax at each rate, the totals with what is paid and still due, and the tax authority\'s reference and QR once the e-invoice is accepted. '
+                    . 'Printing again returns the same copy until something on it changes (a payment, a credit). A draft prints a working copy. '
+                    . 'The id of the document is in `X-Document-Id`. When this instance cannot make PDFs, the answer is JSON naming the document, with 202.',
+                'tags' => $tags,
+                'request' => 'AccountingInvoicePrintRequest',
+                'responses' => [
+                    200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    202 => self::json('Issued, with no PDF here', self::object(['data' => self::object([
+                        'document_id' => self::int(), 'number' => self::str(true), 'title' => self::str(), 'pdf' => self::bool(),
+                    ], ['document_id', 'number', 'title', 'pdf'])], ['data'])),
+                ] + $notFound + $refused + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/invoices/{id:\d+}/sends', 'invoices:read', [
+                'summary' => 'When an invoice was sent to its customer',
+                'description' => 'Newest first, with the address a new send starts with (the customer\'s email) and the workspace\'s language.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The sends', self::data(SchemaBuilder::ref('AccountingInvoiceSends')))] + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/accounting/invoices/{id:\d+}/send', 'invoices:write', [
+                'summary' => 'Email an issued invoice to its customer',
+                'description' => 'To `to` (start from the customer\'s email), in `lang`, with its PDF attached and one button that opens it in the customer area. '
+                    . 'Each send is kept on the invoice. An agent\'s send waits for its person to approve it. A draft or a credit note is refused (409); '
+                    . 'when the email could not go out the answer is 503 and nothing is kept.',
+                'tags' => $tags,
+                'request' => 'AccountingInvoiceSendRequest',
+                'responses' => [200 => self::json('The send', self::object([
+                    'data' => SchemaBuilder::ref('AccountingInvoiceSend'), 'document_id' => self::int(true), 'emailed' => self::bool(),
+                ], ['data', 'document_id', 'emailed']))] + $notFound + $refused + self::auth(),
             ]),
             self::route('GET', '/api/accounting/invoice-settings', 'invoices:read', [
                 'summary' => 'Show the invoice settings',
@@ -1202,6 +1234,7 @@ final class AccountingApiSchemas
                 'account_id' => self::int(),
                 'account_code' => self::str(),
                 'account_name' => self::str(),
+                'account_names' => $names,
                 'ou_id' => self::int(true),
                 'credits_line_id' => self::int(true),
             ], ['id', 'line_no', 'description', 'quantity', 'quantity_decimals', 'unit_price_minor', 'net_minor', 'tax_code_id', 'tax_minor', 'total_minor', 'account_id']),
@@ -1271,9 +1304,33 @@ final class AccountingApiSchemas
                 'issue_date' => $date() + ['description' => 'YYYY-MM-DD. Default: today.'],
                 'idempotency_key' => self::str() + ['description' => 'Retrying with the same key returns the same credit note.'],
             ], []),
+            'AccountingInvoicePrintRequest' => self::object([
+                'lang' => self::str() + ['enum' => ['en', 'ar', 'both'], 'description' => 'English, Arabic, or both side by side. Default: the workspace\'s language.'],
+            ], []),
+            'AccountingInvoiceSendRequest' => self::object([
+                'to' => self::str() + ['description' => 'The address to send it to.'],
+                'lang' => self::str() + ['enum' => ['en', 'ar', 'both'], 'description' => 'The language of the email and the PDF. Default: the workspace\'s language.'],
+            ], ['to']),
+            'AccountingInvoiceSend' => self::object([
+                'id' => self::int(),
+                'sent_to' => self::str(),
+                'language' => self::str(),
+                'document_id' => self::int(true),
+                'attached' => self::bool() + ['description' => 'Whether the PDF went with it.'],
+                'sent_by_profile_id' => self::int(true),
+                'sent_by_name' => self::str(true),
+                'by_agent' => self::bool() + ['description' => 'An agent proposed it and its person approved.'],
+                'sent_at' => self::str(),
+            ], ['id', 'sent_to', 'language', 'document_id', 'attached', 'sent_by_profile_id', 'sent_by_name', 'by_agent', 'sent_at']),
+            'AccountingInvoiceSends' => self::object([
+                'suggested_to' => self::str(true),
+                'language' => self::str(),
+                'sends' => ['type' => 'array', 'items' => SchemaBuilder::ref('AccountingInvoiceSend')],
+            ], ['suggested_to', 'language', 'sends']),
             'AccountingInvoiceSettings' => self::object([
                 'invoice_route_template_id' => self::int(true) + ['description' => 'The route invoices travel before they are issued; null for none.'],
                 'invoice_payment_terms_days' => self::int() + ['description' => 'Days from issue to due on a new invoice, 0 to 365.'],
+                'customer_prices' => self::str() + ['enum' => ['plus_tax', 'include_tax'], 'description' => 'How prices show to customers on the booking page and in the customer area (WHIT-1535): `plus_tax` (the default) before tax with "plus tax", `include_tax` with the tax in. Display only.'],
                 'prices_include_tax' => self::bool() + ['description' => 'Whether a new invoice\'s prices include tax.'],
             ], []),
         ];

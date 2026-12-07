@@ -300,6 +300,21 @@ it('will not close a month while a blocking line is open', async () => {
   expect(within(dialog).getByTestId('month-close-confirm')).toBeDisabled();
 });
 
+it('says "1 draft", not "1 drafts", for a single waiting draft (WHIT-1537)', async () => {
+  routes({
+    '/api/v1/accounting/periods': [{ id: 11, starts_on: '2026-11-01', ends_on: '2026-11-30', status: 'open' }],
+    '/api/v1/accounting/periods/{id}/checklist': {
+      period: { id: 11, starts_on: '2026-11-01', ends_on: '2026-11-30', status: 'open' },
+      items: [{ key: 'drafts', ok: false, blocking: true, count: 1 }],
+      can_close: false,
+    },
+  });
+  await renderAsync(<MonthsPage />);
+  fireEvent.click(await screen.findByTestId('month-close-11'));
+  const dialog = await screen.findByTestId('month-close-dialog');
+  expect(await within(dialog).findByTestId('check-drafts')).toHaveTextContent('1 draft dated in it is still waiting');
+});
+
 it('shows settings read-only without accounting:settings', async () => {
   permissions = ['accounting:read', 'invoices:read'];
   routes({
@@ -314,4 +329,31 @@ it('shows settings read-only without accounting:settings', async () => {
   expect(screen.queryByTestId('tax-new')).toBeNull();
   expect(screen.queryByTestId('terms-save')).toBeNull();
   expect(screen.getByTestId('stock-switch')).toBeDisabled();
+});
+
+/**
+ * WHIT-1535 (owner, 6 Dec 2026): how prices show to customers is a choice in
+ * Money settings, "Prices plus tax" unless changed; saving sends only it.
+ */
+it('chooses how customers see prices', async () => {
+  permissions = ['accounting:read', 'invoices:read', 'accounting:settings'];
+  routes({
+    '/api/v1/accounting/tax-codes': [],
+    '/api/v1/accounting/invoice-settings': { invoice_payment_terms_days: 30, prices_include_tax: false, customer_prices: 'plus_tax' },
+    '/api/v1/accounting/stock': { stock_in_books: false, currency: 'JOD', stock_value_minor: 0, stock_account_minor: 0 },
+    '/api/v1/accounting/stock/waiting': { items: [], moves: [] },
+  });
+  PATCH.mockResolvedValue(ok({ data: { invoice_payment_terms_days: 30, prices_include_tax: false, customer_prices: 'include_tax' } }));
+  await renderAsync(<MoneySettingsPage />);
+
+  const section = await screen.findByTestId('customer-prices');
+  expect(within(section).getByText('How customers see prices')).toBeInTheDocument();
+  expect(within(section).getByRole('radio', { name: /Prices plus tax/ })).toBeChecked();
+  expect(screen.queryByTestId('customer-prices-save')).toBeNull();
+
+  fireEvent.click(within(section).getByRole('radio', { name: /Prices include tax/ }));
+  fireEvent.click(screen.getByTestId('customer-prices-save'));
+  await waitFor(() =>
+    expect(PATCH).toHaveBeenCalledWith('/api/v1/accounting/invoice-settings', { body: { customer_prices: 'include_tax' } })
+  );
 });

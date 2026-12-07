@@ -125,6 +125,8 @@ final class TenantEmailDomainPolicyService
 
                 try {
                     $this->memberships->insert($profileId, $tenantId, $safeRoleId);
+                    // WHIT-1547: the workspace knows them by the address that matched.
+                    $this->memberships->rememberContactEmail($profileId, $tenantId, $email);
                 } catch (\PDOException $e) {
                     // Check-then-insert race: two verifications of the same email
                     // (or a verification concurrent with a JIT/federated provision)

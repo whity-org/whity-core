@@ -18,6 +18,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { addScopedAuthorization, apiFetch } from '@/lib/api/client';
 import { screenAuthorization } from '@/lib/customer-screen';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
+import { OperatorCreditLine } from '@/components/operator-credit';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useKeyboardOpen } from '@whity/ui/phone-tab-bar';
@@ -41,6 +42,7 @@ const ICONS: Record<string, IconName> = {
   home: 'dashboard',
   bookings: 'appointment',
   bills: 'invoice',
+  loyalty: 'star',
   messages: 'comment',
   account: 'user',
   more: 'more',
@@ -58,6 +60,7 @@ export function useCustomerTabs(area: CustomerAreaData): Tab[] {
     home: t('tab.home', 'Home'),
     bookings: t('tab.bookings', 'Bookings'),
     bills: t('tab.bills', 'Bills'),
+    loyalty: t('tab.loyalty', 'Rewards'),
     messages: t('tab.messages', 'Messages'),
     account: t('tab.account', 'Account'),
   };
@@ -189,8 +192,9 @@ export function CustomerShell({ area, children }: { area: CustomerAreaData; chil
         {children}
       </main>
 
-      <footer className="mx-auto hidden w-full max-w-5xl px-4 pb-6 sm:block">
+      <footer className="mx-auto hidden w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-6 sm:flex">
         {branding.builtOnWhity && <BuiltOnWhity label={t('builtOn', 'Built on Whity')} />}
+        {branding.builtOnWhity && <OperatorCreditLine credit={branding.credit} />}
       </footer>
 
       <nav
@@ -242,5 +246,5 @@ export function activeTab(pathname: string, handle: string): CustomerTabId {
   const parts = pathname.replace(new RegExp(`^/(?:@|w/)${handle}`), '').split('/');
   const rest = parts[1] ?? '';
   if (rest === 'x' && parts[2]) return `x:${parts[2]}`;
-  return (['bookings', 'bills', 'messages', 'account', 'more'] as const).find((id) => id === rest) ?? 'home';
+  return (['bookings', 'bills', 'loyalty', 'messages', 'account', 'more'] as const).find((id) => id === rest) ?? 'home';
 }

@@ -156,6 +156,8 @@ final class SettingsRegistryTest extends TestCase
             'navigation.home_path',
             'navigation.back_to_product_url',
             'navigation.back_to_product_label',
+            'branding.credit_label',
+            'branding.credit_url',
              'website.plans',
              'website.contact_workspace',
              // WHIT-1035: customer sign-up, moved from workspace_signup_settings.
@@ -176,10 +178,14 @@ final class SettingsRegistryTest extends TestCase
              'sales.quote_valid_days', 'sales.quote_route_template_id',
              // WHIT-1323: the trading emails' switches.
              'sales.email_quote', 'sales.email_invoice', 'sales.email_receipt', 'sales.email_reminder',
+             // WHIT-1520: the menu page.
+             'catalogue.menu_page_enabled',
              // WHIT-1451: the sales pipeline.
              'crm.own_deals_only',
             'crm.won_route_template_id',
              'accounting.invoice_route_template_id', 'accounting.invoice_payment_terms_days', 'accounting.prices_include_tax',
+             // WHIT-1535: how customers see prices.
+             'accounting.customer_prices',
              'accounting.bill_route_template_id',
              'feed.enabled',
              // WHIT-1416: the customer area.
@@ -558,7 +564,10 @@ final class SettingsRegistryTest extends TestCase
         // 188 since WHIT-1470: feed.enabled.
         // 189 since WHIT-1496: chat.channels_admins_only.
         // 190 since WHIT-1502: chat.link_previews.
-        self::assertCount(190, $describe);
+        // 192: branding.credit_label and branding.credit_url.
+        // 193 since WHIT-1520: catalogue.menu_page_enabled.
+        // 194 since WHIT-1535: accounting.customer_prices.
+        self::assertCount(194, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

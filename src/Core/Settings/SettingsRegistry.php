@@ -971,6 +971,15 @@ final class SettingsRegistry
     public const NAVIGATION_BACK_TO_PRODUCT_URL = 'navigation.back_to_product_url';
     public const NAVIGATION_BACK_TO_PRODUCT_LABEL = 'navigation.back_to_product_label';
 
+    /**
+     * The operator's credit beside "Built on Whity" on public pages, such as
+     * "Enabled by Example Partner", and an optional https address it links
+     * to. Empty: WHITY_CREDIT_LABEL / _URL, else no credit. GLOBAL-ONLY. See
+     * {@see \Whity\Core\Branding\OperatorCredit}.
+     */
+    public const BRANDING_CREDIT_LABEL = 'branding.credit_label';
+    public const BRANDING_CREDIT_URL = 'branding.credit_url';
+
     // Customer sign-up for one workspace (WHIT-915, #1872), kept in the
     // workspace_signup_settings table until WHIT-1035 folded it in here. Set on
     // the workspace's own Customer sign-up screen (signup:manage), which checks
@@ -1076,6 +1085,11 @@ final class SettingsRegistry
     public const ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID = 'accounting.invoice_route_template_id';
     public const ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS = 'accounting.invoice_payment_terms_days';
     public const ACCOUNTING_PRICES_INCLUDE_TAX = 'accounting.prices_include_tax';
+    //   - customer_prices (WHIT-1535, owner 6 Dec 2026): how prices SHOW to
+    //     customers on the booking page and in the customer area: `plus_tax`
+    //     ("$28.00 plus tax") or `include_tax` ($32.48). Display only; what is
+    //     stored and how invoices work out tax don't change.
+    public const ACCOUNTING_CUSTOMER_PRICES = 'accounting.customer_prices';
     //   - bill_route_template_id: the route a supplier bill travels before it
     //     is posted (WHIT-1318 A3a); 0 means none.
     public const ACCOUNTING_BILL_ROUTE_TEMPLATE_ID = 'accounting.bill_route_template_id';
@@ -1086,6 +1100,9 @@ final class SettingsRegistry
     //     them. Changed on Settings › Connect a tool. FEED_ENABLED=false in
     //     the environment turns the feed off for the whole deployment.
     public const FEED_ENABLED = 'feed.enabled';
+
+    /** WHIT-1520 (section 45): whether anyone can read the menu at /menu/ and the workspace's handle. Off until turned on. */
+    public const CATALOGUE_MENU_PAGE_ENABLED = 'catalogue.menu_page_enabled';
 
     // ---- The customer area (WHIT-1416, design section 41, CA.22) ----
     //   - enabled: whether the workspace's customers can sign in to their own
@@ -1109,7 +1126,7 @@ final class SettingsRegistry
     // who hold its permission).
     public const CUSTOMER_AREA_HIDDEN_SCREENS = 'customer_area.hidden_screens';
     /** The core tabs a workspace may hide or order (CA.13). */
-    public const CUSTOMER_AREA_TABS = ['bookings', 'bills', 'messages'];
+    public const CUSTOMER_AREA_TABS = ['bookings', 'bills', 'loyalty', 'messages'];
 
     /**
      * Keys a dedicated screen and endpoint manage, with checks the generic
@@ -1146,11 +1163,13 @@ final class SettingsRegistry
         self::SALES_EMAIL_INVOICE,
         self::SALES_EMAIL_RECEIPT,
         self::SALES_EMAIL_REMINDER,
+        self::CATALOGUE_MENU_PAGE_ENABLED,
         self::CRM_OWN_DEALS_ONLY,
         self::CRM_WON_ROUTE_TEMPLATE_ID,
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID,
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS,
         self::ACCOUNTING_PRICES_INCLUDE_TAX,
+        self::ACCOUNTING_CUSTOMER_PRICES,
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
         self::FEED_ENABLED,
         self::CUSTOMER_AREA_ENABLED,
@@ -1273,6 +1292,9 @@ final class SettingsRegistry
         self::NAVIGATION_HOME_PATH,
         self::NAVIGATION_BACK_TO_PRODUCT_URL,
         self::NAVIGATION_BACK_TO_PRODUCT_LABEL,
+        // Who runs this installation, credited on its public pages.
+        self::BRANDING_CREDIT_LABEL,
+        self::BRANDING_CREDIT_URL,
         // The operator's own website; no workspace has one of these.
         self::WEBSITE_PLANS,
         self::WEBSITE_CONTACT_WORKSPACE,
@@ -1324,6 +1346,7 @@ final class SettingsRegistry
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
         self::CALENDAR_BOOKING_PAGE_ENABLED,
+        self::CATALOGUE_MENU_PAGE_ENABLED,
         self::CALENDAR_INSTANT_BOOKING,
         self::CALENDAR_MULTI_SERVICE_BOOKING,
         self::CALENDAR_WALKINS_ENABLED,
@@ -1402,6 +1425,7 @@ final class SettingsRegistry
      * @var array<string, list<string>>
      */
     private const ENUM_OPTIONS = [
+        self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
         self::SIGNUP_MODE => ['off', 'approval', 'open'],
         self::MAIL_TRANSPORT => ['none', 'log', 'smtp'],
         self::MAIL_SMTP_ENCRYPTION => ['none', 'tls', 'ssl'],
@@ -1705,6 +1729,9 @@ final class SettingsRegistry
         self::NAVIGATION_HOME_PATH => '',
         self::NAVIGATION_BACK_TO_PRODUCT_URL => '',
         self::NAVIGATION_BACK_TO_PRODUCT_LABEL => '',
+        // Empty: the environment, else no operator credit. See OperatorCredit.
+        self::BRANDING_CREDIT_LABEL => '',
+        self::BRANDING_CREDIT_URL => '',
         // Empty: the plans page shows the active plans as they are, and the
         // contact form is off until a workspace is named.
         self::WEBSITE_PLANS => '',
@@ -1738,11 +1765,13 @@ final class SettingsRegistry
         self::SALES_EMAIL_INVOICE => 'true',
         self::SALES_EMAIL_RECEIPT => 'true',
         self::SALES_EMAIL_REMINDER => 'true',
+        self::CATALOGUE_MENU_PAGE_ENABLED => 'false',
         self::CRM_OWN_DEALS_ONLY => 'false',
         self::CRM_WON_ROUTE_TEMPLATE_ID => '0',
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID => '0',
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => '0',
         self::ACCOUNTING_PRICES_INCLUDE_TAX => 'false',
+        self::ACCOUNTING_CUSTOMER_PRICES => 'plus_tax',
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID => '0',
         self::FEED_ENABLED => 'true',
         self::CUSTOMER_AREA_ENABLED => 'true',
@@ -2238,6 +2267,8 @@ final class SettingsRegistry
             self::NAVIGATION_HOME_PATH => \Whity\Core\Navigation\HomeLinks::validateHomePath($value),
             self::NAVIGATION_BACK_TO_PRODUCT_URL => \Whity\Core\Navigation\HomeLinks::validateBackUrl($value),
             self::NAVIGATION_BACK_TO_PRODUCT_LABEL => \Whity\Core\Navigation\HomeLinks::validateBackLabel($value),
+            self::BRANDING_CREDIT_LABEL => \Whity\Core\Branding\OperatorCredit::validateLabel($value),
+            self::BRANDING_CREDIT_URL => \Whity\Core\Branding\OperatorCredit::validateUrl($value),
             // #billing free-text. Declared with defaults and no validate() arm,
             // these fell straight through to `default` below — so six keys the
             // registry plainly knows were refused as "Unknown setting key" and
@@ -2297,6 +2328,7 @@ final class SettingsRegistry
                 ? null
                 : $key . ' must be a route template id, or 0 for none.',
             self::SALES_EMAIL_QUOTE, self::SALES_EMAIL_INVOICE, self::SALES_EMAIL_RECEIPT, self::SALES_EMAIL_REMINDER => self::validateBoolean($value, $key),
+            self::CATALOGUE_MENU_PAGE_ENABLED => self::validateBoolean($value, $key),
             self::CRM_OWN_DEALS_ONLY => self::validateBoolean($value, $key),
             self::CRM_WON_ROUTE_TEMPLATE_ID => preg_match('/^(0|[1-9][0-9]{0,18})$/', $value) === 1
                 ? null
@@ -2306,6 +2338,7 @@ final class SettingsRegistry
                 : $key . ' must be a route template id, or 0 for none.',
             self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => self::validateWholeNumberBetween($value, $key, 0, 365),
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
+            self::ACCOUNTING_CUSTOMER_PRICES => self::validateEnum($key, $value),
             self::FEED_ENABLED => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_ENABLED => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),

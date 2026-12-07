@@ -244,6 +244,26 @@ final class ProviderBillingPortalRealEngineTest extends TestCase
         self::assertSame(0, $this->plugin->accessCalls);
     }
 
+    /** WHIT-1519: a notification about what a vendor pays its platform, and never about its own plan. */
+    public function testANotificationAboutAVendorsPlanGoesToThePlatform(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (2, 'a-market', 'a-market')");
+        $this->pdo->exec("INSERT INTO platforms (id, owner_tenant_id, name, status, currency) VALUES (1, 2, '{}', 'live', 'JOD')");
+        $this->pdo->exec("INSERT INTO platform_plans (id, platform_id, key, name, price_minor, currency) VALUES (5, 1, 'pro', '{}', 15000, 'JOD')");
+        $this->pdo->exec("INSERT INTO platform_vendors (id, platform_id, tenant_id, status, plan_id) VALUES (3, 1, 1, 'approved', 5)");
+        $this->pdo->exec('INSERT INTO platform_subscriptions (platform_id, tenant_id, platform_vendor_id, plan_id) VALUES (1, 1, 3, 5)');
+        $this->plugin->noticeSubject = 'platform-1-vendor-3-plan-5';
+        $this->plugin->access = new AccessSnapshot('platform-1-vendor-3-plan-5', true, 'pro', 'active', '2027-01-07T00:00:00Z', false, 'sub_1');
+        $portal = new ResolvingBillingPortal(new NullBillingPortal(), $this->slot);
+        $this->handler->useVendorBilling(new \Whity\Core\Platform\VendorBilling(new \Whity\Core\Inventory\InventoryDb($this->pdo), $portal->pluginBridge(...), ''));
+
+        self::assertSame(200, $this->handler->providerWebhook($this->notification())->getStatusCode());
+
+        $paid = $this->pdo->query('SELECT status FROM platform_subscriptions');
+        $own = $this->pdo->query('SELECT COUNT(*) FROM tenant_plan WHERE tenant_id = 1');
+        self::assertSame(['active', 0], [$paid === false ? null : $paid->fetchColumn(), $own === false ? null : (int) $own->fetchColumn()]);
+    }
+
     public function testNoPluginMeansNoProviderWebhook(): void
     {
         $this->plugin->configured = false;

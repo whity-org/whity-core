@@ -10,8 +10,10 @@
  * - Stock in the books: whether stock moves post, the stock value, and the
  *   items waiting for a cost, each given one here.
  *
+ * - Ways to pay (WHIT-1518), in their own component.
+ *
  * Everyone who reads the books sees these; only `accounting:settings`
- * changes them.
+ * changes them, and `payments:settings` the ways to pay.
  */
 
 import { useState } from 'react';
@@ -32,20 +34,24 @@ import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { MoneyInput } from '@whity/ui/money/money-input';
 import { parseMoney } from '@whity/ui/money/currency';
+import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Switch } from '@whity/ui/switch';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { percentToBp } from '@/lib/sales/api';
 import { taxCodeText } from '@/components/money/invoice-form';
-import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, INVOICES_READ, accountingApi, accountingErrorText, type InvoiceSettings, type TaxCode } from '@/lib/accounting/api';
+import { WaysToPay } from '@/components/money/ways-to-pay';
+import { PAYMENTS_SETTINGS } from '@/lib/payments/api';
+import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, INVOICES_READ, PAYMENTS_READ, accountingApi, accountingErrorText, type InvoiceSettings, type TaxCode } from '@/lib/accounting/api';
 
 export default function MoneySettingsPage() {
   const t = useTranslation('admin');
   const { has, loading: accessLoading } = useCapabilities();
   const readsTax = !accessLoading && has(INVOICES_READ);
   const readsBooks = !accessLoading && has(ACCOUNTING_READ);
+  const readsPayments = !accessLoading && has(PAYMENTS_READ);
 
-  if (!accessLoading && !readsTax && !readsBooks) {
+  if (!accessLoading && !readsTax && !readsBooks && !readsPayments) {
     return <NoAccess area={t('money.settings.area', 'the money settings')} permission={ACCOUNTING_READ} />;
   }
   const canChange = has(ACCOUNTING_SETTINGS);
@@ -62,10 +68,11 @@ export default function MoneySettingsPage() {
         title={t('money.settings.title', 'Money settings')}
         description={
           canChange
-            ? t('money.settings.description', 'Sales tax codes, invoice terms and stock in the books.')
-            : t('money.settings.readOnly', 'Sales tax codes, invoice terms and stock in the books. Only an owner of the workspace can change them.')
+            ? t('money.settings.description', 'Ways to pay, sales tax codes, invoice terms and stock in the books.')
+            : t('money.settings.readOnly', 'Ways to pay, sales tax codes, invoice terms and stock in the books. Only an owner of the workspace can change them.')
         }
       />
+      {readsPayments && <WaysToPay canChange={has(PAYMENTS_SETTINGS)} />}
       {readsTax && <TaxCodes canChange={canChange} />}
       {readsTax && <InvoiceTerms canChange={canChange} />}
       {readsBooks && <StockInBooks canChange={canChange} />}
@@ -246,7 +253,101 @@ function AddTaxCode({ onOpenChange, onDone }: { onOpenChange: (open: boolean) =>
 function InvoiceTerms({ canChange }: { canChange: boolean }) {
   const settings = useFetch(() => accountingApi.invoiceSettings(), []);
   if (!settings.data) return null;
-  return <InvoiceTermsForm key={JSON.stringify(settings.data)} initial={settings.data} canChange={canChange} onSaved={settings.refetch} />;
+  return (
+    <>
+      <InvoiceTermsForm key={JSON.stringify(settings.data)} initial={settings.data} canChange={canChange} onSaved={settings.refetch} />
+      <CustomerPricesForm key={`prices-${settings.data.customer_prices ?? ''}`} initial={settings.data} canChange={canChange} onSaved={settings.refetch} />
+    </>
+  );
+}
+
+type CustomerPrices = NonNullable<InvoiceSettings['customer_prices']>;
+
+/**
+ * WHIT-1535 (owner, 6 Dec 2026): how prices show to customers on the booking
+ * page and in the customer area. Display only: stored prices and how an
+ * invoice works out its tax stay as they are.
+ */
+function CustomerPricesForm({ initial, canChange, onSaved }: { initial: InvoiceSettings; canChange: boolean; onSaved: () => void }) {
+  const t = useTranslation('admin');
+  const toast = useToast();
+  const [mode, setMode] = useState<CustomerPrices>(initial.customer_prices ?? 'plus_tax');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const changed = mode !== (initial.customer_prices ?? 'plus_tax');
+
+  const save = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await accountingApi.updateInvoiceSettings({ customer_prices: mode });
+      toast.addToast(t('money.settings.saved', 'Saved.'), 'success');
+      onSaved();
+    } catch (e) {
+      setProblem(accountingErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const choices: { value: CustomerPrices; label: string; example: string }[] = [
+    {
+      value: 'plus_tax',
+      label: t('money.settings.customerPrices.plusTax', 'Prices plus tax'),
+      example: t('money.settings.customerPrices.plusTaxExample', 'Customers see $28.00 plus tax, and the invoice adds the tax.'),
+    },
+    {
+      value: 'include_tax',
+      label: t('money.settings.customerPrices.includeTax', 'Prices include tax'),
+      example: t('money.settings.customerPrices.includeTaxExample', 'Customers see $32.48, with the tax in it.'),
+    },
+  ];
+
+  return (
+    <Section
+      testId="customer-prices"
+      title={t('money.settings.customerPrices.title', 'How customers see prices')}
+      hint={t(
+        'money.settings.customerPrices.hint',
+        'On the booking page and in the customer area. This changes only how prices are shown, not what is charged.'
+      )}
+    >
+      <RadioGroup
+        value={mode}
+        onValueChange={(v) => setMode(v as CustomerPrices)}
+        disabled={!canChange}
+        aria-label={t('money.settings.customerPrices.title', 'How customers see prices')}
+        className="gap-2"
+      >
+        {choices.map((c) => (
+          <label
+            key={c.value}
+            htmlFor={`customer-prices-${c.value}`}
+            className="flex cursor-pointer items-start gap-3 rounded-card border border-border px-4 py-3"
+            data-testid={`customer-prices-${c.value}`}
+          >
+            <RadioGroupItem id={`customer-prices-${c.value}`} value={c.value} className="mt-1" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{c.label}</span>
+              <span className="block text-sm text-muted-foreground">{c.example}</span>
+            </span>
+          </label>
+        ))}
+      </RadioGroup>
+      {problem && (
+        <Alert variant="destructive">
+          <AlertDescription>{problem}</AlertDescription>
+        </Alert>
+      )}
+      {canChange && changed && (
+        <div className="flex justify-end">
+          <Button loading={busy} onClick={() => void save()} data-testid="customer-prices-save">
+            {t('money.form.save', 'Save changes')}
+          </Button>
+        </div>
+      )}
+    </Section>
+  );
 }
 
 function InvoiceTermsForm({ initial, canChange, onSaved }: { initial: InvoiceSettings; canChange: boolean; onSaved: () => void }) {

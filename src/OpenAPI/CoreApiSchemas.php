@@ -185,8 +185,12 @@ final class CoreApiSchemas
             ImportApiSchemas::routes(),
             SalesApiSchemas::routes(),
             CrmApiSchemas::routes(),
+            CatalogueApiSchemas::routes(),
+            PlatformApiSchemas::routes(),
+            LoyaltyApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
+            PaymentsApiSchemas::routes(),
             ProposalsApiSchemas::routes(),
             CustomerAreaApiSchemas::routes(),
             AccountingApiSchemas::routes(),
@@ -840,6 +844,17 @@ final class CoreApiSchemas
                     // from the response body.
                     403 => self::errorResponse('Insufficient permissions, or a non-system caller named a target tenant'),
                     404 => self::errorResponse('User, tenant or role not found'),
+                ] + self::authErrors(),
+            ]),
+            self::adminRoute('POST', '/api/users/{id:\d+}/make-staff', [
+                'summary' => 'Make a customer staff, with the role given',
+                'tags' => ['users'],
+                'request' => 'UserMakeStaffRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The person, now staff', 'UserResponse'),
+                    400 => self::errorResponse('No role given'),
+                    404 => self::errorResponse('User or role not found'),
+                    409 => self::errorResponse('Already staff here, or no staff seat left'),
                 ] + self::authErrors(),
             ]),
             self::adminRoute('DELETE', '/api/users/{id:\d+}/memberships/{membershipId:\d+}', [
@@ -4575,6 +4590,13 @@ final class CoreApiSchemas
                                                     . 'document-verification page, which has its own '
                                                     . 'disclosure control, `documents.qr_public_detail`.',
                                             ],
+                                            'timeZone' => [
+                                                'type' => 'string',
+                                                'nullable' => true,
+                                                'description' =>
+                                                    'The IANA time zone of the workspace (`timezone`), which every '
+                                                    . 'time on a screen is shown in; null when unknown.',
+                                            ],
                                         ],
                                         'required' => ['hideDates'],
                                     ],
@@ -4797,6 +4819,10 @@ final class CoreApiSchemas
                 'requiredDirectly' => self::bool(),
             ], ['enabled', 'required', 'requiredDirectly']),
             'status' => self::str(),
+            // Staff (`member`) or somebody who joined through the join link
+            // (`customer`, WHIT-915). POST /api/users/{id}/make-staff turns one
+            // into the other.
+            'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
             'accountStatus' => ['type' => 'string', 'enum' => ['active', 'inactive']],
             // #917: which authority holds this account's credentials.
             // 'local' = a password this platform stores; 'idp' = an external
@@ -4996,6 +5022,8 @@ final class CoreApiSchemas
             'tenant_name' => self::str(),
             'tenant_name_language' => self::str(),
             'tenant_names' => self::localizedText(),
+            // WHIT-1534: the workspace's @handle; null when it has none.
+            'tenant_slug' => self::str(true),
             // The primary role; `roles` names every role held in the workspace.
             'role' => self::str(),
             'roles' => ['type' => 'array', 'items' => ['type' => 'string']],
@@ -5380,6 +5408,7 @@ final class CoreApiSchemas
                 // WHIT-1246: a new email is added unconfirmed and sent a link;
                 // user.email stays the main address until it is confirmed.
                 'pending_email' => self::str(true) + ['description' => 'The new address waiting for its confirmation link, or null.'],
+                'two_factor_enrollment_deadline' => self::int(true) + ['description' => 'GET only: while the grace period of a two-step rule runs and no authenticator is set up, when it starts being enforced (Unix time); otherwise null.'],
             ] + $tokenPair, ['user']),
 
             // GET and PUT /api/me/phone (WHIT-1181)
@@ -5543,6 +5572,13 @@ final class CoreApiSchemas
             'SsoProviderListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('SsoProvider')],
                 'password_sign_in' => self::bool(),
+                // What "New here?" on the sign-in page points to: workspace
+                // sign-up when the operator opened it, else the one
+                // workspace's join link when exactly one takes sign-ups.
+                'sign_up' => self::object([
+                    'workspace' => self::bool(),
+                    'join_slug' => self::str(true),
+                ], ['workspace', 'join_slug']),
             ], ['data', 'password_sign_in']),
             // WHIT-994: GET /api/auth/sso/workspace. `suggested_name` only with
             // state=create, `workspaces` only with state=waiting.
@@ -6518,6 +6554,9 @@ final class CoreApiSchemas
                 'access_until' => self::str(true),
                 'cancel_at_period_end' => self::bool(),
                 'checkout_status' => self::str(true),
+                // False on a deployment with no billing service: nothing is
+                // sold, so there is nothing to subscribe to (WHIT-1537).
+                'sells_subscriptions' => self::bool(),
             ], ['has_access'])),
 
             'PlanPriceListResponse' => self::listEnvelope('PlanPrice'),
@@ -9783,6 +9822,10 @@ final class CoreApiSchemas
             'User' => $user,
             'UserListResponse' => self::paginatedListEnvelope('User'),
             'UserResponse' => self::dataEnvelope(SchemaBuilder::ref('User')),
+            'UserMakeStaffRequest' => self::object([
+                'role_id' => self::int() + ['description' => 'The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not.'],
+                'role' => self::str() + ['description' => 'The staff role by name, instead of role_id.'],
+            ], []),
             'UsersBulkTarget' => self::object([
                 'profile_id' => self::int(),
                 'tenant_id' => self::int() + ['description' => 'Which workspace. Required for a system-tenant caller, since one person can be in several; anyone else\'s targets are in their own workspace.'],
@@ -10720,6 +10763,8 @@ final class CoreApiSchemas
                 'form_id' => self::int(true) + ['description' => 'Given only when sign-in is required: the form to fill in once signed in.'],
                 // WHIT-932: false when the workspace's plan removes the credit.
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
+                // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
+                'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
                 // WHIT-1443 (AP.20): from the customer's own booking link only.
                 'intake' => ['type' => 'object', 'nullable' => true, 'description' => 'With `?intake=` from a booking\'s form link: what the customer gave when they booked, to fill in. Left out otherwise.', 'properties' => [
                     'name' => self::str(),
@@ -11455,12 +11500,16 @@ final class CoreApiSchemas
                     'description' => SchemaBuilder::ref('LocalizedLabel'),
                     'duration_minutes' => self::int(),
                     'price_minor' => self::int(true),
+                    'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                    'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
                     'currency' => self::str(),
                     'staff_profile_ids' => ['type' => 'array', 'items' => self::int()],
                     'staff' => ['type' => 'array', 'description' => 'Each person\'s own length and price (WHIT-1440): theirs, or the service\'s.', 'items' => self::object([
                         'profile_id' => self::int(),
                         'duration_minutes' => self::int(),
                         'price_minor' => self::int(true),
+                        'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                        'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
                         'deposit_minor' => self::int(true) + ['description' => 'The deposit with this person, in minor units, from their price; null for none (WHIT-1445).'],
                     ], ['profile_id', 'duration_minutes', 'price_minor'])],
                     'deposit' => SchemaBuilder::ref('CalendarServiceDeposit'),
@@ -11492,6 +11541,7 @@ final class CoreApiSchemas
                     ],
                     'required' => ['light', 'dark'],
                 ],
+                'built_on_whity' => self::bool() + ['description' => 'False when the plan of the workspace removes "Built on Whity" (brand.remove_badge).'],
             ], ['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme']),
             'PublicBookingRequest' => self::object([
                 'service_id' => self::int() + ['description' => 'The service. Leave out when sending `services`.'],
@@ -11521,6 +11571,8 @@ final class CoreApiSchemas
                 'service' => self::object(['id' => self::int(true), 'name' => SchemaBuilder::ref('LocalizedLabel'), 'duration_minutes' => self::int(true)], ['id', 'name']),
                 'staff_name' => self::str(),
                 'price_minor' => self::int(true),
+                'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
                 'currency' => self::str(),
                 'customer' => self::object(['name' => self::str(), 'email' => self::str()], ['name', 'email']),
                 'manage_token' => self::str(true) + ['description' => 'Only after booking or moving: the token of the new manage link.'],
@@ -11541,11 +11593,14 @@ final class CoreApiSchemas
                     'ends_at' => self::str(),
                     'duration_minutes' => self::int(),
                     'price_minor' => self::int(true),
+                    'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                    'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
                 ], ['name', 'staff_name', 'starts_at', 'ends_at', 'duration_minutes', 'price_minor'])],
                 'deposit' => ['type' => 'object', 'nullable' => true, 'description' => 'The deposit and what happened to it (WHIT-1445); null for none.', 'properties' => [
                     'amount_minor' => self::int(),
                     'currency' => self::str(),
                     'state' => SchemaBuilder::ref('CalendarDepositState'),
+                    'held' => self::bool() + ['description' => 'Reserved, not taken yet (WHIT-1518).'],
                 ], 'required' => ['amount_minor', 'currency', 'state']],
                 'policy' => ['type' => 'object', 'description' => 'Only on the manage link (WHIT-1445, AP.25): free to cancel or move until `free_until`; after it a cancel is late and the deposit is kept, and a move is allowed once online.', 'properties' => [
                     'free_until' => self::str(true),
@@ -11567,6 +11622,8 @@ final class CoreApiSchemas
                 'refunded_at' => self::str(true),
                 'refunded_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']],
                 'refund_ref' => self::str(true) + ['description' => 'The provider\'s reference, or `outside` when it was refunded in the provider\'s own dashboard.'],
+                'payment_id' => self::int(true) + ['description' => 'Its payment in `/api/payments/intents` (WHIT-1518); null when a plugin took it.'],
+                'held' => self::bool() + ['description' => 'Reserved, not taken yet.'],
             ], 'required' => ['amount_minor', 'currency', 'state']],
             'CalendarDepositRefundRequest' => self::object([
                 'outside' => self::bool() + ['description' => 'True: it was refunded in the payment provider\'s own dashboard; only record it. Default false: refund it through the provider.'],
@@ -11601,6 +11658,7 @@ final class CoreApiSchemas
                 'embed_script' => self::str(true) + ['description' => 'The script tag to paste into the website.'],
                 'deposits_connected' => self::bool() + ['description' => 'A payment provider takes deposits; without one, a booking with a deposit is a request.'],
                 'refunds_connected' => self::bool() + ['description' => 'The provider can also refund a deposit from Whity.'],
+                'bot_check_ready' => self::bool() + ['description' => 'False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only.'],
             ], ['time_zone', 'booking_page_enabled', 'min_notice_minutes', 'max_advance_days', 'slot_step_minutes', 'reminder_hours_before', 'payment_hold_minutes', 'week_start', 'weekend_days', 'currency']),
             'CalendarSettingsRequest' => self::object([
                 'booking_page_enabled' => self::bool() + ['description' => 'Turn the public booking page on or off.'],
@@ -11870,7 +11928,7 @@ final class CoreApiSchemas
             'CalendarBookingInvoiceMade' => self::object([
                 'invoice' => SchemaBuilder::ref('CalendarBookingInvoice'),
                 'repeated' => self::bool() + ['description' => 'True when the booking already had this invoice.'],
-                'deposit' => self::str() + ['enum' => ['on_invoice', 'when_issued', 'credit', 'not_yet', 'none'], 'description' => '`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer\'s credit; `not_yet`: paid, the visit is still to come; `none`: no deposit to apply (none, kept or refunded).'],
+                'deposit' => self::str() + ['enum' => ['on_invoice', 'when_issued', 'credit', 'not_yet', 'none'], 'description' => '`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer\'s credit; `not_yet`: the visit is still to come, or the deposit is reserved and not taken yet; `none`: no deposit to apply (none, kept or refunded).'],
             ], ['invoice', 'repeated', 'deposit']),
             'CalendarBooking' => self::object([
                 'id' => self::int(),
@@ -13337,6 +13395,14 @@ final class CoreApiSchemas
                     'properties' => ['url' => self::str(), 'label' => self::str()],
                     'required' => ['url', 'label'],
                 ],
+                // The operator's credit beside "Built on Whity".
+                'credit' => [
+                    'type' => 'object',
+                    'nullable' => true,
+                    'description' => 'The operator credit shown beside "Built on Whity" on public pages, such as "Enabled by Example Partner" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text.',
+                    'properties' => ['label' => self::str(), 'url' => self::str(true)],
+                    'required' => ['label', 'url'],
+                ],
             ], ['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable']),
             // GET /api/branding — the standard data envelope around Branding.
             'BrandingResponse' => self::dataEnvelope(SchemaBuilder::ref('Branding')),
@@ -14123,7 +14189,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -17010,10 +17076,13 @@ final class CoreApiSchemas
                     . '`checkout_status` in the reply is read server-to-server for WORDING only — '
                     . 'so "your card was declined" can be shown instead of a silent redirect — and '
                     . 'is null when the billing service could not be asked. Access is decided by '
-                    . '`has_access` alone.',
+                    . '`has_access` alone. On a deployment that sells no subscriptions, a request '
+                    . 'without `checkout` answers 200 with `sells_subscriptions: false`; one with '
+                    . '`checkout` answers 404.',
                 'tags' => ['billing'],
                 'responses' => [
                     200 => self::jsonResponse('What the billing service says about this tenant', 'BillingAccessResponse'),
+                    404 => self::errorResponse('A checkout came back to a deployment that sells no subscriptions'),
                     502 => self::errorResponse('The billing service refused the request'),
                     503 => self::errorResponse('The billing service is temporarily unreachable'),
                 ] + self::authErrors(),
@@ -19323,6 +19392,41 @@ final class CoreApiSchemas
                 ],
                 'responses' => [
                     200 => ['description' => 'The workbook', 'content' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    404 => self::errorResponse('No such report, or the caller may not read its data'),
+                    422 => self::errorResponse('A choice the report cannot use (a date, a branch, a basis)'),
+                    503 => self::errorResponse('The report could not be run'),
+                ] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/reports/{source:[a-z][a-z0-9_]*}/rows', [
+                'summary' => 'Run a report and answer its rows',
+                'description' => 'The table the workbook holds, for a screen (WHIT-1524): the columns with their headings '
+                    . 'in the reader\'s language, and the rows keyed by them. Dates are YYYY-MM-DD, and an amount is a '
+                    . 'decimal string in its currency\'s own decimals. Gated on the source\'s own permission and bounded by '
+                    . '`documents.flow_max_table_rows`; `truncated` says when there were more.',
+                'tags' => ['reports'],
+                'parameters' => [
+                    ['name' => 'from', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'to', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'as_of', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'ou_id', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer']],
+                    ['name' => 'basis', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']]],
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The report', self::dataEnvelope(self::object(
+                        [
+                            'key' => ['type' => 'string'],
+                            'title' => ['type' => 'string'],
+                            'columns' => ['type' => 'array', 'items' => self::object([
+                                'key' => ['type' => 'string'],
+                                'label' => ['type' => 'string'],
+                                'type' => ['type' => 'string', 'enum' => ['text', 'number', 'amount', 'date', 'datetime', 'boolean']],
+                            ], ['key', 'label', 'type'])],
+                            'rows' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+                            'total_rows' => ['type' => 'integer'],
+                            'truncated' => ['type' => 'boolean'],
+                        ],
+                        ['key', 'title', 'columns', 'rows', 'total_rows', 'truncated']
+                    ))),
                     404 => self::errorResponse('No such report, or the caller may not read its data'),
                     422 => self::errorResponse('A choice the report cannot use (a date, a branch, a basis)'),
                     503 => self::errorResponse('The report could not be run'),

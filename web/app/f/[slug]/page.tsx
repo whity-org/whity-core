@@ -27,8 +27,10 @@
 import { use, useCallback, useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Button } from '@whity/ui/button';
+import { Alert, AlertDescription } from '@whity/ui/alert';
 import { FormHeader, type FormBannerValue } from '@whity/features/forms';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
+import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useBranding } from '@/lib/branding-context';
 import { useDirection } from '@/lib/direction-context';
@@ -64,6 +66,8 @@ interface PublicForm {
   form_id?: number | null;
   /** WHIT-932: false when the workspace's plan removes "Built on Whity". */
   built_on_whity?: boolean;
+  /** WHIT-1546: with sign-in, the email domains the workspace accepts; empty for any. */
+  allowed_domains?: string[];
   /** READINESS TM-20: set when the submit asks for a bot-check token. */
   bot_check?: { provider: string; site_key: string } | null;
   /** WHIT-1443 (AP.20): from a booking's form link, what the customer gave when they booked. */
@@ -103,8 +107,18 @@ const SSO_OUTCOMES: readonly SsoOutcome[] = [
  * provider, so a new person joins this form's workspace and comes back to the
  * form, and `next` brings a password sign-in back to it too.
  */
-function signInHref(slug: string, formId: number): string {
-  return `/login?${new URLSearchParams({ form: slug, next: `/forms/${formId}` }).toString()}`;
+function signInHref(slug: string, formId: number, choose = false): string {
+  // WHIT-1546: after a refusal, `choose` has the sign-in service ask which
+  // account to use, so the same refused account isn't signed straight back in.
+  return `/login?${new URLSearchParams({ form: slug, next: `/forms/${formId}`, ...(choose ? { choose: '1' } : {}) }).toString()}`;
+}
+
+/** Refusals another account can get past: trying again lets the person pick or add one. */
+const PICK_ANOTHER: readonly SsoOutcome[] = ['domain', 'refused', 'email_unverified'];
+
+/** `@a.edu, @b.edu`, written left to right in both languages. */
+function domainList(domains: string[]): string {
+  return domains.map((d) => `@${d}`).join(', ');
 }
 
 export default function PublicFormPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -275,9 +289,14 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
         {/* WHIT-932: the workspace's plan may remove the credit. Until the form
             is known nothing is shown, so a workspace that removed it never sees
             it flash in while the page loads. */}
-        {form !== null && form.built_on_whity !== false && (
-          <BuiltOnWhity label={t('fill.builtOn', 'Built on Whity')} />
-        )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {form !== null && form.built_on_whity !== false && (
+            <>
+              <BuiltOnWhity label={t('fill.builtOn', 'Built on Whity')} />
+              <OperatorCreditLine credit={branding.credit} />
+            </>
+          )}
+        </div>
         <LanguageSwitcher
           variant="dropdown"
           className="h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
@@ -345,15 +364,27 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
         {form.accepts_submissions && form.sign_in_required === true && typeof form.form_id === 'number' ? (
           <div className="space-y-3 py-6">
             {ssoOutcome !== null && (
-              <p role="status" className="text-sm" data-testid="form-sso-outcome">
-                {ssoOutcomeText(ssoOutcome, t)}
-              </p>
+              <Alert variant={ssoOutcome === 'pending' ? 'info' : 'warning'} data-testid="form-sso-outcome">
+                <AlertDescription>{ssoOutcomeText(ssoOutcome, t, form.allowed_domains ?? [])}</AlertDescription>
+              </Alert>
             )}
             <p className="text-sm text-muted-foreground">
               {t('fill.signInRequired', 'Sign in to fill in this form. It is sent under your own name, so you can follow it and make changes if you are asked to.')}
             </p>
+            {(form.allowed_domains ?? []).length > 0 && (
+              <p className="text-sm text-muted-foreground" data-testid="form-sign-in-domains">
+                {t('fill.signInDomains', 'Sign in or create your account with an address ending in')}{' '}
+                <span dir="ltr" className="font-medium text-foreground">{domainList(form.allowed_domains ?? [])}</span>
+              </p>
+            )}
             <Button asChild>
-              <a href={signInHref(slug, form.form_id)}>{t('fill.signIn', 'Sign in to fill it in')}</a>
+              {ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome) ? (
+                <a href={signInHref(slug, form.form_id, true)} data-testid="form-sign-in-another">
+                  {t('fill.signInAnother', 'Sign in with another account')}
+                </a>
+              ) : (
+                <a href={signInHref(slug, form.form_id)}>{t('fill.signIn', 'Sign in to fill it in')}</a>
+              )}
             </Button>
           </div>
         ) : !form.accepts_submissions ? (
@@ -421,12 +452,15 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
 }
 
 /** What came back from signing in from this form, in the reader's words (#2355). */
-function ssoOutcomeText(outcome: SsoOutcome, t: ReturnType<typeof useTranslation>): string {
+function ssoOutcomeText(outcome: SsoOutcome, t: ReturnType<typeof useTranslation>, domains: string[]): string {
   switch (outcome) {
     case 'pending':
       return t('fill.sso.pending', 'Your request to join is waiting for the workspace to approve it. You can fill in this form once it is accepted.');
     case 'domain':
-      return t('fill.sso.domain', 'This workspace only accepts sign-ups from some email domains, and that account’s email isn’t on one of them. Sign in with an address it accepts.');
+      // WHIT-1546: say which addresses, and how to get to one.
+      return domains.length > 0
+        ? t('fill.sso.domainNamed', 'The account you signed in with uses an email address this workspace doesn’t accept. It accepts addresses ending in {domains}. Sign in again and pick or add an account with one of those addresses.', { domains: domainList(domains) })
+        : t('fill.sso.domain', 'The account you signed in with uses an email address this workspace doesn’t accept. Sign in again and pick or add an account with an address it accepts.');
     case 'refused':
       return t('fill.sso.refused', 'That account can’t join this workspace by signing up. Contact the workspace if you think this is wrong.');
     case 'closed':

@@ -275,6 +275,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1522: loyalty stamps and points past their last day, once an hour:
+        // a day ends at another hour in another time zone.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Loyalty\LoyaltyExpiryJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'loyalty-expiry-' . $bucket,
+            ]);
+        }
+
         // EM.1: the agents' daily summary, once an hour; the job sends only
         // where it is 18:00, and at most once a day per person.
         if ((int) $now->format('i') === 0) {
@@ -316,6 +325,15 @@ final class ScheduleRunCommand implements CliCommand
             $this->queue->dispatch(\Whity\Core\Calendar\BookingReminderSweepJob::NAME, [], [
                 'tenant_id' => 0,
                 'idempotency_key' => 'calendar-reminder-sweep-' . $bucket,
+            ]);
+        }
+
+        // WHIT-1518: customers' payments that ran out, reservations to take or let
+        // go, and refunds nobody answered about, every five minutes.
+        if ((int) $now->format('i') % 5 === 0) {
+            $this->queue->dispatch(\Whity\Core\Payments\PaymentSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'payments-sweep-' . $bucket,
             ]);
         }
 
@@ -365,6 +383,14 @@ final class ScheduleRunCommand implements CliCommand
             $this->queue->dispatch(\Whity\Core\Crm\DealsQuietJob::NAME, [], [
                 'tenant_id' => 0,
                 'idempotency_key' => 'crm-deals-quiet-' . $now->format('Ymd'),
+            ]);
+        }
+
+        // WHIT-1519: what vendors pay their platforms, asked again once a day at 03:00 UTC.
+        if ((int) $now->format('G') === 3 && (int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Platform\VendorPaymentsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'platform-vendor-payments-' . $now->format('Ymd'),
             ]);
         }
 
