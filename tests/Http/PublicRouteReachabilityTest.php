@@ -64,7 +64,7 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'a customer declining a phase' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/phases/12/decline'];
         yield 'anyone scanning a printed proposal' => ['/api/v1/public/proposal-scopes/' . str_repeat('a', 64)];
         yield 'a customer answering questions for a proposal' => ['/api/v1/public/proposal-questions/' . str_repeat('a', 64)];
-    }
+        yield 'an operator who cannot sign in opening their one-time link' => ['/api/v1/auth/operator-link'];    }
 
     #[DataProvider('pathsWithNoPossibleSession')]
     public function testAPathWithNoPossibleSessionIsReachable(string $path): void
