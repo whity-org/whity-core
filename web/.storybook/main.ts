@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url"
 import type { StorybookConfig } from "@storybook/nextjs-vite"
 import tailwindcss from "@tailwindcss/vite"
 
-// Storybook 10 loads this config as an ES module, where `__dirname` is not
+// Storybook loads this config as an ES module, where `__dirname` is not
 // defined — derive it from import.meta.url instead.
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 

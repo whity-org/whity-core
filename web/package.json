@@ -49,8 +49,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
-    "@storybook/addon-docs": "^10.6.8",
-    "@storybook/nextjs-vite": "^10.6.8",
+    "@storybook/addon-docs": "^11.0.0",
+    "@storybook/nextjs-vite": "^11.0.0",
     "@tailwindcss/postcss": "^4.3.4",
     "@tailwindcss/vite": "^4.3.4",
     "@testing-library/jest-dom": "^8.0.0",
@@ -68,7 +68,7 @@
     "msw": "^3.0.7",
     "msw-storybook-addon": "^3.0.3",
     "openapi-typescript": "^7.13.0",
-    "storybook": "^10.4.6",
+    "storybook": "^11.0.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vite": "^8.3.8"
