@@ -430,6 +430,21 @@ final class RateLimits
         return RateLimitRule::keyed('plugin_read.read', 6000, self::HOUR);
     }
 
+    /**
+     * Calls to one workspace webhook from one address (WHIT-1579). High, since a
+     * provider calls every workspace's address from the same few servers.
+     */
+    public static function pluginWebhookPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('plugin_webhook.address', 12000, self::HOUR);
+    }
+
+    /** Calls to one plugin webhook in a workspace from every address (WHIT-1579). */
+    public static function pluginWebhookPerWebhook(): RateLimitRule
+    {
+        return RateLimitRule::keyed('plugin_webhook.webhook', 6000, self::HOUR);
+    }
+
     /** Pages Whity looks at for the links in one workspace's chats (WHIT-1502); past it, a link shows without a preview. */
     public static function chatLinkPreview(): RateLimitRule
     {

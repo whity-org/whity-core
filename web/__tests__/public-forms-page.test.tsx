@@ -66,6 +66,7 @@ const KEY = 'a'.repeat(64);
 const FORMS = [
   { plugin: 'arcline', form: 'enquiry', kind: 'form' },
   { plugin: 'arcline', form: 'hours', kind: 'read' },
+  { plugin: 'arcline', form: 'orders', kind: 'webhook' },
 ];
 
 function json(body: unknown, status = 200): Response {
@@ -173,6 +174,35 @@ describe('PublicFormsPage', () => {
     const issued = await screen.findByTestId('public-forms-issued');
     expect(within(issued).getByText('Address to read it from')).toBeTruthy();
     expect(within(issued).getByText(`/api/v1/arcline/public/hours/${KEY}`)).toBeTruthy();
+  });
+
+  it('gives a webhook key the whole address for the other service, and asks for no sites (WHIT-1579)', async () => {
+    route([]);
+    render(<PublicFormsPage />);
+    fireEvent.click(await screen.findByTestId('public-forms-issue'));
+
+    expect(screen.getByRole('option', { name: 'arcline · orders (Address for another service)' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('What this key opens'), { target: { value: 'arcline/orders' } });
+    expect(screen.queryByLabelText('Sites that may send this form')).toBeNull();
+    expect(screen.getByTestId('public-forms-webhook-hint')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Point of sale' } });
+    fireEvent.click(screen.getByTestId('public-forms-issue-submit'));
+
+    const issued = await screen.findByTestId('public-forms-issued');
+    expect(within(issued).getByText('Copy the address now')).toBeTruthy();
+    expect(within(issued).getByText('Address for the other service')).toBeTruthy();
+    expect(within(issued).getByText(`${window.location.origin}/api/v1/arcline/webhooks/orders/${KEY}`)).toBeTruthy();
+  });
+
+  it('says a revoked webhook key refuses the other service, and lists no sites for it', async () => {
+    route([{ ...liveKey, form: 'orders', kind: 'webhook', allowed_origins: [] }]);
+    render(<PublicFormsPage />);
+    expect((await screen.findByTestId('public-form-key-kind-3')).textContent).toBe('Address for another service');
+    expect(screen.getByText('Any server holding the address')).toBeTruthy();
+    await revokeFromMenu(3);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('calls to this address are refused');
+    expect(dialog.textContent).not.toContain('submissions');
   });
 
   it('says a read key stops working, not that its form stops taking submissions', async () => {

@@ -18,6 +18,7 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Http\Cors;
 use Whity\Sdk\Http\PublicForm;
 use Whity\Sdk\Http\PublicRead;
+use Whity\Sdk\Http\PublicWebhook;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 
@@ -68,6 +69,14 @@ use Whity\Sdk\Http\Response;
  * `PLUGIN_PUBLIC_READS=on`: until then this gate leaves them alone, so the tenant
  * middleware asks for a sign-in and the handler wrapper refuses even a signed-in one.
  *
+ * A WORKSPACE WEBHOOK (WHIT-1579), `'public' => 'webhook'` on POST, is a server
+ * calling, not a page: steps 1, a per-IP limit, a body cap, 4 (the same keys, the
+ * same 404 for every wrong key) and a ceiling per webhook and tenant. No Origin
+ * check, bot check or CORS: no browser should be calling it, so no page on another
+ * site is ever told it may read the answer, and a preflight gets a bare 204.
+ * The key only names the workspace; the handler still verifies the sender's
+ * signature with that workspace's secret.
+ *
  * Runs after the pre-auth limiter and before anything that reads a credential.
  * Holds no request state, so it is safe in a FrankenPHP worker.
  */
@@ -94,6 +103,15 @@ final class PublicFormGate
 
     /** Per read and tenant across every address, an hour (WHIT-704). */
     public const READ_ROUTE_MAX = 6000;
+
+    /** Per IP, per webhook, an hour (WHIT-1579). A provider calls from few servers. */
+    public const WEBHOOK_IP_MAX = 12000;
+
+    /** Per webhook and tenant across every address, an hour (WHIT-1579). */
+    public const WEBHOOK_MAX = 6000;
+
+    /** A webhook's body (WHIT-1579): an order with many lines, far below the API's 1 MiB. */
+    public const MAX_WEBHOOK_BODY_BYTES = 262144;
 
     /** A form with no files. Well above any real one, and far below the API's 1 MiB. */
     public const MAX_BODY_BYTES = 65536;
@@ -133,7 +151,9 @@ final class PublicFormGate
         }
         $form = PluginPublicRoutes::formFor($request, $this->router);
         if ($form === null) {
-            return $next($request);
+            $webhook = PluginPublicRoutes::webhookFor($request, $this->router);
+
+            return $webhook === null ? $next($request) : $this->handleWebhook($request, $webhook, $next);
         }
 
         $botToken = $request->getHeader(PublicForm::BOT_TOKEN_HEADER);
@@ -270,6 +290,56 @@ final class PublicFormGate
     }
 
     /**
+     * A plugin's workspace webhook (WHIT-1579). See the class comment for the steps.
+     *
+     * @param array{owner: string, plugin: string, form: string, key: string} $webhook
+     */
+    private function handleWebhook(Request $request, array $webhook, callable $next): Response
+    {
+        $request = self::anonymous($request);
+        $ip = ClientIp::fromRequest($request);
+
+        // Per IP, before anything about the key is known.
+        if (($limited = $this->charge('pluginwebhook:ip:' . $webhook['plugin'] . ':' . $webhook['form'] . ':' . ($ip ?? 'unknown'), RateLimits::pluginWebhookPerAddress())) !== null) {
+            return $limited;
+        }
+
+        $declared = $request->getHeader('Content-Length');
+        if (strlen($request->getBody()) > self::MAX_WEBHOOK_BODY_BYTES || ($declared !== null && (int) $declared > self::MAX_WEBHOOK_BODY_BYTES)) {
+            return Response::error('This call is too large', 413);
+        }
+
+        try {
+            // The key, and through it the workspace. Nothing else can name one:
+            // not a header, not the Host, not the body.
+            $row = $this->keys->findLive($webhook['key']);
+            if ($row === null || $row['plugin'] !== $webhook['plugin'] || $row['form_name'] !== $webhook['form']) {
+                return Response::error('This address is not valid, or is no longer open', 404);
+            }
+
+            $tenantId = (int) $row['tenant_id'];
+            if (($limited = $this->charge('pluginwebhook:webhook:' . $tenantId . ':' . $webhook['plugin'] . ':' . $webhook['form'], RateLimits::pluginWebhookPerWebhook())) !== null) {
+                return $limited;
+            }
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[PublicFormGate] the webhook check failed', $e);
+
+            return Response::error('This address is temporarily unavailable', 503);
+        }
+
+        TenantContext::setTenantId($tenantId);
+        $request->setAttribute(PublicWebhook::ATTRIBUTE, new PublicWebhook($tenantId, $webhook['plugin'], $webhook['form']));
+
+        $response = $next($request);
+
+        if (!headers_sent()) {
+            header_remove('Set-Cookie');
+        }
+
+        return self::withoutCookies($response);
+    }
+
+    /**
      * Answer a browser's preflight for a form route, or null when the request isn't one.
      *
      * Always a 204, so it can't be asked which keys are real. Only a live key with
@@ -282,7 +352,10 @@ final class PublicFormGate
         }
         $form = PluginPublicRoutes::formFor($request, $this->router);
         if ($form === null) {
-            return null;
+            // A workspace webhook (WHIT-1579) is for servers: no page may call it.
+            return PluginPublicRoutes::webhookFor($request, $this->router) !== null
+                ? new Response(204, '', ['Vary' => 'Origin'])
+                : null;
         }
 
         $ip = ClientIp::fromRequest($request);
@@ -317,6 +390,7 @@ final class PublicFormGate
     {
         return PluginPublicRoutes::formFor($request, $this->router) !== null
             || ($this->readsEnabled && PluginPublicRoutes::readFor($request, $this->router) !== null)
+            || PluginPublicRoutes::webhookFor($request, $this->router) !== null
             || preg_match('#^/api/v1/public/plugin-forms/[^/]+$#D', $request->getPath()) === 1;
     }
 
