@@ -12,6 +12,7 @@ use Whity\Core\Report\Feed\FeedMetadata;
 use Whity\Core\Report\Feed\FeedQuery;
 use Whity\Core\Report\Feed\FeedQueryException;
 use Whity\Core\Report\Feed\FeedRequestParser;
+use Whity\Core\Report\Feed\ReportFeedDataset;
 use Whity\Core\Report\Feed\Keys\FeedCaller;
 use Whity\Core\Report\Feed\Keys\FeedGate;
 use Whity\Core\Report\Feed\Keys\FeedRefusal;
@@ -120,7 +121,7 @@ final class ODataFeedHandler
         $can = $caller->permissions();
 
         try {
-            $parsed = FeedRequestParser::parse($dataset, $query);
+            $parsed = FeedRequestParser::parse($dataset, self::withReportParameters($dataset, $query));
             $feedQuery = $parsed['query'];
             if ($parsed['token'] !== null) {
                 $opened = $this->cursor->open($parsed['token'], $tenantId, $dataset->entitySet(), $parsed['hash']);
@@ -199,7 +200,7 @@ final class ODataFeedHandler
             return self::error(404, 'NotFound', 'There is no such dataset in this feed, or this key cannot read it.');
         }
         try {
-            $parsed = FeedRequestParser::parse($dataset, $query);
+            $parsed = FeedRequestParser::parse($dataset, self::withReportParameters($dataset, $query));
             $count = $dataset->count(
                 $caller->tenantId,
                 $caller->profileId,
@@ -226,7 +227,7 @@ final class ODataFeedHandler
     private function readableBy(FeedCaller $caller): array
     {
         return array_values(array_filter(
-            $this->datasets->readableBy($caller->permissions()),
+            $this->datasets->readableBy($caller->permissions(), $caller->tenantId),
             static fn (FeedDataset $d): bool => $caller->covers($d->entitySet())
         ));
     }
@@ -235,7 +236,8 @@ final class ODataFeedHandler
     {
         $dataset = $this->datasets->get($name);
 
-        return $dataset !== null && $caller->covers($name) && $caller->can($dataset->requiredPermission()) ? $dataset : null;
+        return $dataset !== null && $caller->covers($name) && FeedDatasetRegistry::isIn($dataset, $caller->tenantId)
+            && $caller->can($dataset->requiredPermission()) ? $dataset : null;
     }
 
     private static function refused(FeedRefusal $refusal): Response
@@ -250,6 +252,50 @@ final class ODataFeedHandler
         $response = self::error($refusal->status, $refusal->code, $refusal->message);
 
         return $headers === [] ? $response : $response->withHeaders($headers);
+    }
+
+    /**
+     * A report's query keys given as plain parameters (`?from=2026-01-01`),
+     * which Power BI keeps as part of the feed address, folded into `$filter`
+     * as `eq` (WHIT-1554, design section 43 §5.2). Only for a report dataset,
+     * only its own keys, and each value is still checked by the parser.
+     *
+     * @param array<string, string> $query
+     * @return array<string, string>
+     * @throws FeedQueryException
+     */
+    private static function withReportParameters(FeedDataset $dataset, array $query): array
+    {
+        if (!$dataset instanceof ReportFeedDataset) {
+            return $query;
+        }
+        $columns = [];
+        foreach ($dataset->feedColumns() as $column) {
+            $columns[$column->name] = $column;
+        }
+        $terms = [];
+        foreach (ReportFeedDataset::PARAMETERS as $name) {
+            if (!isset($query[$name]) || $query[$name] === '' || !isset($columns[$name])) {
+                continue;
+            }
+            $value = $query[$name];
+            $literal = match ($columns[$name]->type) {
+                FeedColumn::INT => ctype_digit($value) ? $value : null,
+                FeedColumn::DATE => preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? $value : null,
+                default => preg_match('/^[a-z_]{1,40}$/', $value) === 1 ? "'" . $value . "'" : null,
+            };
+            if ($literal === null) {
+                throw FeedQueryException::badRequest(sprintf('%s is not a value %s takes.', $name, $dataset->entitySet()));
+            }
+            $terms[] = $name . ' eq ' . $literal;
+        }
+        if ($terms === []) {
+            return $query;
+        }
+        $filter = trim($query['$filter'] ?? '');
+        $query['$filter'] = ($filter !== '' ? '(' . $filter . ') and ' : '') . implode(' and ', $terms);
+
+        return $query;
     }
 
     // ── the wire ───────────────────────────────────────────────────────

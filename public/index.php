@@ -7264,6 +7264,11 @@ $router->register('GET',    '/api/accounting/branches',                         
 // printed to PDF by the report document and written to Excel.
 $moneyReports = new \Whity\Core\Accounting\MoneyReports($accountingFinancial, $accountingReceivables, $accountingReports, $serverLabels);
 $moneyBranchExists = static fn (int $tenantId, int $ouId): bool => $accountingFinancial->isBranch($tenantId, $ouId);
+// WHIT-1554 (design section 43 §4.3): the money reports in the data feed too,
+// flattened, as MoneyProfitAndLoss and so on.
+foreach ($feedDatasets->registerReports($moneyReports, 'Money', $moneyBranchExists) as $feedReportRefused) {
+    error_log('[ODataFeed] money report left out: ' . $feedReportRefused);
+}
 foreach ($moneyReports->keys() as $moneyReportKey) {
     $reportSourceRegistry->registerCoreSource(
         'money_' . $moneyReportKey,
@@ -8997,6 +9002,8 @@ $inboxSourceRegistry->setWorkspaceGate($pluginLoader);
 $messageChannelRegistry->setWorkspaceGate($pluginLoader);
 // A plugin's loyalty card issuers (SDK 1.201, WHIT-1525).
 $pluginLoader->setWalletIssuers($walletIssuers);
+// WHIT-1554: plugins' row-level datasets in the data feed (SDK 1.202).
+$pluginLoader->setFeedDatasets($feedDatasets);
 $walletIssuers->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the
 // trusted issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER) for a client on
@@ -9024,6 +9031,10 @@ $boundWorkspaceReports = $GLOBALS['whity_services'][\Whity\Sdk\Contribute\Worksp
 if ($boundWorkspaceReports instanceof \Whity\Sdk\Contribute\WorkspaceReports) {
     foreach (\Whity\Core\Report\WorkspaceReportsRegistration::register($reportSourceRegistry, $boundWorkspaceReports, $moneyBranchExists) as $workspaceReportRefused) {
         error_log('[WorkspaceReports] report left out: ' . $workspaceReportRefused);
+    }
+    // WHIT-1554: and in the data feed, flattened, as Report<Name>.
+    foreach ($feedDatasets->registerReports($boundWorkspaceReports, 'Report', $moneyBranchExists) as $workspaceReportRefused) {
+        error_log('[ODataFeed] report left out: ' . $workspaceReportRefused);
     }
 }
 $pluginLoader->collectMcpPrompts($promptRegistry, $agentContextGrantedNow());

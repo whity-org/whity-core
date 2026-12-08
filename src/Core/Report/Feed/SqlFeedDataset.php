@@ -56,6 +56,23 @@ abstract class SqlFeedDataset implements FeedDataset
     /** @return array{en: string, ar: string} */
     abstract protected function titles(): array;
 
+    /**
+     * What narrows the dataset to the caller beyond its permission, ANDed onto
+     * {@see baseQuery()}: ` AND …` with its own bound parameters, or nothing.
+     * The deals of someone who sees only their own (`crm.own_deals_only`), for
+     * example. Every parameter name starts with `:v_`. Code in the dataset's
+     * own file, like the query (WHIT-1554).
+     *
+     * @param callable(string, int|null=): bool $hasPermission
+     * @return array{0: string, 1: array<string, int|string|bool>}
+     */
+    protected function visibility(int $tenantId, int $callerId, callable $hasPermission): array
+    {
+        unset($tenantId, $callerId, $hasPermission);
+
+        return ['', []];
+    }
+
     public function key(): string
     {
         return 'feed_' . strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $this->entitySet()));
@@ -115,7 +132,6 @@ abstract class SqlFeedDataset implements FeedDataset
 
     public function page(int $tenantId, int $callerId, callable $hasPermission, callable $reachesOu, FeedQuery $query): FeedPage
     {
-        unset($callerId);
         $this->checkBranches($hasPermission, $reachesOu, $query);
         $limit = $query->pageSize;
         if ($query->remaining !== null) {
@@ -128,7 +144,7 @@ abstract class SqlFeedDataset implements FeedDataset
         [$liveWanted, $deletedWanted] = $this->which($query);
         $merged = [];
         if ($liveWanted) {
-            foreach ($this->liveRows($tenantId, $query, $limit + 1) as $row) {
+            foreach ($this->liveRows($tenantId, $this->visibility($tenantId, $callerId, $hasPermission), $query, $limit + 1) as $row) {
                 $merged[] = ['k' => (int) $row['__key'], 'u' => (string) $row['__changed'], 'row' => $row];
             }
         }
@@ -169,14 +185,14 @@ abstract class SqlFeedDataset implements FeedDataset
 
     public function count(int $tenantId, int $callerId, callable $hasPermission, callable $reachesOu, FeedQuery $query): int
     {
-        unset($callerId);
         $this->checkBranches($hasPermission, $reachesOu, $query);
         [$liveWanted, $deletedWanted] = $this->which($query);
         $total = 0;
         if ($liveWanted) {
+            [$visible, $visibleParams] = $this->visibility($tenantId, $callerId, $hasPermission);
             [$where, $params] = $this->conditions($query->filters, null, false);
-            $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM (' . $this->baseQuery() . $where . ') feed_rows');
-            self::bind($stmt, $params + [':tenant_id' => $tenantId]);
+            $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM (' . $this->baseQuery() . $visible . $where . ') feed_rows');
+            self::bind($stmt, $params + $visibleParams + [':tenant_id' => $tenantId]);
             $stmt->execute();
             $total += (int) $stmt->fetchColumn();
         }
@@ -267,15 +283,18 @@ abstract class SqlFeedDataset implements FeedDataset
     // ── querying ───────────────────────────────────────────────────────
 
     /**
+     * @param array{0: string, 1: array<string, int|string|bool>} $visibility
      * @return list<array<string, mixed>>
      */
-    private function liveRows(int $tenantId, FeedQuery $query, int $limit): array
+    private function liveRows(int $tenantId, array $visibility, FeedQuery $query, int $limit): array
     {
         [$where, $params] = $this->conditions($query->filters, $query->after, $query->orderByChange);
+        [$visible, $visibleParams] = $visibility;
+        $params += $visibleParams;
         // Every dataset's query selects its key and change column under the
         // fixed aliases __key and __changed, so the order needs no expression.
         $stmt = $this->pdo->prepare(
-            'SELECT * FROM (' . $this->baseQuery() . $where . ') feed_rows ORDER BY '
+            'SELECT * FROM (' . $this->baseQuery() . $visible . $where . ') feed_rows ORDER BY '
             . ($query->orderByChange ? '__changed, __key' : '__key') . ' LIMIT ' . (int) $limit
         );
         self::bind($stmt, $params + [':tenant_id' => $tenantId]);
