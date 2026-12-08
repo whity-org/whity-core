@@ -1386,7 +1386,7 @@ The owner asked for "a tenant wide calendar, OU wide calendar events, and more c
 | SH.8 | Closures | An all-day event in a closing category. A day is closed for a unit when the workspace or that unit or any unit above it has a closure that day. One rule for bookings, opening hours and working days |
 | SH.9 | Closures and bookings | No free times on a closed day for staff whose branch is closed (or the workspace); staff can still Book anyway |
 | SH.10 | Closures and hours | The workspace's and a branch's hours show each closure day as closed, marked "From the calendar"; a closure wins over hours typed for that date |
-| SH.11 | Working days | Not a weekend day and not closed for that unit; counted up to 3 years ahead; in the API and SDK now, used by approvals and SLAs later |
+| SH.11 | Working days | Not a weekend day and not closed for that unit; counted up to 3 years ahead; in the API now, the SDK in a later step, used by approvals and SLAs later |
 | SH.12 | On the calendar | A Shared calendars group in the left panel (workspace first, then units, remembered per person); all-day events as bars in the category's colour (CV.5); timed ones outlined, never filled like a booking; closed days shaded with the title |
 | SH.13 | Making one | The quick panel adds Shared event for those who may post; the gear adds a Shared calendars page with categories and upcoming closures |
 | SH.14 | Public holidays | Data files in core per country, community-edited; switched on per workspace as closures; Hijri-based dates tentative (dashed) until an admin confirms them |
