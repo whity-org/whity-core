@@ -244,7 +244,7 @@ export function YearView({ year, weekStart, today, timeZone, counts, onOpenDay }
         const weeks = monthWeeks(month, weekStart);
         return (
           <section key={month.month} aria-label={dates.calendarLabel(labelInstant(month, timeZone), 'monthYear') ?? ''}>
-            <h3 className="m-0 mb-1.5 text-sm font-semibold text-foreground">{dates.calendarLabel(labelInstant(month, timeZone), 'month') ?? ''}</h3>
+            <h3 className="m-0 mb-1.5 text-sm font-semibold text-heading">{dates.calendarLabel(labelInstant(month, timeZone), 'month') ?? ''}</h3>
             <div className="grid grid-cols-7 gap-y-1 text-center text-xs tabular-nums">
               {weeks[0].map((date) => (
                 <span key={`h${dateKey(date)}`} className="grid h-7 place-items-center text-muted-foreground" aria-hidden="true">

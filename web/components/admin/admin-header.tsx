@@ -20,7 +20,7 @@ export function AdminHeader({ title, description, action, breadcrumb }: AdminHea
       )}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold break-words text-foreground sm:text-3xl">
+          <h1 className="text-2xl font-semibold break-words text-heading sm:text-3xl">
             {title}
           </h1>
           {description && (

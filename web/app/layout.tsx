@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Noto_Sans, Noto_Sans_Arabic, Geist_Mono, Readex_Pro, IBM_Plex_Sans, IBM_Plex_Sans_Arabic, Cairo, Noto_Kufi_Arabic, Rubik, Alexandria, Noto_Naskh_Arabic, Noto_Serif } from "next/font/google";
+import { Noto_Sans, Noto_Sans_Arabic, Geist_Mono, Readex_Pro, IBM_Plex_Sans, IBM_Plex_Sans_Arabic, Cairo, Noto_Kufi_Arabic, Rubik, Alexandria, Noto_Naskh_Arabic, Noto_Serif, Source_Sans_3 } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { AuthProvider } from "@/lib/auth-context";
@@ -114,6 +114,13 @@ const notoSerif = Noto_Serif({
   subsets: ["latin"],
   preload: false,
 });
+// WHIT-1553: the source-sans pair and a face a theme may name on its own (OFL).
+const sourceSans3 = Source_Sans_3({
+  variable: "--font-source-sans-3",
+  weight: ["400", "500", "600"],
+  subsets: ["latin"],
+  preload: false,
+});
 
 export async function generateMetadata(): Promise<Metadata> {
   const b = await getBranding();
@@ -196,6 +203,8 @@ export default async function RootLayout({
       // watching an English left-to-right one flip a moment later.
       lang="en"
       dir="ltr"
+      // WHIT-1553: the wide logo's size tokens (globals.css); BrandingProvider keeps it current.
+      data-logo-size={branding.logoWideSize ?? 'standard'}
       className={cn(
         "h-full",
         "antialiased",
@@ -211,6 +220,7 @@ export default async function RootLayout({
         alexandria.variable,
         notoNaskhArabic.variable,
         notoSerif.variable,
+        sourceSans3.variable,
         "font-sans"
       )}
       // The blocking init scripts (see <head> below) set the `dark` class and

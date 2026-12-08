@@ -42,8 +42,10 @@ function ShellFrame({ children, wide }: { children: ReactNode; wide: boolean }) 
           <TenantLogo
             name={branding.siteName}
             src={branding.logoWideUrl ?? branding.logoSquareUrl}
+            darkSrc={branding.logoWideUrl ? branding.logoWideDarkUrl : branding.logoSquareDarkUrl}
             shape={branding.logoWideUrl ? 'wide' : 'square'}
             size={40}
+            height="sign-in"
           />
         </div>
         {children}

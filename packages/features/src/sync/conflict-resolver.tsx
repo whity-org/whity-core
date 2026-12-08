@@ -77,7 +77,7 @@ export function ConflictResolver({
 
   return (
     <div data-slot="conflict-resolver" className={className}>
-      <h3 data-slot="conflict-resolver-title" className="mb-3 text-sm font-semibold text-foreground">
+      <h3 data-slot="conflict-resolver-title" className="mb-3 text-sm font-semibold text-heading">
         {conflict.title ?? t("sync.conflict.title")}
       </h3>
 

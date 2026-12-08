@@ -58,7 +58,7 @@ function LockedScreen({
           }
         />
       )}
-      <h2 data-slot="locked-screen-title" className="mb-2 text-xl font-semibold text-foreground">
+      <h2 data-slot="locked-screen-title" className="mb-2 text-xl font-semibold text-heading">
         {title}
       </h2>
       <div

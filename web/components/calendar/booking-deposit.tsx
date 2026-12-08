@@ -94,7 +94,7 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
   return (
     <section className="space-y-2 rounded-card border border-border px-4 py-3" data-testid="booking-deposit">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="m-0 min-w-0 flex-1 text-sm font-semibold text-foreground">{t('deposit.title', 'Deposit')}</h3>
+        <h3 className="m-0 min-w-0 flex-1 text-sm font-semibold text-heading">{t('deposit.title', 'Deposit')}</h3>
         <span className="font-mono text-sm text-foreground" dir="ltr">
           {amount}
         </span>

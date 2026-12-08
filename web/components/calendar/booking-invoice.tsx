@@ -81,7 +81,7 @@ export function InvoiceSection({ booking, canInvoice }: { booking: CalendarBooki
   return (
     <section className="space-y-2 rounded-card border border-border px-4 py-3" data-testid="booking-invoice">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="m-0 min-w-0 flex-1 text-sm font-semibold text-foreground">{t('invoice.title', 'Invoice')}</h3>
+        <h3 className="m-0 min-w-0 flex-1 text-sm font-semibold text-heading">{t('invoice.title', 'Invoice')}</h3>
         {invoice !== null && (
           <>
             {invoice.number && (

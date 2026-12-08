@@ -39,7 +39,20 @@ final class ThemeFonts
         'alexandria' => ['name' => 'Alexandria', 'latin' => 'font-alexandria', 'arabic' => 'font-alexandria'],
         'naskh' => ['name' => 'Noto Serif and Noto Naskh Arabic', 'latin' => 'font-noto-serif', 'arabic' => 'font-noto-naskh-arabic'],
         'ibm-kufi' => ['name' => 'IBM Plex Sans with Noto Kufi Arabic headings', 'latin' => 'font-ibm-plex-sans', 'arabic' => 'font-ibm-plex-sans-arabic', 'headingArabic' => 'font-noto-kufi-arabic'],
+        // WHIT-1553: Source Sans 3 with Noto Sans Arabic, both OFL, 400-600.
+        'source-sans' => ['name' => 'Source Sans 3 and Noto Sans Arabic', 'latin' => 'font-source-sans-3', 'arabic' => 'font-noto-sans-arabic'],
     ];
+
+    /**
+     * WHIT-1553: the vetted faces a theme may name on their own, for Latin
+     * and Arabic separately (`type.faces`), on top of its pair. Every one is
+     * OFL, self-hosted through next/font with 400, 500 and 600, and already
+     * loaded by the web app, so adding a face is a line here and one in
+     * `web/app/layout.tsx`, never a new pair. The id is the face's CSS
+     * variable without `font-`.
+     */
+    public const LATIN_FACES = ['noto-sans', 'ibm-plex-sans', 'source-sans-3', 'readex-pro', 'cairo', 'rubik', 'alexandria', 'noto-serif'];
+    public const ARABIC_FACES = ['noto-sans-arabic', 'ibm-plex-sans-arabic', 'noto-kufi-arabic', 'noto-naskh-arabic', 'readex-pro', 'cairo', 'rubik', 'alexandria'];
 
     /** @return list<string> */
     public static function ids(): array
@@ -59,29 +72,48 @@ final class ThemeFonts
         'font-readex-pro' => 'Readex Pro', 'font-cairo' => 'Cairo', 'font-noto-kufi-arabic' => 'Noto Kufi Arabic',
         'font-rubik' => 'Rubik', 'font-alexandria' => 'Alexandria',
         'font-noto-serif' => 'Noto Serif', 'font-noto-naskh-arabic' => 'Noto Naskh Arabic',
+        'font-source-sans-3' => 'Source Sans 3',
     ];
 
     /**
      * The pair's family names, Latin then Arabic (one when they're the same
      * face), as another tool needs them: no CSS variables.
      *
+     * @param array{latin?: string, arabic?: string} $faces The theme's own faces (`type.faces`), replacing the pair's.
      * @return list<string>
      */
-    public static function families(string $id, bool $heading = false): array
+    public static function families(string $id, bool $heading = false, array $faces = []): array
     {
-        $pair = self::PAIRS[$id] ?? self::PAIRS[self::DEFAULT];
-        $arabic = $heading && isset($pair['headingArabic']) ? $pair['headingArabic'] : $pair['arabic'];
-
-        return array_values(array_unique([self::FAMILIES[$pair['latin']], self::FAMILIES[$arabic]]));
+        return array_values(array_unique(array_map(static fn (string $v): string => self::FAMILIES[$v], self::faceVars($id, $heading, $faces))));
     }
 
-    /** The font stack as CSS: Latin first, then Arabic, then the system faces. */
-    public static function stack(string $id, bool $heading = false): string
+    /**
+     * The font stack as CSS: Latin first, then Arabic, then the system faces.
+     *
+     * @param array{latin?: string, arabic?: string} $faces The theme's own faces (`type.faces`), replacing the pair's.
+     */
+    public static function stack(string $id, bool $heading = false, array $faces = []): string
+    {
+        return implode(', ', array_map(static fn (string $v): string => "var(--{$v})", self::faceVars($id, $heading, $faces))) . ', ui-sans-serif, system-ui, sans-serif';
+    }
+
+    /**
+     * The Latin and Arabic font variables: the pair's, with a vetted face of
+     * the theme's own in its place (a face naming one that isn't vetted is
+     * ignored; the validator already refused it).
+     *
+     * @param array{latin?: string, arabic?: string} $faces
+     * @return list<string>
+     */
+    private static function faceVars(string $id, bool $heading, array $faces): array
     {
         $pair = self::PAIRS[$id] ?? self::PAIRS[self::DEFAULT];
+        $latin = in_array($faces['latin'] ?? null, self::LATIN_FACES, true) ? 'font-' . $faces['latin'] : $pair['latin'];
         $arabic = $heading && isset($pair['headingArabic']) ? $pair['headingArabic'] : $pair['arabic'];
-        $vars = array_unique([$pair['latin'], $arabic]);
+        if (in_array($faces['arabic'] ?? null, self::ARABIC_FACES, true)) {
+            $arabic = 'font-' . $faces['arabic'];
+        }
 
-        return implode(', ', array_map(static fn (string $v): string => "var(--{$v})", $vars)) . ', ui-sans-serif, system-ui, sans-serif';
+        return array_values(array_unique([$latin, $arabic]));
     }
 }

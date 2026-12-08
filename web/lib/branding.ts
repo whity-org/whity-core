@@ -6,6 +6,7 @@ import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
 import { brandThemeCss } from '@/lib/brand-theme-css';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath, type BackToProduct } from '@/lib/home-path';
 import { parseOperatorCredit, type OperatorCredit } from '@/lib/operator-credit';
+import { parseLogoWideSize, type LogoWideSize } from '@/lib/logo-size';
 
 export type Branding = {
   siteName: string;
@@ -25,7 +26,13 @@ export type Branding = {
   backToProduct?: BackToProduct | null;
   /** The operator's credit beside "Built on Whity", or null for none. */
   credit?: OperatorCredit | null;
+  /** WHIT-1553: the logos for dark mode; absent or null shows the light one. */
+  logoWideDarkUrl?: string | null;
+  logoSquareDarkUrl?: string | null;
+  /** WHIT-1553: how tall the wide logo shows on sign-in. */
+  logoWideSize?: LogoWideSize;
 };
+
 
 const FALLBACK: Branding = {
   siteName: 'Whity',
@@ -111,6 +118,9 @@ export const getBranding = cache(async (): Promise<Branding> => {
     homePath: safeHomePath(d.homePath),
     backToProduct: parseBackToProduct(d.backToProduct),
     credit: parseOperatorCredit(d.credit),
+    logoWideDarkUrl: typeof d.logoWideDarkUrl === 'string' ? d.logoWideDarkUrl : null,
+    logoSquareDarkUrl: typeof d.logoSquareDarkUrl === 'string' ? d.logoSquareDarkUrl : null,
+    logoWideSize: parseLogoWideSize(d.logoWideSize),
   };
 });
 

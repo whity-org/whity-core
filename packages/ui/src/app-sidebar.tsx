@@ -342,7 +342,8 @@ export function AppSidebar({
         className={cn(
           "relative flex items-center gap-2.5 rounded-md px-2 py-[7px] text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11",
           item.active
-            ? "bg-sidebar-primary text-sidebar-primary-foreground"
+            ? // WHIT-1553: the open page's marker, only when the theme sets a highlight.
+              "bg-sidebar-primary text-sidebar-primary-foreground before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 before:rounded-full before:bg-(--highlight)"
             : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           collapsed && "mx-auto size-10 shrink-0 justify-center rounded-lg p-0 max-md:min-h-10"
         )}

@@ -54,7 +54,7 @@ function ScreenTooSmall({
       <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg:not([class*='size-'])]:size-6">
         {icon ?? <IconDeviceDesktop />}
       </span>
-      <h1 className="text-base font-semibold text-foreground">{title}</h1>
+      <h1 className="text-base font-semibold text-heading">{title}</h1>
       <p className="max-w-sm text-sm text-muted-foreground">
         {description ?? "Please switch to a larger screen to continue."}
       </p>

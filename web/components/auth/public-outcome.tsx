@@ -66,7 +66,7 @@ export function PublicOutcome({
       className={cn('grid gap-4 rounded-card border border-border bg-card p-6 text-card-foreground', className)}
     >
       <OutcomeIcon name={icon} tone={tone} />
-      <h1 className="text-xl font-semibold text-foreground" dir="auto">
+      <h1 className="text-xl font-semibold text-heading" dir="auto">
         {title}
       </h1>
       {description ? (

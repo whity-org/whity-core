@@ -51,6 +51,9 @@ final class SettingsRegistryCorePinTest extends TestCase
             'branding_logo_wide',
             'branding_logo_square',
             'branding_favicon',
+            'branding_logo_wide_dark',
+            'branding_logo_square_dark',
+            'branding_logo_wide_size',
             'branding_main_color',
             'branding_theme',
             'branding_theme_overrides',
@@ -344,6 +347,10 @@ final class SettingsRegistryCorePinTest extends TestCase
             'branding_logo_wide' => '',
             'branding_logo_square' => '',
             'branding_favicon' => '',
+            // WHIT-1553: no dark logos (the light ones show), the standard sign-in size.
+            'branding_logo_wide_dark' => '',
+            'branding_logo_square_dark' => '',
+            'branding_logo_wide_size' => 'standard',
             // Empty: Whity Blue until a workspace sets its own main colour (2.8).
             'branding_main_color' => '',
             // Empty: the installation's theme (WHIT-1225), and no overrides.

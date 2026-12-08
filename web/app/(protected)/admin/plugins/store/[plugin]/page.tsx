@@ -100,7 +100,7 @@ function PluginDetail() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 pb-16 md:px-0">
       <div className="space-y-3">
-        <h1 className="text-3xl font-semibold text-foreground">{t('plugins.title', 'Plugins')}</h1>
+        <h1 className="text-3xl font-semibold text-heading">{t('plugins.title', 'Plugins')}</h1>
         <PluginsTabs />
         {back}
       </div>
@@ -122,7 +122,7 @@ function PluginDetail() {
               <IconPuzzle />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <h2 className="text-2xl font-semibold text-foreground">{plugin.name}</h2>
+              <h2 className="text-2xl font-semibold text-heading">{plugin.name}</h2>
               {plugin.author ? <p className="text-sm text-muted-foreground">{plugin.author}</p> : null}
               <Badge variant="outline">{t('pluginStore.notVerified', 'Not verified')}</Badge>
               {plugin.description ? <p className="text-sm text-foreground">{plugin.description}</p> : null}

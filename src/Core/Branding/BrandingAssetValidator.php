@@ -29,6 +29,8 @@ final class BrandingAssetValidator
         BrandingAssetKind::LOGO_WIDE => ['png', 'webp', 'svg'],
         BrandingAssetKind::LOGO_SQUARE => ['png', 'webp', 'svg'],
         BrandingAssetKind::FAVICON => ['ico', 'png'],
+        BrandingAssetKind::LOGO_WIDE_DARK => ['png', 'webp', 'svg'],
+        BrandingAssetKind::LOGO_SQUARE_DARK => ['png', 'webp', 'svg'],
     ];
 
     public function __construct(private readonly SvgSanitizer $svgSanitizer)

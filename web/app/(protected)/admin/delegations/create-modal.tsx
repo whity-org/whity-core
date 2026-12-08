@@ -617,7 +617,7 @@ export function CreateDelegationModal({
                   ) : (
                     permissionAreas.map((area) => (
                       <section key={area.key} data-testid={`delegation-area-${area.key}`} className="space-y-1">
-                        <h4 className="px-2 text-sm font-semibold text-foreground">{area.label}</h4>
+                        <h4 className="px-2 text-sm font-semibold text-heading">{area.label}</h4>
                         {area.permissions.map((permission) => (
                       <label
                         // Registry-only permissions carry id: null — the name is

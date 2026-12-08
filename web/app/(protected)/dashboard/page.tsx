@@ -68,7 +68,7 @@ export default function DashboardPage() {
   return (
     <div className="grid gap-6">
       <header>
-        <h1 className="text-3xl font-semibold text-foreground">{greeting}</h1>
+        <h1 className="text-3xl font-semibold text-heading">{greeting}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{[date, workspace].filter((part) => part).join(' · ')}</p>
       </header>
 

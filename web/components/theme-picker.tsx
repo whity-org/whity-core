@@ -203,6 +203,11 @@ export function changeText(change: ThemeChange, t: TranslateFn): string {
     'colour.neutral': t('theme.change.neutral', 'Greys'),
     'colour.contrast': t('theme.change.contrast', 'Contrast'),
     'colour.overrides': t('theme.change.overrides', 'Colours set by hand'),
+    'colour.highlight': t('theme.change.highlight', 'Highlight colour'),
+    'colour.exactSeeds': t('theme.change.exactSeeds', 'Colours in light mode'),
+    'colour.darkPrimary': t('theme.change.darkPrimary', 'Main colour in dark mode'),
+    'type.faces.latin': t('theme.change.latinFace', 'Latin letters'),
+    'type.faces.arabic': t('theme.change.arabicFace', 'Arabic letters'),
     'type.family': t('theme.change.font', 'Text font'),
     'type.headingFamily': t('theme.change.headingFont', 'Heading font'),
     'type.scale': t('theme.change.scale', 'Text size'),
@@ -248,7 +253,11 @@ function pick(text: Record<string, string> | null | undefined, lang: string | nu
 
 /** A colour role in plain words: token names are not for people (A.3). */
 export function roleName(role: string, t: TranslateFn): string {
-  if (role === 'primary' || role === 'brand') return t('theme.role.primary', 'The main colour');
+  if (role === 'primary') return t('theme.role.primary', 'The main colour');
+  // WHIT-1553: the brand colour fills the sign-in panel; it starts as the main colour.
+  if (role === 'brand') return t('theme.role.brand', 'The brand panel');
+  if (role === 'highlight') return t('theme.role.highlight', 'Highlights');
+  if (role === 'heading') return t('theme.role.heading', 'Headings');
   if (role.endsWith('-foreground') && (role.startsWith('primary') || role.startsWith('brand'))) return t('theme.role.buttonText', 'Button text');
   if (role === 'ring') return t('theme.role.ring', 'The focus outline');
   if (role === 'muted-foreground') return t('theme.role.muted', 'Secondary text');
@@ -273,6 +282,8 @@ export function adjustmentText(change: string, rawRole: string, t: TranslateFn):
       return t('theme.adjust.darkened', '{role} was darkened a little so it can be read.', { role });
     case 'lightened':
       return t('theme.adjust.lightened', '{role} was lightened a little so it can be read.', { role });
+    case 'seed-kept':
+      return t('theme.adjust.seedKept', '{role} is kept exactly as you chose it; the text on it was changed instead.', { role });
     case 'chart-colours-kept':
       return t('theme.adjust.charts', 'Charts keep Whity’s colours, which stay apart for colour-blind readers.');
     case 'theme-missing':
@@ -726,7 +737,8 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        {canWrite && scope === 'tenant' && (
+        {/* WHIT-1553: the installation adds themes too, for sign-in and every workspace. */}
+        {canWrite && (
           <>
             <input
               ref={fileInput}
@@ -748,12 +760,14 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
               {t('theme.convert.open', 'Import from another tool')}
             </Button>
             <ConvertThemeDialog open={converting} onOpenChange={setConverting} onAdd={importTheme} dark={resolved === 'dark'} />
-            <Button variant="outline" asChild>
-              <Link href="/admin/settings/branding/theme">
-                <IconPalette aria-hidden="true" />
-                {t('theme.make', 'Make a theme')}
-              </Link>
-            </Button>
+            {scope === 'tenant' && (
+              <Button variant="outline" asChild>
+                <Link href="/admin/settings/branding/theme">
+                  <IconPalette aria-hidden="true" />
+                  {t('theme.make', 'Make a theme')}
+                </Link>
+              </Button>
+            )}
           </>
         )}
         </div>
@@ -795,8 +809,12 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
                   {item.source === 'plugin' && item.plugin && (
                     <p className="text-xs text-muted-foreground">{t('theme.fromPlugin', 'From {plugin}', { plugin: item.plugin })}</p>
                   )}
-                  {item.source === 'import' && (
+                  {item.source === 'import' && scope === 'tenant' && (
                     <p className="text-xs text-muted-foreground">{t('theme.imported', 'Added by this workspace')}</p>
+                  )}
+                  {/* WHIT-1553: themes the installation added are every workspace's to choose. */}
+                  {(item.source === 'install' || (item.source === 'import' && scope === 'global')) && (
+                    <p className="text-xs text-muted-foreground">{t('theme.install', 'Added for every workspace')}</p>
                   )}
                   {(item.source === 'editor' || item.source === 'restore') && (
                     <p className="text-xs text-muted-foreground">{t('theme.made', 'Made in this workspace')}</p>
@@ -828,7 +846,7 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
                         {t('theme.history.open', 'Versions')}
                       </Button>
                     )}
-                    {OWN.includes(item.source) && scope === 'tenant' && (
+                    {OWN.includes(item.source) && (
                       <Button
                         size="sm"
                         variant="ghost"

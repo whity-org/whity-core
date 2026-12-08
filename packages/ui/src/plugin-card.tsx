@@ -596,13 +596,13 @@ function PluginDetailsModal({
 
         <Tabs defaultValue="overview" className="w-full text-xs">
           <TabsList className="w-full justify-start border-b rounded-none bg-transparent p-0 h-9">
-            <TabsTrigger value="overview" className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent">
+            <TabsTrigger value="overview" className="rounded-none border-b-2 border-transparent data-[state=active]:border-highlight data-[state=active]:bg-transparent">
               {text.overview}
             </TabsTrigger>
-            <TabsTrigger value="versions" className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent">
+            <TabsTrigger value="versions" className="rounded-none border-b-2 border-transparent data-[state=active]:border-highlight data-[state=active]:bg-transparent">
               Changelog & Versions
             </TabsTrigger>
-            <TabsTrigger value="permissions" className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent">
+            <TabsTrigger value="permissions" className="rounded-none border-b-2 border-transparent data-[state=active]:border-highlight data-[state=active]:bg-transparent">
               Permissions & Security
             </TabsTrigger>
           </TabsList>

@@ -332,7 +332,7 @@ export function CustomerChat({
           <IconButton tooltip="bottom" icon="chevron-left" label={tc('action.back', 'Back to chats')} className="md:hidden rtl:rotate-180" onClick={onBack} />
           <CustomerAvatar name={name} channel={conversation.channel} size={40} label={channel} />
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-base font-semibold text-foreground">{name}</h2>
+            <h2 className="truncate text-base font-semibold text-heading">{name}</h2>
             <p dir="auto" className="truncate text-start text-sm text-muted-foreground">
               {[tc('customer.kind', 'Customer'), channel, address, conversation.subject].filter(Boolean).join(' · ')}
             </p>

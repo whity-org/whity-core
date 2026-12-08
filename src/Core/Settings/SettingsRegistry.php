@@ -46,6 +46,13 @@ final class SettingsRegistry
     public const BRANDING_LOGO_WIDE = 'branding_logo_wide';
     public const BRANDING_LOGO_SQUARE = 'branding_logo_square';
     public const BRANDING_FAVICON = 'branding_favicon';
+    // WHIT-1553: the logos for dark mode and dark surfaces, each falling back
+    // to its light logo, and how tall the wide logo shows on sign-in
+    // (`standard`, `large` or `larger`, size tokens in web/app/globals.css).
+    public const BRANDING_LOGO_WIDE_DARK = 'branding_logo_wide_dark';
+    public const BRANDING_LOGO_SQUARE_DARK = 'branding_logo_square_dark';
+    public const BRANDING_LOGO_WIDE_SIZE = 'branding_logo_wide_size';
+    public const LOGO_WIDE_SIZES = ['standard', 'large', 'larger'];
 
     // The workspace's one main colour (decision 2.8): a #RRGGBB hex, or empty
     // for Whity Blue. Branding derives the light and dark token sets from it
@@ -1193,6 +1200,8 @@ final class SettingsRegistry
         self::BRANDING_LOGO_WIDE,
         self::BRANDING_LOGO_SQUARE,
         self::BRANDING_FAVICON,
+        self::BRANDING_LOGO_WIDE_DARK,
+        self::BRANDING_LOGO_SQUARE_DARK,
     ];
 
     /**
@@ -1428,6 +1437,7 @@ final class SettingsRegistry
         self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
         self::SIGNUP_MODE => ['off', 'approval', 'open'],
         self::MAIL_TRANSPORT => ['none', 'log', 'smtp'],
+        self::BRANDING_LOGO_WIDE_SIZE => self::LOGO_WIDE_SIZES,
         self::MAIL_SMTP_ENCRYPTION => ['none', 'tls', 'ssl'],
         self::MAIL_SMTP_AUTH_MODE => ['password', 'oauth2'],
         self::MAIL_OAUTH_PROVIDER => ['google', 'microsoft'],
@@ -1481,6 +1491,9 @@ final class SettingsRegistry
         self::BRANDING_LOGO_WIDE => '',
         self::BRANDING_LOGO_SQUARE => '',
         self::BRANDING_FAVICON => '',
+        self::BRANDING_LOGO_WIDE_DARK => '',
+        self::BRANDING_LOGO_SQUARE_DARK => '',
+        self::BRANDING_LOGO_WIDE_SIZE => 'standard',
         self::BRANDING_MAIN_COLOR => '',
         self::BRANDING_THEME => '',
         self::BRANDING_THEME_OVERRIDES => '',
@@ -2115,6 +2128,9 @@ final class SettingsRegistry
             self::LOCALE => self::validateLocale($value),
             self::SUPPORT_EMAIL => self::validateSupportEmail($value),
             self::BRANDING_MAIN_COLOR => $value === '' ? null : self::validateHexColor($value, self::BRANDING_MAIN_COLOR),
+            self::BRANDING_LOGO_WIDE_SIZE => in_array($value, self::LOGO_WIDE_SIZES, true)
+                ? null
+                : 'The logo size must be one of: ' . implode(', ', self::LOGO_WIDE_SIZES) . '.',
             self::BRANDING_THEME => $value === '' || preg_match(\Whity\Core\Theme\ThemeValidator::ID_RE, $value) === 1
                 ? null
                 : 'branding_theme must be a theme id like vendor.name, or empty for the installation\'s theme.',

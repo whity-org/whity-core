@@ -257,7 +257,7 @@ export default function VerifyDocumentPage({ params }: { params: Promise<{ token
         </p>
         <OutcomeIcon name={look.icon} tone={look.tone} />
         <div className="grid gap-2">
-          <h1 className="text-xl font-semibold text-foreground" data-testid="verify-title" dir="auto">
+          <h1 className="text-xl font-semibold text-heading" data-testid="verify-title" dir="auto">
             {headline(t, phase)}
           </h1>
           <p className="text-muted-foreground" data-testid="verify-body" dir="auto">
@@ -583,7 +583,7 @@ function SignatureList({ t, signatures }: { t: TranslateFn; signatures: PublicSi
 
   return (
     <div className="grid gap-2" data-testid="verify-signatures">
-      <h2 className="text-sm font-medium text-foreground" dir="auto">
+      <h2 className="text-sm font-medium text-heading" dir="auto">
         {t('verify.signatures.title', 'Signatures and stamps')}
       </h2>
       <ul className="grid gap-2">
@@ -712,7 +712,7 @@ function FileCheck({ t, token, issuer }: { t: TranslateFn; token: string; issuer
   return (
     <div className="grid gap-3" data-testid="verify-file-check">
       <div className="grid gap-0.5">
-        <h2 className="text-sm font-medium text-foreground" dir="auto">
+        <h2 className="text-sm font-medium text-heading" dir="auto">
           {t('verify.fileCheck.title', 'Check a file')}
         </h2>
         <p className="text-sm text-muted-foreground" dir="auto">

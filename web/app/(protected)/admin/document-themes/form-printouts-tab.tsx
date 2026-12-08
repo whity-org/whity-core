@@ -237,7 +237,7 @@ function PlanGate({ quiet }: { quiet: boolean }) {
       <span className="grid size-9 place-items-center rounded-control bg-primary-tint text-primary-tint-foreground" aria-hidden="true">
         <Icon name="lock" size={16} />
       </span>
-      <h2 id="form-printouts-gate" className="text-base font-semibold text-foreground">
+      <h2 id="form-printouts-gate" className="text-base font-semibold text-heading">
         {t('themes.gate.title', 'Your own form printouts')}
       </h2>
       <p className="text-sm text-muted-foreground">

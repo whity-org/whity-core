@@ -4443,7 +4443,7 @@ final class CoreApiSchemas
                                 'type' => 'string',
                                 'format' => 'binary',
                                 'description' => 'The asset bytes. The TYPE is decided by magic bytes, not by '
-                                    . 'filename or Content-Type: `logo_wide` and `logo_square` accept PNG, WebP '
+                                    . 'filename or Content-Type: `logo_wide`, `logo_square` and their `_dark` versions accept PNG, WebP '
                                     . 'or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG '
                                     . '(max 1 MiB). Anything else is a 422.',
                             ],
@@ -13403,6 +13403,10 @@ final class CoreApiSchemas
                     'properties' => ['label' => self::str(), 'url' => self::str(true)],
                     'required' => ['label', 'url'],
                 ],
+                // WHIT-1553: the dark-mode logos and the wide logo's size on sign-in.
+                'logoWideDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The wide logo for dark mode and dark surfaces, or null to show the light one.'],
+                'logoSquareDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The square logo for dark mode and dark surfaces, or null to show the light one.'],
+                'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
             ], ['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable']),
             // GET /api/branding — the standard data envelope around Branding.
             'BrandingResponse' => self::dataEnvelope(SchemaBuilder::ref('Branding')),

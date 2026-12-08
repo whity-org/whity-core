@@ -69,8 +69,9 @@ final class ThemesApiHandler
 
     public function list(Request $request): Response
     {
-        // The system tenant lists Whity's own themes for the installation's
-        // theme (the global branding_theme); importing needs a workspace.
+        // The system tenant lists the themes for the installation's theme (the
+        // global branding_theme): Whity's own, plugins' and, since WHIT-1553,
+        // the ones it imported itself.
         return $this->inWorkspace(function (int $tenantId): Response {
             [$chosen, $seed, $overrides] = $this->adjustments($tenantId);
 
@@ -118,7 +119,7 @@ final class ThemesApiHandler
                     'dark' => is_array($overrides['dark'] ?? null) && $overrides['dark'] !== [] ? $overrides['dark'] : new \stdClass(),
                 ],
             ]], 200);
-        }, true);
+        });
     }
 
     /** TH.16: the theme in use as a theme file, free, with everything the workspace set folded in. */
@@ -137,7 +138,7 @@ final class ThemesApiHandler
             $name = preg_replace('/[^a-z0-9.-]/', '', (string) $file['id']) . '-' . (string) $file['version'] . '.json';
 
             return Response::json(['data' => ['theme' => $file, 'filename' => $name]], 200);
-        }, true);
+        });
     }
 
     /**
@@ -162,7 +163,7 @@ final class ThemesApiHandler
             }
 
             return Response::json(['data' => ThemeTokenExport::export($file, $format)], 200);
-        }, true);
+        });
     }
 
     /** TH.25: a draft from the editor as resolved tokens, the same way; nothing is saved. */
@@ -346,7 +347,7 @@ final class ThemesApiHandler
                 'before' => self::previewOf($before),
                 'after' => self::previewOf($after),
             ]], 200);
-        }, true);
+        });
     }
 
     /**
@@ -515,8 +516,13 @@ final class ThemesApiHandler
             if (!$this->repository->delete($tenantId, $id)) {
                 return Response::error('Theme not found', 404);
             }
-            // A removed theme leaves the workspace on the installation's (section 5).
-            if (($this->settings->effective($tenantId)[SettingsRegistry::BRANDING_THEME] ?? '') === $id) {
+            // A removed theme leaves the workspace on the installation's (section 5),
+            // and the installation on Whity's (WHIT-1553).
+            if ($tenantId === ThemeLibrary::INSTALL_TENANT) {
+                if (($this->settings->getGlobal()[SettingsRegistry::BRANDING_THEME] ?? '') === $id) {
+                    $this->settings->setGlobal(SettingsRegistry::BRANDING_THEME, null);
+                }
+            } elseif (($this->settings->effective($tenantId)[SettingsRegistry::BRANDING_THEME] ?? '') === $id) {
                 $this->settings->setTenant($tenantId, SettingsRegistry::BRANDING_THEME, null);
             }
 
@@ -558,11 +564,16 @@ final class ThemesApiHandler
         return $out;
     }
 
-    private function inWorkspace(callable $then, bool $allowSystem = false): Response
+    /**
+     * Runs in the request's workspace. The system workspace (0) works on the
+     * installation's themes (WHIT-1553): what it imports every workspace can
+     * choose, and it sets the install default.
+     */
+    private function inWorkspace(callable $then): Response
     {
         try {
             $tenantId = TenantContext::getTenantId();
-            if ($tenantId === null || ($tenantId === 0 && !$allowSystem)) {
+            if ($tenantId === null || $tenantId < 0) {
                 return Response::error('Open a workspace to choose its theme.', 403);
             }
 

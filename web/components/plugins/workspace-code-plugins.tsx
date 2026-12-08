@@ -264,7 +264,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
   return (
     <section className="space-y-3" aria-labelledby="plugins-for-workspace">
       <div className="space-y-1">
-        <h2 id="plugins-for-workspace" className="text-base font-semibold text-foreground">
+        <h2 id="plugins-for-workspace" className="text-base font-semibold text-heading">
           {t('plugins.workspaceCode.title', 'Plugins for this workspace')}
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -500,7 +500,7 @@ export function PluginWorkspaceAccess({ canChange }: { canChange: boolean }) {
   return (
     <section className="space-y-3" aria-labelledby="plugins-who-can-use">
       <div className="space-y-1">
-        <h2 id="plugins-who-can-use" className="text-base font-semibold text-foreground">
+        <h2 id="plugins-who-can-use" className="text-base font-semibold text-heading">
           {t('plugins.access.title', 'Who can use each plugin')}
         </h2>
         <p className="text-sm text-muted-foreground">
