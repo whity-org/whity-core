@@ -158566,6 +158566,13 @@
                         },
                         "description": "Service ids unticked in the panel."
                     },
+                    "hidden_calendars": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "Shared calendars unticked in the panel: unit ids, and 0 for the workspace calendar."
+                    },
                     "also_show": {
                         "type": "array",
                         "items": {

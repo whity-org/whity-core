@@ -17,6 +17,7 @@ use Whity\Core\Calendar\BookingService;
 use Whity\Core\Calendar\CalendarRepository;
 use Whity\Core\Calendar\Interval;
 use Whity\Core\Calendar\ServiceRepository;
+use Whity\Core\Calendar\ViewPreferences;
 use Whity\Core\Calendar\Shared\Closures;
 use Whity\Core\Calendar\Shared\SharedCategories;
 use Whity\Core\Calendar\Shared\SharedEvents;
@@ -381,6 +382,13 @@ final class SharedCalendarsRealEngineTest extends TestCase
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
+
+    public function testThePanelRemembersUntickedSharedCalendarsWithZeroForTheWorkspace(): void
+    {
+        $clean = ViewPreferences::clean(['hidden_calendars' => [0, 12, 12, -1, 'x', 7]]);
+        self::assertSame([0, 12, 7], $clean['hidden_calendars']);
+        self::assertArrayNotHasKey('hidden_calendars', ViewPreferences::clean(['hidden_calendars' => 'all']));
+    }
 
     /**
      * @param array<string, string>|string $titles

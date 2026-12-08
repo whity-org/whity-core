@@ -24087,6 +24087,8 @@ export interface components {
             hidden_rooms?: number[];
             /** @description Service ids unticked in the panel. */
             hidden_services?: number[];
+            /** @description Shared calendars unticked in the panel: unit ids, and 0 for the workspace calendar. */
+            hidden_calendars?: number[];
             /** @description What else the calendar shows besides bookings. */
             also_show?: ("team_events" | "time_off" | "cancelled" | "meetings" | "tasks_due")[];
             /** @description The person opened the app's sidebar on the calendar, so it stays open there. */
