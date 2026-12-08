@@ -1,1 +1,0 @@
-- **An update no longer fails what people are doing.** While the app restarts for an update, requests wait up to 15 seconds for it instead of failing at once. On the status page, two short interruptions with the app working in between are shown as two, not as one long one (WHIT-1523).
