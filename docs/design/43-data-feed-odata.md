@@ -244,6 +244,12 @@ The page, the sheet and the instructions are in both languages. The address, the
 | F3 | The other datasets in section 4.2, aggregated reports as datasets (section 4.3), and the SDK point `FeedDatasets` | indexes (1) |
 | F4 | Signed CSV links (if Q5 is yes), "Copy feed address" on reports and lists, the MCP mention | 0–1 |
 
+**F3 as built (WHIT-1554, SDK 1.202, migration 418):**
+- **Datasets:** `Bills`, `BillLines`, `JournalLines`, `Deals`, `DealMoves`, `Leads`, `Activities`, `Pipelines`, `Stages`, `Bookings`, `Quotes`, `Items` (one row per variant, so it joins `item_id` on invoice and bill lines) and `Staff` (gated on `users:read`, names only). With `crm.own_deals_only` on, the CRM datasets narrow as the Sales screens do. A deleted activity is answered as deleted for 90 days.
+- **Reports (§4.3):** one row per cell rather than one column per figure, because a report's columns are known only once it has run and `$metadata` must not change between requests: `line`, `row_label`, `figure`, `figure_label`, then `amount` (with `currency`), `number`, `date` or `text`. A tool pivots `figure` back into columns. Money reports are `Money<Report>` (`MoneyProfitAndLoss`); a plugin's `WorkspaceReports` reports are `Report<Report>`.
+- **Plugin datasets (§4.4):** OData names cannot hold a dot, so a plugin's set is `<namespace>_<Name>` (`loyalty_plus_Rewards`) rather than `loyalty_plus.Rewards`. A set is listed only while the plugin is on in the workspace.
+- **Not yet:** the `*_local` booking time in the workspace's zone (§5.5). Times are UTC, which every listed tool converts.
+
 About 4–5 migrations and one SDK minor (F3). Numbers and the SDK minor come from the orchestrator before each PR, in merge order. F1 and F2 can be built in parallel. F2's screens depend on F1's `$metadata` only for listing datasets.
 
 **Proven end to end** in CI with a headless OData client: read `$metadata`, page through `Invoices`, filter on `updated_at`, and refuse a key from another workspace. Before F2 merges, checked by hand in Power BI Desktop and Excel against a local stack.

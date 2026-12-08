@@ -223,7 +223,7 @@ final class Invoices
             ? (array_key_exists('supplier_number', $changes) ? self::supplierNumber($changes['supplier_number']) : (is_string($invoice['supplier_number']) ? $invoice['supplier_number'] : null))
             : null;
 
-        $this->db->transaction(function () use ($tenantId, $id, $head, $lines, $supplierNumber): void {
+        $this->db->transaction(function () use ($tenantId, $id, $head, $lines, $supplierNumber, $kind): void {
             $updated = $this->db->run(
                 'UPDATE acc_invoices SET contact_id = :contact_id, issue_date = :issue_date, supply_date = :supply_date, due_date = :due_date,
                         payment_terms_days = :terms, prices_include_tax = :inclusive, notes = :notes, supplier_number = :supplier_number,
@@ -244,7 +244,7 @@ final class Invoices
                 [':tenant_id' => $tenantId, ':id' => $id]
             ), 'id'));
             $this->db->run('DELETE FROM acc_invoice_lines WHERE tenant_id = :tenant_id AND invoice_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
-            FeedDeletions::record($this->db->pdo, $tenantId, FeedDeletions::INVOICE_LINES, $replaced);
+            FeedDeletions::record($this->db->pdo, $tenantId, $kind === 'purchase' ? FeedDeletions::BILL_LINES : FeedDeletions::INVOICE_LINES, $replaced);
             $this->writeLines($tenantId, $id, $lines);
         });
 

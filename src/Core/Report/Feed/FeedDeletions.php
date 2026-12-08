@@ -25,6 +25,8 @@ use Whity\Core\Report\FeedDataset;
 final class FeedDeletions
 {
     public const INVOICE_LINES = 'InvoiceLines';
+    public const BILL_LINES = 'BillLines';
+    public const ACTIVITIES = 'Activities';
     public const CONTACTS = 'Contacts';
     public const BRANCHES = 'Branches';
 

@@ -77,7 +77,7 @@ final class FeedKeysApiHandler
                 'name' => $d->entitySet(),
                 'title' => ['en' => $d->label('en'), 'ar' => $d->label('ar')],
                 'readable' => $can($d->requiredPermission()),
-            ], $this->datasets->all()),
+            ], array_values(array_filter($this->datasets->all(), static fn (FeedDataset $d): bool => FeedDatasetRegistry::isIn($d, $tenantId)))),
         ]]);
     }
 
@@ -203,7 +203,7 @@ final class FeedKeysApiHandler
         $readable = [];
         foreach ($this->datasets->all() as $dataset) {
             $covered = $key['datasets'] === null || in_array($dataset->entitySet(), $key['datasets'], true);
-            if (!$covered) {
+            if (!$covered || !FeedDatasetRegistry::isIn($dataset, $tenantId)) {
                 continue;
             }
             $readable[] = [
