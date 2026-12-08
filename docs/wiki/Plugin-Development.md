@@ -2358,6 +2358,21 @@ $schedule?->isOpen(new \DateTimeImmutable());   // true when no hours are set
 $schedule?->nextOpening(new \DateTimeImmutable());
 ```
 
+**Bring a whole menu in (SDK 1.208).** An importer from a till makes the sections and the add-on groups first, then puts each listing in its section with the groups it asks. Every write acts as a person who holds `catalogue:write`:
+
+```php
+$sections = \Whity\app(\Whity\Sdk\Catalogue\Sections::class);
+$groups = \Whity\app(\Whity\Sdk\Catalogue\AddOnGroups::class);
+$drinks = $sections?->create(['name' => ['en' => 'Drinks', 'ar' => 'مشروبات']], $profileId);
+$milk = $groups?->create([
+    'name' => ['en' => 'Milk', 'ar' => 'الحليب'], 'min_choices' => 1, 'max_choices' => 1,
+    'choices' => [['name' => 'Whole', 'is_default' => true], ['name' => 'Oat', 'price_minor' => 500]],
+], $profileId);
+$listings?->create(['name' => 'Latte', 'price_minor' => 3500, 'category_id' => $drinks->id, 'addon_group_ids' => [$milk->id]], $profileId);
+```
+
+Keep your own map from the till's ids to ours, and call `update()` for what you have seen before. In a group's `update()`, `choices` is the whole list: keep a choice's `id` to change it, leave one out to remove it. In tests, hand `Testing\FakeSections` and `Testing\FakeAddOnGroups` to `Testing\FakeListings::useSections()` and `useAddOnGroups()`.
+
 ## Step 12o — Coupons and offers (SDK 1.197)
 
 If your plugin sells something, let the workspace's coupons count on it ([Coupons and offers](Menu-And-Opening-Hours.md#coupons-and-offers)). Ask what comes off each time the basket changes; nothing is kept:

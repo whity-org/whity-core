@@ -56,11 +56,12 @@ final class ApiKeyScopes
             'read' => [
                 CorePermissions::QUOTES_READ, CorePermissions::DEALS_READ, CorePermissions::DEALS_REPORTS,
                 CorePermissions::LEADS_READ, CorePermissions::PROPOSALS_READ, CorePermissions::LOYALTY_READ,
+                CorePermissions::LOYALTY_REFERRALS_VIEW,
             ],
             'write' => [
                 CorePermissions::QUOTES_WRITE, CorePermissions::DEALS_WRITE, CorePermissions::DEALS_MANAGE,
                 CorePermissions::LEADS_WRITE, CorePermissions::PROPOSALS_WRITE, CorePermissions::PROPOSALS_CATALOG,
-                CorePermissions::LOYALTY_WRITE, CorePermissions::LOYALTY_MANAGE,
+                CorePermissions::LOYALTY_WRITE, CorePermissions::LOYALTY_MANAGE, CorePermissions::LOYALTY_REFERRALS_MANAGE,
             ],
         ],
         'money' => [

@@ -100,6 +100,35 @@ final class CustomerSignupService
         $this->onPending = $fn;
     }
 
+    /** @var (\Closure(int, int, ?int, string, string): void)|null */
+    private ?\Closure $onReferred = null;
+
+    /**
+     * WHIT-1551: called with (tenant id, contact id, profile id, referral code,
+     * source) after a sign-up that came with a code is saved and its contact
+     * linked, outside the transaction. A code never breaks a sign-up: whatever
+     * the listener throws is only logged.
+     *
+     * @param \Closure(int, int, ?int, string, string): void $fn
+     */
+    public function whenReferred(\Closure $fn): void
+    {
+        $this->onReferred = $fn;
+    }
+
+    /** @param array{0: int, 1: int, 2: ?int, 3: string, 4: string}|null $referred */
+    private function referred(?array $referred): void
+    {
+        if ($referred === null || $this->onReferred === null) {
+            return;
+        }
+        try {
+            ($this->onReferred)(...$referred);
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[customer-signup] the referral code could not be attributed', $e);
+        }
+    }
+
     private function pending(int $tenantId, int $signupId): void
     {
         if ($this->onPending === null) {
@@ -122,7 +151,7 @@ final class CustomerSignupService
      * @param string $email Validated and lowercased by the caller.
      * @return string The raw token, returned once and never stored.
      */
-    public function request(int $tenantId, string $email, string $displayName): string
+    public function request(int $tenantId, string $email, string $displayName, ?string $referralCode = null): string
     {
         $token = PublicToken::make(self::TOKEN_BYTES);
 
@@ -143,12 +172,13 @@ final class CustomerSignupService
             ]);
 
             $this->db->prepare(
-                'INSERT INTO customer_signups (tenant_id, email, display_name, token_hash, status, expires_at, created_at)
-                 VALUES (:tid, :email, :name, :hash, :status, :expires, NOW())'
+                'INSERT INTO customer_signups (tenant_id, email, display_name, token_hash, status, expires_at, referral_code, created_at)
+                 VALUES (:tid, :email, :name, :hash, :status, :expires, :referral, NOW())'
             )->execute([
                 ':tid' => $tenantId,
                 ':email' => $email,
                 ':name' => $displayName,
+                ':referral' => self::referralCode($referralCode),
                 ':hash' => PublicToken::hash($token),
                 ':status' => self::STATUS_UNVERIFIED,
                 ':expires' => gmdate('Y-m-d H:i:s', time() + self::TTL_SECONDS),
@@ -200,6 +230,7 @@ final class CustomerSignupService
     {
         $none = ['result' => self::CONFIRM_INVALID, 'tenant_id' => null, 'profile_id' => null];
         $announce = null;
+        $referred = null;
 
         $ownTx = !$this->db->inTransaction();
         if ($ownTx) {
@@ -295,7 +326,11 @@ final class CustomerSignupService
                 return $none;
             }
 
-            $this->linkContact($tenantId, $signupId);
+            $contactId = $this->linkContact($tenantId, $signupId);
+            if ($contactId !== null && is_string($row['referral_code'] ?? null) && $row['referral_code'] !== ''
+                && in_array($outcome, [self::CONFIRM_JOINED, self::CONFIRM_PENDING], true)) {
+                $referred = [$tenantId, $contactId, $profileId, (string) $row['referral_code'], 'signup'];
+            }
             $result = $this->finish($ownTx, ['result' => $outcome, 'tenant_id' => $tenantId, 'profile_id' => $profileId]);
         } catch (\Throwable $e) {
             if ($ownTx && $this->db->inTransaction()) {
@@ -310,6 +345,7 @@ final class CustomerSignupService
         if ($newStatus === self::STATUS_PENDING) {
             $this->pending($tenantId, $signupId);
         }
+        $this->referred($referred);
 
         return $result;
     }
@@ -346,9 +382,11 @@ final class CustomerSignupService
      * @param string $verifiedEmail The address the provider asserted as verified.
      * @return array{result: string, tenant_id: int, profile_id: int}
      */
-    public function joinVerified(int $tenantId, int $profileId, string $verifiedEmail, string $displayName): array
+    public function joinVerified(int $tenantId, int $profileId, string $verifiedEmail, string $displayName, ?string $referralCode = null): array
     {
         $announce = null;
+        $referralCode = self::referralCode($referralCode);
+        $referred = null;
         $out = static fn (string $result): array => ['result' => $result, 'tenant_id' => $tenantId, 'profile_id' => $profileId];
 
         $ownTx = !$this->db->inTransaction();
@@ -390,21 +428,24 @@ final class CustomerSignupService
             $approval = $settings['mode'] === WorkspaceSignupSettings::MODE_APPROVAL;
             $this->db->prepare(
                 'INSERT INTO customer_signups
-                    (tenant_id, email, display_name, token_hash, status, profile_id, expires_at, verified_at, created_at)
-                 VALUES (:tid, :email, :name, NULL, :status, :pid, NOW(), NOW(), NOW())'
+                    (tenant_id, email, display_name, token_hash, status, profile_id, expires_at, verified_at, referral_code, created_at)
+                 VALUES (:tid, :email, :name, NULL, :status, :pid, NOW(), NOW(), :referral, NOW())'
             )->execute([
                 ':tid' => $tenantId,
                 ':email' => strtolower(trim($verifiedEmail)),
                 ':name' => trim($displayName) !== '' ? mb_substr(trim($displayName), 0, 255) : strtolower(trim($verifiedEmail)),
                 ':status' => $approval ? self::STATUS_PENDING : self::STATUS_JOINED,
                 ':pid' => $profileId,
+                ':referral' => $referralCode,
             ]);
-            $this->linkContact($tenantId, (int) $this->db->lastInsertId());
+            $signupId = (int) $this->db->lastInsertId();
+            $contactId = $this->linkContact($tenantId, $signupId);
+            $referred = $contactId !== null && $referralCode !== null ? [$tenantId, $contactId, $profileId, $referralCode, 'link'] : null;
 
             if ($approval) {
-                $signupId = (int) $this->db->lastInsertId();
                 $waiting = $this->finishJoin($ownTx, $out(self::CONFIRM_PENDING));
                 $this->pending($tenantId, $signupId);
+                $this->referred($referred);
 
                 return $waiting;
             }
@@ -421,8 +462,17 @@ final class CustomerSignupService
         }
 
         $this->announce(self::HOOK_CUSTOMER_JOINED, $announce);
+        $this->referred($referred);
 
         return $result;
+    }
+
+    /** What arrived as a referral code, kept as typed when it could be one; null otherwise. */
+    private static function referralCode(?string $code): ?string
+    {
+        $code = $code === null ? '' : trim($code);
+
+        return $code !== '' && strlen($code) <= 20 && preg_match('/^[A-Za-z0-9 -]+$/D', $code) === 1 ? $code : null;
     }
 
     /**
@@ -574,7 +624,7 @@ final class CustomerSignupService
 
         // @tenant-guard-ignore: reached from the PUBLIC confirm endpoint, which has no tenant context; the 256-bit single-use token is the authority and names its own tenant
         $stmt = $this->db->prepare(
-            'SELECT s.id, s.tenant_id, s.email, s.display_name, t.name AS tenant_name
+            'SELECT s.id, s.tenant_id, s.email, s.display_name, s.referral_code, t.name AS tenant_name
                FROM customer_signups s
                JOIN tenants t ON t.id = s.tenant_id
               WHERE s.token_hash = :hash AND s.status = :status AND s.expires_at > :now
@@ -606,14 +656,14 @@ final class CustomerSignupService
         return is_array($row) && in_array((string) $row['status'], $statuses, true) ? $row : null;
     }
 
-    /** Contacts is the one customer record: the request points at it. */
-    private function linkContact(int $tenantId, int $signupId): void
+    /** Contacts is the one customer record: the request points at it. Its id. */
+    private function linkContact(int $tenantId, int $signupId): ?int
     {
         $stmt = $this->db->prepare('SELECT display_name, email, profile_id FROM customer_signups WHERE id = :id AND tenant_id = :tid');
         $stmt->execute([':id' => $signupId, ':tid' => $tenantId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
-            return;
+            return null;
         }
         $contactId = (new \Whity\Core\Contacts\CustomerContacts($this->db))->forCustomer(
             $tenantId,
@@ -626,6 +676,8 @@ final class CustomerSignupService
             $this->db->prepare('UPDATE customer_signups SET contact_id = :contact WHERE id = :id AND tenant_id = :tid')
                 ->execute([':contact' => $contactId, ':id' => $signupId, ':tid' => $tenantId]);
         }
+
+        return $contactId;
     }
 
     private function decide(int $signupId, int $tenantId, string $status, int $actorId): void

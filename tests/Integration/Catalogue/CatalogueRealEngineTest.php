@@ -7,6 +7,7 @@ namespace Tests\Integration\Catalogue;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\ListingsContract;
+use Tests\Support\MenuStructureContract;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\CatalogueApiHandler;
 use Whity\Api\PublicMenuApiHandler;
@@ -16,7 +17,10 @@ use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
 use Whity\Core\Catalogue\AddOns;
 use Whity\Core\Catalogue\Categories;
+use Whity\Core\Catalogue\HostAddOnGroups;
+use Whity\Core\Catalogue\HostCatalogueCalls;
 use Whity\Core\Catalogue\HostListings;
+use Whity\Core\Catalogue\HostSections;
 use Whity\Core\Catalogue\ListingMedia;
 use Whity\Core\Catalogue\Listings;
 use Whity\Core\Catalogue\ListingSubject;
@@ -51,6 +55,7 @@ use Whity\Storage\LocalStorageDriver;
 final class CatalogueRealEngineTest extends TestCase
 {
     use ListingsContract;
+    use MenuStructureContract;
 
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -58,6 +63,8 @@ final class CatalogueRealEngineTest extends TestCase
     private HookManager $hooks;
     private ItemService $items;
     private Listings $listings;
+    private Categories $categories;
+    private AddOns $addOns;
     private OpeningHours $hours;
     private CatalogueApiHandler $handler;
     private PublicMenuApiHandler $public;
@@ -98,8 +105,8 @@ final class CatalogueRealEngineTest extends TestCase
         ]);
         $this->root = sys_get_temp_dir() . '/whity_catalogue_' . bin2hex(random_bytes(6));
         mkdir($this->root);
-        $categories = new Categories($db);
-        $addOns = new AddOns($db, $this->items);
+        $categories = $this->categories = new Categories($db);
+        $addOns = $this->addOns = new AddOns($db, $this->items);
         $media = new ListingMedia($db, new LocalStorageDriver($this->root));
         $this->listings = new Listings($db, $this->items, $categories, $addOns, $media, $this->hours, fn (int $tenantId): array => $this->rules, null, $this->hooks);
         $this->hooks->listen(Events::CATALOGUE_LISTING_TRANSITIONED, function (mixed $data): void {
@@ -155,6 +162,49 @@ final class CatalogueRealEngineTest extends TestCase
         $this->step($ids['soup'], 'sold_out');
 
         return ['listings' => $this->host(), 'ids' => $ids];
+    }
+
+    protected function menuStructure(): array
+    {
+        $calls = new HostCatalogueCalls(new InventoryDb($this->pdo), static fn (): bool => true, static fn (): int => 1);
+
+        return ['sections' => new HostSections($this->categories, $calls), 'groups' => new HostAddOnGroups($this->addOns, $calls), 'listings' => $this->host()];
+    }
+
+    public function testAPluginsSectionsAndGroupsAreThoseOfTheWorkspaceItRunsInAndItsPerson(): void
+    {
+        ['sections' => $sections, 'groups' => $groups, 'listings' => $listings] = $this->menuStructure();
+        $drinks = $sections->create(['name' => 'Drinks'], 11);
+        $milk = $groups->create(['name' => 'Milk', 'choices' => [['name' => 'Oat', 'price_minor' => 50]]], 11);
+        $latte = $listings->create(['name' => 'Latte', 'price_minor' => 350, 'category_id' => $drinks->id, 'addon_group_ids' => [$milk->id]], 11);
+        self::assertSame(1, $sections->get($drinks->id)?->listingCount);
+        self::assertSame(1, $groups->get($milk->id)?->usedBy);
+        self::assertSame([$drinks->id], array_column($this->ok($this->call('categories')), 'id'), 'the route sees what the plugin made');
+
+        $groups->delete($milk->id, 11);
+        self::assertSame([], $listings->get($latte->id)?->addOns, 'a group deleted is asked by no listing');
+        $sections->delete($drinks->id, 11);
+        self::assertNull($listings->get($latte->id)->categoryId, 'its listings stay, without a section');
+
+        $this->without = ['catalogue:write'];
+        $db = new InventoryDb($this->pdo);
+        $may = fn (int $profile, string $permission, int $tenantId): bool => !in_array($permission, $this->without, true) && $tenantId === ($profile === 21 ? 2 : 1);
+        $mine = new HostCatalogueCalls($db, $may, static fn (): int => 1);
+        $this->menuRefuses(CatalogueRejected::FORBIDDEN, fn () => (new HostSections($this->categories, $mine))->create(['name' => 'Lunch'], 11));
+        $this->menuRefuses(CatalogueRejected::FORBIDDEN, fn () => (new HostAddOnGroups($this->addOns, $mine))->create(['name' => 'Size', 'choices' => [['name' => 'Small']]], 11));
+        $this->without = [];
+        $this->menuRefuses(CatalogueRejected::FORBIDDEN, fn () => (new HostSections($this->categories, $mine))->create(['name' => 'Lunch'], 21));
+
+        $kept = $sections->create(['name' => 'Kept'], 11);
+        $group = $groups->create(['name' => 'Size', 'choices' => [['name' => 'Small']]], 11);
+        $other = new HostCatalogueCalls($db, $may, static fn (): int => 2);
+        $theirs = new HostSections($this->categories, $other);
+        $theirGroups = new HostAddOnGroups($this->addOns, $other);
+        self::assertSame([null, [], null, []], [$theirs->get($kept->id), $theirs->list(), $theirGroups->get($group->id), $theirGroups->list()]);
+        $this->menuRefuses(CatalogueRejected::NOT_FOUND, fn () => $theirs->update($kept->id, ['name' => 'Mine'], 21));
+        $this->menuRefuses(CatalogueRejected::NOT_FOUND, fn () => $theirGroups->delete($group->id, 21));
+        $this->menuRefuses(CatalogueRejected::NO_WORKSPACE, fn () => (new HostSections($this->categories, new HostCatalogueCalls($db, $may, static fn (): ?int => null)))->list());
+        self::assertSame(['en' => 'Kept'], $sections->get($kept->id)?->name);
     }
 
     public function testEveryRouteIsRegisteredWithItsPermission(): void

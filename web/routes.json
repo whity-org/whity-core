@@ -2023,6 +2023,16 @@
       "since": "0.2.32"
     },
     {
+      "path": "/sales/loyalty/referrals",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.33"
+    },
+    {
       "path": "/sales/loyalty/reports",
       "kind": "page",
       "area": "protected",
@@ -2497,6 +2507,14 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.32"
+    },
+    {
+      "path": "/w/:handle/r/:code",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.33"
     },
     {
       "path": "/w/:handle/sign-in",

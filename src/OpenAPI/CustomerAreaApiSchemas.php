@@ -46,8 +46,9 @@ final class CustomerAreaApiSchemas
             ]),
             $route('POST', '/join', [
                 'summary' => 'Join the workspace as a customer with the identity already proved',
-                'description' => 'Under the workspace\'s sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. Takes no body.',
+                'description' => 'Under the workspace\'s sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. `referral_code` is the code of who invited them (WHIT-1551).',
                 'parameters' => [$handle],
+                'request' => 'CustomerAreaJoinRequest',
                 'responses' => [200 => self::json('What happened', self::data(self::object(['result' => self::str() + ['enum' => ['joined', 'pending', 'closed']]], ['result'])))] + $common + $refused,
             ]),
             $route('GET', '/home', [

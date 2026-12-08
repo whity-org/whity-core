@@ -228,6 +228,7 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
                 'loyalty_days',
                 'loyalty_expiring',
                 'loyalty_programs',
+                'loyalty_referrals',
                 'loyalty_rewards',
                 'loyalty_staff',
                 // WHIT-1461: core's money reports, through WorkspaceReports.
@@ -750,39 +751,19 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
      * WHIT-1247: a plugin's job reaches every SDK service its routes do. The
      * worker boots the web kernel's wiring, then adds its own; before, it had
      * no plugin secrets, settings, contacts, time off, workspace setup, …
+     *
+     * WHIT-1580: the list is every `\Whity\Sdk\…` service public/index.php
+     * registers, read from the file, not a hand-kept copy. The hand-kept one
+     * stopped at accounting, so the catalogue, CRM, proposals and the rest
+     * added since were never resolved in a real worker.
      */
     public function testTheQueueWorkerResolvesEverySdkServiceTheWebDoes(): void
     {
-        $services = [
-            \Whity\Sdk\PluginContext::class,
-            \Whity\Sdk\Secrets\PluginSecrets::class,
-            \Whity\Sdk\Settings\PluginSettings::class,
-            \Whity\Sdk\Contacts\Contacts::class,
-            \Whity\Sdk\Calendar\TimeOff::class,
-            \Whity\Sdk\Delegation\Away::class,
-            \Whity\Sdk\Agents\Agents::class,
-            \Whity\Sdk\Setup\WorkspaceSetup::class,
-            \Whity\Sdk\Billing\WorkspaceAddons::class,
-            \Whity\Sdk\Mail\BillingEmails::class,
-            \Whity\Sdk\Identity\LinkedPeople::class,
-            \Whity\Sdk\Sql\SequenceAllocator::class,
-            \Whity\Sdk\Messaging\CustomerMessages::class,
-            // Inventory (SDK 1.127, WHIT-1232): a job that moves stock reaches the same services.
-            \Whity\Sdk\Inventory\Items::class,
-            \Whity\Sdk\Inventory\Locations::class,
-            \Whity\Sdk\Inventory\Stock::class,
-            \Whity\Sdk\Inventory\Units::class,
-            // Accounting (SDK 1.154, WHIT-1318): a job that posts to the books reaches the same services.
-            \Whity\Sdk\Accounting\Accounts::class,
-            \Whity\Sdk\Accounting\Ledger::class,
-            \Whity\Sdk\Accounting\Periods::class,
-            \Whity\Sdk\Accounting\Reports::class,
-            // Sales invoices and tax codes (SDK 1.155, WHIT-1318 A2a).
-            \Whity\Sdk\Accounting\Invoices::class,
-            \Whity\Sdk\Accounting\Taxes::class,
-            // Payments (SDK 1.156, WHIT-1318 A2b): Whity Pay records here.
-            \Whity\Sdk\Accounting\Payments::class,
-        ];
+        $services = self::sdkServicesTheWebRegisters();
+        // The scan itself must see the services, or the loop below proves nothing.
+        self::assertGreaterThan(50, count($services), 'public/index.php should register well over 50 SDK services');
+        self::assertContains(\Whity\Sdk\Catalogue\Listings::class, $services);
+        self::assertContains(\Whity\Sdk\Accounting\Payments::class, $services);
         $list = var_export($services, true);
 
         $result = $this->runProbe(<<<PHP
@@ -805,6 +786,50 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
         foreach ($services as $service) {
             self::assertTrue($result['resolved'][$service] ?? null, "queue:work must resolve {$service}");
         }
+    }
+
+    /**
+     * WHIT-1580: a plugin job that reads the menu. Being bound is not enough;
+     * the worker's Listings must answer for the workspace the job runs in.
+     */
+    public function testAPluginJobReadsTheCatalogueInTheQueueWorker(): void
+    {
+        $result = $this->runProbe(<<<'PHP'
+            require __DIR__ . '/vendor/autoload.php';
+            require __DIR__ . '/src/helpers.php';
+
+            new \Whity\Cli\Commands\QueueWorkCommand();
+
+            \Whity\Core\Tenant\TenantContext::setTenantId(1);
+            try {
+                $listings = \Whity\app(\Whity\Sdk\Catalogue\Listings::class);
+                $read = [
+                    'bound'   => $listings instanceof \Whity\Sdk\Catalogue\Listings,
+                    'on_sale' => is_array($listings->onSale()),
+                    'missing' => $listings->get(2_000_000_000),
+                ];
+            } catch (\Throwable $e) {
+                $read = get_class($e) . ': ' . $e->getMessage();
+            }
+            whity_probe_emit(['read' => $read]);
+            PHP);
+
+        self::assertSame(['bound' => true, 'on_sale' => true, 'missing' => null], $result['read']);
+    }
+
+    /**
+     * Every `\Whity\Sdk\…` class public/index.php passes to register_service().
+     *
+     * @return list<string>
+     */
+    private static function sdkServicesTheWebRegisters(): array
+    {
+        $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
+        preg_match_all('/register_service\(\s*\\\\?(Whity\\\\Sdk\\\\[A-Za-z\\\\]+)::class/', $index, $matches);
+        $services = array_values(array_unique($matches[1]));
+        sort($services);
+
+        return $services;
     }
 
     /**

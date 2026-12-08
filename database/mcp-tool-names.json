@@ -3828,6 +3828,42 @@
     "en": "Undo a loyalty entry",
     "ar": "التراجع عن حركة ولاء"
   },
+  "get_api_loyalty_referrals_settings": {
+    "en": "Get the referral settings",
+    "ar": "عرض إعدادات دعوة الأصدقاء"
+  },
+  "patch_api_loyalty_referrals_settings": {
+    "en": "Change the referral settings",
+    "ar": "تعديل إعدادات دعوة الأصدقاء"
+  },
+  "get_api_loyalty_referrals": {
+    "en": "List who invited whom",
+    "ar": "عرض من دعا من"
+  },
+  "get_api_loyalty_referrals_summary": {
+    "en": "See how referrals are doing",
+    "ar": "عرض نتائج دعوة الأصدقاء"
+  },
+  "get_api_loyalty_referrals_id": {
+    "en": "Get a referral",
+    "ar": "عرض دعوة صديق"
+  },
+  "post_api_loyalty_referrals_id_approve": {
+    "en": "Give the perks of a referral",
+    "ar": "منح مكافآت دعوة صديق"
+  },
+  "post_api_loyalty_referrals_id_reject": {
+    "en": "Refuse the perks of a referral",
+    "ar": "رفض مكافآت دعوة صديق"
+  },
+  "get_api_loyalty_referrals_contacts_id_code": {
+    "en": "Get a customer's referral code",
+    "ar": "عرض رمز الدعوة الخاص بعميل"
+  },
+  "post_api_loyalty_referrals_attach": {
+    "en": "Enter a friend's referral code at the counter",
+    "ar": "إدخال رمز دعوة صديق عند الكاشير"
+  },
   "post_api_users_id_make_staff": {
     "en": "Make a customer staff, with a role",
     "ar": "نقل عميل إلى الفريق بدور محدد"
