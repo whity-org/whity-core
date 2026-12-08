@@ -1,1 +1,0 @@
-- **Adding the first inventory item no longer fails with "There is no unit pc" after an earlier attempt failed.** The server remembered a workspace's units as ready even when the change that added them was undone, until it restarted (WHIT-1520).

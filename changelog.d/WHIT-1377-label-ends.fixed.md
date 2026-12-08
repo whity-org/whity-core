@@ -1,1 +1,0 @@
-- **Button labels at the edge of Chat are no longer cut off.** “Show details”, the star's label and “Remove” in the list of people now end at their button instead of running past the edge of the chat (WHIT-1377).

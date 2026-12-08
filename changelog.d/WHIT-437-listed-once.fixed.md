@@ -1,1 +1,0 @@
-- **The Plugins page lists each plugin once.** A plugin whose name differs from its folder showed as two: one waiting with no version, and one active. It is now one line under the plugin's own name, and turning it off from that line works (WHIT-437).

@@ -1,1 +1,0 @@
-- **Choose how customers see prices.** Money settings has a new choice, How customers see prices. "Prices plus tax" is the default: the booking page and the customer area show $28.00 plus tax, and the invoice adds the tax. "Prices include tax" shows $32.48. Only the display changes: stored prices and how invoices work out tax stay the same.
