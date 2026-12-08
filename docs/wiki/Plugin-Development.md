@@ -2385,6 +2385,21 @@ try {
 Only give a `guestKey` you confirmed, such as a phone number that got a code: without that, a limit per customer is a limit per phone number somebody typed.
 
 **A condition of your own.** Implement `Contribute\PromotionConditionsInterface` on your main class and return, say, `rentals.members` with a label in both languages. People tick it on a coupon, and core asks your `holds()` each time it prices a basket. Keep it quick and change nothing in it. While your plugin is off, or when `holds()` throws, the coupon doesn't count.
+
+**A coupon for one customer (SDK 1.203).** When somebody earned a discount in your plugin, give them a coupon of their own. Name what earned it: the same source never makes two, so a retried job is safe.
+
+```php
+$coupons = \Whity\app(\Whity\Sdk\Promotions\CouponIssuer::class);
+$coupon = $coupons?->issue(new NewCoupon(
+    $profileId, 'referrals.attribution', $attributionId,
+    ['en' => 'Thanks for the friend', 'ar' => 'شكراً على الصديق'],
+    percentBp: 1000, expiresAt: new \DateTimeImmutable('+90 days'), codePrefix: 'FRIEND',
+));
+// $coupon->code is in their area under Rewards; only they can use it.
+$coupons?->revoke('referrals.attribution', $attributionId); // a refund: it takes nothing off from now on
+```
+
+The person must be a member or a customer of the workspace (`PromotionRejected::NOT_A_CUSTOMER` otherwise). In tests, hand `Testing\FakeCouponIssuer` your `Testing\FakePromotions` and the coupon counts there too.
 ## Step 12p — Add to a marketplace (SDK 1.198)
 
 A workspace can run a **platform** that other workspaces, its **vendors**, sell on. A workspace is on one platform at most. What a vendor does stays in the vendor's workspace; the platform's own tables are the only ones its owner reads across vendors.

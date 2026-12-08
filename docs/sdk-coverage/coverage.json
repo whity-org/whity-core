@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.202.0",
+    "sdk_version": "1.203.0",
     "core_version": "0.2.33",
     "updated": "2026-12-08",
     "ratings": {
@@ -441,12 +441,16 @@
                 {
                     "what": "Promotions\\Promotions host service: what coupons and offers take off a basket, counting a use and freeing it; Contribute\\PromotionConditionsInterface for a plugin's own condition; Testing\\FakePromotions",
                     "since": "1.197"
+                },
+                {
+                    "what": "Promotions\\CouponIssuer host service: give one customer a coupon of their own, once per source, and revoke it for a refund; Testing\\FakeCouponIssuer",
+                    "since": "1.203"
                 }
             ],
             "missing": [
                 "Carts and orders, and choosing a rental period on a public page (design section 45, MK4)",
                 "Writing photos, categories, add-on groups and opening hours from a plugin; use the API as the person",
-                "Making a coupon from a plugin; use the API as the person"
+                "Making a coupon for everybody from a plugin; use the API as the person"
             ],
             "security": null,
             "plan": "later"

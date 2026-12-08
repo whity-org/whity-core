@@ -587,6 +587,14 @@
     "en": "Get a coupon or offer",
     "ar": "عرض قسيمة أو عرض"
   },
+  "get_api_catalogue_promotions_issued": {
+    "en": "List coupons given to customers",
+    "ar": "عرض القسائم الممنوحة للعملاء"
+  },
+  "get_api_catalogue_promotions_issued_id": {
+    "en": "Get a coupon given to a customer",
+    "ar": "عرض قسيمة ممنوحة لعميل"
+  },
   "get_api_catalogue_settings": {
     "en": "Show the menu’s settings",
     "ar": "عرض إعدادات القائمة"

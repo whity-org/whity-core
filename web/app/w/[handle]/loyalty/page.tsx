@@ -6,6 +6,10 @@
  * the counter, what they have, which reward is next and which are ready, what
  * expires next, and what happened lately. A live programme they aren't in yet
  * says what it gives, with Join. No staff names and no notes.
+ *
+ * Above them, the coupons the business gave them (WHIT-1552), such as a
+ * referral's thank-you: the code to type when they pay, what it takes off and
+ * until when; used and ended ones greyed, for a while.
  */
 
 import { useState } from 'react';
@@ -28,13 +32,16 @@ import { useTranslation } from '@whity/features/i18n';
 
 type Loyalty = components['schemas']['CustomerAreaLoyalty'];
 type Program = Loyalty['programs'][number];
+type Coupon = components['schemas']['CustomerAreaCoupon'];
 
 export default function CustomerLoyalty() {
   const t = useTranslation('customer');
   const { handle, reload } = useCustomerArea();
   const [state, retry] = useAreaLoad<Loyalty>(() => api.GET('/api/v1/customer-area/{handle}/loyalty', { params: { path: { handle } } }), [handle]);
   const [joined, setJoined] = useState<Loyalty | null>(null);
+  const [given] = useAreaLoad<{ coupons?: Coupon[] }>(() => api.GET('/api/v1/customer-area/{handle}/coupons', { params: { path: { handle } } }), [handle]);
   const programs = state.kind === 'ready' ? (joined ?? state.data).programs : [];
+  const coupons = given.kind === 'ready' ? (given.data.coupons ?? []) : [];
   // One filled Join on the page; the rest are outline.
   const first = programs.find((p) => p.account === null)?.id;
 
@@ -42,7 +49,8 @@ export default function CustomerLoyalty() {
     <div className="space-y-5">
       <PageTitle>{t('tab.loyalty', 'Rewards')}</PageTitle>
       <LoadState state={state} onRetry={retry} />
-      {state.kind === 'ready' && programs.length === 0 && (
+      {coupons.length > 0 && <CouponList coupons={coupons} />}
+      {state.kind === 'ready' && programs.length === 0 && coupons.length === 0 && (
         <Outcome icon="star" tone="muted" title={t('loyalty.none', 'Nothing to collect yet')} body={t('loyalty.noneBody', 'When the business gives stamps or points, yours will show here.')} />
       )}
       {programs.map((program) => (
@@ -209,6 +217,60 @@ function ProgramCard({ handle, program, wallets, primary, onJoined }: ProgramCar
             {t('loyalty.join', 'Join')}
           </Button>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The coupons given to them, the ones they can use first (WHIT-1552). */
+function CouponList({ coupons }: { coupons: Coupon[] }) {
+  const t = useTranslation('customer');
+  const name = useLocalized();
+  const dates = useDateDisplay();
+
+  return (
+    <Card className="text-sm" data-testid="customer-coupons">
+      <CardHeader>
+        <CardTitle className="text-base font-semibold">{t('coupons.title', 'Your coupons')}</CardTitle>
+        <p className="text-muted-foreground">{t('coupons.how', 'Type the code when you pay. Each one is yours alone.')}</p>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {coupons.map((coupon) => {
+            const live = coupon.state === 'live';
+            return (
+              <li key={coupon.code} className={`flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 ${live ? '' : 'text-muted-foreground'}`} data-testid="customer-coupon">
+                <span className="min-w-0 flex-1">
+                  <UserText className="block font-medium">{name(coupon.names)}</UserText>
+                  <span className="block">
+                    {coupon.percent_bp !== null ? (
+                      t('coupons.percent', '{percent}% off', { percent: String(coupon.percent_bp / 100) })
+                    ) : (
+                      <>
+                        <Money minor={coupon.amount_minor ?? 0} currency={coupon.currency} /> {t('coupons.off', 'off')}
+                      </>
+                    )}
+                    {coupon.min_subtotal_minor !== null && (
+                      <>
+                        {' · '}
+                        {t('coupons.minimum', 'on orders from')} <Money minor={coupon.min_subtotal_minor} currency={coupon.currency} />
+                      </>
+                    )}
+                    {coupon.single_use && ` · ${t('coupons.once', 'once')}`}
+                  </span>
+                  {live && coupon.expires_at && <span className="block text-xs text-muted-foreground">{t('coupons.until', 'Use it by {date}', { date: dates.date(coupon.expires_at) ?? '' })}</span>}
+                </span>
+                {live ? (
+                  <bdi dir="ltr" className="font-mono text-lg font-medium tracking-widest" data-testid="customer-coupon-code">
+                    {coupon.code}
+                  </bdi>
+                ) : (
+                  <Badge variant="outline">{coupon.state === 'used' ? t('coupons.used', 'Used') : t('coupons.ended', 'Ended')}</Badge>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </CardContent>
     </Card>
   );

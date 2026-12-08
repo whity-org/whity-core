@@ -6,12 +6,17 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.203
+
+COUPONS FOR ONE CUSTOMER (design section 45 §6.2): `Promotions\CouponIssuer`, a host service with which a plugin or a core feature gives one person a coupon of their own, for a referral, an apology or a birthday: `issue(NewCoupon)`, `revoke()` for a refund and `find()`, each by what earned it (`sourceType`, `sourceId`), which makes one coupon at most. `Promotions\NewCoupon` says how much comes off, until when and whether once; `Promotions\IssuedCoupon` is the coupon as it stands. It takes money off through `Promotions\Promotions` like any coupon, for its customer only: `Promotion::$forProfileId` and `Promotion::isFor()`, and `PromotionRejected::NOT_A_CUSTOMER`. `Testing\FakeCouponIssuer` works with `Testing\FakePromotions`, which gains `remove()`. Core: the customer sees theirs in their area, and people with `promotions:issued:read` see who was given which (migration 419, WHIT-1552).
+
+Purely additive: one new host service, new classes, one new constant and one new field with a default.
+
 ## 1.202
 
 ROW-LEVEL DATASETS IN THE DATA FEED (design section 43 §4.4, DF.4): `Contribute\FeedDatasets` offers core a plugin's `Feed\Dataset`s, each an OData entity set that Power BI, Excel and other BI tools read through the workspace's feed, named under the plugin's namespace (`loyalty_plus_Rewards`). A dataset declares its name, labels, permission and typed `Feed\Field`s; core adds `id`, `updated_at` and `deleted`, parses `$filter` into `Feed\Condition`s, and asks for one keyset page at a time with a `Feed\Request`. `Testing\FeedDatasetContractTestCase` checks yours. A plugin's `WorkspaceReports` reports are in the feed already, flattened (WHIT-1554).
 
 Purely additive: one new optional interface, one interface a plugin's dataset implements, three value classes and a test kit.
-
 ## 1.201
 
 A PLUGIN'S LOYALTY CARDS REACH CUSTOMERS' WALLETS (design section 45 §11, MK.29): `Contribute\PluginWalletPassIssuersInterface` offers core a plugin's `Loyalty\WalletPassIssuer`. Core shows customers the wallets a workspace has set up, and tells the issuer from a background job when a balance, a programme or its rewards change. `Loyalty\WalletPassServer` is an issuer whose wallet calls back: core gives it a public address under `WalletPassServer::PATH`, where a phone fetches its card and asks for the latest one. `Loyalty\WalletPass::$programId` says which cards belong to the same programme (WHIT-1525).

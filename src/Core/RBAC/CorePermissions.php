@@ -556,6 +556,9 @@ final class CorePermissions
     // promotions on plans are plans:manage.
     public const PROMOTIONS_READ = 'promotions:read';
     public const PROMOTIONS_WRITE = 'promotions:write';
+    // Coupons given to one customer by a plugin or core (migration 419,
+    // WHIT-1552): a customer's name next to money off, so its own read.
+    public const PROMOTIONS_ISSUED_READ = 'promotions:issued:read';
     // Loyalty (migration 412, WHIT-1522, design section 45 §11, MK.29). Read and
     // write go to every staff role that sees customers (anchor contacts:read);
     // manage to the roles that run the workspace.
@@ -791,6 +794,7 @@ final class CorePermissions
             self::CATALOGUE_WRITE,
             self::PROMOTIONS_READ,
             self::PROMOTIONS_WRITE,
+            self::PROMOTIONS_ISSUED_READ,
             self::LOYALTY_READ,
             self::LOYALTY_WRITE,
             self::LOYALTY_MANAGE,
