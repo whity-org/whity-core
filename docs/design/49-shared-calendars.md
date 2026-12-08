@@ -69,7 +69,7 @@ Each workspace has its own categories. Each has English and Arabic names, a colo
 | Ceremony | 5 (green) | No |
 | Registration window | 1 (main) | No |
 
-A workspace can rename, recolour, add (at most 30) and archive categories. Archiving keeps the events, which keep their colour. A category that has events cannot be deleted, only archived. Colour is never the only signal: the category name is written beside the event, as the name is on a booking (CV.4).
+A workspace can rename, recolour, add (at most 30 in use) and archive categories. Categories are archived, never deleted, so every event keeps its colour. Only all-day events in a closing category close a day; an event with times in it is refused. Colour is never the only signal: the category name is written beside the event, as the name is on a booking (CV.4).
 
 ## 5. Closures: one rule for closed days (ask 4)
 
@@ -84,7 +84,7 @@ The rule is applied in three places, and nowhere else keeps its own list:
 | Where | What changes |
 | --- | --- |
 | **Bookings** | A closed day has no free times. For a staff member the unit is their branch (`calendar_staff.unit_id`), or the workspace when they have none. It is applied where time off is applied (`CalendarRepository::exceptions`), so free times, the public booking page, moves and the "closed" answer (409 `closed`) all follow. Staff can still book on a closed day with Book anyway, as they can outside hours today. |
-| **Opening hours** | The workspace's and a branch's hours show a closed day on each closure day, with the closure's title as the note. A closure wins over hours typed for that date. The hours page shows these days as coming from the calendar, so nobody types the same holiday twice. Listings follow the workspace. |
+| **Opening hours** | The workspace's and a branch's hours show a closed day on each closure day (from yesterday to a year ahead), with the closure's title as the note. A closure wins over hours typed for that date. The hours page shows these days as coming from the calendar, so nobody types the same holiday twice. Listings follow the workspace. Hours nobody has written still mean "always open", so closures only reach hours that are set. |
 | **Working days** | A working day is a day that is not a weekend day (`calendar.weekend_days`) and not closed for that unit (§7). |
 
 Closed dates typed into opening hours stay, for a one-off ("closed for stock-taking"), but the hours page now suggests adding a closure instead, so it reaches bookings and working days too.
@@ -125,7 +125,7 @@ All under `/api/calendar/shared`, gated by the router:
 | `GET /api/calendar/shared/closed-days?from&to&ou_id` | `calendar:read` |
 | `GET /api/calendar/working-days?from&to&ou_id`, `GET /api/calendar/working-days/add?from&days&ou_id` | `calendar:read` |
 
-Each route is an MCP tool with an Arabic name. The SDK (when plugins get access) gets read-only `SharedCalendar::closedDays()` and `WorkingDays`. Data-feed datasets come with ask 13.
+Each route is an MCP tool with an Arabic name. The SDK gets read-only closed days and working days in a later step, so plugins (LMS, HR, booking) stop keeping their own lists. Data-feed datasets come with ask 13.
 
 ## 9. Screens
 
@@ -158,4 +158,4 @@ On a phone: the drawer lists the shared calendars (CV.11); events open a sheet.
 
 - A second calendar engine. Shared events are drawn by the same calendar (CV.12) and closures reach bookings through the same place as time off.
 - Shared events as anyone's busy time, except closures.
-- Moving a booking already made on a day that later becomes closed. The calendar marks it, and staff decide.
+- Moving a booking already made on a day that later becomes closed. It stays where it is, and staff decide.
