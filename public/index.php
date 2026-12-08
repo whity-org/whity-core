@@ -6702,8 +6702,8 @@ $workingDays = new \Whity\Core\Calendar\Shared\WorkingDays(
     $sharedClosures,
     static fn (int $tenantId): array => \Whity\Core\Calendar\CalendarSettings::fromSettings($settingsService->effective($tenantId))->weekendDays,
 );
-\Whityegister_service(\Whity\Core\Calendar\Shared\Closures::class, $sharedClosures); // @phpstan-ignore-line
-\Whityegister_service(\Whity\Core\Calendar\Shared\WorkingDays::class, $workingDays); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Core\Calendar\Shared\Closures::class, $sharedClosures); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Core\Calendar\Shared\WorkingDays::class, $workingDays); // @phpstan-ignore-line
 $sharedCalendarHandler = new \Whity\Api\SharedCalendarApiHandler($inventoryDb, $sharedCategories, $sharedEvents, $sharedClosures, $workingDays, $ouReachResolver, $roleChecker, $auditLogger);
 $router->register('GET',    '/api/calendar/shared/calendars',             [$sharedCalendarHandler, 'calendars'],      null, null, CorePermissions::CALENDAR_READ);
 $router->register('GET',    '/api/calendar/shared/events',                [$sharedCalendarHandler, 'events'],         null, null, CorePermissions::CALENDAR_READ);
