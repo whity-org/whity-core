@@ -47,6 +47,13 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
     {
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery'), (2, 'Other Bakery', 'other-bakery')");
+        // The people who act: an entry keeps who wrote it, and Postgres checks they exist.
+        foreach ([11 => 'Amro Saleh', 13 => 'Ahmad Khalil', 99 => 'Emad Nasser'] as $id => $name) {
+            $this->pdo->exec(
+                "INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+                 VALUES ({$id}, '{$name}', 'x', FALSE, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            );
+        }
         $this->pdo->exec(
             "INSERT INTO contacts (id, tenant_id, name, kind, email, mobile, is_customer, is_supplier, archived_at) VALUES
              (41, 1, 'Emad Nasser', 'person', '', '+962791112223', true, false, NULL),
