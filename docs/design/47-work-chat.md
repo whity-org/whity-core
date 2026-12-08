@@ -168,7 +168,7 @@ W2 and W3 can run side by side after W1. W5 needs X2 from section 46 for event p
 2. **Are channels public by default?** **Recommended: yes**, with private one click away. Open channels are what makes a work chat useful to people who join later.
 3. **May everyone make channels?** **Recommended: yes**, with an admin switch.
 4. **Compact rows or bubbles for teams?** Slack and Google Chat use rows. **Recommended:** rows by default in channels, bubbles in direct and customer chats. A person's own choice still wins (changes UC.7's default only).
-5. **May admins read private chats through export?** **Recommended:** owners only, with a reason, in the audit log, and off until switched on. Bader should check this against Jordan's data protection law.
+5. **May admins read private chats through export?** **Recommended:** owners only, with a reason, in the audit log, and off until switched on. A lawyer should check this against Jordan's data protection law.
 6. **How long is history kept on Free?** **Recommended: for good.** Whity promises that nothing free is taken away (BM.11); storage is the meter. Slack limits history on its free plan, so this is also a selling point.
 
 ## 9. Asks for the brand team
