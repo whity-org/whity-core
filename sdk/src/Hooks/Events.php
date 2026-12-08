@@ -747,6 +747,19 @@ final class Events
     public const PLATFORM_RULE_CHANGED = 'platform.rule.changed';
     public const PLATFORM_RULE_CHANGED_ASYNC = 'platform.rule.changed.async';
 
+    // ---- customer referrals (SDK 1.205, WHIT-1551) ----
+    /**
+     * A friend a customer invited bought for the first time, at or above the
+     * least amount, in time. Fired after it is saved, the return value ignored;
+     * core then gives the perks, or waits for a person (`awaiting_approval`).
+     * Payload: `tenant_id`, `attribution_id`, `referrer_contact_id`,
+     * `friend_contact_id`, `source` (`link`, `counter`, `signup`), `status`,
+     * `awaiting_approval`, `subject_type` (`invoice`), `subject_id`,
+     * `amount_minor`, `currency`. Read more with {@see \Whity\Sdk\Loyalty\Referrals}.
+     */
+    public const REFERRAL_QUALIFIED = 'referral.qualified';
+    public const REFERRAL_QUALIFIED_ASYNC = 'referral.qualified.async';
+
     // ---- time log (SDK 1.185, WHIT-1466, design section 44 §6) ----
     /**
      * Someone logged time, or stopped a timer (SDK 1.185). Payload:

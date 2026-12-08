@@ -43,6 +43,8 @@ export function useLoyaltyError(): (error: unknown) => string {
         return t('loyalty.error.notUndone', 'This can’t be undone. Correct the balance instead.');
       case 'not_yours':
         return t('loyalty.error.notYours', 'You can undo what you did in the last 24 hours. Ask someone who manages loyalty to undo this one.');
+      case 'not_waiting':
+        return t('loyalty.error.notWaiting', 'This referral isn’t waiting any more. Someone may just have decided it.');
       case 'archived':
         return t('loyalty.error.archived', 'This contact is archived. Bring them back first.');
       default:
@@ -53,12 +55,13 @@ export function useLoyaltyError(): (error: unknown) => string {
   };
 }
 
-/** Customers, Programmes and Reports, the parts of the Loyalty tab. */
-export function LoyaltyNav({ current }: { current: 'customers' | 'programs' | 'reports' }) {
+/** Customers, Programmes, Referrals and Reports, the parts of the Loyalty tab. */
+export function LoyaltyNav({ current }: { current: 'customers' | 'programs' | 'referrals' | 'reports' }) {
   const t = useTranslation('admin');
   const parts = [
     { id: 'customers', href: '/sales/loyalty', label: t('loyalty.part.customers', 'Customers') },
     { id: 'programs', href: '/sales/loyalty/programs', label: t('loyalty.part.programs', 'Programmes') },
+    { id: 'referrals', href: '/sales/loyalty/referrals', label: t('loyalty.part.referrals', 'Referrals') },
     { id: 'reports', href: '/sales/loyalty/reports', label: t('loyalty.part.reports', 'Reports') },
   ];
   return (

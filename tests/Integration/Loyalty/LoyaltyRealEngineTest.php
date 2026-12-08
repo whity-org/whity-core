@@ -546,10 +546,10 @@ final class LoyaltyRealEngineTest extends TestCase
         self::assertSame('Coffee card', $this->scalar('SELECT name FROM loy_programs WHERE id = ' . $card['id']), 'run twice, it changes nothing');
 
         CreateLoyalty::down($db);
-        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM permissions WHERE name LIKE 'loyalty:%'"));
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM permissions WHERE name LIKE 'loyalty:%' AND name NOT LIKE 'loyalty:referrals:%'"));
         CreateLoyalty::down($db);
         CreateLoyalty::up($db);
-        self::assertSame(3, (int) $this->scalar("SELECT COUNT(*) FROM permissions WHERE name LIKE 'loyalty:%'"));
+        self::assertSame(3, (int) $this->scalar("SELECT COUNT(*) FROM permissions WHERE name LIKE 'loyalty:%' AND name NOT LIKE 'loyalty:referrals:%'"));
         self::assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM loy_programs'));
         $holds = "SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.name = '%s'";
         self::assertSame($this->scalar(sprintf($holds, 'contacts:read')), $this->scalar(sprintf($holds, 'loyalty:write')));

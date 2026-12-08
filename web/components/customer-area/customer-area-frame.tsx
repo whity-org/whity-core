@@ -13,6 +13,7 @@ import { CustomerAreaProvider, isCustomer, useCustomerArea } from '@/lib/custome
 import { DateDisplayProvider } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { AreaDoor } from './area-door';
+import { FriendLink } from './friend-link';
 import { LoadState } from './area-parts';
 import { CustomerShell } from './customer-shell';
 
@@ -20,6 +21,7 @@ export function CustomerAreaFrame({ handle, children }: { handle: string; childr
   return (
     <CustomerAreaProvider handle={handle.toLowerCase()}>
       <DateDisplayProvider hidden={false}>
+        <FriendLink handle={handle.toLowerCase()} />
         <Frame>{children}</Frame>
       </DateDisplayProvider>
     </CustomerAreaProvider>

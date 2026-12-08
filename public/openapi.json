@@ -52324,7 +52324,7 @@
                 "tags": [
                     "customer-area"
                 ],
-                "description": "Under the workspace's sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. Takes no body.",
+                "description": "Under the workspace's sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. `referral_code` is the code of who invited them (WHIT-1551).",
                 "parameters": [
                     {
                         "name": "handle",
@@ -52344,6 +52344,16 @@
                         "description": "The workspace's @handle."
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CustomerAreaJoinRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "What happened",
@@ -52372,6 +52382,16 @@
                                     "required": [
                                         "data"
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -53487,6 +53507,222 @@
                     },
                     "422": {
                         "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/customer-area/{handle}/referral": {
+            "get": {
+                "operationId": "get_api_v1_customer_area_handle_referral",
+                "summary": "The customer's own referral code and link, and how their friends are doing",
+                "tags": [
+                    "customer-area"
+                ],
+                "description": "`enabled` false when the workspace doesn't run referrals; `staff` true when they work there, who never earn.",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Their code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/CustomerAreaReferral"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/customer-area/{handle}/referral/open": {
+            "post": {
+                "operationId": "post_api_v1_customer_area_handle_referral_open",
+                "summary": "Count a friend opening a customer's link",
+                "tags": [
+                    "customer-area"
+                ],
+                "description": "Public, behind a limit for each address. The answer is the same for every code, good or not.",
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReferralOpenRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Noted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "ok": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "ok"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -84531,6 +84767,1028 @@
                     },
                     "404": {
                         "description": "No such record in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible now: `code` says why",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right: `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/loyalty/referrals": {
+            "get": {
+                "operationId": "get_api_v1_loyalty_referrals",
+                "summary": "List who invited whom",
+                "tags": [
+                    "loyalty"
+                ],
+                "description": "The latest first. `status` `waiting` lists the perks that wait for a person.",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "`joined`, `qualified`, `rewarded`, `rejected`, `reversed` or `waiting`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "contact_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only those this customer invited or was invited to.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "How many, up to 200; 50 when left out.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "description": "How many to skip.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The referrals",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Referral"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "total": {
+                                                    "type": "integer"
+                                                },
+                                                "limit": {
+                                                    "type": "integer"
+                                                },
+                                                "offset": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "total",
+                                                "limit",
+                                                "offset"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/loyalty/referrals/attach": {
+            "post": {
+                "operationId": "post_api_v1_loyalty_referrals_attach",
+                "summary": "Add the code of who invited a customer, at the counter",
+                "tags": [
+                    "loyalty"
+                ],
+                "description": "Only before the customer's first paid invoice. `joined` links them; `rejected` says why in `reason`. An unknown and an expired code get the same `bad_code`.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReferralAttachRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What happened",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReferralOutcome"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such contact",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many codes typed: try again later",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/loyalty/referrals/contacts/{id}/code": {
+            "get": {
+                "operationId": "get_api_v1_loyalty_referrals_contacts_id_code",
+                "summary": "Get a customer's referral code and link",
+                "tags": [
+                    "loyalty"
+                ],
+                "description": "Made the first time it is asked for.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReferralCode"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such contact",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/loyalty/referrals/settings": {
+            "get": {
+                "operationId": "get_api_v1_loyalty_referrals_settings",
+                "summary": "Get how referrals work here",
+                "tags": [
+                    "loyalty"
+                ],
+                "description": "Off until someone turns it on. A perk is points, stamps, a loyalty reward or a discount.",
+                "responses": {
+                    "200": {
+                        "description": "The settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReferralSettings"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_api_v1_loyalty_referrals_settings",
+                "summary": "Change how referrals work here",
+                "tags": [
+                    "loyalty"
+                ],
+                "description": "What you leave out stays as it is. Points or stamps go to the chosen loyalty programme and must match what it collects.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReferralSettingsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReferralSettings"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible now: `code` says why",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right: `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/loyalty/referrals/summary": {
+            "get": {
+                "operationId": "get_api_v1_loyalty_referrals_summary",
+                "summary": "How referrals are doing between two days",
+                "tags": [
+                    "loyalty"
+                ],
+                "description": "Invites (links opened and codes typed), joins, qualified friends, perks given and their cost, and the latest refusals with why. This month when the days are left out. The same figures are the report `loyalty_referrals`, which prints and saves as Excel.",
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "description": "The first day, YYYY-MM-DD.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "description": "The last day, YYYY-MM-DD.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The summary",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ReferralSummary"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/loyalty/referrals/{id}": {
+            "get": {
+                "operationId": "get_api_v1_loyalty_referrals_id",
+                "summary": "Get one referral",
+                "tags": [
+                    "loyalty"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The referral",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Referral"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such referral in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/loyalty/referrals/{id}/approve": {
+            "post": {
+                "operationId": "post_api_v1_loyalty_referrals_id_approve",
+                "summary": "Give the perks of a referral that waits for you",
+                "tags": [
+                    "loyalty"
+                ],
+                "description": "Refused with `not_waiting` when it doesn't. The monthly cap is checked now: over it, the referral is refused with `monthly_cap`.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The referral",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Referral"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such referral in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible now: `code` says why",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right: `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/loyalty/referrals/{id}/reject": {
+            "post": {
+                "operationId": "post_api_v1_loyalty_referrals_id_reject",
+                "summary": "Refuse the perks of a referral that waits for you",
+                "tags": [
+                    "loyalty"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The referral",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Referral"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such referral in this workspace",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -166734,6 +167992,16 @@
                     "how_to_pay"
                 ]
             },
+            "CustomerAreaJoinRequest": {
+                "type": "object",
+                "properties": {
+                    "referral_code": {
+                        "type": "string",
+                        "maxLength": 20,
+                        "description": "The code of who invited them. A bad one never stops joining."
+                    }
+                }
+            },
             "CustomerAreaLoyalty": {
                 "type": "object",
                 "properties": {
@@ -167164,6 +168432,76 @@
                     "number",
                     "currency",
                     "total_minor"
+                ]
+            },
+            "CustomerAreaReferral": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "staff": {
+                        "type": "boolean"
+                    },
+                    "code": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "link": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "joined": {
+                        "type": "integer",
+                        "description": "Friends who joined with their code."
+                    },
+                    "rewarded": {
+                        "type": "integer",
+                        "description": "Friends who bought, so both earned."
+                    },
+                    "referrer_perk": {
+                        "$ref": "#/components/schemas/ReferralPerk"
+                    },
+                    "friend_perk": {
+                        "$ref": "#/components/schemas/ReferralPerk"
+                    },
+                    "min_amount_minor": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "qualify_days": {
+                        "type": "integer"
+                    },
+                    "program_kind": {
+                        "type": "string",
+                        "enum": [
+                            "stamps",
+                            "points"
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "enabled",
+                    "staff",
+                    "code",
+                    "link",
+                    "expires_at",
+                    "joined",
+                    "rewarded",
+                    "referrer_perk",
+                    "friend_perk",
+                    "min_amount_minor",
+                    "currency",
+                    "qualify_days",
+                    "program_kind"
                 ]
             },
             "CustomerAreaScreen": {
@@ -199048,6 +200386,10 @@
                     },
                     "bot_token": {
                         "type": "string"
+                    },
+                    "referral_code": {
+                        "type": "string",
+                        "description": "The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up."
                     }
                 },
                 "required": [
@@ -199664,6 +201006,481 @@
                 "required": [
                     "state",
                     "denial"
+                ]
+            },
+            "Referral": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "referrer": {
+                        "type": "object",
+                        "properties": {
+                            "contact_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "contact_id",
+                            "name"
+                        ]
+                    },
+                    "friend": {
+                        "type": "object",
+                        "properties": {
+                            "contact_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "contact_id",
+                            "name"
+                        ]
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "link",
+                            "counter",
+                            "signup"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "joined",
+                            "qualified",
+                            "rewarded",
+                            "rejected",
+                            "reversed"
+                        ]
+                    },
+                    "awaiting_approval": {
+                        "type": "boolean",
+                        "description": "Qualified, and the perks wait for a person."
+                    },
+                    "reject_reason": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "subject": {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "type",
+                            "id"
+                        ],
+                        "nullable": true,
+                        "description": "What the friend bought: an invoice."
+                    },
+                    "amount_minor": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "currency": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "cost_minor": {
+                        "type": "integer",
+                        "description": "What the perks were worth when given."
+                    },
+                    "joined_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "qualified_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "rewarded_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "rejected_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "reversed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "code",
+                    "referrer",
+                    "friend",
+                    "source",
+                    "status",
+                    "awaiting_approval",
+                    "reject_reason",
+                    "subject",
+                    "amount_minor",
+                    "currency",
+                    "cost_minor",
+                    "joined_at",
+                    "qualified_at",
+                    "rewarded_at",
+                    "rejected_at",
+                    "reversed_at"
+                ]
+            },
+            "ReferralAttachRequest": {
+                "type": "object",
+                "properties": {
+                    "contact_id": {
+                        "type": "integer",
+                        "description": "The friend: the id of a contact."
+                    },
+                    "code": {
+                        "type": "string",
+                        "maxLength": 20
+                    }
+                },
+                "required": [
+                    "contact_id",
+                    "code"
+                ]
+            },
+            "ReferralCode": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "link": {
+                        "type": "string",
+                        "description": "The path to share, such as /@example-bakery/r/7KQ2MX9D."
+                    }
+                },
+                "required": [
+                    "code",
+                    "expires_at",
+                    "link"
+                ]
+            },
+            "ReferralOpenRequest": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "maxLength": 20
+                    }
+                },
+                "required": [
+                    "code"
+                ]
+            },
+            "ReferralOutcome": {
+                "type": "object",
+                "properties": {
+                    "result": {
+                        "type": "string",
+                        "enum": [
+                            "joined",
+                            "rejected"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Why not: off, bad_code, self, staff, phone_taken, already_customer or already_referred."
+                    },
+                    "attribution_id": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "result",
+                    "reason",
+                    "attribution_id"
+                ]
+            },
+            "ReferralPerk": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "none",
+                            "points",
+                            "stamps",
+                            "loyalty_reward",
+                            "discount"
+                        ]
+                    },
+                    "value": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "How many points or stamps."
+                    },
+                    "reward_id": {
+                        "type": "integer",
+                        "description": "The loyalty reward, for `loyalty_reward`."
+                    },
+                    "percent_bp": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000,
+                        "description": "For a discount: hundredths of a percent, 1000 is 10%."
+                    },
+                    "amount_minor": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "For a discount: an amount in the currency's smallest unit."
+                    },
+                    "valid_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "For a discount: how many days the coupon lasts; null for ever."
+                    }
+                },
+                "required": [
+                    "kind"
+                ]
+            },
+            "ReferralSettings": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "program_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The loyalty programme points, stamps and rewards go to."
+                    },
+                    "referrer_perk": {
+                        "$ref": "#/components/schemas/ReferralPerk"
+                    },
+                    "friend_perk": {
+                        "$ref": "#/components/schemas/ReferralPerk"
+                    },
+                    "min_amount_minor": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "The least the friend's first paid invoice comes to, in `currency`'s smallest unit."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "description": "Three letters, such as USD."
+                    },
+                    "qualify_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Within how many days of joining the friend must buy."
+                    },
+                    "monthly_cap": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The most perks one customer earns in a month; null for no limit."
+                    },
+                    "code_valid_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How many days a code lasts; null for ever."
+                    },
+                    "point_value_minor": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "What one stamp or point is worth, for the cost in the report."
+                    },
+                    "approval": {
+                        "type": "string",
+                        "enum": [
+                            "off",
+                            "ask_first",
+                            "allowed"
+                        ],
+                        "description": "Off: recorded, nobody gets anything. Ask first: waits for a person. Allowed: given at once."
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "enabled",
+                    "program_id",
+                    "referrer_perk",
+                    "friend_perk",
+                    "min_amount_minor",
+                    "currency",
+                    "qualify_days",
+                    "monthly_cap",
+                    "code_valid_days",
+                    "point_value_minor",
+                    "approval",
+                    "updated_at"
+                ]
+            },
+            "ReferralSettingsRequest": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "program_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The loyalty programme points, stamps and rewards go to."
+                    },
+                    "referrer_perk": {
+                        "$ref": "#/components/schemas/ReferralPerk"
+                    },
+                    "friend_perk": {
+                        "$ref": "#/components/schemas/ReferralPerk"
+                    },
+                    "min_amount_minor": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "The least the friend's first paid invoice comes to, in `currency`'s smallest unit."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "description": "Three letters, such as USD."
+                    },
+                    "qualify_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Within how many days of joining the friend must buy."
+                    },
+                    "monthly_cap": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The most perks one customer earns in a month; null for no limit."
+                    },
+                    "code_valid_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How many days a code lasts; null for ever."
+                    },
+                    "point_value_minor": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "What one stamp or point is worth, for the cost in the report."
+                    },
+                    "approval": {
+                        "type": "string",
+                        "enum": [
+                            "off",
+                            "ask_first",
+                            "allowed"
+                        ],
+                        "description": "Off: recorded, nobody gets anything. Ask first: waits for a person. Allowed: given at once."
+                    }
+                }
+            },
+            "ReferralSummary": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "invites": {
+                        "type": "integer"
+                    },
+                    "opened": {
+                        "type": "integer"
+                    },
+                    "entered": {
+                        "type": "integer"
+                    },
+                    "joins": {
+                        "type": "integer"
+                    },
+                    "qualified": {
+                        "type": "integer"
+                    },
+                    "rewarded": {
+                        "type": "integer"
+                    },
+                    "perks": {
+                        "type": "integer"
+                    },
+                    "rejected": {
+                        "type": "integer"
+                    },
+                    "reversed": {
+                        "type": "integer"
+                    },
+                    "cost_minor": {
+                        "type": "integer"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "refusals": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "reason": {
+                                    "type": "string"
+                                },
+                                "code": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "at",
+                                "reason",
+                                "code"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "from",
+                    "to",
+                    "invites",
+                    "opened",
+                    "entered",
+                    "joins",
+                    "qualified",
+                    "rewarded",
+                    "perks",
+                    "rejected",
+                    "reversed",
+                    "cost_minor",
+                    "currency",
+                    "refusals"
                 ]
             },
             "RefreshResponse": {

@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.204.0",
+    "sdk_version": "1.205.0",
     "core_version": "0.2.33",
     "updated": "2026-12-08",
     "ratings": {
@@ -127,6 +127,10 @@
                 {
                     "what": "Contribute\\PluginWalletPassIssuersInterface: offers core an issuer, which customers then add their card with and which is told when a balance, a programme or its rewards change; Loyalty\\WalletPassServer gives a wallet that calls back a public address",
                     "since": "1.201"
+                },
+                {
+                    "what": "Loyalty\\Referrals host service: a customer's referral code, who they invited and who invited them; the event referral.qualified when a friend buys; Testing\\FakeReferrals",
+                    "since": "1.205"
                 }
             ],
             "missing": [

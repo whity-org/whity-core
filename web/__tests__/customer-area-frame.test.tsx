@@ -2,7 +2,8 @@
  * The customer area's frame (WHIT-1416, design section 41 §5 and §7): a
  * signed-out visitor sees the workspace's front door with Sign in; someone
  * signed in but not a customer can join in one tap; a customer gets the tabs
- * the server allowed, Home first and Account last, and the page itself.
+ * the server allowed, Home first and Account last, and the page itself. A
+ * friend's invite code goes along with the join (WHIT-1551).
  */
 
 import React from 'react';
@@ -77,7 +78,20 @@ it('lets someone signed in join in one tap when sign-up is open', async () => {
   await act(async () => {
     fireEvent.click(screen.getByTestId('customer-join'));
   });
-  expect(POST).toHaveBeenCalledWith('/api/v1/customer-area/{handle}/join', { params: { path: { handle: 'example-bakery' } } });
+  expect(POST).toHaveBeenCalledWith('/api/v1/customer-area/{handle}/join', { params: { path: { handle: 'example-bakery' } }, body: {} });
+});
+
+it('sends the code of the friend who invited them, then forgets it', async () => {
+  window.localStorage.setItem('whity.friend-code.example-bakery', JSON.stringify({ code: 'K7Q2MX9D', at: Date.now() }));
+  GET.mockResolvedValue(ok({ data: area({ me: { name: 'Ahmad Khalil', email: 'ahmad@example.test', state: 'none', staff: false } }) }));
+  POST.mockResolvedValue(ok({ data: { result: 'joined' } }));
+  await open();
+
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('customer-join'));
+  });
+  expect(POST).toHaveBeenCalledWith('/api/v1/customer-area/{handle}/join', { params: { path: { handle: 'example-bakery' } }, body: { referral_code: 'K7Q2MX9D' } });
+  expect(window.localStorage.getItem('whity.friend-code.example-bakery')).toBeNull();
 });
 
 it('says plainly when the business has not opened accounts', async () => {

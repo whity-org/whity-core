@@ -4,7 +4,7 @@
  * /sales/loyalty/reports (WHIT-1524, design section 45 §12, MK.30): how loyalty
  * is doing, one report at a time, for any dates up to a year: by programme, by
  * day, by branch and by staff member, the rewards, who joined, and what expires
- * next. The same table saves as Excel, and as a PDF for someone who may make
+ * next, and referrals by month (WHIT-1551). The same table saves as Excel, and as a PDF for someone who may make
  * documents.
  *
  * Staff are listed by name and never ranked, and only people who manage loyalty
@@ -33,7 +33,7 @@ import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 
-const REPORTS = ['loyalty_programs', 'loyalty_days', 'loyalty_branches', 'loyalty_staff', 'loyalty_rewards', 'loyalty_customers', 'loyalty_expiring'] as const;
+const REPORTS = ['loyalty_programs', 'loyalty_days', 'loyalty_branches', 'loyalty_staff', 'loyalty_rewards', 'loyalty_customers', 'loyalty_expiring', 'loyalty_referrals'] as const;
 type Report = (typeof REPORTS)[number];
 type Row = Record<string, unknown>;
 
@@ -80,6 +80,7 @@ export default function LoyaltyReportsPage() {
     loyalty_rewards: t('report.loyalty.rewards', 'Loyalty rewards'),
     loyalty_customers: t('report.loyalty.customers', 'Customers who joined'),
     loyalty_expiring: t('report.loyalty.expiring', 'Stamps and points that expire'),
+    loyalty_referrals: t('report.referrals.title', 'Referrals by month'),
   };
   const came = t('loyalty.report.came', 'Came back counts customers who had collected or used something before these dates.');
   const hints: Record<Report, string> = {
@@ -90,6 +91,7 @@ export default function LoyaltyReportsPage() {
     loyalty_rewards: t('loyalty.report.rewards', 'Every reward you give now, also when nobody took it.'),
     loyalty_customers: t('loyalty.report.customers', 'Who joined between these dates, and everything they did since.'),
     loyalty_expiring: t('loyalty.report.expiring', 'What each customer loses next if they don’t use it by its last day.'),
+    loyalty_referrals: t('loyalty.report.referrals', 'Invites are links opened and codes typed. The cost is what the perks were worth when they were given.'),
   };
 
   const shown = table.data?.asked === asked ? table.data : null;

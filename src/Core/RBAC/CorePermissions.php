@@ -565,6 +565,10 @@ final class CorePermissions
     public const LOYALTY_READ = 'loyalty:read';
     public const LOYALTY_WRITE = 'loyalty:write';
     public const LOYALTY_MANAGE = 'loyalty:manage';
+    // Referrals (migration 420, WHIT-1551): view goes with loyalty:read, manage
+    // (settings, approving a perk) with loyalty:manage.
+    public const LOYALTY_REFERRALS_VIEW = 'loyalty:referrals:view';
+    public const LOYALTY_REFERRALS_MANAGE = 'loyalty:referrals:manage';
     // Time log (WHIT-1466, design section 44 §6, PQ.10).
     public const TIME_LOG = 'time:log';
     public const TIME_READ_ALL = 'time:read:all';
@@ -798,6 +802,8 @@ final class CorePermissions
             self::LOYALTY_READ,
             self::LOYALTY_WRITE,
             self::LOYALTY_MANAGE,
+            self::LOYALTY_REFERRALS_VIEW,
+            self::LOYALTY_REFERRALS_MANAGE,
             self::TIME_LOG,
             self::TIME_READ_ALL,
             self::PROPOSALS_READ,

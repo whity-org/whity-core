@@ -222,7 +222,8 @@ final class PublicSignupApiHandler
         $emailRule->record($this->store, $emailKey);
 
         try {
-            $token = $this->service->request($tenantId, $email, $name);
+            // WHIT-1551: a friend's referral code rides along; a bad one never stops the sign-up.
+            $token = $this->service->request($tenantId, $email, $name, is_string($body['referral_code'] ?? null) ? $body['referral_code'] : null);
         } catch (\Throwable $e) {
             error_log('[customer-signup] request failed: ' . $e->getMessage());
 

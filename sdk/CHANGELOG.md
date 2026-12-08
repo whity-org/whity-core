@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.205
+
+CUSTOMER REFERRALS (design section 45 §11): `Loyalty\Referrals`, a host service with which a plugin reads a customer's referral code (`codeFor()`), who they invited and who invited them (`forContact()`, `find()`, as `Loyalty\Referral`) and whether the workspace runs referrals (`enabled()`). New event `referral.qualified`, with its `.async` twin, when a friend a customer invited buys for the first time; core then gives both perks or waits for a person. `Testing\FakeReferrals` stands in for it. Core: invite a friend by link, WhatsApp or QR code, perks as loyalty entries or coupons, fraud guards and a report (migrations 420 and 421, WHIT-1551).
+
+Purely additive: one new host service, one new event and new classes.
+
 ## 1.204
 
 COUPONS FOR ONE CUSTOMER (design section 45 §6.2): `Promotions\CouponIssuer`, a host service with which a plugin or a core feature gives one person a coupon of their own, for a referral, an apology or a birthday: `issue(NewCoupon)`, `revoke()` for a refund and `find()`, each by what earned it (`sourceType`, `sourceId`), which makes one coupon at most. `Promotions\NewCoupon` says how much comes off, until when and whether once; `Promotions\IssuedCoupon` is the coupon as it stands. It takes money off through `Promotions\Promotions` like any coupon, for its customer only: `Promotion::$forProfileId` and `Promotion::isFor()`, and `PromotionRejected::NOT_A_CUSTOMER`. `Testing\FakeCouponIssuer` works with `Testing\FakePromotions`, which gains `remove()`. Core: the customer sees theirs in their area, and people with `promotions:issued:read` see who was given which (migration 419, WHIT-1552).

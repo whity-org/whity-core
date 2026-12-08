@@ -831,6 +831,8 @@
         "inbox.item.quoteAccepted": "قُبل عرض السعر: هل تسجّل أن {deal} تمت؟",
         "inbox.item.rateFirst": "تغيّرت التكاليف والساعات: {rate} للساعة",
         "inbox.item.rateMoved": "تغيّرت التكاليف والساعات: {rate} للساعة بدلاً من {current}",
+        "inbox.item.referralWaiting": "دعا {referrer} {friend}",
+        "inbox.item.referralWaitingHint": "اشترى صديقه. هل تمنح الطرفين مكافأتيهما؟",
         "inbox.item.stockNoCost": "لا تكلفة له بعد، فهو غير مسجّل في الدفاتر. أضف تكلفته من المال، في الإعدادات.",
         "inbox.item.webhookFailing": "لم يستلم {host} شيئًا منذ 3 أيام",
         "inbox.item.webhookGone": "ردّ {host} بأنه لم يعد يستلم شيئًا",

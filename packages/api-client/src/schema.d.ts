@@ -7386,7 +7386,7 @@ export interface paths {
         put?: never;
         /**
          * Join the workspace as a customer with the identity already proved
-         * @description Under the workspace's sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. Takes no body.
+         * @description Under the workspace's sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. `referral_code` is the code of who invited them (WHIT-1551).
          */
         post: operations["post_api_v1_customer_area_handle_join"];
         delete?: never;
@@ -7505,6 +7505,46 @@ export interface paths {
         put?: never;
         /** Reply in a conversation */
         post: operations["post_api_v1_customer_area_handle_messages_id"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The customer's own referral code and link, and how their friends are doing
+         * @description `enabled` false when the workspace doesn't run referrals; `staff` true when they work there, who never earn.
+         */
+        get: operations["get_api_v1_customer_area_handle_referral"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/referral/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a friend opening a customer's link
+         * @description Public, behind a limit for each address. The answer is the same for every code, good or not.
+         */
+        post: operations["post_api_v1_customer_area_handle_referral_open"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11836,6 +11876,164 @@ export interface paths {
          * @description Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few.
          */
         post: operations["post_api_v1_loyalty_redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who invited whom
+         * @description The latest first. `status` `waiting` lists the perks that wait for a person.
+         */
+        get: operations["get_api_v1_loyalty_referrals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add the code of who invited a customer, at the counter
+         * @description Only before the customer's first paid invoice. `joined` links them; `rejected` says why in `reason`. An unknown and an expired code get the same `bad_code`.
+         */
+        post: operations["post_api_v1_loyalty_referrals_attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/contacts/{id}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a customer's referral code and link
+         * @description Made the first time it is asked for.
+         */
+        get: operations["get_api_v1_loyalty_referrals_contacts_id_code"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get how referrals work here
+         * @description Off until someone turns it on. A perk is points, stamps, a loyalty reward or a discount.
+         */
+        get: operations["get_api_v1_loyalty_referrals_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change how referrals work here
+         * @description What you leave out stays as it is. Points or stamps go to the chosen loyalty programme and must match what it collects.
+         */
+        patch: operations["patch_api_v1_loyalty_referrals_settings"];
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How referrals are doing between two days
+         * @description Invites (links opened and codes typed), joins, qualified friends, perks given and their cost, and the latest refusals with why. This month when the days are left out. The same figures are the report `loyalty_referrals`, which prints and saves as Excel.
+         */
+        get: operations["get_api_v1_loyalty_referrals_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one referral */
+        get: operations["get_api_v1_loyalty_referrals_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give the perks of a referral that waits for you
+         * @description Refused with `not_waiting` when it doesn't. The monthly cap is checked now: over it, the referral is refused with `monthly_cap`.
+         */
+        post: operations["post_api_v1_loyalty_referrals_id_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse the perks of a referral that waits for you */
+        post: operations["post_api_v1_loyalty_referrals_id_reject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -26859,6 +27057,10 @@ export interface components {
             }[];
             how_to_pay: components["schemas"]["CustomerAreaText"];
         };
+        CustomerAreaJoinRequest: {
+            /** @description The code of who invited them. A bad one never stops joining. */
+            referral_code?: string;
+        };
         CustomerAreaLoyalty: {
             /** @description The phone wallets a card can be added to here. */
             wallets: ("apple" | "google")[];
@@ -26966,6 +27168,25 @@ export interface components {
             total_minor: number;
             method?: string;
             reference?: string;
+        };
+        CustomerAreaReferral: {
+            enabled: boolean;
+            staff: boolean;
+            code: string | null;
+            link: string | null;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** @description Friends who joined with their code. */
+            joined: number;
+            /** @description Friends who bought, so both earned. */
+            rewarded: number;
+            referrer_perk: components["schemas"]["ReferralPerk"];
+            friend_perk: components["schemas"]["ReferralPerk"];
+            min_amount_minor: number;
+            currency: string;
+            qualify_days: number;
+            /** @enum {string|null} */
+            program_kind: "stamps" | "points" | null;
         };
         CustomerAreaScreen: {
             id: string;
@@ -36352,6 +36573,8 @@ export interface components {
             email: string;
             display_name: string;
             bot_token?: string;
+            /** @description The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up. */
+            referral_code?: string;
         };
         PublicWaitlistJoined: {
             id: number;
@@ -36530,6 +36753,150 @@ export interface components {
             /** @enum {string} */
             state: "read-only" | "editable";
             denial: components["schemas"]["RecordSectionDenial"];
+        };
+        Referral: {
+            id: number;
+            code: string;
+            referrer: {
+                contact_id: number;
+                name: string;
+            };
+            friend: {
+                contact_id: number;
+                name: string;
+            };
+            /** @enum {string} */
+            source: "link" | "counter" | "signup";
+            /** @enum {string} */
+            status: "joined" | "qualified" | "rewarded" | "rejected" | "reversed";
+            /** @description Qualified, and the perks wait for a person. */
+            awaiting_approval: boolean;
+            reject_reason: string | null;
+            /** @description What the friend bought: an invoice. */
+            subject: {
+                type: string;
+                id: number;
+            } | null;
+            amount_minor: number | null;
+            currency: string | null;
+            /** @description What the perks were worth when given. */
+            cost_minor: number;
+            /** Format: date-time */
+            joined_at: string;
+            /** Format: date-time */
+            qualified_at: string | null;
+            /** Format: date-time */
+            rewarded_at: string | null;
+            /** Format: date-time */
+            rejected_at: string | null;
+            /** Format: date-time */
+            reversed_at: string | null;
+        };
+        ReferralAttachRequest: {
+            /** @description The friend: the id of a contact. */
+            contact_id: number;
+            code: string;
+        };
+        ReferralCode: {
+            code: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** @description The path to share, such as /@example-bakery/r/7KQ2MX9D. */
+            link: string;
+        };
+        ReferralOpenRequest: {
+            code: string;
+        };
+        ReferralOutcome: {
+            /** @enum {string} */
+            result: "joined" | "rejected";
+            /** @description Why not: off, bad_code, self, staff, phone_taken, already_customer or already_referred. */
+            reason: string | null;
+            attribution_id: number | null;
+        };
+        ReferralPerk: {
+            /** @enum {string} */
+            kind: "none" | "points" | "stamps" | "loyalty_reward" | "discount";
+            /** @description How many points or stamps. */
+            value?: number;
+            /** @description The loyalty reward, for `loyalty_reward`. */
+            reward_id?: number;
+            /** @description For a discount: hundredths of a percent, 1000 is 10%. */
+            percent_bp?: number;
+            /** @description For a discount: an amount in the currency's smallest unit. */
+            amount_minor?: number;
+            /** @description For a discount: how many days the coupon lasts; null for ever. */
+            valid_days?: number | null;
+        };
+        ReferralSettings: {
+            enabled: boolean;
+            /** @description The loyalty programme points, stamps and rewards go to. */
+            program_id: number | null;
+            referrer_perk: components["schemas"]["ReferralPerk"];
+            friend_perk: components["schemas"]["ReferralPerk"];
+            /** @description The least the friend's first paid invoice comes to, in `currency`'s smallest unit. */
+            min_amount_minor: number;
+            /** @description Three letters, such as USD. */
+            currency: string;
+            /** @description Within how many days of joining the friend must buy. */
+            qualify_days: number;
+            /** @description The most perks one customer earns in a month; null for no limit. */
+            monthly_cap: number | null;
+            /** @description How many days a code lasts; null for ever. */
+            code_valid_days: number | null;
+            /** @description What one stamp or point is worth, for the cost in the report. */
+            point_value_minor: number;
+            /**
+             * @description Off: recorded, nobody gets anything. Ask first: waits for a person. Allowed: given at once.
+             * @enum {string}
+             */
+            approval: "off" | "ask_first" | "allowed";
+            updated_at: string | null;
+        };
+        ReferralSettingsRequest: {
+            enabled?: boolean;
+            /** @description The loyalty programme points, stamps and rewards go to. */
+            program_id?: number | null;
+            referrer_perk?: components["schemas"]["ReferralPerk"];
+            friend_perk?: components["schemas"]["ReferralPerk"];
+            /** @description The least the friend's first paid invoice comes to, in `currency`'s smallest unit. */
+            min_amount_minor?: number;
+            /** @description Three letters, such as USD. */
+            currency?: string;
+            /** @description Within how many days of joining the friend must buy. */
+            qualify_days?: number;
+            /** @description The most perks one customer earns in a month; null for no limit. */
+            monthly_cap?: number | null;
+            /** @description How many days a code lasts; null for ever. */
+            code_valid_days?: number | null;
+            /** @description What one stamp or point is worth, for the cost in the report. */
+            point_value_minor?: number;
+            /**
+             * @description Off: recorded, nobody gets anything. Ask first: waits for a person. Allowed: given at once.
+             * @enum {string}
+             */
+            approval?: "off" | "ask_first" | "allowed";
+        };
+        ReferralSummary: {
+            from: string;
+            to: string;
+            invites: number;
+            opened: number;
+            entered: number;
+            joins: number;
+            qualified: number;
+            rewarded: number;
+            perks: number;
+            rejected: number;
+            reversed: number;
+            cost_minor: number;
+            currency: string;
+            refusals: {
+                /** Format: date-time */
+                at: string;
+                reason: string;
+                code: string | null;
+            }[];
         };
         RefreshResponse: {
             status?: string;
@@ -78707,7 +79074,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerAreaJoinRequest"];
+            };
+        };
         responses: {
             /** @description What happened */
             200: {
@@ -78721,6 +79092,15 @@ export interface operations {
                             result: "joined" | "pending" | "closed";
                         };
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Not signed in */
@@ -79465,6 +79845,152 @@ export interface operations {
             };
             /** @description A value that doesn't look right */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_customer_area_handle_referral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CustomerAreaReferral"];
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_customer_area_handle_referral_open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralOpenRequest"];
+            };
+        };
+        responses: {
+            /** @description Noted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            ok: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -102948,6 +103474,752 @@ export interface operations {
                 };
             };
             /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals: {
+        parameters: {
+            query?: {
+                /** @description `joined`, `qualified`, `rewarded`, `rejected`, `reversed` or `waiting`. */
+                status?: string;
+                /** @description Only those this customer invited or was invited to. */
+                contact_id?: number;
+                /** @description How many, up to 200; 50 when left out. */
+                limit?: number;
+                /** @description How many to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The referrals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Referral"][];
+                        meta: {
+                            total: number;
+                            limit: number;
+                            offset: number;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_referrals_attach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralAttachRequest"];
+            };
+        };
+        responses: {
+            /** @description What happened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralOutcome"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such contact */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many codes typed: try again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals_contacts_id_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralCode"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such contact */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralSettings"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_loyalty_referrals_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralSettings"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals_summary: {
+        parameters: {
+            query?: {
+                /** @description The first day, YYYY-MM-DD. */
+                from?: string;
+                /** @description The last day, YYYY-MM-DD. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralSummary"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The referral */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Referral"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such referral in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_referrals_id_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The referral */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Referral"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such referral in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_referrals_id_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The referral */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Referral"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such referral in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
