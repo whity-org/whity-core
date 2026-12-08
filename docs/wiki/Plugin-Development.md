@@ -1852,6 +1852,12 @@ Declare `'public' => 'read'` on GET `/api/<your slug>/public/<name>/{key}` for s
 
 See [Public reads](Plugin-Public-Forms.md#public-reads-sdk-169).
 
+## Step 12d-1 — Take an outside service's calls for one workspace (SDK 1.213)
+
+Declare `'public' => 'webhook'` on POST `/api/<your slug>/webhooks/<name>/{key}`. A workspace admin issues the key in **Settings → Public forms** and pastes the whole address into the outside service. The host resolves the workspace from the key before your handler runs, and your handler reads it from `Whity\Sdk\Http\PublicWebhook::from($request)`. It still verifies the sender's signature with that workspace's own secret.
+
+See [Workspace webhooks](Plugin-Public-Forms.md#workspace-webhooks-sdk-1213).
+
 ## Step 12d-2 — Keep a field in Arabic and English (SDK 1.93)
 
 Declare the property with `Whity\Sdk\I18n\LocalizedText::schema()` and a `crud` screen shows the reader's language in lists and both languages in forms. See [Translatable fields for plugins](Plugin-Localized-Text.md) and `plugins/Glossary`.

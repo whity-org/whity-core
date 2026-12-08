@@ -6,12 +6,17 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.213
+
+WORKSPACE WEBHOOKS (WHIT-1579): `'public' => 'webhook'` on POST `/api/<slug>/webhooks/<name>/{key}` gives an outside service (a point-of-sale, a delivery app) an address of its own for ONE workspace. A workspace admin issues the key in Settings › Public forms and pastes the whole address into the outside service; the host resolves the workspace from that key alone before the handler runs and refuses a wrong, revoked or other plugin's key with the same 404. The handler reads the workspace from `Http\PublicWebhook::from($request)` and still verifies the sender's signature with that workspace's own secret. The keyless `'public' => true` webhook (WHIT-671) stays for a provider that sends every workspace's calls to one address.
+
+Purely additive: one new value for `'public'` and one new class.
+
 ## 1.212
 
 LOYALTY FOR PLUGINS (design section 45 §11.1): `Loyalty\Accounts`, a host service with which a plugin that scans a customer's code, or a till connection, does what the counter does: `find()` an account by its code however it is typed, `get()`, `forContact()`, `join()`, `earn()` stamps or points, `earnForSpend()` by the programme's rule and tier, `redeem()` a reward and `reverse()` by the caller's `externalRef`. Every write carries that reference and counts once: the same one again answers the entry it made with `Entry::$repeated`, and undoing again answers the same reversal. The ledger stays append-only. A person given as acting must hold `loyalty:write`; refusals throw `Loyalty\LoyaltyRefused` with the API's codes. `Loyalty\Account`, `Entry`, `Tier` and `Reward` are what it answers; `Testing\FakeLoyaltyAccounts` keeps the same promises in memory (WHIT-1576). New events `loyalty.earned`, `loyalty.redeemed`, `loyalty.reversed` and `loyalty.tier.changed`, each with its `.async` twin, told after every entry wherever it was written, never for a repeated reference (WHIT-1577).
 
 Purely additive: one new host service, new classes and eight new event names.
-
 ## 1.211
 
 CUSTOMER REFERRALS (design section 45 §11): `Loyalty\Referrals`, a host service with which a plugin reads a customer's referral code (`codeFor()`), who they invited and who invited them (`forContact()`, `find()`, as `Loyalty\Referral`) and whether the workspace runs referrals (`enabled()`). New event `referral.qualified`, with its `.async` twin, when a friend a customer invited buys for the first time; core then gives both perks or waits for a person. `Testing\FakeReferrals` stands in for it. Core: invite a friend by link, WhatsApp or QR code, perks as loyalty entries or coupons, fraud guards and a report (migrations 420 and 421, WHIT-1551).

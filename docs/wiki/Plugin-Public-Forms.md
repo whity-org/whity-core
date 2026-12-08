@@ -140,3 +140,44 @@ There is no bot check, since a read changes nothing. A link opened directly send
 
 **Return only what anybody with the link may see.** Treat the key as visible to everyone who has the page. Don't put anything private behind a public read, don't throw on bad input (return a 4xx), and remember the handler's cost is multiplied by the limits above.
 
+
+## Workspace webhooks (SDK 1.213)
+
+An outside service, such as a point-of-sale or a delivery app, often calls one address per account: "send my orders here". A keyless webhook (`'public' => true`, POST `/api/<slug>/webhooks/<name>`) can't tell which workspace such a call is for. Declare `'public' => 'webhook'` on a keyed address instead, and the host tells you. Needs SDK 1.213.
+
+```php
+use Whity\Sdk\Http\PublicWebhook;
+
+[
+    'method'  => 'POST',
+    'path'    => '/api/arcline/webhooks/orders/{key}',
+    'public'  => 'webhook',
+    'handler' => function (Request $request): Response {
+        $hook = PublicWebhook::from($request); // $hook->tenantId, never the request's say-so
+        $secret = $this->settings->signingSecretFor($hook->tenantId);
+        if (!$this->signature->verify($request->getBody(), $request->getHeader('X-Signature'), $secret)) {
+            return Response::error('Bad signature', 401);
+        }
+        // ... act on the body, as this workspace
+        return Response::json(['received' => true]);
+    },
+]
+```
+
+The route must be POST, at exactly `/api/<your slug>/webhooks/<name>/{key}`, with `<name>` as for a form and not the name of one of your forms or reads, and with no `requiredPermission` or `requiredRole`. Anything else isn't registered, and the reason is logged. The body is JSON, as on every API route.
+
+**How an address is bound to one workspace.** A workspace admin chooses the webhook in **Settings → Public forms** and issues a key. The screen shows the whole address once, `https://<this Whity>/api/v1/<slug>/webhooks/<name>/<key>`, to paste into the outside service. The key is 256 random bits, stored only as a hash, and belongs to the workspace that issued it, this plugin and this name. Revoking it stops the address at once.
+
+What the host does before your handler, in this order:
+
+| Check | Refusal |
+|---|---|
+| Removes `Cookie`, `Authorization` and `X-Tenant-Id`. No session is read, and any `Set-Cookie` you return is dropped | |
+| 12,000 calls an hour from one address, for this webhook | 429 with `Retry-After` |
+| A body of at most 256 KiB | 413 |
+| The key: live, and issued for this plugin and this name | 404, the same for every reason |
+| 6,000 calls an hour for this webhook in this workspace, across all addresses | 429 with `Retry-After` |
+
+Then the workspace is set from the key, so the plugin's own data access, the payment wall and "off for this workspace" all act as that workspace. There is no Origin check, bot check or CORS: a server calls this, never a page, and no page is told it may read the answer.
+
+**Still your job: the signature.** The key only says which workspace. Anyone who has seen the address (the outside service's logs, a screenshot) can call it. Keep the outside service's signing secret per workspace, and verify the signature over the raw body with that workspace's secret before acting on anything in it. Don't throw on bad input; return a 4xx. A throwing handler doesn't count towards switching your plugin off, so a stranger can't do that by sending you junk.
