@@ -117,10 +117,10 @@ final class ReferralsApiSchemas
             'valid_days' => self::nullable(self::INT) + ['description' => 'For a discount: how many days the coupon lasts; null for ever.'],
         ], ['kind']);
         $settings = [
-            'enabled' => self::BOOL,
+            'enabled' => self::BOOL + ['description' => 'Whether customers can invite friends.'],
             'program_id' => self::nullable(self::INT) + ['description' => 'The loyalty programme points, stamps and rewards go to.'],
-            'referrer_perk' => SchemaBuilder::ref('ReferralPerk'),
-            'friend_perk' => SchemaBuilder::ref('ReferralPerk'),
+            'referrer_perk' => ['allOf' => [SchemaBuilder::ref('ReferralPerk')], 'description' => 'What the customer who invited gets when the friend buys.'],
+            'friend_perk' => ['allOf' => [SchemaBuilder::ref('ReferralPerk')], 'description' => 'What the friend gets when they buy.'],
             'min_amount_minor' => self::INT + ['minimum' => 0, 'description' => 'The least the friend\'s first paid invoice comes to, in `currency`\'s smallest unit.'],
             'currency' => self::STR + ['description' => 'Three letters, such as USD.'],
             'qualify_days' => self::INT + ['minimum' => 1, 'description' => 'Within how many days of joining the friend must buy.'],
@@ -161,7 +161,7 @@ final class ReferralsApiSchemas
                 'expires_at' => self::nullable($time),
                 'link' => self::STR + ['description' => 'The path to share, such as /@example-bakery/r/7KQ2MX9D.'],
             ]),
-            'ReferralAttachRequest' => self::object(['contact_id' => self::INT + ['description' => 'The friend: the id of a contact.'], 'code' => self::STR + ['maxLength' => 20]]),
+            'ReferralAttachRequest' => self::object(['contact_id' => self::INT + ['description' => 'The friend: the id of a contact.'], 'code' => self::STR + ['maxLength' => 20, 'description' => 'The referral code of the customer who invited them.']]),
             'ReferralOutcome' => self::object([
                 'result' => self::STR + ['enum' => ['joined', 'rejected']],
                 'reason' => self::nullable(self::STR) + ['description' => 'Why not: off, bad_code, self, staff, phone_taken, already_customer or already_referred.'],

@@ -36795,6 +36795,7 @@ export interface components {
         ReferralAttachRequest: {
             /** @description The friend: the id of a contact. */
             contact_id: number;
+            /** @description The referral code of the customer who invited them. */
             code: string;
         };
         ReferralCode: {
@@ -36829,10 +36830,13 @@ export interface components {
             valid_days?: number | null;
         };
         ReferralSettings: {
+            /** @description Whether customers can invite friends. */
             enabled: boolean;
             /** @description The loyalty programme points, stamps and rewards go to. */
             program_id: number | null;
+            /** @description What the customer who invited gets when the friend buys. */
             referrer_perk: components["schemas"]["ReferralPerk"];
+            /** @description What the friend gets when they buy. */
             friend_perk: components["schemas"]["ReferralPerk"];
             /** @description The least the friend's first paid invoice comes to, in `currency`'s smallest unit. */
             min_amount_minor: number;
@@ -36854,10 +36858,13 @@ export interface components {
             updated_at: string | null;
         };
         ReferralSettingsRequest: {
+            /** @description Whether customers can invite friends. */
             enabled?: boolean;
             /** @description The loyalty programme points, stamps and rewards go to. */
             program_id?: number | null;
+            /** @description What the customer who invited gets when the friend buys. */
             referrer_perk?: components["schemas"]["ReferralPerk"];
+            /** @description What the friend gets when they buy. */
             friend_perk?: components["schemas"]["ReferralPerk"];
             /** @description The least the friend's first paid invoice comes to, in `currency`'s smallest unit. */
             min_amount_minor?: number;

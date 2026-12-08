@@ -201156,7 +201156,8 @@
                     },
                     "code": {
                         "type": "string",
-                        "maxLength": 20
+                        "maxLength": 20,
+                        "description": "The referral code of the customer who invited them."
                     }
                 },
                 "required": [
@@ -201271,7 +201272,8 @@
                 "type": "object",
                 "properties": {
                     "enabled": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Whether customers can invite friends."
                     },
                     "program_id": {
                         "type": "integer",
@@ -201279,10 +201281,20 @@
                         "description": "The loyalty programme points, stamps and rewards go to."
                     },
                     "referrer_perk": {
-                        "$ref": "#/components/schemas/ReferralPerk"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReferralPerk"
+                            }
+                        ],
+                        "description": "What the customer who invited gets when the friend buys."
                     },
                     "friend_perk": {
-                        "$ref": "#/components/schemas/ReferralPerk"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReferralPerk"
+                            }
+                        ],
+                        "description": "What the friend gets when they buy."
                     },
                     "min_amount_minor": {
                         "type": "integer",
@@ -201346,7 +201358,8 @@
                 "type": "object",
                 "properties": {
                     "enabled": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Whether customers can invite friends."
                     },
                     "program_id": {
                         "type": "integer",
@@ -201354,10 +201367,20 @@
                         "description": "The loyalty programme points, stamps and rewards go to."
                     },
                     "referrer_perk": {
-                        "$ref": "#/components/schemas/ReferralPerk"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReferralPerk"
+                            }
+                        ],
+                        "description": "What the customer who invited gets when the friend buys."
                     },
                     "friend_perk": {
-                        "$ref": "#/components/schemas/ReferralPerk"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReferralPerk"
+                            }
+                        ],
+                        "description": "What the friend gets when they buy."
                     },
                     "min_amount_minor": {
                         "type": "integer",
