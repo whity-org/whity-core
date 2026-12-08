@@ -81,7 +81,11 @@ final class Categories
     public function delete(int $tenantId, int $id): void
     {
         $this->get($tenantId, $id);
-        $this->db->run('DELETE FROM cat_categories WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
+        // Said here and not left to the foreign key, which SQLite only keeps when told to.
+        $this->db->transaction(function () use ($tenantId, $id): void {
+            $this->db->run('UPDATE cat_listings SET category_id = NULL WHERE tenant_id = :tenant_id AND category_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
+            $this->db->run('DELETE FROM cat_categories WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
+        });
     }
 
     public function exists(int $tenantId, int $id): bool
