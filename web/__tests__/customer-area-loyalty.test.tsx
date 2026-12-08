@@ -106,3 +106,30 @@ describe('the phone’s wallet (WHIT-1525)', () => {
     expect(buttons()).toEqual([]);
   });
 });
+
+describe('coupons given to them (WHIT-1552)', () => {
+  const coupon = (over: Record<string, unknown> = {}) => ({
+    code: 'FRIEND-7KQ2MX9D', names: { en: 'Thanks for the friend' }, percent_bp: 1000, amount_minor: null, currency: 'USD',
+    min_subtotal_minor: null, expires_at: '2027-02-01T00:00:00Z', single_use: true, state: 'live', ...over,
+  });
+  const withCoupons = async (coupons: unknown[], programs: unknown[] = []) => {
+    GET.mockImplementation((path: string) => Promise.resolve(path.endsWith('/coupons') ? ok({ coupons }) : ok({ programs, wallets: [] })));
+    await act(async () => void render(<CustomerLoyalty />));
+  };
+
+  it('shows the code to type, what it takes off, and the used ones greyed', async () => {
+    await withCoupons([coupon(), coupon({ code: 'SORRY-2', names: { en: 'Sorry for the wait' }, percent_bp: null, amount_minor: 500, state: 'used' })]);
+    expect(GET).toHaveBeenCalledWith('/api/v1/customer-area/{handle}/coupons', { params: { path: { handle: 'example-bakery' } } });
+    const [live, used] = screen.getAllByTestId('customer-coupon');
+    expect(live).toHaveTextContent('Thanks for the friend');
+    expect(live).toHaveTextContent('10% off');
+    expect(screen.getAllByTestId('customer-coupon-code').map((c) => c.textContent)).toEqual(['FRIEND-7KQ2MX9D']);
+    expect(used).toHaveTextContent('Used');
+    expect(screen.queryByText('Nothing to collect yet')).not.toBeInTheDocument();
+  });
+
+  it('shows no coupons card when they have none', async () => {
+    await withCoupons([], [program()]);
+    expect(screen.queryByTestId('customer-coupons')).not.toBeInTheDocument();
+  });
+});

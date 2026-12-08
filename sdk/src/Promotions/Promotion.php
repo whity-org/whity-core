@@ -27,6 +27,8 @@ final class Promotion
      * @param list<int> $categoryIds
      * @param list<string> $conditions keys of {@see PromotionCondition}s that must all hold
      * @param \DateTimeImmutable|null $endsAt the first moment it no longer counts
+     * @param int|null $forProfileId only this person may use it: a coupon given
+     *        to one customer (SDK 1.204, {@see CouponIssuer})
      */
     public function __construct(
         public readonly int $id,
@@ -46,7 +48,14 @@ final class Promotion
         public readonly ?int $maxUses = null,
         public readonly ?int $maxPerCustomer = null,
         public readonly bool $paused = false,
+        public readonly ?int $forProfileId = null,
     ) {
+    }
+
+    /** Whether this customer may use it: a coupon given to one person is theirs alone. */
+    public function isFor(Customer $customer): bool
+    {
+        return $this->forProfileId === null || $customer->profileId === $this->forProfileId;
     }
 
     public function covers(BasketLine $line): bool

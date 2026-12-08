@@ -4409,6 +4409,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalogue/promotions/issued": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List coupons given to customers
+         * @description Coupons a plugin or a core feature gave one customer, such as a referral's thank-you: newest first, with who has each, what earned it and whether it was used. They are not in the list of coupons and offers.
+         */
+        get: operations["get_api_v1_catalogue_promotions_issued"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/promotions/issued/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a coupon given to a customer
+         * @description To pause or remove it, change it as a coupon: PATCH or DELETE /api/catalogue/promotions/{id}.
+         */
+        get: operations["get_api_v1_catalogue_promotions_issued_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalogue/promotions/{id}": {
         parameters: {
             query?: never;
@@ -7290,6 +7330,26 @@ export interface paths {
         };
         /** Free times to move the booking to */
         get: operations["get_api_v1_customer_area_handle_bookings_id_slots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/coupons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The coupons the workspace gave the customer
+         * @description The ones they can use first, then those used or ended in the last 90 days. They type the code when they pay (WHIT-1552).
+         */
+        get: operations["get_api_v1_customer_area_handle_coupons"];
         put?: never;
         post?: never;
         delete?: never;
@@ -26734,6 +26794,26 @@ export interface components {
             /** @description Why, optional. */
             reason?: string;
         };
+        CustomerAreaCoupon: {
+            /** @description What they type when they pay. */
+            code: string;
+            /** @description A name in each language, such as {"en": "Haircut", "ar": "قص شعر"}. */
+            names: {
+                [key: string]: string;
+            };
+            /** @description Hundredths of a percent: 1000 is 10%. */
+            percent_bp: number | null;
+            /** @description In `currency`'s smallest unit. */
+            amount_minor: number | null;
+            currency: string;
+            /** @description What the order must come to at least, in `currency`. */
+            min_subtotal_minor: number | null;
+            /** @description The first moment it no longer counts; null never ends. */
+            expires_at: string | null;
+            single_use: boolean;
+            /** @enum {string} */
+            state: "live" | "used" | "expired";
+        };
         CustomerAreaHome: {
             /** @description Home cards from plugins (placement home, SDK 1.174). */
             cards: {
@@ -31235,6 +31315,37 @@ export interface components {
         };
         InvoiceResponse: {
             data: components["schemas"]["Invoice"];
+        };
+        IssuedCoupon: {
+            /** @description The coupon's id as a promotion. */
+            id: number;
+            /** @description What the customer types; they see it in their area. */
+            code: string;
+            profile: {
+                id: number;
+                name: string;
+            };
+            /** @description What earned it, such as referrals.attribution. */
+            source_type: string;
+            source_id: number;
+            /** @description By language: {"en": …, "ar": …}. */
+            names: {
+                [key: string]: string;
+            };
+            /** @description Hundredths of a percent: 1000 is 10%. */
+            percent_bp: number | null;
+            /** @description In `currency`'s smallest unit. */
+            amount_minor: number | null;
+            currency: string;
+            min_subtotal_minor: number | null;
+            /** @description The first moment it no longer counts; null never ends. */
+            expires_at: string | null;
+            single_use: boolean;
+            used_count: number;
+            /** @enum {string} */
+            state: "live" | "used" | "expired" | "revoked";
+            issued_at: string;
+            revoked_at: string | null;
         };
         Language: {
             id: number;
@@ -62993,6 +63104,163 @@ export interface operations {
             };
         };
     };
+    get_api_v1_catalogue_promotions_issued: {
+        parameters: {
+            query?: {
+                /** @description Only this person's. */
+                profile_id?: number;
+                /** @description Only those earned by this, such as referrals.attribution. */
+                source_type?: string;
+                /** @description live, used, expired or revoked. */
+                state?: string;
+                /** @description From 1. */
+                page?: number;
+                /** @description 50 by default, up to 200. */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupons */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IssuedCoupon"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_promotions_issued_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IssuedCoupon"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_catalogue_promotions_id: {
         parameters: {
             query?: never;
@@ -78237,6 +78505,78 @@ export interface operations {
                             starts_at: string;
                             ends_at: string;
                         }[];
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_customer_area_handle_coupons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupons */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            coupons: components["schemas"]["CustomerAreaCoupon"][];
+                        };
                     };
                 };
             };

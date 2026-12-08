@@ -77,6 +77,16 @@ A code or an automatic offer takes a percentage or an amount off. Any of them ca
 
 A coupon's kind and currency never change after it is made. Removing one leaves what it already took off.
 
+### Coupons given to one customer
+
+A plugin or a core feature can give one person a coupon of their own: a referral's thank-you, an apology, a birthday (SDK 1.204, WHIT-1552). It is a code coupon like any other, with three differences:
+
+- **Only its customer can use it.** For anybody else its code answers as one that doesn't exist.
+- **What earned it makes one at most.** The same referral never gives two coupons, even after the first was taken back.
+- **It can be taken back**, for a refund or a mistake. From then on it takes nothing off; what it already took off stays.
+
+The customer sees theirs under Rewards in their area, with the code to type when they pay, what it takes off and until when. They are not in the list of coupons and offers, which they could fill: people with `promotions:issued:read` see who was given which, what earned it and whether it was used (`GET /api/v1/catalogue/promotions/issued`). To pause or remove one, change it as a coupon.
+
 These are the workspace's own. The operator's promotions on Whity's plans are another list (`/api/promotions`, `plans:manage`); both use the same rules for when one counts (`PromotionRules`).
 
 ## The public page
@@ -99,6 +109,12 @@ Migration 409 gave them to every role that already read or changed the inventory
 
 Migration 410 gave them to every role with `catalogue:read` and `catalogue:write`.
 
+| | |
+|---|---|
+| `promotions:issued:read` | See the coupons given to customers, who has which and whether it was used |
+
+Migration 419 gave it to every role with `promotions:read`.
+
 ## API
 
 | Method and path | |
@@ -111,6 +127,7 @@ Migration 410 gave them to every role with `catalogue:read` and `catalogue:write
 | `/api/v1/catalogue/categories`, `/api/v1/catalogue/addon-groups` | List, add, change, delete |
 | `GET`, `PATCH /api/v1/catalogue/settings` | The public page's switch and link, the currency, plugins' pricing rules, the states |
 | `GET`, `POST /api/v1/catalogue/promotions`, and `GET`, `PATCH`, `DELETE` on one | Coupons and offers |
+| `GET /api/v1/catalogue/promotions/issued`, and `GET` on one | Coupons given to one customer; filter by `profile_id`, `source_type`, `state` |
 | `GET`, `PUT /api/v1/opening-hours/{type}/{id}` | `workspace/0`, `ou/12`, `listing/7`. `PUT` replaces the whole set |
 | `GET /api/v1/public/menu/{workspace}` | No sign-in; `{workspace}` is its @handle, without the @ |
 

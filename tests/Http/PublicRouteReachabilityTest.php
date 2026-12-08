@@ -54,6 +54,7 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'a customer moving a booking' => ['/api/v1/customer-area/example-bakery/bookings/12/move'];
         yield 'a customer reading a conversation' => ['/api/v1/customer-area/example-bakery/messages/7'];
         yield 'a customer adding a loyalty card to their wallet' => ['/api/v1/customer-area/example-bakery/loyalty/wallet'];
+        yield 'a customer reading the coupons given to them' => ['/api/v1/customer-area/example-bakery/coupons'];
         yield 'a phone asking for its loyalty card' => ['/api/v1/public/wallet-cards/7/phone-wallets/k/abc/v1/passes/pass.com.example.card/loyalty-3'];
         yield 'a customer opening a plugin screen' => ['/api/v1/customer-area/example-bakery/x/courses'];
         yield 'a plugin screen asking for its token' => ['/api/v1/customer-area/example-bakery/x/courses/token'];

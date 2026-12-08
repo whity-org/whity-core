@@ -62,20 +62,21 @@ final class Promotions
     // ── keeping them ─────────────────────────────────────────────────────
 
     /**
-     * Newest first, with how much each was used.
+     * Newest first, with how much each was used. Not the coupons given to one
+     * customer: those are {@see IssuedCoupons}, and may be thousands.
      *
      * @return array{data: list<array<string, mixed>>, total: int}
      */
     public function list(int $tenantId, int $limit = 50, int $offset = 0): array
     {
         $total = $this->db->one(
-            'SELECT COUNT(*) AS n FROM promo_rules WHERE tenant_id = :tenant_id AND platform_id IS NULL AND archived_at IS NULL',
+            'SELECT COUNT(*) AS n FROM promo_rules WHERE tenant_id = :tenant_id AND platform_id IS NULL AND archived_at IS NULL AND source_type IS NULL',
             [':tenant_id' => $tenantId]
         );
 
         return [
             'data' => $this->present($tenantId, $this->db->all(
-                'SELECT * FROM promo_rules WHERE tenant_id = :tenant_id AND platform_id IS NULL AND archived_at IS NULL ORDER BY id DESC LIMIT :limit OFFSET :offset',
+                'SELECT * FROM promo_rules WHERE tenant_id = :tenant_id AND platform_id IS NULL AND archived_at IS NULL AND source_type IS NULL ORDER BY id DESC LIMIT :limit OFFSET :offset',
                 [':tenant_id' => $tenantId, ':limit' => $limit, ':offset' => $offset]
             )),
             'total' => (int) ($total['n'] ?? 0),
@@ -258,6 +259,8 @@ final class Promotions
             InventoryDb::int($row['max_uses']),
             InventoryDb::int($row['max_per_customer']),
             DbBool::of($row['paused']),
+            // A coupon given to one customer (WHIT-1552): theirs alone.
+            InventoryDb::int($row['issued_to_profile_id'] ?? null),
         );
     }
 

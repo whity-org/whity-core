@@ -109,6 +109,7 @@ final class CustomerAreaApiHandler
         /** @var (\Closure(int, int, string): (array{bytes: string, content_type: string, number: string}|null))|null workspace, invoice, language => its PDF (WHIT-1542) */
         private readonly ?\Closure $invoicePdf = null,
         private readonly ?LoyaltyWallets $wallets = null,
+        private readonly ?\Whity\Core\Catalogue\IssuedCoupons $coupons = null,
     ) {
     }
 
@@ -607,6 +608,36 @@ final class CustomerAreaApiHandler
     }
 
     /**
+     * Rewards: the loyalty cards, and the coupons given to them (WHIT-1552).
+     * Its count is what is ready to use: rewards, and live coupons.
+     *
+     * @return array{id: string, count: int}|null
+     */
+    private function rewardsTab(int $tenantId, int $profileId): ?array
+    {
+        $cards = $this->loyaltyCards($tenantId, $profileId);
+        $coupons = count(array_filter($this->coupons?->forCustomer($tenantId, $profileId) ?? [], static fn (array $c): bool => $c['state'] === 'live'));
+        if ($cards === [] && $coupons === 0) {
+            return null;
+        }
+
+        return ['id' => 'loyalty', 'count' => count(array_filter(array_merge([], ...array_column($cards, 'rewards')), static fn (array $r): bool => $r['ready'] === true)) + $coupons];
+    }
+
+    /**
+     * The coupons the workspace gave them, such as a referral's thank-you
+     * (WHIT-1552): theirs alone, with the code to type when they pay.
+     *
+     * @param array<string, string> $params
+     */
+    public function coupons(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, fn (array $ws, array $me): Response => Response::json(['data' => [
+            'coupons' => $this->coupons?->forCustomer($ws['id'], $me['profile_id']) ?? [],
+        ]]));
+    }
+
+    /**
      * Start collecting. What they collect is added by the workspace.
      *
      * @param array<string, string> $params
@@ -1081,9 +1112,7 @@ final class CustomerAreaApiHandler
                 'bills' => ($bills = $this->records->bills($tenantId, $profileId)) !== []
                     ? ['id' => 'bills', 'count' => count(array_filter($bills, static fn (array $b): bool => $b['waiting'] === true))]
                     : null,
-                'loyalty' => ($cards = $this->loyaltyCards($tenantId, $profileId)) !== []
-                    ? ['id' => 'loyalty', 'count' => count(array_filter(array_merge(...array_column($cards, 'rewards')), static fn (array $r): bool => $r['ready'] === true))]
-                    : null,
+                'loyalty' => $this->rewardsTab($tenantId, $profileId),
                 'messages' => $chatOn || $this->messaging->conversations()->listForCustomer($tenantId, $profileId, 1) !== []
                     ? ['id' => 'messages', 'count' => 0]
                     : null,

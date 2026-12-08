@@ -6650,6 +6650,13 @@ $router->register('POST',   '/api/catalogue/promotions',                        
 $router->register('GET',    '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'show'],   null, null, CorePermissions::PROMOTIONS_READ);
 $router->register('PATCH',  '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'update'], null, null, CorePermissions::PROMOTIONS_WRITE);
 $router->register('DELETE', '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'delete'], null, null, CorePermissions::PROMOTIONS_WRITE);
+// WHIT-1552 (SDK 1.204): coupons a plugin or a core feature gives one customer.
+$issuedCoupons = new \Whity\Core\Catalogue\IssuedCoupons($inventoryDb, $inventoryItems->currencyFor(...));
+\Whity\register_service(\Whity\Core\Catalogue\IssuedCoupons::class, $issuedCoupons); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Promotions\CouponIssuer::class, new \Whity\Core\Catalogue\HostCouponIssuer($issuedCoupons)); // @phpstan-ignore-line
+$issuedCouponsHandler = new \Whity\Api\IssuedCouponsApiHandler($issuedCoupons);
+$router->register('GET',    '/api/catalogue/promotions/issued',                           [$issuedCouponsHandler, 'list'],         null, null, CorePermissions::PROMOTIONS_ISSUED_READ);
+$router->register('GET',    '/api/catalogue/promotions/issued/{id:\d+}',                  [$issuedCouponsHandler, 'show'],         null, null, CorePermissions::PROMOTIONS_ISSUED_READ);
 $catalogueHandler = new \Whity\Api\CatalogueApiHandler(
     $catalogueListings,
     $catalogueCategories,
@@ -7966,6 +7973,7 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
             : null,
     ),
     $loyalty->wallets,
+    $issuedCoupons,
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
@@ -8000,6 +8008,7 @@ $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/m
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty',                            [$customerAreaHandler, 'loyalty'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/{id:\d+}/join',             [$customerAreaHandler, 'joinLoyalty'],       null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/wallet',                     [$customerAreaHandler, 'loyaltyWallet'],     null);
+$router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/coupons',                            [$customerAreaHandler, 'coupons'],           null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/account',                            [$customerAreaHandler, 'account'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/leave',                              [$customerAreaHandler, 'leave'],             null);
 // Invite to their account (WHIT-1428, design section 41 Q4): staff invite a
