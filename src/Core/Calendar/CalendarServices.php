@@ -40,6 +40,8 @@ final class CalendarServices
             $settings,
             $hooks,
         );
+        // WHIT-1565: the shared calendars' closed days close bookings too (SH.9).
+        $service->setClosures(new Shared\Closures(new \Whity\Core\Inventory\InventoryDb($pdo)));
         // Meetings are calendar events (ADR 0018), so free/busy already counts them.
         $service->setLinks(new ManageLinks($pdo));
         $service->setManageUrlBase($urls->linkOrPath(FrontendUrls::BOOKING_MANAGE));

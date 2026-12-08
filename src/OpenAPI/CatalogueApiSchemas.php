@@ -419,7 +419,17 @@ final class CatalogueApiSchemas
                 'states' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => $text], ['key', 'label']), 'description' => 'The states a listing can be in, those of plugins too.'],
             ], ['menu_page_enabled', 'menu_page_url', 'week_start', 'currency', 'pricing_rules', 'states']),
             'CatalogueSettingsRequest' => self::object(['menu_page_enabled' => self::bool() + ['description' => 'True to let anyone read the menu; false to close the page.']], ['menu_page_enabled']),
-            'OpeningHours' => self::object(['subject_type' => self::str(), 'subject_id' => self::int(), 'own' => $hoursNow, 'in_force' => $hoursNow], ['subject_type', 'subject_id', 'own', 'in_force']),
+            'OpeningHours' => self::object([
+                'subject_type' => self::str(),
+                'subject_id' => self::int(),
+                'own' => $hoursNow,
+                'in_force' => $hoursNow,
+                'closures' => ['type' => 'array', 'description' => 'The days the shared calendars close here, from yesterday to a year ahead. They are closed in `in_force`, over any hours typed for that day.', 'items' => self::object([
+                    'date' => self::str(),
+                    'event_id' => self::int() + ['description' => 'The closure in the shared calendar.'],
+                    'titles' => $text,
+                ], ['date', 'event_id', 'titles'])],
+            ], ['subject_type', 'subject_id', 'own', 'in_force']),
             'OpeningHoursRequest' => self::object([
                 'weekly' => $weekly + ['description' => 'The hours of an ordinary week, several ranges a day if need be; replaces them.'],
                 'dates' => ['type' => 'array', 'description' => 'Days with other hours, such as a holiday; replaces them.', 'items' => self::object([

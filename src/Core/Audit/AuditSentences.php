@@ -65,6 +65,11 @@ final class AuditSentences
      *   audit.sentence.auth_2fa_enabled = {actor} turned on two-step sign-in
      *   audit.sentence.calendar_attendance_marked = {actor} marked whether a customer came
      *   audit.sentence.calendar_attendance_reset = {actor} started a customer's count again
+     *   audit.sentence.calendar_shared_category_changed = {actor} changed shared calendar category {target}
+     *   audit.sentence.calendar_shared_category_created = {actor} added shared calendar category {target}
+     *   audit.sentence.calendar_shared_event_changed = {actor} changed {target} in a shared calendar
+     *   audit.sentence.calendar_shared_event_created = {actor} added {target} to a shared calendar
+     *   audit.sentence.calendar_shared_event_deleted = {actor} removed {target} from a shared calendar
      *   audit.sentence.chat_events_changed = {actor} changed what Whity posts in a channel
      *   audit.sentence.chat_webhook_created = {actor} let a program post to a channel
      *   audit.sentence.chat_webhook_deleted = {actor} stopped a program posting to a channel
@@ -244,6 +249,12 @@ final class AuditSentences
         'auth.2fa.disabled' => '{actor} turned off two-step sign-in',
         'calendar.attendance.marked' => '{actor} marked whether a customer came',
         'calendar.attendance.reset' => '{actor} started a customer\'s count again',
+        // WHIT-1565 (SH.4): the shared calendars.
+        'calendar.shared_category.changed' => '{actor} changed shared calendar category {target}',
+        'calendar.shared_category.created' => '{actor} added shared calendar category {target}',
+        'calendar.shared_event.changed' => '{actor} changed {target} in a shared calendar',
+        'calendar.shared_event.created' => '{actor} added {target} to a shared calendar',
+        'calendar.shared_event.deleted' => '{actor} removed {target} from a shared calendar',
         'chat.events.changed' => '{actor} changed what Whity posts in a channel',
         'chat.webhook.created' => '{actor} let a program post to a channel',
         'chat.webhook.deleted' => '{actor} stopped a program posting to a channel',

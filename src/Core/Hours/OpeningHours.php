@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Hours;
 
 use Whity\Core\Calendar\BranchZones;
+use Whity\Core\Calendar\Shared\Closures;
 use Whity\Core\Catalogue\CatalogueRejectedException;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTextRejected;
@@ -20,11 +21,20 @@ use Whity\Sdk\Hours\Schedule;
  * A kind of subject is named once here with how to find one, so a new kind
  * (a delivery zone) is one line. Hours are always replaced as a whole.
  *
+ * Closures in the shared calendars (WHIT-1565, design section 49 §5, SH.10)
+ * close the workspace's and a branch's days in the hours in force, winning
+ * over hours typed for that date; listings follow the workspace. What was
+ * typed ({@see own()}) is left as it is.
+ *
  * TENANT-OWNED: every statement binds `tenant_id`.
  */
 final class OpeningHours
 {
     private const MAX_DATES = 200;
+
+    /** How far back and ahead closures are read into the hours in force. */
+    private const CLOSURES_BEFORE_DAYS = 1;
+    private const CLOSURES_AHEAD_DAYS = 366;
 
     /**
      * @param \Closure(int): \DateTimeZone $workspaceZone
@@ -34,6 +44,7 @@ final class OpeningHours
         private readonly InventoryDb $db,
         private readonly \Closure $workspaceZone,
         private readonly array $subjects,
+        private readonly ?Closures $closures = null,
     ) {
     }
 
@@ -45,12 +56,40 @@ final class OpeningHours
     public function of(int $tenantId, string $type, int $id = 0): Schedule
     {
         $own = $this->own($tenantId, $type, $id);
-        if ($own->isSet() || $type !== Subjects::BRANCH) {
-            return $own;
+        if (!$own->isSet() && $type === Subjects::BRANCH) {
+            $shared = $this->own($tenantId, Subjects::WORKSPACE, 0);
+            $own = new Schedule($shared->weekly(), $shared->dates(), $own->timeZone);
         }
-        $shared = $this->own($tenantId, Subjects::WORKSPACE, 0);
 
-        return new Schedule($shared->weekly(), $shared->dates(), $own->timeZone);
+        return $this->closed($tenantId, $type, $id, $own);
+    }
+
+    /**
+     * The days the shared calendars close for this subject, from yesterday to
+     * a year ahead in its zone: the workspace's and a branch's own, and the
+     * workspace's for a listing (WHIT-1565, SH.10).
+     *
+     * @return list<array{date: string, event_id: int, titles: array<string, string>}>
+     */
+    public function closures(int $tenantId, string $type, int $id = 0): array
+    {
+        if ($this->closures === null) {
+            return [];
+        }
+        $this->check($tenantId, $type, $id);
+        $zone = $type === Subjects::BRANCH ? ($this->branchZone($tenantId, $id) ?? ($this->workspaceZone)($tenantId)) : ($this->workspaceZone)($tenantId);
+        $today = new \DateTimeImmutable('today', $zone);
+        $out = [];
+        foreach ($this->closures->days(
+            $tenantId,
+            $type === Subjects::BRANCH ? $id : null,
+            $today->modify('-' . self::CLOSURES_BEFORE_DAYS . ' days')->format('Y-m-d'),
+            $today->modify('+' . self::CLOSURES_AHEAD_DAYS . ' days')->format('Y-m-d'),
+        ) as $date => $closure) {
+            $out[] = ['date' => $date, 'event_id' => $closure['event_id'], 'titles' => $closure['titles']];
+        }
+
+        return $out;
     }
 
     /** Only what was written for this subject, for changing it. */
@@ -69,7 +108,10 @@ final class OpeningHours
      */
     public function ofListings(int $tenantId, array $ids): array
     {
-        return $this->read($tenantId, Subjects::LISTING, $ids);
+        $hours = $this->read($tenantId, Subjects::LISTING, $ids);
+        $closed = $hours === [] ? [] : $this->closures($tenantId, Subjects::WORKSPACE);
+
+        return array_map(static fn (Schedule $s): Schedule => self::withClosed($s, $closed), $hours);
     }
 
     /**
@@ -112,6 +154,35 @@ final class OpeningHours
             'closes_at' => $schedule->closesAt($now)?->format(DATE_ATOM),
             'opens_at' => $schedule->nextOpening($now)?->format(DATE_ATOM),
         ];
+    }
+
+    /** The hours with each closed day as a closed date. */
+    private function closed(int $tenantId, string $type, int $id, Schedule $hours): Schedule
+    {
+        return self::withClosed($hours, $this->closures($tenantId, $type, $id));
+    }
+
+    /**
+     * Hours nobody wrote mean "always open", and a schedule cannot say "always
+     * open but on these days", so those stay as they are.
+     *
+     * @param list<array{date: string, event_id: int, titles: array<string, string>}> $closed
+     */
+    private static function withClosed(Schedule $hours, array $closed): Schedule
+    {
+        if ($closed === [] || !$hours->isSet()) {
+            return $hours;
+        }
+        $dates = [];
+        foreach ($hours->dates() as $row) {
+            $dates[$row['date']] = $row;
+        }
+        foreach ($closed as $day) {
+            $dates[$day['date']] = ['date' => $day['date'], 'times' => [], 'note' => $day['titles']];
+        }
+        ksort($dates);
+
+        return new Schedule($hours->weekly(), array_values($dates), $hours->timeZone);
     }
 
     private function check(int $tenantId, string $type, int $id): void
