@@ -9,9 +9,9 @@ namespace Whity\Core\Accounting;
  * 32 §4, register AC.8). The default for every workspace until other tax packs
  * exist.
  *
- * REVIEW: Bader Ahmad Tamimi, the Jordanian accountant the owner named,
- * reviews this chart and tunes it after A1 merged (owner, 22 Nov 2026: "yes
- * merge tuning can come later"); the tax codes below wait for his review
+ * REVIEW: a Jordanian accountant the owner names reviews this chart and
+ * tunes it after A1 merged (owner, 22 Nov 2026: "yes merge tuning can come
+ * later"); the tax codes below wait for that review
  * before the sales tax return ships (A6). Change them here, in one place; a
  * workspace that already opened accounting keeps what it got and edits it
  * itself.

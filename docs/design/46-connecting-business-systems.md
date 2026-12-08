@@ -172,8 +172,8 @@ X1 comes first, because the others need a credential. X2, X4 and X7 can then run
 
 1. **Open platform first?** **Recommended: yes.** API keys, webhooks, and Zapier, Make and n8n before any named connector.
 2. **What is paid?** **Recommended:** API keys, webhooks, files, import presets, SCIM and the automation-tool apps are core and free. Connectors that call an outside product are paid plugins, per workspace (BM.14, BM.16). API calls count on the meter, which only warns for now.
-3. **Which products first?** **Recommended:** HubSpot, Odoo, QuickBooks Online, then Salesforce. This is a judgement about small and medium companies in Jordan and the region, not customer data. If Ala'a or Bader hear other names from prospects, those should win.
-4. **JoFotara before webhooks?** **Recommended: yes, if the first Jordanian customers will issue invoices from Whity.** Otherwise keep the order above. Bader should confirm who must report and from when; the sources found were software vendors, not the tax department.
+3. **Which products first?** **Recommended:** HubSpot, Odoo, QuickBooks Online, then Salesforce. This is a judgement about small and medium companies in Jordan and the region, not customer data. If prospects name other products, those should win.
+4. **JoFotara before webhooks?** **Recommended: yes, if the first Jordanian customers will issue invoices from Whity.** Otherwise keep the order above. An accountant should confirm who must report and from when; the sources found were software vendors, not the tax department.
 5. **Who may make API keys?** **Recommended:** owners and admins only at first.
 6. **SAML in Whity ID or in core?** **Recommended:** Whity ID, so it is built once; core only for self-hosted installs that ask.
 

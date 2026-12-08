@@ -78,7 +78,7 @@ This policy exists to be used, not to be enforced. If you are doing something
 reasonable and this document is ambiguous, the answer is almost certainly yes —
 ask and get it in writing.
 
-**bader@whity.dev**
+**amro@whity.dev**
 
 Permission granted under this policy may be withdrawn if a use becomes
 misleading. It will not be withdrawn because someone published a critical

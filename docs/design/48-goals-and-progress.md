@@ -49,7 +49,7 @@ A goal is one sentence, an owner, a period and a way to tell that it is reached.
 | **A KPI** | The way covered from the starting value to the target |
 | **Tasks** | Finished work over all linked work. Each item counts by its importance (1, 2 or 3). A task that is closed but unverified (T.4) counts only after a person accepts it. |
 | **Goals below it** | The average of them |
-| **By hand** | A person types a percentage at each check-in. The goal shows "Typed by Alaa on 4 Dec", so a guess never looks like a count. |
+| **By hand** | A person types a percentage at each check-in. The goal shows "Typed by Rana on 4 Dec", so a guess never looks like a count. |
 
 - **The verdict compares progress with time.** The share of the way covered is set against the share of the period that has gone:
 
@@ -243,7 +243,7 @@ G1 and G2 need nothing from Taskaat, so they can start while that team looks at 
 2. **May Whity keep a small read-only copy of linked tasks?** **Recommended: yes**, with the fields and limits in section 7. Without it, progress over many tasks is too slow to show. Taskaat stays the only place where tasks live and change.
 3. **Where do milestones and releases live?** **Recommended: in Whity**, because they join goals, money and people as well as tasks. If Taskaat says it is building releases, we read theirs.
 4. **Counted deadlines: show them, or write them into Taskaat?** **Recommended: show them**, and write one only when a person presses Use this date.
-5. **Performance: teams or people?** **Recommended: goals, teams and work, with no score or ranking of people.** A person sees their own numbers, and a manager sees the workload. Scoring staff needs a legal check in each country, and people start to close easy tasks to look good. Bader could look at it later if customers ask.
+5. **Performance: teams or people?** **Recommended: goals, teams and work, with no score or ranking of people.** A person sees their own numbers, and a manager sees the workload. Scoring staff needs a legal check in each country, and people start to close easy tasks to look good. A lawyer could look at it later if customers ask.
 6. **Who sees goals?** **Recommended:** all staff see the goals of the workspace and of their own branch or team. Amounts follow the permission of their own data.
 7. **How often are check-ins?** **Recommended: weekly**, with monthly as a choice, and one quiet reminder.
 8. **Which numbers first?** **Recommended:** invoiced, money received, overdue from customers, value of open deals, win rate, new customers, bookings kept and no-shows, and overdue tasks.
