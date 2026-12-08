@@ -119,7 +119,7 @@ function SetupSteps({
       {step ? (
         <section className="space-y-4" aria-labelledby="setup-step-title">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id="setup-step-title" className="text-base font-semibold text-foreground">
+            <h2 id="setup-step-title" className="text-base font-semibold text-heading">
               {step.title ?? step.id}
             </h2>
             {done[step.id] ? <Badge variant="success">{t('setup.done', 'Done')}</Badge> : null}

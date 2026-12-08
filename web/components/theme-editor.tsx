@@ -106,6 +106,29 @@ interface Option {
   label: string;
 }
 
+/**
+ * WHIT-1553: the vetted faces a theme may name on their own (ThemeFonts::
+ * LATIN_FACES and ARABIC_FACES). Font names are not translated.
+ */
+const FACES = {
+  latin: ['noto-sans', 'ibm-plex-sans', 'source-sans-3', 'readex-pro', 'cairo', 'rubik', 'alexandria', 'noto-serif'],
+  arabic: ['noto-sans-arabic', 'ibm-plex-sans-arabic', 'noto-kufi-arabic', 'noto-naskh-arabic', 'readex-pro', 'cairo', 'rubik', 'alexandria'],
+};
+const FACE_NAMES: Record<string, string> = {
+  'noto-sans': 'Noto Sans',
+  'ibm-plex-sans': 'IBM Plex Sans',
+  'source-sans-3': 'Source Sans 3',
+  'readex-pro': 'Readex Pro',
+  cairo: 'Cairo',
+  rubik: 'Rubik',
+  alexandria: 'Alexandria',
+  'noto-serif': 'Noto Serif',
+  'noto-sans-arabic': 'Noto Sans Arabic',
+  'ibm-plex-sans-arabic': 'IBM Plex Sans Arabic',
+  'noto-kufi-arabic': 'Noto Kufi Arabic',
+  'noto-naskh-arabic': 'Noto Naskh Arabic',
+};
+
 /** One closed choice; "Default" removes the key so the theme follows Whity's default. */
 function Choice({
   id,
@@ -289,6 +312,16 @@ export function ThemeEditor({ start, editable, fonts }: ThemeEditorProps) {
       { value: 'cool', label: t('theme.editor.neutral.cool', 'Cool') },
       { value: 'tinted', label: t('theme.editor.neutral.tinted', 'Tinted with the main colour') },
     ],
+    exactSeeds: [
+      { value: 'adjusted', label: t('theme.editor.exactSeeds.adjusted', 'Adjusted to be readable') },
+      { value: 'exact', label: t('theme.editor.exactSeeds.exact', 'Exactly as chosen') },
+    ],
+    darkPrimary: [
+      { value: 'lighter', label: t('theme.editor.darkPrimary.lighter', 'Lighter, with dark text') },
+      { value: 'keep', label: t('theme.editor.darkPrimary.keep', 'The same, with light text') },
+    ],
+    latinFace: FACES.latin.map((face) => ({ value: face, label: FACE_NAMES[face] ?? face })),
+    arabicFace: FACES.arabic.map((face) => ({ value: face, label: FACE_NAMES[face] ?? face })),
     contrast: [
       { value: 'standard', label: t('theme.editor.contrast.standard', 'Standard') },
       { value: 'high', label: t('theme.editor.contrast.high', 'Higher') },
@@ -547,6 +580,24 @@ export function ThemeEditor({ start, editable, fonts }: ThemeEditorProps) {
               />
               <ColourField id="secondary" label={t('theme.change.secondary', 'Second colour')} value={valueAt(theme, ['colour', 'seeds', 'secondary'])} onChange={(v) => set(['colour', 'seeds', 'secondary'], v)} t={t} />
               <ColourField id="tertiary" label={t('theme.change.tertiary', 'Accent colour')} value={valueAt(theme, ['colour', 'seeds', 'tertiary'])} onChange={(v) => set(['colour', 'seeds', 'tertiary'], v)} t={t} />
+              <ColourField
+                id="highlight"
+                label={t('theme.change.highlight', 'Highlight colour')}
+                hint={t('theme.editor.highlightHint', 'The marker on the open tab and page, and small dividers. Starts as the main colour.')}
+                value={valueAt(theme, ['colour', 'seeds', 'highlight'])}
+                onChange={(v) => set(['colour', 'seeds', 'highlight'], v)}
+                t={t}
+              />
+              <Choice
+                id="exactSeeds"
+                label={t('theme.change.exactSeeds', 'Colours in light mode')}
+                value={valueAt(theme, ['colour', 'exactSeeds']) === true ? 'exact' : undefined}
+                options={options.exactSeeds}
+                fallback="adjusted"
+                onChange={(v) => set(['colour', 'exactSeeds'], v === 'exact' ? true : undefined)}
+                t={t}
+              />
+              <Choice id="darkPrimary" label={t('theme.change.darkPrimary', 'Main colour in dark mode')} value={valueAt(theme, ['colour', 'darkPrimary'])} options={options.darkPrimary} fallback="lighter" onChange={(v) => set(['colour', 'darkPrimary'], v)} t={t} />
               <Choice id="scheme" label={t('theme.change.scheme', 'Colour style')} value={valueAt(theme, ['colour', 'scheme'])} options={options.scheme} fallback="calm" onChange={(v) => set(['colour', 'scheme'], v)} t={t} />
               <Choice id="neutral" label={t('theme.change.neutral', 'Greys')} value={valueAt(theme, ['colour', 'neutral'])} options={options.neutral} onChange={(v) => set(['colour', 'neutral'], v)} t={t} />
               <Choice id="contrast" label={t('theme.change.contrast', 'Contrast')} value={valueAt(theme, ['colour', 'contrast'])} options={options.contrast} fallback="standard" onChange={(v) => set(['colour', 'contrast'], v)} t={t} />
@@ -629,6 +680,8 @@ export function ThemeEditor({ start, editable, fonts }: ThemeEditorProps) {
                 onChange={(v) => set(['type', 'headingFamily'], v)}
                 t={t}
               />
+              <Choice id="latinFace" label={t('theme.change.latinFace', 'Latin letters')} value={valueAt(theme, ['type', 'faces', 'latin'])} options={options.latinFace} onChange={(v) => set(['type', 'faces', 'latin'], v)} t={t} />
+              <Choice id="arabicFace" label={t('theme.change.arabicFace', 'Arabic letters')} value={valueAt(theme, ['type', 'faces', 'arabic'])} options={options.arabicFace} onChange={(v) => set(['type', 'faces', 'arabic'], v)} t={t} />
               <Choice id="scale" label={t('theme.change.scale', 'Text size')} value={valueAt(theme, ['type', 'scale'])} options={options.scale} fallback="standard" onChange={(v) => set(['type', 'scale'], v)} t={t} />
               <Choice
                 id="titleWeight"

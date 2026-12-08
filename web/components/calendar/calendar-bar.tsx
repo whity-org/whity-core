@@ -154,7 +154,7 @@ export function CalendarBar({ title, view, views, onView, colourBy, onColourBy, 
       >
         <Icon name="chevron-right" className="rtl:-scale-x-100" />
       </Button>
-      <h2 className="mx-2 text-xl leading-tight font-semibold whitespace-nowrap text-foreground" data-testid="calendar-title" aria-live="polite">
+      <h2 className="mx-2 text-xl leading-tight font-semibold whitespace-nowrap text-heading" data-testid="calendar-title" aria-live="polite">
         {title}
       </h2>
       <span className="flex-1" />

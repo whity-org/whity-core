@@ -58,10 +58,12 @@ it('applies a theme through the workspace setting and refreshes the app', async 
   expect(refresh).toHaveBeenCalled();
 });
 
-it('the installation picks Whity\'s own themes through the global setting, with no import', async () => {
+// WHIT-1553: the installation adds its own themes too, for sign-in and every workspace.
+it('the installation picks a theme through the global setting and can add its own', async () => {
   render(<ThemePicker scope="global" canWrite />);
   await screen.findByText('Harbour');
-  expect(screen.queryByRole('button', { name: 'Add a theme file' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add a theme file' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Make a theme' })).not.toBeInTheDocument();
   fireEvent.click(screen.getAllByRole('button', { name: 'Use this theme' })[0]);
   await waitFor(() => expect(PATCH).toHaveBeenCalledWith('/api/v1/settings/global', expect.anything()));
 });

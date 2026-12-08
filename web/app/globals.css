@@ -90,6 +90,25 @@
   }
 }
 
+/* WHIT-1553: a theme's highlight (active tab underline, the open page's
+   marker, small dividers) and heading colours. Unset, they are the primary
+   and the inherited text colour, so Whity's own look is unchanged. A heading
+   with its own text colour class keeps it (zero specificity). */
+@theme inline {
+  --color-highlight: var(--highlight, var(--primary));
+  --color-heading: var(--heading, var(--foreground));
+}
+@layer base {
+  :where(h1, h2, h3, h4) { color: var(--heading); }
+}
+
+/* WHIT-1553: how tall a workspace's wide logo shows (branding_logo_wide_size),
+   as size tokens: the sign-in slot is larger than the app's, so two- and
+   three-line lockups stay readable. */
+:root, [data-logo-size="standard"] { --logo-wide-h: 2.5rem; --logo-wide-h-sign-in: 3.5rem; }
+[data-logo-size="large"] { --logo-wide-h: 3rem; --logo-wide-h-sign-in: 4.5rem; }
+[data-logo-size="larger"] { --logo-wide-h: 3.5rem; --logo-wide-h-sign-in: 6rem; }
+
 /* katex dark-mode overrides */
 .dark .katex { color: var(--foreground); }
 .dark .katex-error { color: var(--destructive); }

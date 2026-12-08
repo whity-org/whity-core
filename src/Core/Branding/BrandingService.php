@@ -70,6 +70,9 @@ final class BrandingService
         $wide = $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_WIDE] ?? '');
         $square = $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE] ?? '');
         $favicon = $this->urlOrNull($values[SettingsRegistry::BRANDING_FAVICON] ?? '');
+        $wideDark = $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_WIDE_DARK] ?? '');
+        $squareDark = $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE_DARK] ?? '');
+        $wideSize = $values[SettingsRegistry::BRANDING_LOGO_WIDE_SIZE] ?? 'standard';
 
         // WHIT-1225: the chosen theme, the main colour as its primary seed and
         // the overrides, compiled with the guard rails (ThemeResolver).
@@ -94,6 +97,9 @@ final class BrandingService
             homePath: \Whity\Core\Navigation\HomeLinks::homePath($this->settings),
             backToProduct: \Whity\Core\Navigation\HomeLinks::backToProduct($this->settings),
             credit: OperatorCredit::fromSettings($this->settings),
+            logoWideDarkUrl: $wideDark,
+            logoSquareDarkUrl: $squareDark,
+            logoWideSize: in_array($wideSize, SettingsRegistry::LOGO_WIDE_SIZES, true) ? $wideSize : 'standard',
         );
     }
 

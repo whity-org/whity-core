@@ -7,7 +7,7 @@ namespace Whity\Core\Branding;
 use Whity\Core\Settings\SettingsRegistry;
 
 /**
- * The three branding asset kinds and their mapping to registry setting keys
+ * The branding asset kinds and their mapping to registry setting keys
  * (Tenant Branding). The public `{key}` URL/route segment uses these short
  * names; the persisted setting uses the registry key.
  */
@@ -16,11 +16,16 @@ final class BrandingAssetKind
     public const LOGO_WIDE = 'logo_wide';
     public const LOGO_SQUARE = 'logo_square';
     public const FAVICON = 'favicon';
+    // WHIT-1553: the logos for dark mode, each falling back to its light logo.
+    public const LOGO_WIDE_DARK = 'logo_wide_dark';
+    public const LOGO_SQUARE_DARK = 'logo_square_dark';
 
     private const TO_SETTING = [
         self::LOGO_WIDE => SettingsRegistry::BRANDING_LOGO_WIDE,
         self::LOGO_SQUARE => SettingsRegistry::BRANDING_LOGO_SQUARE,
         self::FAVICON => SettingsRegistry::BRANDING_FAVICON,
+        self::LOGO_WIDE_DARK => SettingsRegistry::BRANDING_LOGO_WIDE_DARK,
+        self::LOGO_SQUARE_DARK => SettingsRegistry::BRANDING_LOGO_SQUARE_DARK,
     ];
 
     private function __construct()

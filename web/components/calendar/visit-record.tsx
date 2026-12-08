@@ -59,7 +59,7 @@ export function IntakeSection({ booking, canChange }: { booking: CalendarBooking
 
   return (
     <section className="space-y-2" data-testid="booking-intake">
-      <h3 className="m-0 text-sm font-semibold text-foreground">{t('intake.title', 'Forms to fill')}</h3>
+      <h3 className="m-0 text-sm font-semibold text-heading">{t('intake.title', 'Forms to fill')}</h3>
       <ul className="m-0 grid gap-2 p-0">
         {forms.map((form) => (
           <li key={form.form_id} className="flex flex-wrap items-center gap-2">
@@ -120,7 +120,7 @@ export function VisitRecordSection({ booking, timeZone }: { booking: CalendarBoo
   return (
     <section className="space-y-3 rounded-card border border-border px-4 py-3" data-testid="visit-record">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="m-0 text-sm font-semibold text-foreground">{t('visit.title', 'Visit record')}</h3>
+        <h3 className="m-0 text-sm font-semibold text-heading">{t('visit.title', 'Visit record')}</h3>
         {record.finished && <Badge variant="success">{t('visit.finished', 'Finished')}</Badge>}
       </div>
       <p className="m-0 text-sm text-muted-foreground">{t('visit.private', 'Only the person treating them and people allowed to see visit records see this. Never shown to the customer.')}</p>

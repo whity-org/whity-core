@@ -27,6 +27,7 @@ import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath } from '@/lib/home-path';
 import { parseOperatorCredit } from '@/lib/operator-credit';
+import { parseLogoWideSize } from '@/lib/logo-size';
 
 const FALLBACK: Branding = {
   siteName: 'Whity',
@@ -61,6 +62,9 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
       homePath: safeHomePath(r.homePath),
       backToProduct: parseBackToProduct(r.backToProduct),
       credit: parseOperatorCredit(r.credit),
+      logoWideDarkUrl: url(r.logoWideDarkUrl),
+      logoSquareDarkUrl: url(r.logoSquareDarkUrl),
+      logoWideSize: parseLogoWideSize(r.logoWideSize),
     },
     themeCss: brandThemeCss(r.theme, r.themeHigh),
   };
@@ -78,6 +82,11 @@ export function BrandingProvider({
 }) {
   const [branding, setBranding] = useState<Branding>(initial);
   const [themeCss, setThemeCss] = useState(initialThemeCss);
+  // WHIT-1553: the wide logo's size tokens follow the branding in use.
+  const logoSize = branding.logoWideSize ?? 'standard';
+  useEffect(() => {
+    document.documentElement.dataset.logoSize = logoSize;
+  }, [logoSize]);
   // Only the latest refresh may land: a slow answer for the previous tenant
   // must not overwrite the current one's.
   const latest = useRef(0);
@@ -138,6 +147,10 @@ export function WorkspaceBrandProvider({ brand, children }: { brand: WorkspaceBr
     siteName: brand.name || outer.siteName,
     logoWideUrl: brand.logo_wide_url,
     logoSquareUrl: brand.logo_square_url,
+    // The host's dark logos are not this workspace's (WHIT-1553).
+    logoWideDarkUrl: null,
+    logoSquareDarkUrl: null,
+    logoWideSize: outer.logoWideSize,
     // The workspace's own plan decides the credit, not the host it is seen on.
     builtOnWhity: typeof brand.built_on_whity === 'boolean' ? brand.built_on_whity : outer.builtOnWhity,
   };

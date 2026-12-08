@@ -22738,6 +22738,15 @@ export interface components {
                 label: string;
                 url: string | null;
             } | null;
+            /** @description The wide logo for dark mode and dark surfaces, or null to show the light one. */
+            logoWideDarkUrl?: string | null;
+            /** @description The square logo for dark mode and dark surfaces, or null to show the light one. */
+            logoSquareDarkUrl?: string | null;
+            /**
+             * @description How tall the wide logo shows on sign-in (branding_logo_wide_size).
+             * @enum {string}
+             */
+            logoWideSize?: "standard" | "large" | "larger";
         };
         BrandingHostReadResponse: {
             data: {
@@ -53061,7 +53070,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The asset bytes. The TYPE is decided by magic bytes, not by filename or Content-Type: `logo_wide` and `logo_square` accept PNG, WebP or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG (max 1 MiB). Anything else is a 422.
+                     * @description The asset bytes. The TYPE is decided by magic bytes, not by filename or Content-Type: `logo_wide`, `logo_square` and their `_dark` versions accept PNG, WebP or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG (max 1 MiB). Anything else is a 422.
                      */
                     file: string;
                 };
@@ -53223,7 +53232,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The asset bytes. The TYPE is decided by magic bytes, not by filename or Content-Type: `logo_wide` and `logo_square` accept PNG, WebP or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG (max 1 MiB). Anything else is a 422.
+                     * @description The asset bytes. The TYPE is decided by magic bytes, not by filename or Content-Type: `logo_wide`, `logo_square` and their `_dark` versions accept PNG, WebP or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG (max 1 MiB). Anything else is a 422.
                      */
                     file: string;
                 };

@@ -99,7 +99,7 @@ export function NewTemplateDialog({
 
           {starters.length > 0 && (
             <section className="space-y-2" aria-labelledby="new-template-starters">
-              <h3 id="new-template-starters" className="text-sm font-semibold text-foreground">
+              <h3 id="new-template-starters" className="text-sm font-semibold text-heading">
                 {t('documentTemplates.new.starters', 'From a Whity starter')}
               </h3>
               {/*
@@ -149,7 +149,7 @@ export function NewTemplateDialog({
 
           {copies.length > 0 && (
             <section className="space-y-1" aria-labelledby="new-template-copies">
-              <h3 id="new-template-copies" className="text-sm font-semibold text-foreground">
+              <h3 id="new-template-copies" className="text-sm font-semibold text-heading">
                 {t('documentTemplates.new.copies', 'From a copy of one of yours')}
               </h3>
               <ul className="space-y-1">

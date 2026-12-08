@@ -147,7 +147,7 @@ function Menu({ workspace, menu }: { workspace: string; menu: PublicMenu }) {
 
       {sections.map((s) => (
         <section key={s.id ?? 'other'} id={`section-${s.id ?? 'other'}`} className="flex scroll-mt-4 flex-col gap-3">
-          {title(s.name) !== null && <h2 className="m-0 text-lg font-semibold text-foreground">{title(s.name)}</h2>}
+          {title(s.name) !== null && <h2 className="m-0 text-lg font-semibold text-heading">{title(s.name)}</h2>}
           <Card className="py-0">
             <ul className="divide-y divide-divider px-4">
               {s.listings.map((listing) => (
@@ -184,7 +184,7 @@ function Item({ workspace, listing }: { workspace: string; listing: PublicListin
     <li className="py-4" data-testid={`menu-item-${listing.id}`}>
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="m-0 text-base font-semibold break-words text-foreground">{text(listing.name)}</h3>
+          <h3 className="m-0 text-base font-semibold break-words text-heading">{text(listing.name)}</h3>
           {description !== '' && <p className="m-0 break-words whitespace-pre-line text-muted-foreground">{description}</p>}
           <p className="m-0 flex flex-wrap items-center gap-2 text-foreground">
             <span>
@@ -240,7 +240,7 @@ function Choices({ title, rows, currency }: { title: string; rows: { id: number;
   const t = useTranslation('customer');
   return (
     <div className="min-w-0">
-      <h4 className="m-0 mb-1 text-sm font-semibold text-foreground">{title}</h4>
+      <h4 className="m-0 mb-1 text-sm font-semibold text-heading">{title}</h4>
       <ul className="space-y-1">
         {rows.map((row) => (
           <li key={row.id} className="flex items-baseline justify-between gap-3">

@@ -21,6 +21,7 @@ final class SettingsRegistryTest extends TestCase
         self::assertSame(
             ['site_name', 'timezone', 'locale', 'support_email',
              'branding_logo_wide', 'branding_logo_square', 'branding_favicon',
+             'branding_logo_wide_dark', 'branding_logo_square_dark', 'branding_logo_wide_size',
              'branding_main_color',
              'branding_theme', 'branding_theme_overrides',
              'mcp.enabled',
@@ -367,7 +368,8 @@ final class SettingsRegistryTest extends TestCase
         // 60 since WHIT-1417: calendar.reminders.
         // 66 since WHIT-1427: six calendar.* keys for did they come.
         // 71 since WHIT-1447: Approve their online bookings and its threshold.
-        self::assertCount(71, SettingsRegistry::tenantTextKeys());
+        // 72 since WHIT-1553: branding_logo_wide_size.
+        self::assertCount(72, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -567,7 +569,8 @@ final class SettingsRegistryTest extends TestCase
         // 192: branding.credit_label and branding.credit_url.
         // 193 since WHIT-1520: catalogue.menu_page_enabled.
         // 194 since WHIT-1535: accounting.customer_prices.
-        self::assertCount(194, $describe);
+        // 197 since WHIT-1553: the two dark logos and the wide logo's size.
+        self::assertCount(197, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

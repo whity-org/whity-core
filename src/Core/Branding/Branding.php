@@ -58,6 +58,11 @@ final readonly class Branding
          * @var array{label: string, url: string|null}|null
          */
         public ?array $credit = null,
+        // WHIT-1553: the dark-mode logos (null: the light one shows) and the
+        // wide logo's size on sign-in.
+        public ?string $logoWideDarkUrl = null,
+        public ?string $logoSquareDarkUrl = null,
+        public string $logoWideSize = 'standard',
     ) {
     }
 
@@ -65,7 +70,7 @@ final readonly class Branding
      * The main colour (2.8) and the light and dark token sets derived from it
      * are null until the workspace sets one; clients then keep Whity Blue.
      *
-     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null, credit: array{label: string, url: string|null}|null}
+     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null, credit: array{label: string, url: string|null}|null, logoWideDarkUrl: ?string, logoSquareDarkUrl: ?string, logoWideSize: string}
      */
     public function toArray(): array
     {
@@ -83,6 +88,9 @@ final readonly class Branding
             'homePath' => $this->homePath,
             'backToProduct' => $this->backToProduct,
             'credit' => $this->credit,
+            'logoWideDarkUrl' => $this->logoWideDarkUrl,
+            'logoSquareDarkUrl' => $this->logoSquareDarkUrl,
+            'logoWideSize' => $this->logoWideSize,
         ];
     }
 }

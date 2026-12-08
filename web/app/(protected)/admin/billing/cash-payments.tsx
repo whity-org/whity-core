@@ -89,7 +89,7 @@ export function CashPayments({ addonPlanKeys }: { addonPlanKeys: string[] }) {
   return (
     <section className="space-y-4" aria-labelledby="cash-payments-title">
       <div className="space-y-1">
-        <h2 id="cash-payments-title" className="text-base font-semibold text-foreground">
+        <h2 id="cash-payments-title" className="text-base font-semibold text-heading">
           {t('billing.cash.title', 'Cash payments')}
         </h2>
         <p className="text-sm text-muted-foreground">

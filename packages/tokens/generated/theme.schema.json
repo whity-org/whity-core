@@ -22,7 +22,7 @@
       "additionalProperties": { "$ref": "#/$defs/hex" }
     },
     "shapePreset": { "enum": ["square", "crisp", "whity", "soft", "round", "pebble", "cut"] },
-    "fontId": { "enum": ["noto", "plex", "readex", "cairo", "kufi", "rubik", "alexandria", "naskh", "ibm-kufi"] }
+    "fontId": { "enum": ["noto", "plex", "readex", "cairo", "kufi", "rubik", "alexandria", "naskh", "ibm-kufi", "source-sans"] }
   },
   "properties": {
     "$schema": { "type": "string", "maxLength": 200 },
@@ -47,12 +47,15 @@
           "properties": {
             "primary": { "$ref": "#/$defs/hex" },
             "secondary": { "$ref": "#/$defs/hex" },
-            "tertiary": { "$ref": "#/$defs/hex" }
+            "tertiary": { "$ref": "#/$defs/hex" },
+            "highlight": { "$ref": "#/$defs/hex", "description": "Active indicators, tab underlines, navigation markers and small dividers. Defaults to the primary (WHIT-1553)." }
           }
         },
         "scheme": { "enum": ["calm", "tonal", "vibrant", "expressive", "monochrome"] },
         "neutral": { "enum": ["pure", "warm", "cool", "tinted"] },
         "contrast": { "enum": ["standard", "high"] },
+        "exactSeeds": { "type": "boolean", "description": "Keep the seeds exactly as given in light mode; the guard rails change their labels, never the seed (WHIT-1553)." },
+        "darkPrimary": { "enum": ["lighter", "keep"], "description": "lighter: the primary's hue, lightened, with a dark label (the default). keep: the light primary, or the dark override, with its label fixed (WHIT-1553)." },
         "overrides": {
           "type": "object",
           "additionalProperties": false,
@@ -66,6 +69,15 @@
       "properties": {
         "family": { "$ref": "#/$defs/fontId" },
         "headingFamily": { "anyOf": [{ "$ref": "#/$defs/fontId" }, { "const": "same" }] },
+        "faces": {
+          "type": "object",
+          "description": "A vetted face for Latin or Arabic on its own, in place of the pair's (WHIT-1553).",
+          "additionalProperties": false,
+          "properties": {
+            "latin": { "enum": ["noto-sans", "ibm-plex-sans", "source-sans-3", "readex-pro", "cairo", "rubik", "alexandria", "noto-serif"] },
+            "arabic": { "enum": ["noto-sans-arabic", "ibm-plex-sans-arabic", "noto-kufi-arabic", "noto-naskh-arabic", "readex-pro", "cairo", "rubik", "alexandria"] }
+          }
+        },
         "scale": { "enum": ["standard", "roomy", "large"] },
         "titleWeight": { "enum": [500, 600] },
         "emphasis": { "enum": ["quiet", "expressive"] }

@@ -82,6 +82,9 @@ function apiErrorMessage(error: ApiError | undefined, fallback: string): string 
 // Public helpers
 // ---------------------------------------------------------------------------
 
+/** The branding asset kinds (BrandingAssetKind); the dark logos since WHIT-1553. */
+export type BrandingAssetKey = 'logo_wide' | 'logo_square' | 'favicon' | 'logo_wide_dark' | 'logo_square_dark';
+
 /**
  * Upload a branding asset for the given scope.
  *
@@ -93,7 +96,7 @@ function apiErrorMessage(error: ApiError | undefined, fallback: string): string 
  */
 export async function uploadBrandingAsset(
   scope: 'tenant' | 'global',
-  key: 'logo_wide' | 'logo_square' | 'favicon',
+  key: BrandingAssetKey,
   file: File,
 ): Promise<Branding> {
   const body = new FormData();
@@ -119,7 +122,7 @@ export async function uploadBrandingAsset(
  */
 export async function clearBrandingAsset(
   scope: 'tenant' | 'global',
-  key: 'logo_wide' | 'logo_square' | 'favicon',
+  key: BrandingAssetKey,
 ): Promise<Branding> {
   const path =
     scope === 'global'

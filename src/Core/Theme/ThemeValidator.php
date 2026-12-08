@@ -36,6 +36,13 @@ final class ThemeValidator
     public const MOTIONS = ['calm', 'standard', 'expressive', 'brisk'];
     public const ACCENT_USES = ['title', 'title-and-headings'];
     public const TITLE_FACES = ['readex', 'noto'];
+    /**
+     * WHIT-1553: how dark mode treats the primary. `lighter` is 2.8b (the
+     * hue at L 0.70 with a dark label); `keep` keeps the light primary (or the
+     * theme's dark override) and fixes its label instead.
+     */
+    public const DARK_PRIMARIES = ['lighter', 'keep'];
+    public const SEEDS = ['primary', 'secondary', 'tertiary', 'highlight'];
 
     public const ID_RE = '/^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*$/';
     public const VERSION_RE = '/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/';
@@ -91,12 +98,16 @@ final class ThemeValidator
             if (!self::isObject($type)) {
                 $errors[] = 'type must be an object.';
             } else {
-                self::onlyKeys($type, ['family', 'headingFamily', 'scale', 'titleWeight', 'emphasis'], 'type', $errors);
+                self::onlyKeys($type, ['family', 'headingFamily', 'faces', 'scale', 'titleWeight', 'emphasis'], 'type', $errors);
                 self::oneOf($type, 'family', ThemeFonts::ids(), 'type.family', $errors);
                 self::oneOf($type, 'headingFamily', [...ThemeFonts::ids(), 'same'], 'type.headingFamily', $errors);
                 self::oneOf($type, 'scale', self::SCALES, 'type.scale', $errors);
                 self::oneOf($type, 'titleWeight', self::TITLE_WEIGHTS, 'type.titleWeight', $errors);
                 self::oneOf($type, 'emphasis', self::EMPHASES, 'type.emphasis', $errors);
+                if (array_key_exists('faces', $type)) {
+                    // WHIT-1553: a vetted face for Latin or Arabic on its own.
+                    self::group($type['faces'], 'type.faces', ['latin' => ThemeFonts::LATIN_FACES, 'arabic' => ThemeFonts::ARABIC_FACES], $errors);
+                }
             }
         }
         if (array_key_exists('shape', $theme)) {
@@ -172,12 +183,12 @@ final class ThemeValidator
             $errors[] = 'colour must be an object.';
             return;
         }
-        self::onlyKeys($colour, ['seeds', 'scheme', 'neutral', 'contrast', 'overrides'], 'colour', $errors);
+        self::onlyKeys($colour, ['seeds', 'scheme', 'neutral', 'contrast', 'exactSeeds', 'darkPrimary', 'overrides'], 'colour', $errors);
         if (array_key_exists('seeds', $colour)) {
             if (!self::isObject($colour['seeds'])) {
                 $errors[] = 'colour.seeds must be an object.';
             } else {
-                self::onlyKeys($colour['seeds'], ['primary', 'secondary', 'tertiary'], 'colour.seeds', $errors);
+                self::onlyKeys($colour['seeds'], self::SEEDS, 'colour.seeds', $errors);
                 foreach ($colour['seeds'] as $name => $value) {
                     if (!is_string($value) || preg_match(self::HEX_RE, $value) !== 1) {
                         $errors[] = "colour.seeds.{$name} must be a #rrggbb colour.";
@@ -188,6 +199,11 @@ final class ThemeValidator
         self::oneOf($colour, 'scheme', self::SCHEMES, 'colour.scheme', $errors);
         self::oneOf($colour, 'neutral', self::NEUTRALS, 'colour.neutral', $errors);
         self::oneOf($colour, 'contrast', self::CONTRASTS, 'colour.contrast', $errors);
+        // WHIT-1553: keep the seeds exactly as given in light mode.
+        if (array_key_exists('exactSeeds', $colour) && !is_bool($colour['exactSeeds'])) {
+            $errors[] = 'colour.exactSeeds must be true or false.';
+        }
+        self::oneOf($colour, 'darkPrimary', self::DARK_PRIMARIES, 'colour.darkPrimary', $errors);
         if (array_key_exists('overrides', $colour)) {
             self::overrides($colour['overrides'], 'colour.overrides', $errors);
         }

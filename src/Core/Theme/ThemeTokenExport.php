@@ -44,8 +44,9 @@ final class ThemeTokenExport
             'shadows' => ['light' => self::shadows($compiled['light']), 'dark' => self::shadows($compiled['dark'])],
             'shape' => ThemeCompiler::resolvedShape($theme),
             'fonts' => [
-                'sans' => ThemeFonts::families($compiled['fonts']['body']),
-                'heading' => ThemeFonts::families($compiled['fonts']['heading'], true),
+                // WHIT-1553: with the theme's own faces in place of the pair's.
+                'sans' => ThemeFonts::families($compiled['fonts']['body'], false, $compiled['faces'] ?? []),
+                'heading' => ThemeFonts::families($compiled['fonts']['heading'], true, $compiled['faces'] ?? []),
                 'mono' => self::MONO,
             ],
             'motion' => array_merge(self::MOTION, array_intersect_key($compiled['vars'], self::MOTION)),

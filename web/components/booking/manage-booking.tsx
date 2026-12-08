@@ -474,7 +474,7 @@ function MovePanel({
   return (
     <div className="space-y-4" data-testid="manage-move-panel">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold text-foreground">{t('manage.move.title', 'Move your booking')}</h2>
+        <h2 className="text-xl font-semibold text-heading">{t('manage.move.title', 'Move your booking')}</h2>
         <p className="text-sm text-muted-foreground">
           {t('manage.move.now', 'Now: {when}. Pick a new day and time; everything else stays the same.', {
             when: whenAt(booking.starts_at),

@@ -11,6 +11,7 @@ import { useToast } from '@/lib/toast-context';
 import { Avatar } from '@whity/ui/avatar';
 import { Lockup } from '@whity/ui/lockup';
 import { Mark } from '@whity/ui/mark';
+import { cn } from '@whity/ui/utils';
 import { RailTooltip } from '@whity/ui/tooltip';
 import {
   DropdownMenu,
@@ -200,11 +201,17 @@ export function Sidebar() {
 
   const brand = collapsed ? (
     branding.logoSquareUrl ? (
-      <img
-        src={branding.logoSquareUrl}
-        alt={branding.siteName}
-        className="mx-auto h-8 w-8 object-contain"
-      />
+      <>
+        <img
+          src={branding.logoSquareUrl}
+          alt={branding.siteName}
+          className={cn('mx-auto h-8 w-8 object-contain', branding.logoSquareDarkUrl && 'dark:hidden')}
+        />
+        {/* WHIT-1553: the dark-mode logo, when the workspace has one. */}
+        {branding.logoSquareDarkUrl && (
+          <img src={branding.logoSquareDarkUrl} alt={branding.siteName} className="mx-auto hidden h-8 w-8 object-contain dark:block" />
+        )}
+      </>
     ) : (
       branding.siteName === DEFAULT_SITE_NAME ? (
         <div className="flex justify-center">
@@ -219,11 +226,16 @@ export function Sidebar() {
   ) : (
     <>
       {branding.logoWideUrl ? (
-        <img
-          src={branding.logoWideUrl}
-          alt={branding.siteName}
-          className="h-8 w-auto max-w-[180px] object-contain"
-        />
+        <>
+          <img
+            src={branding.logoWideUrl}
+            alt={branding.siteName}
+            className={cn('h-8 w-auto max-w-[180px] object-contain', branding.logoWideDarkUrl && 'dark:hidden')}
+          />
+          {branding.logoWideDarkUrl && (
+            <img src={branding.logoWideDarkUrl} alt={branding.siteName} className="hidden h-8 w-auto max-w-[180px] object-contain dark:block" />
+          )}
+        </>
       ) : branding.siteName === DEFAULT_SITE_NAME ? (
         // The Whity lockup, as on every 3.3 card; a renamed installation keeps
         // its own name in text.
