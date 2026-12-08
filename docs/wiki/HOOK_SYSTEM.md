@@ -474,6 +474,13 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `platform.rule.changed` | `PLATFORM_RULE_CHANGED` | observe | 1.198 | `tenant_id`, `platform_id`, `key`, `value`, `from`, `acting_profile_id` | A platform rule was set, from a moment on. |
 | `platform.rule.changed.async` | `PLATFORM_RULE_CHANGED_ASYNC` | queued | 1.198 |  |  |
 
+### Loyalty
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `referral.qualified` | `REFERRAL_QUALIFIED` | observe | 1.211 | `tenant_id`, `attribution_id`, `referrer_contact_id`, `friend_contact_id`, `source`, `status`, `awaiting_approval`, `subject_type`, `subject_id`, `amount_minor`, `currency` | A friend a customer invited bought for the first time; core gives the perks or waits for a person. |
+| `referral.qualified.async` | `REFERRAL_QUALIFIED_ASYNC` | queued | 1.211 |  |  |
+
 ### Time log
 
 | Event | Constant | Kind | Since | Payload | Notes |

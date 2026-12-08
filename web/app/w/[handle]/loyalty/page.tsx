@@ -10,6 +10,8 @@
  * Above them, the coupons the business gave them (WHIT-1552), such as a
  * referral's thank-you: the code to type when they pay, what it takes off and
  * until when; used and ended ones greyed, for a while.
+ *
+ * Below them, Invite a friend (WHIT-1551) when the business runs referrals.
  */
 
 import { useState } from 'react';
@@ -19,6 +21,7 @@ import { useCustomerArea } from '@/lib/customer-area';
 import { navigateExternal } from '@/lib/external-navigate';
 import { walletsHere, type PhoneWallet } from '@/lib/phone-wallet';
 import { LoadState, Outcome, PageTitle, serverText, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
+import { InviteFriend } from '@/components/customer-area/invite-friend';
 import { StampRow } from '@/components/loyalty/stamp-row';
 import { countText, nextReward, useCount, useEntryWords } from '@/components/loyalty/words';
 import { UserText } from '@/components/ui/user-text';
@@ -66,6 +69,7 @@ export default function CustomerLoyalty() {
           }}
         />
       ))}
+      <InviteFriend />
     </div>
   );
 }

@@ -33,6 +33,21 @@ final class RateLimits
         return RateLimitRule::keyed('document_verification.address', 60, self::HOUR);
     }
 
+    /**
+     * Typing a referral code at the counter, per person (WHIT-1551): enough for
+     * a busy day, too few to guess codes with.
+     */
+    public static function referralCodePerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('referral_code.person', 60, self::HOUR);
+    }
+
+    /** Opening a customer's referral link, per client address (WHIT-1551). */
+    public static function referralOpenPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('referral_open.address', 30, self::HOUR);
+    }
+
     /** Redeeming a device activation code, per client address (WHIT-1248). */
     public static function licensingRedeemPerAddress(): RateLimitRule
     {

@@ -830,6 +830,8 @@
         "inbox.item.quoteAccepted": "Quote accepted: mark {deal} as won?",
         "inbox.item.rateFirst": "Costs and hours moved: {rate} an hour",
         "inbox.item.rateMoved": "Costs and hours moved: {rate} an hour instead of {current}",
+        "inbox.item.referralWaiting": "{referrer} invited {friend}",
+        "inbox.item.referralWaitingHint": "Their friend bought. Give both their perks?",
         "inbox.item.stockNoCost": "No cost yet, so this stock is not in the books. Give it a cost in Money, under Settings.",
         "inbox.item.webhookFailing": "{host} took nothing for 3 days",
         "inbox.item.webhookGone": "{host} said it no longer takes anything",

@@ -188,6 +188,7 @@ final class CoreApiSchemas
             CatalogueApiSchemas::routes(),
             PlatformApiSchemas::routes(),
             LoyaltyApiSchemas::routes(),
+            ReferralsApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             PaymentsApiSchemas::routes(),
@@ -13737,6 +13738,7 @@ final class CoreApiSchemas
                 'email' => self::str(),
                 'display_name' => self::str(),
                 'bot_token' => self::str(),
+                'referral_code' => self::str() + ['description' => 'The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up.'],
             ], ['email', 'display_name']),
             'PublicSignupAcceptedResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['check_email']],
@@ -14193,7 +14195,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**

@@ -22,6 +22,7 @@ import { UserText } from '@/components/ui/user-text';
 import { api } from '@/lib/api/client';
 import { rememberCustomerAreaReturn } from '@/lib/customer-area-return';
 import { areaHref, type CustomerAreaData } from '@/lib/customer-area';
+import { forgetFriendCode, friendCode } from '@/lib/loyalty/friend-code';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent } from '@whity/ui/card';
@@ -49,8 +50,14 @@ export function AreaDoor({ area, onChanged }: { area: CustomerAreaData; onChange
     setBusy(true);
     setProblem(null);
     try {
-      const { data, error, response } = await api.POST('/api/v1/customer-area/{handle}/join', { params: { path: { handle } } });
+      // A friend's code goes along when they came by an invite link (WHIT-1551).
+      const code = friendCode(handle);
+      const { data, error, response } = await api.POST('/api/v1/customer-area/{handle}/join', {
+        params: { path: { handle } },
+        body: code === null ? {} : { referral_code: code },
+      });
       if (response.ok && data) {
+        if (code !== null) forgetFriendCode(handle);
         onChanged();
         return;
       }

@@ -187,6 +187,8 @@ final class CorePermissionDescriptions
         CorePermissions::LOYALTY_READ                 => 'See loyalty programmes, who collects and what they have',
         CorePermissions::LOYALTY_WRITE                => 'Add stamps and points, hand over rewards, and undo your own',
         CorePermissions::LOYALTY_MANAGE               => "Set up loyalty programmes and rewards, correct a balance, and undo anyone's entry",
+        CorePermissions::LOYALTY_REFERRALS_VIEW       => 'See who invited whom, the perks they earned and the referral report',
+        CorePermissions::LOYALTY_REFERRALS_MANAGE     => 'Set up referrals, and give or refuse a perk that waits for you',
         CorePermissions::TIME_LOG                     => 'Log your own working time and run a timer',
         CorePermissions::TIME_READ_ALL                => "See everyone's logged time, not only your own",
         CorePermissions::PROPOSALS_READ               => 'See proposals, the option catalog and the price book',

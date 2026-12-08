@@ -217,6 +217,11 @@ final class CoreTables
         'loy_rewards' => '412_create_loyalty.php',
         'loy_accounts' => '412_create_loyalty.php',
         'loy_entries' => '412_create_loyalty.php',
+        // Referrals (WHIT-1551). Every query binds tenant_id.
+        'referral_settings' => '420_create_referrals.php',
+        'referral_codes' => '420_create_referrals.php',
+        'referral_attributions' => '420_create_referrals.php',
+        'referral_events' => '420_create_referrals.php',
         // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
         'time_codes' => '381_create_time_log.php',
         'time_entries' => '381_create_time_log.php',

@@ -228,6 +228,7 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
                 'loyalty_days',
                 'loyalty_expiring',
                 'loyalty_programs',
+                'loyalty_referrals',
                 'loyalty_rewards',
                 'loyalty_staff',
                 // WHIT-1461: core's money reports, through WorkspaceReports.

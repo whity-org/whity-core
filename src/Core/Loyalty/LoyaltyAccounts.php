@@ -27,7 +27,7 @@ use Whity\Core\Inventory\InventoryDb;
  * @phpstan-import-type Program from LoyaltyPrograms
  * @phpstan-import-type Entry from LoyaltyBalance
  * @phpstan-type Written array{account: array<string, mixed>, entry: array<string, mixed>, repeated: bool}
- * @phpstan-type Write array{points: int, expires_at?: ?string, reward_id?: int, reward_names?: string, reverses_entry_id?: int}
+ * @phpstan-type Write array{points: int, expires_at?: ?string, reward_id?: int, reward_names?: string, reverses_entry_id?: int, subject_type?: string, subject_id?: int, funded_by_tenant_id?: ?int}
  */
 final class LoyaltyAccounts
 {
@@ -319,6 +319,76 @@ final class LoyaltyAccounts
         });
     }
 
+    /**
+     * Stamps or points earned on something else, such as a referral (WHIT-1551):
+     * an `earn` entry whose subject is what earned it, and who pays for it
+     * (`$fundedBy`, the workspace that runs the programme). `$ref` makes it
+     * count once however often it is asked. Only while the programme is live.
+     *
+     * @return Written
+     */
+    public function grant(int $tenantId, int $programId, int $contactId, int $points, string $subjectType, int $subjectId, string $note, string $ref, ?int $fundedBy): array
+    {
+        $program = $this->programs->get($tenantId, $programId);
+        if ($program['status'] !== 'live') {
+            throw LoyaltyRejectedException::conflict('not_live', 'This programme is not live, so nothing can be added.');
+        }
+        $points = LoyaltyPrograms::whole($points, 'points', 'Say how many to add', 1, LoyaltyPrograms::MOST_POINTS);
+
+        return $this->write($tenantId, $program, $contactId, 'earn', ['note' => $note, 'external_ref' => $ref], null, fn (LoyaltyBalance $has): array => [
+            'points' => $points,
+            'expires_at' => $this->endOfLastDay($tenantId, $program['expire_days']),
+            'subject_type' => $subjectType,
+            'subject_id' => $subjectId,
+            'funded_by_tenant_id' => $fundedBy,
+        ]);
+    }
+
+    /**
+     * The entries earned on one subject that nobody undid yet: what to take
+     * back when it is refunded.
+     *
+     * @return list<array{id: int, account_id: int, points: int}>
+     */
+    public function earnedOn(int $tenantId, string $subjectType, int $subjectId): array
+    {
+        return array_map(
+            static fn (array $r): array => ['id' => (int) $r['id'], 'account_id' => (int) $r['account_id'], 'points' => (int) $r['points']],
+            $this->db->all(
+                'SELECT e.id, e.account_id, e.points FROM loy_entries e
+                  WHERE e.tenant_id = :tenant_id AND e.subject_type = :type AND e.subject_id = :id AND e.kind = :earn
+                    AND NOT EXISTS (SELECT 1 FROM loy_entries r WHERE r.tenant_id = e.tenant_id AND r.reverses_entry_id = e.id)
+                  ORDER BY e.id',
+                [':tenant_id' => $tenantId, ':type' => $subjectType, ':id' => $subjectId, ':earn' => 'earn']
+            )
+        );
+    }
+
+    /**
+     * Take back an entry earned on a subject that was refunded: undo it, or,
+     * when some of it was used or expired, take away what is left of it. How
+     * many were taken back.
+     */
+    public function takeBack(int $tenantId, int $entryId, string $note): int
+    {
+        $entry = $this->db->one('SELECT account_id, points FROM loy_entries WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $entryId])
+            ?? throw LoyaltyRejectedException::notFound('Entry');
+        try {
+            return -(int) $this->reverse($tenantId, $entryId, ['note' => $note, 'external_ref' => 'take-back:' . $entryId], null, true)['entry']['points'];
+        } catch (LoyaltyRejectedException $e) {
+            if (!in_array($e->extra['code'] ?? null, ['used', 'expired'], true)) {
+                throw $e;
+            }
+        }
+        $left = min((int) $entry['points'], (int) $this->get($tenantId, (int) $entry['account_id'])['balance']);
+        if ($left < 1) {
+            return 0;
+        }
+        $this->adjust($tenantId, (int) $entry['account_id'], ['points' => -$left, 'note' => $note, 'external_ref' => 'take-back:' . $entryId], null);
+
+        return $left;
+    }
+
     // ── expiry ───────────────────────────────────────────────────────────
 
     /**
@@ -421,12 +491,13 @@ final class LoyaltyAccounts
         $expiresAt = $write['expires_at'] ?? null;
         $reverses = $write['reverses_entry_id'] ?? null;
         $id = $this->db->insert(
-            'INSERT INTO loy_entries (tenant_id, account_id, kind, points, reward_id, reward_names, reverses_entry_id, expires_at, note, external_ref, ou_id, created_by_profile_id, created_at)
-             VALUES (:tenant_id, :account_id, :kind, :points, :reward_id, :reward_names, :reverses, :expires_at, :note, :ref, :ou_id, :actor, :now)',
+            'INSERT INTO loy_entries (tenant_id, account_id, kind, points, reward_id, reward_names, reverses_entry_id, expires_at, note, subject_type, subject_id, funded_by_tenant_id, external_ref, ou_id, created_by_profile_id, created_at)
+             VALUES (:tenant_id, :account_id, :kind, :points, :reward_id, :reward_names, :reverses, :expires_at, :note, :subject_type, :subject_id, :funded_by, :ref, :ou_id, :actor, :now)',
             [
                 ':tenant_id' => $tenantId, ':account_id' => $accountId, ':kind' => $kind, ':points' => $write['points'],
                 ':reward_id' => $write['reward_id'] ?? null, ':reward_names' => $write['reward_names'] ?? null, ':reverses' => $reverses,
-                ':expires_at' => $expiresAt, ':note' => $note, ':ref' => $ref, ':ou_id' => $this->branchOf($tenantId, $actor), ':actor' => $actor, ':now' => self::utc($this->now()),
+                ':expires_at' => $expiresAt, ':note' => $note, ':ref' => $ref,
+                ':subject_type' => $write['subject_type'] ?? null, ':subject_id' => $write['subject_id'] ?? null, ':funded_by' => $write['funded_by_tenant_id'] ?? null, ':ou_id' => $this->branchOf($tenantId, $actor), ':actor' => $actor, ':now' => self::utc($this->now()),
             ]
         );
         $entries[] = ['id' => $id, 'kind' => $kind, 'points' => $write['points'], 'expires_at' => $expiresAt, 'reverses_entry_id' => $reverses];
