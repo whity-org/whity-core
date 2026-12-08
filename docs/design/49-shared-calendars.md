@@ -1,6 +1,6 @@
 # 49 · Shared calendars: workspace and unit calendars, closures, periods, working days
 
-**Status: the owner accepted the ask on 7 December 2026 (WHIT-1565): "Accept all".** Core and free, built after the 0.2.33 cut-off, in this order: asks 1–4, then 5–7, then the rest. Public holiday data ships as data files in core, for any country. The register rows are SH.1–SH.14. Asks 1–4 are built by WHIT-1565 (§3–§7); §8 onwards is the plan for the later asks and is not built yet.
+**Status: the owner accepted the ask on 7 December 2026 (WHIT-1565): "Accept all".** Core and free, built after the 0.2.33 cut-off, in this order: asks 1–4, then 5–7, then the rest. Public holiday data ships as data files in core, for any country. The register rows are SH.1–SH.14. Asks 1–4 are built by WHIT-1565: the model and rules (§3–§7), the API (§8, except the SDK) and the screens (§9). §10 is the plan for the later asks and is not built yet.
 
 ## 1. Why
 
@@ -135,7 +135,7 @@ Each route is an MCP tool with an Arabic name. The SDK gets read-only closed day
 | Calendar grid | Shared all-day events in the All day row and in Month as bars with the category's colour at 20% and the 4px bar at the start (CV.5); timed ones in the grid, not busy, outlined rather than filled so they never look like a booking. Closures show the closed day shaded with the closure's title. |
 | Event details | Title, dates, category, which calendar, notes; Edit and Delete for those who may post. |
 | Creating | The quick panel's types become Booking, Event, Time off and **Shared event** (for those who may post): calendar, category, all day or times, title in both languages. |
-| Calendar settings (gear) | A **Shared calendars** page: categories (name, colour, closes) and the list of upcoming closures. |
+| Shared calendars page (calendar tabs and the gear, `/calendar/shared`) | Categories (name, colour, closes), changed by those who may manage every shared calendar, and the list of upcoming closures for everyone. |
 | Hours | Closure days listed as "From the calendar" with a link to the event. |
 
 On a phone: the drawer lists the shared calendars (CV.11); events open a sheet.
