@@ -330,14 +330,24 @@ jobs:
             -e POSTGRES_DB=whity_core \
             pgvector/pgvector:pg15
 
+      # Check over TCP: on first start the image runs a temporary
+      # socket-only server for initdb and then restarts, so a socket check
+      # can pass and then fail during that restart (WHIT-1575). Require
+      # three passes in a row before going on.
       - name: Wait for Postgres to be ready
         run: |
-          for i in $(seq 1 30); do
-            docker exec postgres pg_isready -U whity -d whity_core && break
-            echo "Waiting for Postgres ($i/30)..."
-            sleep 2
+          ok=0
+          for i in $(seq 1 60); do
+            if docker exec postgres pg_isready -h 127.0.0.1 -U whity -d whity_core >/dev/null 2>&1; then
+              ok=$((ok + 1))
+              [ "$ok" -ge 3 ] && break
+            else
+              ok=0
+              echo "Waiting for Postgres ($i/60)..."
+            fi
+            sleep 1
           done
-          docker exec postgres pg_isready -U whity -d whity_core
+          docker exec postgres pg_isready -h 127.0.0.1 -U whity -d whity_core
 
       - name: Pull release images
         run: |
