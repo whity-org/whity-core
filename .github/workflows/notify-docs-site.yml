@@ -16,6 +16,8 @@ on:
       - main
     paths:
       - 'docs/**'
+      # The rendered API reference at https://docs.whity.dev/api/ is built from it.
+      - 'public/openapi.json'
       - '.github/workflows/notify-docs-site.yml'
   workflow_dispatch:
 

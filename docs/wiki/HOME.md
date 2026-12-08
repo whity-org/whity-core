@@ -17,9 +17,11 @@ Welcome to the Whity Core documentation.
 - **[Architecture](Architecture.md)** — Full system guide: request lifecycle, plugins, RBAC, multi-tenancy, schema, deployment (start here).
 - **[Running headless](Headless.md)** — Your own frontend on the API and MCP: deploying without the bundled admin, `CORS_ALLOWED_ORIGINS` + `FRONTEND_URL`, cookie vs token-mode auth, OpenAPI discovery.
 - **[Marketplaces](Marketplaces.md)** — One workspace runs a platform others sell on: joining, deciding about vendors, rules, plans, commission, permissions and events.
+- **[REST API reference](REST-API-Reference.md)** — The map of the API: signing in, refusals, limits, every area, and the [rendered reference](https://docs.whity.dev/api/) of every operation.
 - **[API keys](API-Keys.md)** — Call the API from another program: making a key, what it can reach, safe repeats with `Idempotency-Key`, limits and refusals.
 - **[Loyalty](Loyalty.md)** — Stamps, points, tiers and rewards: setting up, the counter, what customers see, the ledger.
 - **[Webhooks](Webhooks.md)** — Tell another program when something happens here: the events, checking the signature, retries, the worker.
+- **[Data feed](Data-Feed.md)** — Let Power BI, Excel or Tableau read the workspace's figures over OData: feed keys, datasets, filters, paging and limits.
 - **[Taking customers' payments](Payments.md)** — Gateways and cash, booking deposits, refunds, the API and events, writing a gateway plugin.
 - **[Permission System](PERMISSION_SYSTEM.md)** — RBAC permissions, registry, role hierarchy, enforcement.
 - **[Tenant Isolation](TENANT_ISOLATION.md)** — Multi-tenancy, `TenantContext`, query scoping.
