@@ -1,5 +1,13 @@
 # @whity/features
 
+## 0.4.2
+
+### Patch Changes
+
+- 0152f59: Mark the root entry `@whity/features` and `@whity/features/expressions` as internal and deprecated for outside use: nothing imports them. Import a subpath such as `@whity/features/nav` instead. Both stay exported until the next major, which removes them.
+- Updated dependencies [0152f59]
+  - @whity/ui@1.0.2
+
 ## 0.4.1
 
 ### Patch Changes
