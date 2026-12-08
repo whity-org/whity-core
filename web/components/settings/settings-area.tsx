@@ -45,7 +45,7 @@ import { ScopeChip, useCurrentWorkspace } from '@/components/settings/scope';
 
 type SettingsTab = components['schemas']['SettingsTab'];
 
-type GroupId = 'mine' | 'here' | 'workspace' | 'security' | 'email' | 'data' | 'advanced';
+type GroupId = 'mine' | 'here' | 'workspace' | 'security' | 'email' | 'data' | 'platform' | 'advanced';
 
 /** Your own settings (WHIT-1081): above the workspace's, for everyone. */
 const PERSONAL_GROUPS: readonly GroupId[] = ['mine', 'here'];
@@ -89,7 +89,7 @@ const GROUP_OF: Readonly<Record<string, GroupId>> = {
   'error-tracking': 'advanced',
 };
 
-const GROUP_ORDER: GroupId[] = ['mine', 'here', 'workspace', 'security', 'email', 'data', 'advanced'];
+const GROUP_ORDER: GroupId[] = ['mine', 'here', 'workspace', 'security', 'email', 'data', 'platform', 'advanced'];
 
 /**
  * Workspace pages that used to be the sidebar's Workspace group (WHIT-1082),
@@ -130,8 +130,10 @@ export const SETTINGS_AREA_NAV_IDS = ['tags', 'tag-groups', 'translations'] as c
 
 /**
  * Settings pages that live in the sidebar's Platform group for the system tenant
- * (W.2). They keep their addresses, so they leave this sub-nav and don't light up the
- * Settings entry.
+ * (W.2). They keep their addresses and don't light up the sidebar's Settings entry.
+ * Since 8 Dec 2026 (owner) the sub-nav lists them too, in its own Platform group, so
+ * the Email page an operator is on is never missing from the sub-nav beside it. The
+ * server sends these tabs to the system tenant only.
  */
 export const PLATFORM_SETTINGS_TABS: Readonly<Record<string, string>> = {
   email: '/admin/settings/email',
@@ -306,6 +308,7 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
       security: t('settingsArea.group.security', 'Security'),
       email: t('settingsArea.group.email', 'Messages and notifications'),
       data: t('settingsArea.group.data', 'Data'),
+      platform: t('settingsArea.group.platform', 'Platform'),
       advanced: t('settingsArea.group.advanced', 'Advanced'),
     };
     const workspacePageLabels: Record<string, string> = {
@@ -338,7 +341,11 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
       group: page.group,
     }));
     for (const tab of tabs ?? []) {
-      if (tab.id in PLATFORM_SETTINGS_TABS) continue;
+      if (tab.id in PLATFORM_SETTINGS_TABS) {
+        // Install-wide: only the system tenant lists them (the server sends them to no one else).
+        if (isSystemTenant) links.push({ id: tab.id, href: tab.href, label: tab.label, group: 'platform' });
+        continue;
+      }
       // Connections leads to Connect a tool (WHIT-1497), so one row is enough.
       if (tab.id === 'data-feed' && tabs?.some((other) => other.id === 'connections')) continue;
       links.push({ id: tab.id, href: tab.href, label: tab.label, group: GROUP_OF[tab.id] ?? 'advanced' });
