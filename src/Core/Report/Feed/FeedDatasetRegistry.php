@@ -47,7 +47,7 @@ final class FeedDatasetRegistry implements HostWiredService
     }
 
     /**
-     * Lists a plugin's row-level datasets (SDK 1.203, WHIT-1554). A plugin
+     * Lists a plugin's row-level datasets (SDK 1.202, WHIT-1554). A plugin
      * adds and never replaces: one with a mistake, or a name already taken, is
      * left out and the rest still register.
      *

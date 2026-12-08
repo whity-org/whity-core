@@ -11,7 +11,7 @@ use Whity\Sdk\Feed\Field;
 use Whity\Sdk\Testing\FeedDatasetContractTestCase;
 
 /**
- * The SDK's feed dataset kit (SDK 1.203, WHIT-1554) run against a dataset in
+ * The SDK's feed dataset kit (SDK 1.202, WHIT-1554) run against a dataset in
  * memory, as a plugin author runs it against theirs, and the value classes'
  * own rules.
  */

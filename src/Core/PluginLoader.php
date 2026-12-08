@@ -561,7 +561,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->messageChannels = $messageChannels;
     }
 
-    /** Accept plugins' row-level data feed datasets (SDK 1.203, WHIT-1554). */
+    /** Accept plugins' row-level data feed datasets (SDK 1.202, WHIT-1554). */
     public function setFeedDatasets(\Whity\Core\Report\Feed\FeedDatasetRegistry $feedDatasets): void
     {
         $this->feedDatasets = $feedDatasets;
@@ -5600,7 +5600,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
         }
 
-        // 2a-quater-quater. Accept a plugin's DATA FEED DATASETS (SDK 1.203,
+        // 2a-quater-quater. Accept a plugin's DATA FEED DATASETS (SDK 1.202,
         //     WHIT-1554): each an OData entity set under the plugin's namespace,
         //     read only in a workspace where the plugin is on. A bad one is left
         //     out with a logged reason; the plugin keeps loading.

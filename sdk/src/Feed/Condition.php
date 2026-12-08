@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Feed;
 
 /**
- * One comparison a feed request asks for (SDK 1.203, WHIT-1554): a field, an
+ * One comparison a feed request asks for (SDK 1.202, WHIT-1554): a field, an
  * operator and a value, already checked by core against the field's type.
  *
  * The field is `id`, `updated_at`, `deleted` or one of yours marked

@@ -9,7 +9,7 @@ use Whity\Sdk\Feed\Dataset;
 use Whity\Sdk\Feed\Field;
 
 /**
- * A plugin's row-level dataset in the feed (SDK 1.203, WHIT-1554, design
+ * A plugin's row-level dataset in the feed (SDK 1.202, WHIT-1554, design
  * section 43 §4.4, DF.4): `Contribute\FeedDatasets` → one entity set named
  * `<plugin namespace>_<Name>`, such as `loyalty_plus_Rewards`.
  *

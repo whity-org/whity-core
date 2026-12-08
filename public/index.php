@@ -9002,7 +9002,7 @@ $inboxSourceRegistry->setWorkspaceGate($pluginLoader);
 $messageChannelRegistry->setWorkspaceGate($pluginLoader);
 // A plugin's loyalty card issuers (SDK 1.201, WHIT-1525).
 $pluginLoader->setWalletIssuers($walletIssuers);
-// WHIT-1554: plugins' row-level datasets in the data feed (SDK 1.203).
+// WHIT-1554: plugins' row-level datasets in the data feed (SDK 1.202).
 $pluginLoader->setFeedDatasets($feedDatasets);
 $walletIssuers->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the

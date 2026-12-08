@@ -11,7 +11,7 @@ use Whity\Sdk\Feed\Field;
 use Whity\Sdk\Feed\Request;
 
 /**
- * What every feed {@see Dataset} promises (SDK 1.203, WHIT-1554). Extend it
+ * What every feed {@see Dataset} promises (SDK 1.202, WHIT-1554). Extend it
  * in your plugin's tests with your dataset over a test database or memory.
  *
  * {@see seed()} puts rows in {@see workspace()} and none in

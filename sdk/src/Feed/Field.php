@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Feed;
 
 /**
- * One column of a plugin's feed dataset (SDK 1.203, WHIT-1554, design section
+ * One column of a plugin's feed dataset (SDK 1.202, WHIT-1554, design section
  * 43 §4.4, §5.5).
  *
  * The NAME is a stable English identifier in snake_case (`reward_name`), the

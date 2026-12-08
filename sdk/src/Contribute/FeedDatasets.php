@@ -7,7 +7,7 @@ namespace Whity\Sdk\Contribute;
 use Whity\Sdk\Feed\Dataset;
 
 /**
- * Row-level datasets a plugin adds to the workspace's data feed (SDK 1.203,
+ * Row-level datasets a plugin adds to the workspace's data feed (SDK 1.202,
  * WHIT-1554, design section 43 §4.4, register DF.4).
  *
  * ```php

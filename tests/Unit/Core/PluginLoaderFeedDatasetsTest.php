@@ -12,7 +12,7 @@ use Whity\Core\Report\Feed\FeedDatasetRegistry;
 use Whity\Core\Router;
 
 /**
- * Data feed datasets through the real PluginLoader (SDK 1.203, WHIT-1554): a
+ * Data feed datasets through the real PluginLoader (SDK 1.202, WHIT-1554): a
  * good one is registered under the plugin's namespace, and a plugin whose
  * getter throws, or whose dataset is gated on someone else's permission, keeps
  * loading without it.

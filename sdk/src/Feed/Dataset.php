@@ -6,7 +6,7 @@ namespace Whity\Sdk\Feed;
 
 /**
  * One row-level dataset a plugin adds to the workspace's data feed, the OData
- * v4 feed Power BI, Excel and other BI tools read (SDK 1.203, WHIT-1554,
+ * v4 feed Power BI, Excel and other BI tools read (SDK 1.202, WHIT-1554,
  * design section 43 §4.4, register DF.4).
  *
  * Core does the OData: the address, feed keys, `$metadata`, `$select`,

@@ -9,7 +9,7 @@ use Whity\Sdk\Feed\Field;
 use Whity\Sdk\Feed\Request;
 
 /**
- * A plugin's feed dataset in memory (SDK 1.203, WHIT-1554): loyalty rewards
+ * A plugin's feed dataset in memory (SDK 1.202, WHIT-1554): loyalty rewards
  * handed over, by workspace. For the conformance test and the feed's tests.
  */
 final class FakeRewardsDataset implements Dataset

@@ -6,7 +6,7 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
-## 1.203
+## 1.202
 
 ROW-LEVEL DATASETS IN THE DATA FEED (design section 43 §4.4, DF.4): `Contribute\FeedDatasets` offers core a plugin's `Feed\Dataset`s, each an OData entity set that Power BI, Excel and other BI tools read through the workspace's feed, named under the plugin's namespace (`loyalty_plus_Rewards`). A dataset declares its name, labels, permission and typed `Feed\Field`s; core adds `id`, `updated_at` and `deleted`, parses `$filter` into `Feed\Condition`s, and asks for one keyset page at a time with a `Feed\Request`. `Testing\FeedDatasetContractTestCase` checks yours. A plugin's `WorkspaceReports` reports are in the feed already, flattened (WHIT-1554).
 

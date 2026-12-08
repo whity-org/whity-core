@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Feed;
 
 /**
- * What core asks a plugin's feed dataset for (SDK 1.203, WHIT-1554, design
+ * What core asks a plugin's feed dataset for (SDK 1.202, WHIT-1554, design
  * section 43 §5.2–5.3): one page of rows, for one person in one workspace.
  *
  * - `workspaceId`: the workspace of the feed key. Read that workspace's rows
