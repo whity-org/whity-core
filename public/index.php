@@ -6706,8 +6706,14 @@ $loyaltyZone = static fn (int $tenantId): string => (string) ($settingsService->
 // WHIT-1525: the plugins that put a customer's card in their phone's wallet.
 $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
 \Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);
-$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())));
+$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())), null, $hookManager);
 [$loyaltyPrograms, $loyaltyAccounts] = [$loyalty->programs, $loyalty->accounts];
+// WHIT-1576 (SDK 1.212): plugins read and add to what customers collect; WHIT-1577: every entry is told as loyalty.* events.
+\Whity\register_service(\Whity\Sdk\Loyalty\Accounts::class, new \Whity\Core\Loyalty\HostLoyaltyAccounts( // @phpstan-ignore-line
+    $loyaltyAccounts,
+    $loyaltyPrograms,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+));
 $walletCardsHandler = new \Whity\Api\WalletCardsApiHandler($walletIssuers, new DatabaseSharedStore($db->getPdo()));
 $router->register('GET',    '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
 $router->register('POST',   '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);

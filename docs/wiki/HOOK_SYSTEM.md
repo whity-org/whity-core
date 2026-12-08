@@ -456,6 +456,21 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `catalogue.listing.published` | `CATALOGUE_LISTING_PUBLISHED` | observe | 1.196 | `tenant_id`, `id`, `item_id`, `platform_id`, `acting_profile_id`, `agent_id` | Something went on sale that wasn't on the menu; coming back from sold out isn't this. |
 | `catalogue.listing.published.async` | `CATALOGUE_LISTING_PUBLISHED_ASYNC` | queued | 1.196 |  |  |
 
+### Loyalty
+
+| Event | Constant | Kind | Since | Payload | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `loyalty.earned` | `LOYALTY_EARNED` | observe | 1.212 | `tenant_id`, `account_id`, `program_id`, `contact_id`, `entry_id`, `points`, `balance`, `lifetime`, `external_ref`, `acting_profile_id` | Stamps or points were added, by anyone or any plugin; never told for a repeated `external_ref`. `balance` and `lifetime` are after it; `acting_profile_id` is null for a plugin or job. |
+| `loyalty.earned.async` | `LOYALTY_EARNED_ASYNC` | queued | 1.212 |  |  |
+| `loyalty.redeemed` | `LOYALTY_REDEEMED` | observe | 1.212 | `tenant_id`, `account_id`, `program_id`, `contact_id`, `entry_id`, `points`, `balance`, `lifetime`, `external_ref`, `acting_profile_id`, `reward_id` | A reward was handed over; `points` is what it cost, below 0. |
+| `loyalty.redeemed.async` | `LOYALTY_REDEEMED_ASYNC` | queued | 1.212 |  |  |
+| `loyalty.reversed` | `LOYALTY_REVERSED` | observe | 1.212 | `tenant_id`, `account_id`, `program_id`, `contact_id`, `entry_id`, `points`, `balance`, `lifetime`, `external_ref`, `acting_profile_id`, `reverses_entry_id`, `reversed_kind`, `reversed_external_ref` | An entry was undone by a new one. |
+| `loyalty.reversed.async` | `LOYALTY_REVERSED_ASYNC` | queued | 1.212 |  |  |
+| `loyalty.tier.changed` | `LOYALTY_TIER_CHANGED` | observe | 1.212 | `tenant_id`, `account_id`, `program_id`, `contact_id`, `entry_id`, `lifetime`, `tier`, `previous_tier`, `acting_profile_id` | What a customer collected over time moved them to another tier, up or down; `tier` and `previous_tier` are `{from, names}` or null. |
+| `loyalty.tier.changed.async` | `LOYALTY_TIER_CHANGED_ASYNC` | queued | 1.212 |  |  |
+| `referral.qualified` | `REFERRAL_QUALIFIED` | observe | 1.211 | `tenant_id`, `attribution_id`, `referrer_contact_id`, `friend_contact_id`, `source`, `status`, `awaiting_approval`, `subject_type`, `subject_id`, `amount_minor`, `currency` | A friend a customer invited bought for the first time; core gives the perks or waits for a person. |
+| `referral.qualified.async` | `REFERRAL_QUALIFIED_ASYNC` | queued | 1.211 |  |  |
+
 ### Platforms
 
 | Event | Constant | Kind | Since | Payload | Notes |
@@ -473,13 +488,6 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `platform.vendor.left.async` | `PLATFORM_VENDOR_LEFT_ASYNC` | queued | 1.198 |  |  |
 | `platform.rule.changed` | `PLATFORM_RULE_CHANGED` | observe | 1.198 | `tenant_id`, `platform_id`, `key`, `value`, `from`, `acting_profile_id` | A platform rule was set, from a moment on. |
 | `platform.rule.changed.async` | `PLATFORM_RULE_CHANGED_ASYNC` | queued | 1.198 |  |  |
-
-### Loyalty
-
-| Event | Constant | Kind | Since | Payload | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `referral.qualified` | `REFERRAL_QUALIFIED` | observe | 1.211 | `tenant_id`, `attribution_id`, `referrer_contact_id`, `friend_contact_id`, `source`, `status`, `awaiting_approval`, `subject_type`, `subject_id`, `amount_minor`, `currency` | A friend a customer invited bought for the first time; core gives the perks or waits for a person. |
-| `referral.qualified.async` | `REFERRAL_QUALIFIED_ASYNC` | queued | 1.211 |  |  |
 
 ### Time log
 
