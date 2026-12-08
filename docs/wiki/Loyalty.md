@@ -159,6 +159,23 @@ A customer can keep their card in Apple Wallet or Google Wallet, where it shows 
 
 For the plugin's side see `Whity\Sdk\Loyalty\WalletPassIssuer` in the [SDK reference](Plugin-SDK-Reference.md). Core sends no shop locations yet, so a phone doesn't show the card by itself near a shop.
 
+## Plugins
+
+A plugin that scans a customer's code, or a till connection that gives stamps for a sale, uses the host service `Whity\Sdk\Loyalty\Accounts` (SDK 1.212). It writes the same ledger as the counter, with the same checks:
+
+```php
+$loyalty = \Whity\app(\Whity\Sdk\Loyalty\Accounts::class);
+$account = $loyalty?->find($scanned);            // the code as the customer shows it
+$loyalty?->earnForSpend($account->id, 5099, 'till-2-000187');
+$loyalty?->reverse('till-2-000187');             // the sale was refunded
+```
+
+- **Every write carries the plugin's own reference** and counts once: sending it again answers the same entry, and undoing again answers the same reversal.
+- **A person given as acting** must hold `loyalty:write`, and undoes their own for a day, anyone's with `loyalty:manage`. Without one the plugin acts as itself.
+- **Events.** After every entry, whoever wrote it, plugins hear `loyalty.earned`, `loyalty.redeemed`, `loyalty.reversed` and `loyalty.tier.changed`, each with its `.async` twin, with the balance and lifetime after it. A repeated reference tells nothing. The [hook system](HOOK_SYSTEM.md) lists what each one carries.
+
+Design section 45 §11.1 has the whole contract. In tests, `Whity\Sdk\Testing\FakeLoyaltyAccounts`.
+
 ## What is not here yet
 
 Rewards as a promotion on an order, programmes across a platform's vendors, and birthday and other offers. For referrals, a friend who joins with a sign-in button on the `/join` page isn't linked yet: the code goes along with the area's Join and with the email form, and staff can still type it at the counter.

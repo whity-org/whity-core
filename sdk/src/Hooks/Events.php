@@ -711,6 +711,31 @@ final class Events
      */
     public const CATALOGUE_LISTING_PUBLISHED = 'catalogue.listing.published';
     public const CATALOGUE_LISTING_PUBLISHED_ASYNC = 'catalogue.listing.published.async';
+    // ---- loyalty (SDK 1.212, WHIT-1577, design section 45 §11.1) ----
+    /**
+     * Stamps or points were added, at the counter, through the API, by an agent
+     * or by a plugin through {@see \Whity\Sdk\Loyalty\Accounts}. Told after
+     * the entry is saved, never for a repeated `external_ref`; the return value
+     * is ignored. Payload: `tenant_id`, `account_id`, `program_id`,
+     * `contact_id`, `entry_id`, `points`, `balance` and `lifetime` (after it),
+     * `external_ref`, `acting_profile_id` (null for a plugin or job).
+     */
+    public const LOYALTY_EARNED = 'loyalty.earned';
+    public const LOYALTY_EARNED_ASYNC = 'loyalty.earned.async';
+    /** A reward was handed over. Payload as `loyalty.earned`, with `reward_id`; `points` is what it cost, below 0. */
+    public const LOYALTY_REDEEMED = 'loyalty.redeemed';
+    public const LOYALTY_REDEEMED_ASYNC = 'loyalty.redeemed.async';
+    /** An entry was undone by a new one. Payload as `loyalty.earned`, with `reverses_entry_id`, `reversed_kind` and `reversed_external_ref`. */
+    public const LOYALTY_REVERSED = 'loyalty.reversed';
+    public const LOYALTY_REVERSED_ASYNC = 'loyalty.reversed.async';
+    /**
+     * What a customer collected over time moved them to another tier, up or
+     * down. Payload: `tenant_id`, `account_id`, `program_id`, `contact_id`,
+     * `entry_id`, `lifetime`, `tier` and `previous_tier` (each `{from, names}`,
+     * or null below the first), `acting_profile_id`.
+     */
+    public const LOYALTY_TIER_CHANGED = 'loyalty.tier.changed';
+    public const LOYALTY_TIER_CHANGED_ASYNC = 'loyalty.tier.changed.async';
     // ---- platforms (SDK 1.198, WHIT-1519, design section 45 §4.4) ----
     /**
      * FILTER hook, before a vendor is approved (SDK 1.198). Every `platform.*`

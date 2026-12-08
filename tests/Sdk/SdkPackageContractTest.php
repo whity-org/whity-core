@@ -247,9 +247,9 @@ final class SdkPackageContractTest extends TestCase
     public function testSdkVersionIsPinnedAndItsChangelogEntryIsOnTop(): void
     {
         $this->assertSame(
-            '1.211.0',
+            '1.212.0',
             \Whity\Sdk\Sdk::VERSION,
-            'SDK 1.211: plugins read customer referrals and hear when a friend qualifies (Loyalty\\Referrals, referral.qualified; WHIT-1551). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
+            'SDK 1.212: plugins read and add to what customers collect (Loyalty\\Accounts; WHIT-1576) and hear the loyalty.* events (WHIT-1577). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
         );
 
         $changelog = (string) file_get_contents(self::SDK_DIR . '/CHANGELOG.md');
