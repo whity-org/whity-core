@@ -487,9 +487,9 @@ function EmailSettingsForm({
         return;
       }
       addToast(
-        t(
-          'settings.email.test.sent',
-          'Test email sent — check the inbox (Mailpit at http://localhost:8025 in dev).'
+        t('settings.email.test.sentTo', 'Test email sent to {address}. It should arrive in a minute or two.').replace(
+          '{address}',
+          testTo.trim()
         ),
         'success'
       );
@@ -559,7 +559,7 @@ function EmailSettingsForm({
             <CardDescription className="text-sm">
               {t(
                 'settings.email.smtp.description',
-                'The server that relays your mail. In dev, point this at Mailpit.'
+                'The server that sends your mail, for example smtp.gmail.com.'
               )}
             </CardDescription>
           </CardHeader>
