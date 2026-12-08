@@ -189,6 +189,7 @@ final class CoreApiSchemas
             PlatformApiSchemas::routes(),
             LoyaltyApiSchemas::routes(),
             ReferralsApiSchemas::routes(),
+            SharedCalendarApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             PaymentsApiSchemas::routes(),
@@ -12020,6 +12021,7 @@ final class CoreApiSchemas
                 'hidden_people' => ['type' => 'array', 'items' => self::int(), 'description' => 'Staff profile ids unticked in the panel.'],
                 'hidden_rooms' => ['type' => 'array', 'items' => self::int(), 'description' => 'Room ids unticked in the panel.'],
                 'hidden_services' => ['type' => 'array', 'items' => self::int(), 'description' => 'Service ids unticked in the panel.'],
+                'hidden_calendars' => ['type' => 'array', 'items' => self::int(), 'description' => 'Shared calendars unticked in the panel: unit ids, and 0 for the workspace calendar.'],
                 'also_show' => ['type' => 'array', 'items' => self::str() + ['enum' => ['team_events', 'time_off', 'cancelled', 'meetings', 'tasks_due']], 'description' => 'What else the calendar shows besides bookings.'],
                 'sidebar_open' => self::bool() + ['description' => 'The person opened the app\'s sidebar on the calendar, so it stays open there.'],
             ], []),
@@ -14195,7 +14197,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**

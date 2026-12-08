@@ -58,6 +58,13 @@ export interface CalendarPanelProps {
   onNewBooking: () => void;
   /** Something the screen adds under the panel (the Requests waiting for an OK). */
   footer?: ReactNode;
+  /** WHIT-1565: the shared calendars this person sees; null hides the group. */
+  shared?: {
+    entries: PanelEntry[];
+    onToggle: (id: number, shown: boolean) => void;
+    /** Offer Add a shared event: the person may post to one of them. */
+    onNew: (() => void) | null;
+  } | null;
 }
 
 /** "Amman (GMT+3)" from the zone's name and its offset now. */
@@ -280,6 +287,19 @@ export function CalendarPanel(props: CalendarPanelProps) {
           {props.rooms.map((entry) => (
             <Check key={entry.id} testId="calendar-room-check" entry={entry} onChange={(shown) => props.onToggle('rooms', entry.id, shown)} />
           ))}
+        </Group>
+      )}
+      {props.shared && props.shared.entries.length > 0 && (
+        <Group title={t('panel.shared', 'Shared calendars')}>
+          {props.shared.entries.map((entry) => (
+            <Check key={entry.id} testId="calendar-shared-check" entry={entry} onChange={(shown) => props.shared?.onToggle(entry.id, shown)} />
+          ))}
+          {props.shared.onNew && (
+            <Button variant="ghost" size="sm" className="mt-1 -ms-2" onClick={props.shared.onNew} data-testid="calendar-new-shared">
+              <Icon name="plus" />
+              {t('panel.newShared', 'Add a shared event')}
+            </Button>
+          )}
         </Group>
       )}
       <Group title={t('panel.alsoShow', 'Also show')}>

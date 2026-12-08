@@ -55,6 +55,8 @@ import {
   type CalendarView,
 } from '@/lib/calendar/layout';
 import { BookingDetails } from './booking-details';
+import { SharedEventDetails, SharedEventDialog, useSharedCalendars } from './shared-event';
+import { WORKSPACE_CALENDAR, sharedApi, sharedRange, toSharedItems, type SharedEvent } from '@/lib/calendar/shared';
 import { BookingLinkCard, BookingLinkShare } from './booking-link';
 import { BookingDialog } from './booking-dialog';
 import { BookingSheet } from './booking-sheet';
@@ -120,6 +122,10 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
   const [fullForm, setFullForm] = useState<{ date: CalendarDate; profileId: number | null } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const refetch = () => setReloadKey((k) => k + 1);
+  // WHIT-1565: shared calendars, listed in the drawer (CV.11); events open a sheet.
+  const shared = useSharedCalendars();
+  const hiddenCalendars = useMemo(() => new Set(choices.hidden_calendars ?? []), [choices.hidden_calendars]);
+  const [sharedEditing, setSharedEditing] = useState<SharedEvent | null>(null);
 
   const range = viewRange(view, anchor, settings.week_start);
   const query = rangeQuery(range, timeZone);
@@ -129,6 +135,11 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
     [query.from, query.to, kinds.join(','), alsoShow.includes('cancelled'), reloadKey]
   );
   const hiddenServices = useMemo(() => new Set(choices.hidden_services ?? []), [choices.hidden_services]);
+  const sharedEvents = useFetch(async () => {
+    if (shared.calendars === null) return [] as SharedEvent[];
+    const span = sharedRange(range);
+    return sharedApi.events(span.from, span.to).catch(() => [] as SharedEvent[]);
+  }, [query.from, query.to, shared.calendars !== null, reloadKey]);
 
   const openings = useFetch(async () => (await Promise.all(staff.map((s) => calendarApi.hours(s.profile_id).catch(() => [])))).flat(), [
     staff.map((s) => s.profile_id).join(','),
@@ -139,7 +150,19 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
   const roomById = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms]);
 
-  const items: CalItem[] = useMemo(
+  const sharedItems: CalItem[] = useMemo(
+    () =>
+      toSharedItems(sharedEvents.data ?? [], {
+        timeZone,
+        hidden: hiddenCalendars,
+        search,
+        label: words.label,
+        words: { workspace: t('shared.workspace', 'Workspace calendar'), closed: t('shared.closed', 'Closed') },
+      }),
+    [sharedEvents.data, timeZone, hiddenCalendars, search, words, t]
+  );
+
+  const bookingItems: CalItem[] = useMemo(
     () =>
       data === null
         ? []
@@ -167,6 +190,7 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
           }),
     [data, colourBy, colours, staffName, serviceById, roomById, hiddenPeople, hiddenRooms, hiddenServices, search, t, words]
   );
+  const items = useMemo(() => [...sharedItems, ...bookingItems], [sharedItems, bookingItems]);
 
   const edits = useGridEditing({
     items,
@@ -227,7 +251,7 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
       colour: colourBy === 'room' ? colourOf('room', colours, { roomId: r.id }) : null,
       shown: !hiddenRooms.has(r.id),
     }));
-  const toggle = (key: 'hidden_people' | 'hidden_rooms', current: Set<number>, id: number, shown: boolean) => {
+  const toggle = (key: 'hidden_people' | 'hidden_rooms' | 'hidden_calendars', current: Set<number>, id: number, shown: boolean) => {
     const next = new Set(current);
     if (shown) next.delete(id);
     else next.add(id);
@@ -399,6 +423,21 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
               ))}
             </Group>
           )}
+          {shared.calendars !== null && (
+            <Group title={t('panel.shared', 'Shared calendars')}>
+              {[
+                { id: WORKSPACE_CALENDAR, label: t('shared.workspace', 'Workspace calendar') },
+                ...shared.calendars.units.map((unit) => ({ id: unit.id, label: unit.name })),
+              ].map((calendar) => (
+                <Check
+                  key={calendar.id}
+                  testId="calendar-shared-check"
+                  entry={{ id: calendar.id, label: calendar.label, colour: null, shown: !hiddenCalendars.has(calendar.id) }}
+                  onChange={(shown) => toggle('hidden_calendars', hiddenCalendars, calendar.id, shown)}
+                />
+              ))}
+            </Group>
+          )}
           {showLink && (
             <BookingLinkCard
               compact
@@ -452,7 +491,19 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
             <SheetTitle>{details?.title ?? ''}</SheetTitle>
             <SheetDescription>{details?.who ?? ''}</SheetDescription>
           </SheetHeader>
-          {details !== null && (
+          {details !== null && details.shared && (
+            <SharedEventDetails
+              inSheet
+              item={details}
+              timeZone={timeZone}
+              onClose={() => setDetails(null)}
+              onEdit={() => {
+                setSharedEditing(details.shared ?? null);
+                setDetails(null);
+              }}
+            />
+          )}
+          {details !== null && !details.shared && (
             <BookingDetails
               inSheet
               item={details}
@@ -591,6 +642,19 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
         onSaved={refetch}
         rooms={rooms}
       />
+      {shared.calendars !== null && (
+        <SharedEventDialog
+          open={sharedEditing !== null}
+          onOpenChange={(open) => !open && setSharedEditing(null)}
+          event={sharedEditing}
+          calendars={shared.calendars}
+          categories={shared.categories}
+          onSaved={(message) => {
+            addToast(message, 'success');
+            refetch();
+          }}
+        />
+      )}
     </div>
   );
 }

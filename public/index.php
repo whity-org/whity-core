@@ -6601,7 +6601,7 @@ $openingHours = new \Whity\Core\Hours\OpeningHours($inventoryDb, $workspaceZone,
     \Whity\Sdk\Hours\OpeningHours::WORKSPACE => static fn (int $tenantId, int $id): bool => $id === 0,
     \Whity\Sdk\Hours\OpeningHours::BRANCH => static fn (int $tenantId, int $id): bool => $inventoryDb->one('SELECT id FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]) !== null,
     \Whity\Sdk\Hours\OpeningHours::LISTING => static fn (int $tenantId, int $id): bool => $inventoryDb->one('SELECT id FROM cat_listings WHERE tenant_id = :tenant_id AND id = :id AND archived_at IS NULL', [':tenant_id' => $tenantId, ':id' => $id]) !== null,
-]);
+], new \Whity\Core\Calendar\Shared\Closures($inventoryDb)); // WHIT-1565: closures close the hours in force (SH.10)
 $catalogueCategories = new \Whity\Core\Catalogue\Categories($inventoryDb);
 $catalogueAddOns = new \Whity\Core\Catalogue\AddOns($inventoryDb, $inventoryItems);
 $catalogueMedia = new \Whity\Core\Catalogue\ListingMedia($inventoryDb, $storageDriver);
@@ -6700,6 +6700,30 @@ $router->register('GET',    '/api/catalogue/settings',                          
 $router->register('PATCH',  '/api/catalogue/settings',                                    [$catalogueHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);
 $router->register('GET',    '/api/opening-hours/{type:[a-z_]+}/{id:\d+}',                 [$catalogueHandler, 'openingHours'],     null, null, CorePermissions::CATALOGUE_READ);
 $router->register('PUT',    '/api/opening-hours/{type:[a-z_]+}/{id:\d+}',                 [$catalogueHandler, 'replaceOpeningHours'], null, null, CorePermissions::CATALOGUE_WRITE);
+// WHIT-1565: the shared calendars (design section 49, SH.1–SH.11): the
+// workspace's calendar and each unit's, categories, closures and working days.
+$sharedClosures = new \Whity\Core\Calendar\Shared\Closures($inventoryDb);
+$sharedCategories = new \Whity\Core\Calendar\Shared\SharedCategories($inventoryDb);
+$sharedEvents = new \Whity\Core\Calendar\Shared\SharedEvents($inventoryDb, $sharedCategories, $workspaceZone);
+$workingDays = new \Whity\Core\Calendar\Shared\WorkingDays(
+    $sharedClosures,
+    static fn (int $tenantId): array => \Whity\Core\Calendar\CalendarSettings::fromSettings($settingsService->effective($tenantId))->weekendDays,
+);
+\Whity\register_service(\Whity\Core\Calendar\Shared\Closures::class, $sharedClosures); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Core\Calendar\Shared\WorkingDays::class, $workingDays); // @phpstan-ignore-line
+$sharedCalendarHandler = new \Whity\Api\SharedCalendarApiHandler($inventoryDb, $sharedCategories, $sharedEvents, $sharedClosures, $workingDays, $ouReachResolver, $roleChecker, $auditLogger);
+$router->register('GET',    '/api/calendar/shared/calendars',             [$sharedCalendarHandler, 'calendars'],      null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/shared/events',                [$sharedCalendarHandler, 'events'],         null, null, CorePermissions::CALENDAR_READ);
+$router->register('POST',   '/api/calendar/shared/events',                [$sharedCalendarHandler, 'createEvent'],    null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/shared/events/{id:\d+}',       [$sharedCalendarHandler, 'event'],          null, null, CorePermissions::CALENDAR_READ);
+$router->register('PATCH',  '/api/calendar/shared/events/{id:\d+}',       [$sharedCalendarHandler, 'updateEvent'],    null, null, CorePermissions::CALENDAR_READ);
+$router->register('DELETE', '/api/calendar/shared/events/{id:\d+}',       [$sharedCalendarHandler, 'deleteEvent'],    null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/shared/categories',            [$sharedCalendarHandler, 'categories'],     null, null, CorePermissions::CALENDAR_READ);
+$router->register('POST',   '/api/calendar/shared/categories',            [$sharedCalendarHandler, 'createCategory'], null, null, CorePermissions::CALENDAR_SHARED_MANAGE);
+$router->register('PATCH',  '/api/calendar/shared/categories/{id:\d+}',   [$sharedCalendarHandler, 'updateCategory'], null, null, CorePermissions::CALENDAR_SHARED_MANAGE);
+$router->register('GET',    '/api/calendar/shared/closed-days',           [$sharedCalendarHandler, 'closedDays'],     null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/working-days',                 [$sharedCalendarHandler, 'workingDays'],    null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/working-days/add',             [$sharedCalendarHandler, 'addWorkingDays'], null, null, CorePermissions::CALENDAR_READ);
 // WHIT-1522: loyalty (design section 45 §11, MK.29): stamps, points and tiers,
 // and rewards handed over at the counter, with no order.
 $loyaltyZone = static fn (int $tenantId): string => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC');

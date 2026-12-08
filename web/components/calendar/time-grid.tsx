@@ -37,6 +37,7 @@ import {
 } from '@/lib/calendar/layout';
 import { minuteToTime } from '@/lib/calendar/times';
 import type { CalendarBooking, CalendarEvent, CalendarTimeOff } from '@/lib/calendar/api';
+import type { SharedEvent } from '@/lib/calendar/shared';
 import { useCalendarWords } from './use-calendar-words';
 
 export const HOUR_PX = 48;
@@ -47,10 +48,10 @@ const SECOND_LINE_MINUTES = 54;
 
 /**
  * How an item is drawn: a booking by its state (waiting for payment, a
- * request, cancelled), then a team event, a formal meeting, time off, or a
- * task due from Taskaat.
+ * request, cancelled), then a team event, a formal meeting, time off, a
+ * task due from Taskaat, or a shared calendar's event or closure (WHIT-1565).
  */
-export type ItemKind = 'booking' | 'wait' | 'request' | 'event' | 'meeting' | 'timeoff' | 'task' | 'cancelled';
+export type ItemKind = 'booking' | 'wait' | 'request' | 'event' | 'meeting' | 'timeoff' | 'task' | 'cancelled' | 'shared' | 'closure';
 
 /** Someone invited, and their answer (the one-calendar model, WHIT-1109). */
 export interface ItemPerson {
@@ -82,6 +83,8 @@ export interface CalItem {
   booking?: CalendarBooking;
   event?: CalendarEvent;
   timeOff?: CalendarTimeOff;
+  /** A shared calendar's event (WHIT-1565): never busy time; a closure shades its days. */
+  shared?: SharedEvent;
   /** Whose calendar it is on: the booked person or the organiser. */
   organiserId?: number;
   /** Who else is invited, with their answers. */
@@ -199,6 +202,9 @@ export function itemStyle(kind: ItemKind, colour: string): CSSProperties {
       };
     case 'cancelled':
       return { background: 'var(--card)', border: '1px solid var(--border)', borderInlineStart: `4px solid ${colour}`, color: 'var(--muted-foreground)' };
+    case 'shared':
+      // Section 49 §9: outlined rather than filled, so it never looks like a booking.
+      return { background: 'var(--card)', border: `1.5px solid ${colour}`, borderInlineStartWidth: 4 };
     default:
       return { background: tint, borderInlineStart: `4px solid ${colour}` };
   }
@@ -412,6 +418,8 @@ export function TimeGrid({
     })
     .filter((bar): bar is { item: CalItem; first: number; last: number } => bar !== null);
   const barRows = stackBars(bars);
+  // Days a closure covers are shaded like a day off, with the closure's title on its bar.
+  const closed = new Set(bars.filter((bar) => bar.item.kind === 'closure').flatMap((bar) => Array.from({ length: bar.last - bar.first + 1 }, (_, i) => bar.first + i)));
 
   return (
     <div
@@ -426,16 +434,17 @@ export function TimeGrid({
         <div className="self-end px-2 py-1.5 text-end text-xs text-muted-foreground" dir="ltr">
           {zone}
         </div>
-        {days.map((date) => {
+        {days.map((date, dayIndex) => {
           const isToday = sameDate(date, today);
-          const off = isWeekend(date, weekendDays);
+          const off = isWeekend(date, weekendDays) || closed.has(dayIndex);
           return (
             <div
               key={dateKey(date)}
               className={cn('grid justify-items-center gap-0.5 border-s border-border py-2', off && 'bg-muted')}
               data-testid="calendar-day-heading"
               data-date={dateKey(date)}
-              data-weekend={off ? '' : undefined}
+              data-weekend={isWeekend(date, weekendDays) ? '' : undefined}
+              data-closed={closed.has(dayIndex) ? '' : undefined}
             >
               <span className={cn('text-xs font-medium text-muted-foreground', isToday && 'font-semibold text-primary')}>
                 {words.weekdayShort(isoWeekday(date))}
@@ -466,7 +475,7 @@ export function TimeGrid({
         {days.map((date, i) => (
           <div
             key={dateKey(date)}
-            className={cn('border-s border-border', isWeekend(date, weekendDays) && 'bg-muted')}
+            className={cn('border-s border-border', (isWeekend(date, weekendDays) || closed.has(i)) && 'bg-muted')}
             style={{ gridColumn: i + 2, gridRow: `1 / span ${Math.max(1, barRows.length === 0 ? 1 : Math.max(...barRows) + 1)}` }}
           />
         ))}
@@ -522,7 +531,7 @@ export function TimeGrid({
               ref={(element) => {
                 columnRefs.current[dayIndex] = element;
               }}
-              className={cn('relative border-s border-border', isWeekend(date, weekendDays) && 'bg-muted', onCreate && 'cursor-cell')}
+              className={cn('relative border-s border-border', (isWeekend(date, weekendDays) || closed.has(dayIndex)) && 'bg-muted', onCreate && 'cursor-cell')}
               style={{
                 height,
                 backgroundImage: `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${hourPx}px)`,

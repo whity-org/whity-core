@@ -507,6 +507,12 @@ final class CorePermissions
     // grants it to the roles that need it. The treating staff member always
     // sees their own visits; an agent only through a grant of this.
     public const CALENDAR_VISIT_NOTES = 'calendar:visit_notes';
+    // WHIT-1565 (design section 49 §6, SH.4, migration 422): the shared
+    // calendars. shared_manage posts to the workspace's and every unit's and
+    // changes their categories (roles holding settings:write); unit_post posts
+    // to the units in the person's reach (no role: an admin grants it).
+    public const CALENDAR_SHARED_MANAGE = 'calendar:shared_manage';
+    public const CALENDAR_UNIT_POST = 'calendar:unit_post';
 
     // CONTACTS (migrations 261 and 262, design 3.3 A8). Customers and
     // suppliers as one record, with tags and spreadsheet import. Read and
@@ -775,6 +781,8 @@ final class CorePermissions
             self::CALENDAR_COMMISSION,
             self::CALENDAR_REPORTS,
             self::CALENDAR_VISIT_NOTES,
+            self::CALENDAR_SHARED_MANAGE,
+            self::CALENDAR_UNIT_POST,
             self::CONTACTS_READ,
             self::CONTACTS_WRITE,
             self::CONTACTS_IMPORT,

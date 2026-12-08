@@ -3867,5 +3867,53 @@
   "post_api_users_id_make_staff": {
     "en": "Make a customer staff, with a role",
     "ar": "نقل عميل إلى الفريق بدور محدد"
+  },
+  "get_api_calendar_shared_calendars": {
+    "en": "List the shared calendars you see",
+    "ar": "عرض التقاويم المشتركة التي تراها"
+  },
+  "get_api_calendar_shared_events": {
+    "en": "List shared calendar events",
+    "ar": "عرض أحداث التقاويم المشتركة"
+  },
+  "post_api_calendar_shared_events": {
+    "en": "Add an event to a shared calendar",
+    "ar": "إضافة حدث إلى تقويم مشترك"
+  },
+  "get_api_calendar_shared_events_id": {
+    "en": "Get a shared calendar event",
+    "ar": "عرض حدث في تقويم مشترك"
+  },
+  "patch_api_calendar_shared_events_id": {
+    "en": "Change a shared calendar event",
+    "ar": "تعديل حدث في تقويم مشترك"
+  },
+  "delete_api_calendar_shared_events_id": {
+    "en": "Delete a shared calendar event",
+    "ar": "حذف حدث من تقويم مشترك"
+  },
+  "get_api_calendar_shared_categories": {
+    "en": "List the shared calendars' categories",
+    "ar": "عرض فئات التقاويم المشتركة"
+  },
+  "post_api_calendar_shared_categories": {
+    "en": "Add a shared calendar category",
+    "ar": "إضافة فئة إلى التقاويم المشتركة"
+  },
+  "patch_api_calendar_shared_categories_id": {
+    "en": "Change or archive a shared calendar category",
+    "ar": "تعديل فئة في التقاويم المشتركة أو أرشفتها"
+  },
+  "get_api_calendar_shared_closed_days": {
+    "en": "List the days the shared calendars close",
+    "ar": "عرض أيام الإغلاق في التقاويم المشتركة"
+  },
+  "get_api_calendar_working_days": {
+    "en": "Count the working days between two days",
+    "ar": "حساب أيام العمل بين يومين"
+  },
+  "get_api_calendar_working_days_add": {
+    "en": "Find the day some working days after a day",
+    "ar": "معرفة اليوم بعد عدد من أيام العمل"
   }
 }

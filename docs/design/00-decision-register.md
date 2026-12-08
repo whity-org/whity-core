@@ -1370,5 +1370,26 @@ The owner asked for the program's progress dashboard to become a core feature, s
 | GK.9 | Taskaat | Section 48 §9 goes to the Taskaat team now, TK.1 to TK.3 marked as the ones that matter most (Q9) |
 | GK.10 | When | G1 and G2 after 0.2.33; G3 and later once Taskaat has answered (Q10) |
 
+## Shared calendars (decided 7 December 2026)
+
+The owner asked for "a tenant wide calendar, OU wide calendar events, and more calendar options that enable academic needs and business needs". Specified in section 49 (`49-shared-calendars.md`, WHIT-1565). The owner answered with **"Accept all"** on 7 December 2026: core and free, asks 1–4 first, public holidays as data files in core.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| SH.1 | Core or paid | Core and free on every plan and self-hosted. Built in order: workspace and unit calendars, categories and closures first; periods, working-day maths and public holidays next; the rest after |
+| SH.2 | Which calendars | One shared calendar for the workspace and one for each unit; an event names where it belongs, so there is nothing to create first |
+| SH.3 | Who sees a unit's events | The people in that unit and in every unit below it, the people whose reach includes it (OuReachResolver), and those who manage every shared calendar. Nobody else |
+| SH.4 | Who posts | `calendar:shared_manage` (the roles that run the workspace) posts anywhere and edits categories; `calendar:unit_post` (no role until an admin grants it) posts to the units in the person's reach |
+| SH.5 | An event | Title and notes in English and Arabic; a category; a first and last day; all day by default, or times; the unit's branch zone, else the workspace's; at most 366 days |
+| SH.6 | Not busy | Shared events are nobody's busy time and never block a booking, except closures |
+| SH.7 | Categories | Per workspace, up to 30, each with names, a colour from the 2.7 series and whether it closes. Seven to start: Holiday or closure (closes), Term or period, Exam, Deadline, Meeting, Ceremony, Registration window. Archived, never deleted while used |
+| SH.8 | Closures | An all-day event in a closing category. A day is closed for a unit when the workspace or that unit or any unit above it has a closure that day. One rule for bookings, opening hours and working days |
+| SH.9 | Closures and bookings | No free times on a closed day for staff whose branch is closed (or the workspace); staff can still Book anyway |
+| SH.10 | Closures and hours | The workspace's and a branch's hours show each closure day as closed, marked "From the calendar"; a closure wins over hours typed for that date |
+| SH.11 | Working days | Not a weekend day and not closed for that unit; counted up to 3 years ahead; in the API now, the SDK in a later step, used by approvals and SLAs later |
+| SH.12 | On the calendar | A Shared calendars group in the left panel (workspace first, then units, remembered per person); all-day events as bars in the category's colour (CV.5); timed ones outlined, never filled like a booking; closed days shaded with the title |
+| SH.13 | Making one | The quick panel adds Shared event for those who may post; the gear adds a Shared calendars page with categories and upcoming closures |
+| SH.14 | Public holidays | Data files in core per country, community-edited; switched on per workspace as closures; Hijri-based dates tentative (dashed) until an admin confirms them |
+
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.

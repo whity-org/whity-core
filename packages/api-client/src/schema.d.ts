@@ -3824,6 +3824,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/shared/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the shared calendars you see
+         * @description The workspace's calendar, and the units whose calendars you see: yours, those below them, and those above them. Says where you may post.
+         */
+        get: operations["get_api_v1_calendar_shared_calendars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the shared calendars' categories
+         * @description In their order, archived ones last. A workspace starts with seven.
+         */
+        get: operations["get_api_v1_calendar_shared_categories"];
+        put?: never;
+        /** Add a category to the shared calendars */
+        post: operations["post_api_v1_calendar_shared_categories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change, archive or bring back a shared calendar category
+         * @description What you leave out stays as it is. Archived categories keep their events.
+         */
+        patch: operations["patch_api_v1_calendar_shared_categories_id"];
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/closed-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the days the shared calendars close
+         * @description A day is closed for a unit when the workspace, that unit or a unit above it has a closure that day.
+         */
+        get: operations["get_api_v1_calendar_shared_closed_days"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List shared calendar events between two days
+         * @description Events of the workspace's calendar and of the units you see that touch the days asked for.
+         */
+        get: operations["get_api_v1_calendar_shared_events"];
+        put?: never;
+        /**
+         * Add an event to a shared calendar
+         * @description The workspace's calendar needs calendar:shared_manage; a unit's needs that, or calendar:unit_post for one of your units or a unit below them. An event in a category that closes is a closure: it must be all day, and it closes those days for bookings, opening hours and working days.
+         */
+        post: operations["post_api_v1_calendar_shared_events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a shared calendar event */
+        get: operations["get_api_v1_calendar_shared_events_id"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a shared calendar event
+         * @description Deleting a closure opens those days again.
+         */
+        delete: operations["delete_api_v1_calendar_shared_events_id"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a shared calendar event
+         * @description What you leave out stays as it is. Moving it to another calendar needs the right to post to both.
+         */
+        patch: operations["patch_api_v1_calendar_shared_events_id"];
+        trace?: never;
+    };
     "/api/v1/calendar/staff": {
         parameters: {
             query?: never;
@@ -4145,6 +4275,46 @@ export interface paths {
         put?: never;
         /** They left without being served */
         post: operations["post_api_v1_calendar_walkins_id_left"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/working-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the working days between two days
+         * @description A working day is not a weekend day and not closed for that unit. Both days count. At most 1,100 days.
+         */
+        get: operations["get_api_v1_calendar_working_days"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/working-days/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find the day a number of working days after a day
+         * @description Not counting `from` itself, so 1 is the next working day; 0 is `from` when it is a working day.
+         */
+        get: operations["get_api_v1_calendar_working_days_add"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -24115,6 +24285,8 @@ export interface components {
             hidden_rooms?: number[];
             /** @description Service ids unticked in the panel. */
             hidden_services?: number[];
+            /** @description Shared calendars unticked in the panel: unit ids, and 0 for the workspace calendar. */
+            hidden_calendars?: number[];
             /** @description What else the calendar shows besides bookings. */
             also_show?: ("team_events" | "time_off" | "cancelled" | "meetings" | "tasks_due")[];
             /** @description The person opened the app's sidebar on the calendar, so it stays open there. */
@@ -32734,6 +32906,16 @@ export interface components {
                  */
                 opens_at: string | null;
             };
+            /** @description The days the shared calendars close here, from yesterday to a year ahead. They are closed in `in_force`, over any hours typed for that day. */
+            closures?: {
+                date: string;
+                /** @description The closure in the shared calendar. */
+                event_id: number;
+                /** @description By language: {"en": …, "ar": …}. */
+                titles: {
+                    [key: string]: string;
+                };
+            }[];
         };
         OpeningHoursRequest: {
             /** @description The hours of an ordinary week, several ranges a day if need be; replaces them. */
@@ -37857,6 +38039,173 @@ export interface components {
                 done: number;
                 total: number;
             };
+        };
+        SharedCalendarCategory: {
+            id: number;
+            /** @description For the seven a workspace starts with: holiday, term, exam, deadline, meeting, ceremony, registration. */
+            key: string | null;
+            names: components["schemas"]["SharedCalendarText"];
+            /** @description A colour of the categorical series, 1 to 6. */
+            colour: number;
+            closes: boolean;
+            position: number;
+            archived: boolean;
+        };
+        SharedCalendarCategoryRequest: {
+            /** @description What it is called, up to 60 characters. A string, or one per language: {en, ar}. */
+            names: string | components["schemas"]["SharedCalendarText"];
+            /** @description A colour of the categorical series, 1 to 6. */
+            colour?: number;
+            /** @description Whether its all-day events close the day for bookings, opening hours and working days. */
+            closes?: boolean;
+        };
+        SharedCalendarCategoryUpdateRequest: {
+            /** @description What it is called, up to 60 characters. A string, or one per language: {en, ar}. */
+            names?: string | components["schemas"]["SharedCalendarText"];
+            /** @description A colour of the categorical series, 1 to 6. */
+            colour?: number;
+            /** @description Whether its all-day events close the day for bookings, opening hours and working days. */
+            closes?: boolean;
+            /** @description Where it comes in the list. */
+            position?: number;
+            /** @description True archives it, false brings it back. */
+            archived?: boolean;
+        };
+        SharedCalendarClosedDay: {
+            /** Format: date */
+            date: string;
+            event_id: number;
+            ou_id: number | null;
+            titles: components["schemas"]["SharedCalendarText"];
+        };
+        SharedCalendarEvent: {
+            id: number;
+            /** @description The unit whose calendar it is in; null for the workspace calendar. */
+            ou: {
+                id: number;
+                name: string;
+            } | null;
+            category: {
+                id: number;
+                names: components["schemas"]["SharedCalendarText"];
+                /** @description A colour of the categorical series, 1 to 6. */
+                colour: number;
+                closes: boolean;
+            };
+            titles: components["schemas"]["SharedCalendarText"];
+            notes: components["schemas"]["SharedCalendarText"];
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date: string;
+            all_day: boolean;
+            start_time: string | null;
+            end_time: string | null;
+            time_zone: string;
+            /**
+             * Format: date-time
+             * @description For an event with times: when it starts.
+             */
+            starts_at: string | null;
+            /** Format: date-time */
+            ends_at: string | null;
+            /** @description An all-day event in a category that closes. */
+            is_closure: boolean;
+            /** @description Whether you may change or delete it. */
+            may_edit: boolean;
+            created_by_profile_id: number | null;
+            updated_at: string;
+        };
+        SharedCalendarEventRequest: {
+            /** @description The unit whose calendar it is in; null for the workspace calendar. */
+            ou_id?: number | null;
+            /** @description One of the workspace's categories. */
+            category_id: number;
+            /** @description What it is, up to 200 characters. A string, or one per language: {en, ar}. */
+            titles: string | components["schemas"]["SharedCalendarText"];
+            /** @description More about it, up to 2,000 characters. A string, or one per language: {en, ar}. */
+            notes?: (string | components["schemas"]["SharedCalendarText"]) | null;
+            /**
+             * Format: date
+             * @description The first day.
+             */
+            start_date: string;
+            /**
+             * Format: date
+             * @description The last day, at most 366 days in all. The first day when left out.
+             */
+            end_date?: string | null;
+            /** @description True (the default) for whole days; false with start_time and end_time. */
+            all_day?: boolean;
+            /** @description The start on the first day, such as 09:00, in the unit's or the workspace's zone. */
+            start_time?: string | null;
+            /** @description The end on the last day, such as 11:30. */
+            end_time?: string | null;
+        };
+        SharedCalendarEventUpdateRequest: {
+            /** @description The unit whose calendar it is in; null for the workspace calendar. */
+            ou_id?: number | null;
+            /** @description One of the workspace's categories. */
+            category_id?: number;
+            /** @description What it is, up to 200 characters. A string, or one per language: {en, ar}. */
+            titles?: string | components["schemas"]["SharedCalendarText"];
+            /** @description More about it, up to 2,000 characters. A string, or one per language: {en, ar}. */
+            notes?: (string | components["schemas"]["SharedCalendarText"]) | null;
+            /**
+             * Format: date
+             * @description The first day.
+             */
+            start_date?: string;
+            /**
+             * Format: date
+             * @description The last day, at most 366 days in all. The first day when left out.
+             */
+            end_date?: string | null;
+            /** @description True (the default) for whole days; false with start_time and end_time. */
+            all_day?: boolean;
+            /** @description The start on the first day, such as 09:00, in the unit's or the workspace's zone. */
+            start_time?: string | null;
+            /** @description The end on the last day, such as 11:30. */
+            end_time?: string | null;
+        };
+        SharedCalendarList: {
+            workspace: {
+                may_post: boolean;
+            };
+            /** @description The units whose calendars you see. */
+            units: {
+                id: number;
+                name: string;
+                parent_id: number | null;
+                may_post: boolean;
+            }[];
+            /** @description Whether you may post to any of them. */
+            may_post: boolean;
+            /** @description Whether you may post everywhere and change the categories. */
+            may_manage: boolean;
+        };
+        SharedCalendarText: {
+            en?: string;
+            ar?: string;
+        };
+        SharedCalendarWorkingDays: {
+            working_days: number;
+            /** @description Each day, in order. */
+            days: {
+                /** Format: date */
+                date: string;
+                working: boolean;
+                /**
+                 * @description Why it is not a working day.
+                 * @enum {string|null}
+                 */
+                why: "weekend" | "closed" | null;
+                closure: {
+                    event_id: number;
+                    ou_id: number | null;
+                    titles: components["schemas"]["SharedCalendarText"];
+                } | null;
+            }[];
         };
         SignRequest: {
             /** @description The `subject.content_hash` the signer was shown. Refused (409) when the content changed since. */
@@ -59901,6 +60250,861 @@ export interface operations {
             };
         };
     };
+    get_api_v1_calendar_shared_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarList"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_shared_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The categories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarCategory"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_calendar_shared_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCalendarCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarCategory"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_calendar_shared_categories_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCalendarCategoryUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarCategory"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_shared_closed_days: {
+        parameters: {
+            query: {
+                /** @description The first day, such as 2026-09-01. */
+                from: string;
+                /** @description The last day, such as 2026-12-31. At most 400 days after `from`. */
+                to: string;
+                /** @description A unit you see; leave out for the workspace. */
+                ou_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The closed days */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarClosedDay"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_shared_events: {
+        parameters: {
+            query: {
+                /** @description The first day, such as 2026-09-01. */
+                from: string;
+                /** @description The last day, such as 2026-12-31. At most 400 days after `from`. */
+                to: string;
+                /** @description Only one calendar: `workspace`, or a unit's id. */
+                calendar?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarEvent"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_calendar_shared_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCalendarEventRequest"];
+            };
+        };
+        responses: {
+            /** @description The event */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarEvent"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_shared_events_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarEvent"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_calendar_shared_events_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: number;
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_calendar_shared_events_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCalendarEventUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarEvent"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_calendar_staff: {
         parameters: {
             query?: never;
@@ -61781,6 +62985,196 @@ export interface operations {
             };
             /** @description Walk-ins are off, or no longer waiting */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_working_days: {
+        parameters: {
+            query: {
+                /** @description The first day, such as 2026-09-01. */
+                from: string;
+                /** @description The last day, such as 2026-12-31. At most 400 days after `from`. */
+                to: string;
+                /** @description A unit you see; leave out for the workspace. */
+                ou_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count, and each day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarWorkingDays"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_working_days_add: {
+        parameters: {
+            query: {
+                /** @description The day to count from, such as 2026-12-08. */
+                from: string;
+                /** @description How many working days, 0 to 750. */
+                days: number;
+                /** @description A unit you see; leave out for the workspace. */
+                ou_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: date */
+                            from: string;
+                            days: number;
+                            /** Format: date */
+                            date: string;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -60,6 +60,9 @@ import { TimeGrid, hoursToDraw, type CalItem } from './time-grid';
 import { QuickBooking, useGridEditing } from './calendar-editing';
 import { useCalendarAccess, type CalendarBasics } from './use-calendar-basics';
 import { useCalendarWords } from './use-calendar-words';
+import { SharedEventDetails, SharedEventDialog, useSharedCalendars } from './shared-event';
+import { minuteToTime } from '@/lib/calendar/times';
+import { WORKSPACE_CALENDAR, sharedApi, sharedRange, toSharedItems, type SharedEvent } from '@/lib/calendar/shared';
 
 /** The views a computer offers (CV.7). */
 export const DESKTOP_VIEWS: CalendarView[] = ['day', 'four_days', 'week', 'month', 'year'];
@@ -91,6 +94,7 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
   const hiddenPeople = useMemo(() => new Set(choices.hidden_people ?? []), [choices.hidden_people]);
   const hiddenRooms = useMemo(() => new Set(choices.hidden_rooms ?? []), [choices.hidden_rooms]);
   const hiddenServices = useMemo(() => new Set(choices.hidden_services ?? []), [choices.hidden_services]);
+  const hiddenCalendars = useMemo(() => new Set(choices.hidden_calendars ?? []), [choices.hidden_calendars]);
 
   const setView = useCallback((next: CalendarView) => update({ view: next }), [update]);
   const setAnchor = useCallback((next: CalendarDate) => update({ date: dateKey(next) }), [update]);
@@ -110,6 +114,23 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const refetch = () => setReloadKey((k) => k + 1);
+  // WHIT-1565: the shared calendars, and the dialog that adds or changes their events.
+  const shared = useSharedCalendars();
+  const [sharedOpen, setSharedOpen] = useState(false);
+  const [sharedEditing, setSharedEditing] = useState<SharedEvent | null>(null);
+  const [sharedAt, setSharedAt] = useState<{ date: string; start?: string; end?: string } | null>(null);
+  const openShared = (event: SharedEvent | null, at: { date: string; start?: string; end?: string } | null = null) => {
+    setSelected(null);
+    setSharedEditing(event);
+    setSharedAt(at);
+    setSharedOpen(true);
+  };
+
+  // A link from elsewhere (the opening hours' "From the calendar") opens a day: /calendar?date=2026-12-25.
+  useEffect(() => {
+    const date = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('date');
+    if (parseDateKey(date) !== null) update({ date: date ?? undefined, view: 'day' });
+  }, [update]);
 
   useNewIntent('booking', () => {
     if (access.canWrite && services.length > 0) setNewBooking(true);
@@ -126,6 +147,13 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
     if (view === 'year') return { items: [], unavailable: [] as string[] };
     return calendarApi.items({ ...query, kinds, cancelled: showCancelled });
   }, [view === 'year', query.from, query.to, showCancelled, kinds.join(','), reloadKey]);
+
+  // Shared calendars' events in the range (WHIT-1565); none when they can't be read.
+  const sharedEvents = useFetch(async () => {
+    if (view === 'year' || shared.calendars === null) return [] as SharedEvent[];
+    const span = sharedRange(range);
+    return sharedApi.events(span.from, span.to).catch(() => [] as SharedEvent[]);
+  }, [view === 'year', query.from, query.to, shared.calendars !== null, reloadKey]);
 
   // The working hours of everyone, once, for the hours the grid draws (CV.6).
   const openings = useFetch(async () => {
@@ -163,7 +191,19 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
   const roomById = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms]);
 
-  const items: CalItem[] = useMemo(
+  const sharedItems: CalItem[] = useMemo(
+    () =>
+      toSharedItems(sharedEvents.data ?? [], {
+        timeZone,
+        hidden: hiddenCalendars,
+        search,
+        label: words.label,
+        words: { workspace: t('shared.workspace', 'Workspace calendar'), closed: t('shared.closed', 'Closed') },
+      }),
+    [sharedEvents.data, timeZone, hiddenCalendars, search, words, t]
+  );
+
+  const bookingItems: CalItem[] = useMemo(
     () =>
       data === null
         ? []
@@ -191,6 +231,7 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
           }),
     [data, colourBy, colours, staffName, serviceById, roomById, hiddenPeople, hiddenRooms, hiddenServices, search, t, words]
   );
+  const items = useMemo(() => [...sharedItems, ...bookingItems], [sharedItems, bookingItems]);
 
   const hours = hoursToDraw(openings.data ?? [], items, range.days, timeZone);
 
@@ -270,6 +311,15 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
           .map((s) => ({ id: s.id, label: words.serviceName(s), colour: colourOf('service', colours, { serviceId: s.id }), shown: !hiddenServices.has(s.id) }))
       : null;
 
+  const sharedEntries: PanelEntry[] =
+    shared.calendars === null
+      ? []
+      : [
+          { id: WORKSPACE_CALENDAR, label: t('shared.workspace', 'Workspace calendar'), colour: null, shown: !hiddenCalendars.has(WORKSPACE_CALENDAR) },
+          ...shared.calendars.units.map((unit) => ({ id: unit.id, label: unit.name, colour: null, shown: !hiddenCalendars.has(unit.id) })),
+        ];
+  const maySharePost = shared.calendars?.may_post === true && shared.categories.length > 0;
+
   const notSetUp = services.length === 0 && staff.length === 0;
   const shownFrom = isTimeView(view) ? range.days[0] : { year: anchor.year, month: anchor.month, day: 1 };
   const shownTo = isTimeView(view) ? range.days[range.days.length - 1] : addDays(addMonths(shownFrom, 1), -1);
@@ -340,6 +390,16 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
         }
         canBook={access.canWrite && services.length > 0}
         onNewBooking={() => setNewBooking(true)}
+        shared={{
+          entries: sharedEntries,
+          onToggle: (id, shown) => {
+            const set = new Set(hiddenCalendars);
+            if (shown) set.delete(id);
+            else set.add(id);
+            update({ hidden_calendars: [...set] });
+          },
+          onNew: maySharePost ? () => openShared(null, { date: dateKey(view === 'day' ? anchor : today) }) : null,
+        }}
         footer={
           <>
             <CalendarChecksCard timeZone={timeZone} reloadKey={reloadKey} />
@@ -427,6 +487,7 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
             onOpenItem={(item) => {
               // Month has no room beside an item: a booking opens its sheet, an event its dialog, a meeting its page.
               if (item.booking) setSheet({ booking: item.booking, startWith: null, suggest: false });
+              else if (item.shared) openShared(item.shared);
               else if (item.kind === 'meeting' && item.meetingId) router.push(`/calendar/meetings/${item.meetingId}`);
               else editEvent(item);
             }}
@@ -486,11 +547,21 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
                     setMoreFor({ date, profileId });
                     setNewBooking(true);
                   }}
+                  onShared={
+                    maySharePost
+                      ? (date, startMinute, endMinute) => {
+                          edits.setDraft(null);
+                          openShared(null, { date: dateKey(date), start: minuteToTime(startMinute), end: minuteToTime(endMinute) });
+                        }
+                      : undefined
+                  }
                 />
               )
             }
             onPickDay={(date) => update({ date: dateKey(date), view: 'day' })}
-            renderDetails={(item) => (
+            renderDetails={(item) => item.shared ? (
+              <SharedEventDetails item={item} timeZone={timeZone} onClose={() => setSelected(null)} onEdit={() => item.shared && openShared(item.shared)} />
+            ) : (
               <BookingDetails
                 item={item}
                 timeZone={timeZone}
@@ -593,6 +664,23 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
         onSaved={refetch}
         rooms={rooms}
       />
+      {shared.calendars !== null && (
+        <SharedEventDialog
+          open={sharedOpen}
+          onOpenChange={(open) => {
+            setSharedOpen(open);
+            if (!open) setSharedEditing(null);
+          }}
+          event={sharedEditing}
+          initial={sharedAt}
+          calendars={shared.calendars}
+          categories={shared.categories}
+          onSaved={(message) => {
+            addToast(message, 'success');
+            refetch();
+          }}
+        />
+      )}
       {edits.dialogs}
     </div>
   );

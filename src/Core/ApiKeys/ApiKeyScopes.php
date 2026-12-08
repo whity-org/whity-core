@@ -104,7 +104,7 @@ final class ApiKeyScopes
             // A calendar feed address is a credential of its own.
             'except' => '#^/calendar/staff/[^/]+/feed(?:/|$)#',
             'read' => [CorePermissions::CALENDAR_READ, CorePermissions::CALENDAR_FRONT_DESK, CorePermissions::CALENDAR_REPORTS],
-            'write' => [CorePermissions::CALENDAR_WRITE],
+            'write' => [CorePermissions::CALENDAR_WRITE, CorePermissions::CALENDAR_SHARED_MANAGE, CorePermissions::CALENDAR_UNIT_POST],
         ],
         'documents' => [
             'en' => 'Documents',
