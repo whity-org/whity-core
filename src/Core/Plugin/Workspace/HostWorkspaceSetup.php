@@ -41,6 +41,18 @@ final class HostWorkspaceSetup implements WorkspaceSetup
         'POST /api/document-sources',
         'POST /api/contacts/{id}/archive',
         'POST /api/calendar/bookings/{id}/cancel',
+        // SDK 1.170 (WHIT-1413): "Use the template's version" of a form adds
+        // the template's missing questions and updates its labels; nothing
+        // is deleted.
+        'GET /api/forms/{id}/fields',
+        'POST /api/forms/{id}/fields',
+        'PATCH /api/forms/{id}/fields/{fieldId}',
+        // SDK 1.172 (WHIT-1419): a template's pipelines become review routes
+        // in Flows, attached to a form that has none yet.
+        'GET /api/forms/{id}',
+        'PATCH /api/forms/{id}',
+        'POST /api/document-route-templates',
+        'PUT /api/document-route-templates/{id}/graph',
     ];
 
     /** @param list<string> $extraRoutes */
@@ -80,8 +92,11 @@ final class HostWorkspaceSetup implements WorkspaceSetup
 
         $permission = $matched['requiredPermission'] ?? null;
         $role = $matched['requiredRole'] ?? null;
+        $mcpUser = \Whity\Mcp\Auth\McpCallerScope::active();
+        $readOnly = $method === 'GET';
         if (is_string($permission) && $permission !== '') {
-            if (!$this->roles->hasPermissionForProfile($profileId, $permission, $tenantId)) {
+            if (!\Whity\Mcp\Auth\McpCallerScope::permits($mcpUser, $permission, $readOnly)
+                || !$this->roles->hasPermissionForProfile($profileId, $permission, $tenantId)) {
                 return self::refused(403, 'Forbidden');
             }
         } elseif (is_string($role) && $role !== '') {
@@ -103,6 +118,14 @@ final class HostWorkspaceSetup implements WorkspaceSetup
             'tenant_id' => $tenantId,
             'type' => 'setup',
         ];
+        // #2573: when invoked inside an MCP dispatch, preserve MCP caller identity
+        // and scope so downstream handlers still enforce McpCallerScope.
+        if (is_object($mcpUser) && ($mcpUser->type ?? null) === 'mcp') {
+            $claims['type'] = 'mcp';
+            $claims['scope'] = $mcpUser->scope ?? [];
+            $claims['principal_kind'] = $mcpUser->principal_kind ?? null;
+            $claims['agent_principal_id'] = $mcpUser->agent_principal_id ?? null;
+        }
         $request->setAttribute(Request::ATTR_JWT_CLAIMS, $claims);
         $request->user = (object) $claims;
 
@@ -110,6 +133,41 @@ final class HostWorkspaceSetup implements WorkspaceSetup
         $decoded = json_decode($response->getBody(), true);
 
         return ['status' => $response->getStatusCode(), 'body' => $decoded];
+    }
+
+    /**
+     * Would {@see self::call()} let the person in scope through to this route,
+     * without calling it: the same three gates. The preview of a template
+     * (WHIT-1409) asks this for each write it only records.
+     */
+    public function permits(string $method, string $path): bool
+    {
+        $method = strtoupper($method);
+        $tenantId = TenantContext::getTenantId();
+        $profileId = AuditContext::getActorUserId();
+        if ($tenantId === null || $tenantId === self::SYSTEM_TENANT_ID || $profileId === null) {
+            return false;
+        }
+        $clean = '/' . ltrim((string) parse_url($path, PHP_URL_PATH), '/');
+        if (!self::allowed($method, $clean, $this->extraRoutes)) {
+            return false;
+        }
+        $matched = $this->router->match(new Request($method, $this->router->versionedPath($clean)));
+        if ($matched === null) {
+            return false;
+        }
+        $permission = $matched['requiredPermission'] ?? null;
+        $role = $matched['requiredRole'] ?? null;
+        $mcpUser = \Whity\Mcp\Auth\McpCallerScope::active();
+        if (is_string($permission) && $permission !== '') {
+            return \Whity\Mcp\Auth\McpCallerScope::permits($mcpUser, $permission, $method === 'GET')
+                && $this->roles->hasPermissionForProfile($profileId, $permission, $tenantId);
+        }
+        if (is_string($role) && $role !== '') {
+            return $this->roles->hasRoleForProfile($profileId, $role, $tenantId);
+        }
+
+        return true;
     }
 
     /**

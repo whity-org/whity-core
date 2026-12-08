@@ -148,9 +148,9 @@ final class BillingRunRealEngineTest extends TestCase
     /** WHIT-788: the seller on an invoice is the workspace's company. */
     public function testTheInvoiceIsFromTheCompanyInTheSettings(): void
     {
-        $this->settings->setTenant(self::TENANT, SettingsRegistry::COMPANY_NAME, 'Example Bakery');
-        $this->settings->setTenant(self::TENANT, SettingsRegistry::COMPANY_ADDRESS, '1 Bread St, Amman');
-        $this->settings->setTenant(self::TENANT, SettingsRegistry::COMPANY_TAX_ID, 'JO-123');
+        $this->settings->setGlobal(SettingsRegistry::COMPANY_NAME, 'Example Bakery');
+        $this->settings->setGlobal(SettingsRegistry::COMPANY_ADDRESS, '1 Bread St, Amman');
+        $this->settings->setGlobal(SettingsRegistry::COMPANY_TAX_ID, 'JO-123');
         $this->priceThePlan(5000, 'JOD', 'month');
         $this->subscribe(self::TENANT, '2026-10-01 00:00:00');
 

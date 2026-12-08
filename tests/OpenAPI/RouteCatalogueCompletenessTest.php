@@ -102,6 +102,32 @@ final class RouteCatalogueCompletenessTest extends TestCase
         // document defined by its RFC rather than an API operation.
         'GET /.well-known/oauth-protected-resource',
         'GET /.well-known/oauth-protected-resource/mcp',
+        // WHIT-1469: the data feed (design section 43). OData describes itself
+        // in its own `$metadata` (CSDL), which BI tools read; and a declared
+        // route becomes an MCP tool, while agents stay off the feed (§8).
+        'GET /odata/v1',
+        'GET /odata/v1/',
+        'GET /odata/v1/$metadata',
+        'GET /odata/v1/{set}',
+        'GET /odata/v1/{set}/$count',
+        // WHIT-1470: Settings › Connect a tool. Never declared: a declared route
+        // becomes an MCP tool, and agents never make or see feed keys (§8).
+        'GET /api/feed',
+        'PUT /api/feed/settings',
+        'GET /api/feed/keys',
+        'POST /api/feed/keys',
+        'GET /api/feed/keys/{id}',
+        'PATCH /api/feed/keys/{id}',
+        'POST /api/feed/keys/{id}/revoke',
+        // WHIT-1497: Settings › Connections. Never declared: a declared route
+        // becomes an MCP tool, and agents never make or see API keys.
+        'GET /api/connections',
+        'GET /api/connections/this-key',
+        'GET /api/connections/keys',
+        'POST /api/connections/keys',
+        'GET /api/connections/keys/{id}',
+        'PATCH /api/connections/keys/{id}',
+        'POST /api/connections/keys/{id}/revoke',
         // WC-2686308f: MCP token management — schema to follow in documentation task.
         'DELETE /api/mcp/tokens/{jti}',
         'GET /api/mcp/tokens',
@@ -123,6 +149,7 @@ final class RouteCatalogueCompletenessTest extends TestCase
         // and an agent has no business walking itself through credential setup.
         'GET /api/mcp/connect',
         'POST /api/mcp/connect/preview',
+        'GET /api/mcp/connect/sign-ins/{app}',
         // WC-email: operator-only email settings — SMTP write-only password +
         // live send-test. OpenAPI schema to follow in a documentation task.
         'GET /api/settings/mail/status',
@@ -148,17 +175,6 @@ final class RouteCatalogueCompletenessTest extends TestCase
         'PATCH /api/errors/{id}',
         'GET /api/settings/error-tracking',
         'PUT /api/settings/error-tracking/dsn',
-        // WC-desktop-plugins: a device's catalog + download of obfuscated desktop
-        // plugin packages, consumed by the desktop app (not the web UI). OpenAPI
-        // components land with the desktop-plugins documentation task, per the
-        // KNOWN_UNDOCUMENTED-first path this file establishes.
-        'GET /api/desktop-plugins',
-        'GET /api/desktop-plugins/{name}/versions/{version}/download',
-        // WC-desktop-app-updates: the desktop app's self-update feed (latest
-        // published app release), consumed by the desktop app (not the web UI).
-        // OpenAPI components land with the desktop-updates documentation task,
-        // per the KNOWN_UNDOCUMENTED-first path this file establishes.
-        'GET /api/desktop-app-updates/latest',
     ];
 
     public function testEveryLiveRouteIsDocumentedOrOptedOut(): void

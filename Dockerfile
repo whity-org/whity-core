@@ -37,7 +37,15 @@ FROM dunglas/frankenphp:1-php8.4.28 AS base
 # 2.41-12+deb13u4 with deb13u5 already in trixie, and Trivy reported every
 # glibc CVE fixed between them against this image. With the upgrade here, a
 # rebuild clears them without waiting for upstream.
-RUN apt-get update \
+#
+# APT_REFRESH is the build date (WHIT-1391). The registry layer cache
+# (WHIT-1340) otherwise reuses this layer forever, so the upgrade above never
+# runs again: on 2026-11-24 every develop image kept krb5 1.21.3-5+deb13u1 a
+# day after deb13u2 was in trixie-security, and Trivy blocked them all. A new
+# date re-runs it (and the layers after it) once a day; builds on the same day
+# still share the cache.
+ARG APT_REFRESH=""
+RUN echo "apt refresh ${APT_REFRESH}" && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y \
     libpq-dev \
@@ -211,3 +219,23 @@ WORKDIR /app
 # from them on a real deployment. Set WHITY_REFERENCE_PLUGINS=on to run them.
 # Development, CI and e2e build the `base` stage, where it is unset (= on).
 ENV WHITY_REFERENCE_PLUGINS=off
+
+# Live updates (WHIT-1495): the image runs the stock FrankenPHP Caddyfile, whose
+# site block takes extra directives from this variable. A deployment that sets
+# it for its own directives adds this import to them.
+ENV CADDY_SERVER_EXTRA_DIRECTIVES="import /app/docker/realtime.caddyfile"
+
+# READINESS CO-26: the app and every worker run as www-data. The entrypoint
+# starts as root only to hand the writable directories to www-data (once per
+# volume) and then drops to it before running anything; WHITY_RUN_AS_ROOT=1
+# is the roll-back switch. See docker/production/whity-entrypoint.sh.
+#
+# The base image gives frankenphp a file capability (cap_net_bind_service). With
+# `cap_drop: ALL` the kernel refuses to exec a file that asks for a capability
+# outside the bounding set ("Operation not permitted"), so it is removed here:
+# copying the binary drops the attribute. www-data binds :80 without it, since
+# Docker sets net.ipv4.ip_unprivileged_port_start=0 in a container's namespace.
+COPY docker/production/whity-entrypoint.sh /usr/local/bin/whity-entrypoint
+RUN chmod 0755 /usr/local/bin/whity-entrypoint     && command -v setpriv >/dev/null     && cp /usr/local/bin/frankenphp /tmp/frankenphp     && mv /tmp/frankenphp /usr/local/bin/frankenphp     && chmod 0755 /usr/local/bin/frankenphp     && test -z "$(getcap /usr/local/bin/frankenphp)"
+ENTRYPOINT ["whity-entrypoint"]
+CMD ["--config", "/etc/frankenphp/Caddyfile", "--adapter", "caddyfile"]

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Auth;
 
 use Psr\Log\LoggerInterface;
+use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Identity\CustomerSafeRole;
 use Whity\Database\Database;
 use Whity\Core\RBAC\PermissionRegistry;
@@ -324,17 +325,27 @@ class RoleChecker
             : '-';
         $cacheKey = 'p:' . $profileId . ':' . $tenantId . ':'
             . ($this->delegationResolver !== null ? '1' : '0') . ':' . $scopeKey;
-        if (isset(self::$effectiveUserPermissionCache[$cacheKey])) {
-            return self::$effectiveUserPermissionCache[$cacheKey];
-        }
+        $resolved = self::$effectiveUserPermissionCache[$cacheKey]
+            ??= $this->resolveEffectivePermissionsForProfile($profileId, $tenantId, $resourceType, $resourceId);
 
+        // WHIT-1497: a request that came with an API key is answered with only
+        // what the key's scopes let through, whatever its person may do. After
+        // the cache, so the cached set is always the whole one.
+        return ActiveApiKey::narrow($profileId, $tenantId, $resolved);
+    }
+
+    /** @return array<int, string> */
+    private function resolveEffectivePermissionsForProfile(
+        int $profileId,
+        int $tenantId,
+        ?string $resourceType,
+        ?int $resourceId
+    ): array {
         // #2254: no ACTIVE membership here means nothing here — not a role, not
         // a resource grant, and not a delegation either. Roles already stopped
         // at this gate; delegations did not, so a suspended or removed member
         // kept every live delegation made to them.
         if ($this->getActiveMembershipRows($profileId, $tenantId) === []) {
-            self::$effectiveUserPermissionCache[$cacheKey] = [];
-
             return [];
         }
 
@@ -390,8 +401,6 @@ class RoleChecker
         ) {
             $resolved = array_values(array_diff($resolved, WorkspaceOwners::OWNER_ONLY_PERMISSIONS));
         }
-
-        self::$effectiveUserPermissionCache[$cacheKey] = $resolved;
 
         return $resolved;
     }
@@ -525,6 +534,27 @@ class RoleChecker
         self::$effectivePermissionCache[$roleId] = $resolved;
 
         return $resolved;
+    }
+
+    /**
+     * All permissions granted by roles assigned to `$ouId` and every ancestor
+     * OU in `$tenantId` (with role inheritance resolved). Used by
+     * {@see \Whity\Core\RBAC\RoleGrantGuard::ouNotHeld()} so placing a person
+     * into an OU or re-parenting an OU under a privileged parent cannot hand
+     * out permissions the caller does not hold (#2513, #2514).
+     *
+     * @return list<string>
+     */
+    public function getEffectivePermissionsForOu(int $ouId, int $tenantId): array
+    {
+        $permissions = [];
+        foreach ($this->getOuChainRoleIds($ouId, $tenantId) as $roleId) {
+            foreach ($this->getEffectivePermissionsForRole($roleId, $tenantId) as $permission) {
+                $permissions[$permission] = true;
+            }
+        }
+
+        return array_keys($permissions);
     }
 
     /**
@@ -758,12 +788,15 @@ class RoleChecker
     private function getActiveMembershipRows(int $profileId, int $tenantId): array
     {
         $statement = $this->db->query(
+            // 'service' (WHIT-1497) is a service account's own membership: it holds
+            // a role for the API keys that act as it, and is nobody on a people
+            // list, a picker or a seat count, which all read 'active'.
             // Ordered so the primary row is first. Nothing here depends on the
             // order today — it is a union — but a stable order keeps the cache
             // key and any future first-wins reading deterministic.
             "SELECT role_id, ou_id FROM memberships
               WHERE profile_id = :profileId AND tenant_id = :tenantId
-                AND status = 'active'
+                AND status IN ('active', 'service')
               ORDER BY is_primary DESC, id ASC",
             [':profileId' => $profileId, ':tenantId' => $tenantId]
         );

@@ -171,7 +171,7 @@ final class AccountingApiSchemas
             ]),
             self::route('POST', '/api/accounting/periods/{id:\d+}/close', 'accounting:close', [
                 'summary' => 'Close a month',
-                'description' => 'Nothing more can be posted with a date in it until it is reopened.',
+                'description' => 'Reads the month\'s checklist first and refuses (409, code `checklist`) while drafts dated in it are waiting or the books do not balance up to its end. Then nothing more can be posted with a date in it until it is reopened.',
                 'tags' => $tags,
                 'responses' => [200 => self::json('The month', $period)] + $notFound + $refused + self::auth(),
             ]),
@@ -193,6 +193,7 @@ final class AccountingApiSchemas
             ...self::billRoutes($notFound, $refused),
             ...self::expenseRoutes($notFound, $refused),
             ...self::stockRoutes($notFound, $refused),
+            ...self::reportRoutes($notFound, $refused),
         ];
     }
 
@@ -296,7 +297,7 @@ final class AccountingApiSchemas
             ]),
             self::route('POST', '/api/accounting/expense-claims', 'expenses:submit', [
                 'summary' => 'Claim back money you spent',
-                'description' => 'Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made.',
+                'description' => 'Each line is what you paid, tax included. The claim is a bill from you: it posts the costs and the tax to reclaim against what the workspace owes you, after the bill route when the workspace has one, and is paid back as a payment made. A line that names no tax_code or tax_category has no tax.',
                 'tags' => $tags,
                 'request' => 'AccountingExpenseClaimRequest',
                 'responses' => [201 => self::json('The claim', $claim)] + $refused + self::auth(),
@@ -323,7 +324,7 @@ final class AccountingApiSchemas
             ]),
             self::route('POST', '/api/accounting/petty-cash/spends', 'payments:write', [
                 'summary' => 'Record money spent from petty cash',
-                'description' => 'A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included.',
+                'description' => 'A bill from Cash purchases, posted and paid at once from Petty cash, so its costs and reclaimable tax reach the books. Amounts are what was paid, tax included. A line that names no tax_code or tax_category has no tax.',
                 'tags' => $tags,
                 'request' => 'AccountingExpenseClaimRequest',
                 'responses' => [201 => self::json('The bill and its payment', self::data(self::object([
@@ -415,6 +416,7 @@ final class AccountingApiSchemas
                 'parameters' => [
                     self::param('as_of', 'string', 'YYYY-MM-DD. Default: today.'),
                     self::param('contact_id', 'integer', 'One supplier only.'),
+                    self::param('basis', 'string', '`due_date` (default): by days past due. `invoice_date`: by days since the invoice date (0-30, 31-60, 61-90, over 90; nothing is not due).'),
                 ],
                 'responses' => [200 => self::json('Aged payables', self::data(SchemaBuilder::ref('AccountingAgedReceivables')))] + self::auth(),
             ]),
@@ -522,6 +524,7 @@ final class AccountingApiSchemas
                 'parameters' => [
                     self::param('as_of', 'string', 'YYYY-MM-DD. Default: today.'),
                     self::param('contact_id', 'integer', 'One customer only.'),
+                    self::param('basis', 'string', '`due_date` (default): by days past due. `invoice_date`: by days since the invoice date (0-30, 31-60, 61-90, over 90; nothing is not due).'),
                 ],
                 'responses' => [200 => self::json('Aged receivables', self::data(SchemaBuilder::ref('AccountingAgedReceivables')))] + self::auth(),
             ]),
@@ -641,6 +644,38 @@ final class AccountingApiSchemas
                 'request' => 'AccountingCreditNoteRequest',
                 'responses' => [201 => self::json('The credit note', $invoice), 200 => self::json('The same credit note, already made with this key', $invoice)] + $notFound + $refused + self::auth(),
             ]),
+            self::route('POST', '/api/accounting/invoices/{id:\d+}/print', 'invoices:read', [
+                'summary' => 'Print an invoice or credit note',
+                'description' => 'Its PDF through the workspace\'s document theme, `{lang: "en" | "ar" | "both"}` (default: the workspace\'s language): the number and dates, both tax numbers, '
+                    . 'the lines, the tax at each rate, the totals with what is paid and still due, and the tax authority\'s reference and QR once the e-invoice is accepted. '
+                    . 'Printing again returns the same copy until something on it changes (a payment, a credit). A draft prints a working copy. '
+                    . 'The id of the document is in `X-Document-Id`. When this instance cannot make PDFs, the answer is JSON naming the document, with 202.',
+                'tags' => $tags,
+                'request' => 'AccountingInvoicePrintRequest',
+                'responses' => [
+                    200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    202 => self::json('Issued, with no PDF here', self::object(['data' => self::object([
+                        'document_id' => self::int(), 'number' => self::str(true), 'title' => self::str(), 'pdf' => self::bool(),
+                    ], ['document_id', 'number', 'title', 'pdf'])], ['data'])),
+                ] + $notFound + $refused + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/invoices/{id:\d+}/sends', 'invoices:read', [
+                'summary' => 'When an invoice was sent to its customer',
+                'description' => 'Newest first, with the address a new send starts with (the customer\'s email) and the workspace\'s language.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The sends', self::data(SchemaBuilder::ref('AccountingInvoiceSends')))] + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/accounting/invoices/{id:\d+}/send', 'invoices:write', [
+                'summary' => 'Email an issued invoice to its customer',
+                'description' => 'To `to` (start from the customer\'s email), in `lang`, with its PDF attached and one button that opens it in the customer area. '
+                    . 'Each send is kept on the invoice. An agent\'s send waits for its person to approve it. A draft or a credit note is refused (409); '
+                    . 'when the email could not go out the answer is 503 and nothing is kept.',
+                'tags' => $tags,
+                'request' => 'AccountingInvoiceSendRequest',
+                'responses' => [200 => self::json('The send', self::object([
+                    'data' => SchemaBuilder::ref('AccountingInvoiceSend'), 'document_id' => self::int(true), 'emailed' => self::bool(),
+                ], ['data', 'document_id', 'emailed']))] + $notFound + $refused + self::auth(),
+            ]),
             self::route('GET', '/api/accounting/invoice-settings', 'invoices:read', [
                 'summary' => 'Show the invoice settings',
                 'tags' => $tags,
@@ -653,6 +688,257 @@ final class AccountingApiSchemas
                 'request' => 'AccountingInvoiceSettings',
                 'responses' => [200 => self::json('The settings', self::data(SchemaBuilder::ref('AccountingInvoiceSettings')))] + $refused + self::auth(),
             ]),
+        ];
+    }
+
+    /**
+     * Phase A5: profit and loss, the balance sheet, cash flow, the Overview,
+     * the month-end checklist, year close and the export for an accountant.
+     *
+     * @param array<int, array<string, mixed>> $notFound
+     * @param array<int, array<string, mixed>> $refused
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function reportRoutes(array $notFound, array $refused): array
+    {
+        $tags = ['accounting'];
+        $range = [
+            self::param('from', 'string', 'First day, YYYY-MM-DD. Default: the first of this month.'),
+            self::param('to', 'string', 'Last day, YYYY-MM-DD. Default: today. At most 24 months after from.'),
+        ];
+        $ou = self::param('ou_id', 'integer', 'Only lines of this branch (organisational unit).');
+        $csv = ['description' => 'A CSV file', 'content' => ['text/csv' => ['schema' => ['type' => 'string']]]];
+
+        return [
+            self::route('GET', '/api/accounting/overview', 'accounting:read', [
+                'summary' => 'Money at a glance',
+                'description' => 'What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month\'s profit, and money in and out over the last six months. Minor units of the base currency.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The overview', self::data(SchemaBuilder::ref('AccountingOverview')))] + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/branches', 'accounting:read', [
+                'summary' => 'The branches to report on',
+                'description' => 'The workspace\'s branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The branches', self::data(['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'name' => self::str(),
+                    'in_books' => ['type' => 'boolean'],
+                ], ['id', 'name', 'in_books'])]))] + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/reports/profit-and-loss', 'accounting:read', [
+                'summary' => 'Profit and loss',
+                'description' => 'Income, cost of sales, gross profit, running costs and net profit for the dates, by account. A year\'s closing entry is left out, so a closed year still shows its income and costs.',
+                'tags' => $tags,
+                'parameters' => [
+                    ...$range,
+                    $ou,
+                    self::param('compare', 'string', '`previous_period` (the same length just before) or `previous_year` (the same dates a year earlier).'),
+                    self::param('months', 'string', '`true` for each month\'s totals as well.'),
+                ],
+                'responses' => [200 => self::json('Profit and loss', self::data(SchemaBuilder::ref('AccountingProfitAndLoss')))] + $refused + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/reports/balance-sheet', 'accounting:read', [
+                'summary' => 'Balance sheet',
+                'description' => 'What the business owns, what it owes and the owners\' money at a date. Until a year is closed its profit shows as This year\'s profit.',
+                'tags' => $tags,
+                'parameters' => [
+                    self::param('as_of', 'string', 'YYYY-MM-DD. Default: today.'),
+                    $ou,
+                    self::param('compare', 'string', '`previous_year`: the same date a year earlier beside it.'),
+                ],
+                'responses' => [200 => self::json('The balance sheet', self::data(SchemaBuilder::ref('AccountingBalanceSheet')))] + $refused + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/reports/cash-flow', 'accounting:read', [
+                'summary' => 'Cash flow',
+                'description' => 'Money in and out of cash and bank accounts by month. Moving money between them (cash to the bank) is neither.',
+                'tags' => $tags,
+                'parameters' => [
+                    self::param('from', 'string', 'First day, YYYY-MM-DD. Default: six months back.'),
+                    self::param('to', 'string', 'Last day, YYYY-MM-DD. Default: today.'),
+                    $ou,
+                ],
+                'responses' => [200 => self::json('Cash flow', self::data(SchemaBuilder::ref('AccountingCashFlow')))] + $refused + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/periods/{id:\d+}/checklist', 'accounting:read', [
+                'summary' => 'Check a month before closing it',
+                'description' => 'Drafts dated in it still waiting and whether the books balance to its end (both block closing); cheques to collect whose date has come and stock that posted nothing for want of a cost (to look at).',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The checklist', self::data(SchemaBuilder::ref('AccountingMonthChecklist')))] + $notFound + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/years', 'accounting:read', [
+                'summary' => 'List the years in the books',
+                'description' => 'Newest first, each open or closed, with its closing entry once closed.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('Years', self::list('AccountingYear'))] + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/years/{id:\d+}/checklist', 'accounting:read', [
+                'summary' => 'Check a year before closing it',
+                'description' => 'Whether it has ended, earlier years are closed, no drafts dated in it are waiting and the books balance at its end, and the profit (or loss) that would move to Profit kept from past years.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The checklist', self::data(SchemaBuilder::ref('AccountingYearChecklist')))] + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/accounting/years/{id:\d+}/close', 'accounting:close', [
+                'summary' => 'Close a year',
+                'description' => 'Posts one closing entry in the general journal, dated the year\'s last day, moving every income and cost account\'s balance to Profit kept from past years, then locks the year\'s months. Refused (409, code `checklist`) until the checklist is clear. It cannot be undone here.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The year', self::data(SchemaBuilder::ref('AccountingYear')))] + $notFound + $refused + self::auth(),
+            ]),
+            self::route('POST', '/api/accounting/years/{id:\d+}/reopen', 'accounting:close', [
+                'summary' => 'Reopen a closed year, saying why',
+                'description' => 'Owners of the workspace only (403, code `owner_only`, for anyone else, even with accounting:close). Reverses the year\'s closing entry with a mirror entry dated the same day, opens the year again and puts its months back from locked to closed: posting into one still needs that month reopened. The reason goes to the audit log and to the `accounting.year.reopened` event. Refused (409) when the year is not closed, when a later year is closed (code `later_year_closed`) or when the lock date covers it (code `lock_date`). Closing the year again posts a new closing entry.',
+                'tags' => $tags,
+                'request' => 'AccountingReopenRequest',
+                'responses' => [200 => self::json('The year', self::data(SchemaBuilder::ref('AccountingYear')))] + $notFound + $refused + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/export/entries', 'accounting:read', [
+                'summary' => 'Export the entries for your accountant',
+                'description' => 'Every line of every entry in the dates as CSV: date, entry, journal, account code and name, debit, credit (decimals in the books\' currency), notes and where it came from. At most 100,000 lines.',
+                'tags' => $tags,
+                'parameters' => $range,
+                'responses' => [200 => $csv] + $refused + self::auth(),
+            ]),
+            self::route('GET', '/api/accounting/export/trial-balance', 'accounting:read', [
+                'summary' => 'Export the trial balance',
+                'description' => 'The trial balance for the dates as CSV, amounts as decimals in the books\' currency.',
+                'tags' => $tags,
+                'parameters' => $range,
+                'responses' => [200 => $csv] + $refused + self::auth(),
+            ]),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $names
+     * @return array<string, array<string, mixed>>
+     */
+    private static function reportComponents(array $names): array
+    {
+        $row = self::object([
+            'account_id' => self::int(),
+            'code' => self::str(),
+            'name' => self::str(),
+            'names' => $names,
+            'line' => self::str() + ['description' => 'A computed line with no account: `profit_this_year` or `profit_past_years`.'],
+            'amount_minor' => self::int(),
+            'compare_minor' => self::int(),
+        ], ['amount_minor']);
+        $section = self::object([
+            'key' => self::str(),
+            'rows' => ['type' => 'array', 'items' => $row],
+            'total_minor' => self::int(),
+            'compare_minor' => self::int(),
+        ], ['key', 'rows', 'total_minor']);
+        $plTotals = self::object([
+            'income_minor' => self::int(),
+            'cost_of_sales_minor' => self::int(),
+            'gross_profit_minor' => self::int(),
+            'running_costs_minor' => self::int(),
+            'net_profit_minor' => self::int(),
+        ], ['income_minor', 'cost_of_sales_minor', 'gross_profit_minor', 'running_costs_minor', 'net_profit_minor']);
+        $item = self::object([
+            'key' => self::str() + ['enum' => ['drafts', 'trial_balance', 'cheques_due', 'stock_without_cost', 'year_ended', 'earlier_years']],
+            'ok' => self::bool(),
+            'blocking' => self::bool(),
+            'count' => self::int(),
+        ], ['key', 'ok', 'blocking', 'count']);
+        $month = self::object([
+            'month' => self::str(),
+            'from' => self::str(),
+            'to' => self::str(),
+            'opening_minor' => self::int(),
+            'in_minor' => self::int(),
+            'out_minor' => self::int(),
+            'net_minor' => self::int(),
+            'closing_minor' => self::int(),
+        ], ['month', 'from', 'to', 'in_minor', 'out_minor', 'net_minor']);
+
+        return [
+            'AccountingProfitAndLoss' => self::object([
+                'from' => self::str(),
+                'to' => self::str(),
+                'currency' => self::str(),
+                'ou_id' => self::int(true),
+                'sections' => ['type' => 'array', 'items' => $section],
+                'totals' => $plTotals,
+                'compare' => self::object(['from' => self::str(), 'to' => self::str(), 'kind' => self::str(), 'totals' => $plTotals], ['from', 'to', 'kind', 'totals']),
+                'months' => ['type' => 'array', 'items' => self::object([
+                    'month' => self::str(),
+                    'from' => self::str(),
+                    'to' => self::str(),
+                    'income_minor' => self::int(),
+                    'cost_of_sales_minor' => self::int(),
+                    'gross_profit_minor' => self::int(),
+                    'running_costs_minor' => self::int(),
+                    'net_profit_minor' => self::int(),
+                ], ['month', 'from', 'to', 'income_minor', 'net_profit_minor'])],
+            ], ['from', 'to', 'currency', 'sections', 'totals']),
+            'AccountingBalanceSheet' => self::object([
+                'as_of' => self::str(),
+                'currency' => self::str(),
+                'ou_id' => self::int(true),
+                'sections' => ['type' => 'array', 'items' => $section],
+                'totals' => self::object([
+                    'assets' => self::int(),
+                    'liabilities' => self::int(),
+                    'equity' => self::int(),
+                    'liabilities_and_equity' => self::int(),
+                ], ['assets', 'liabilities', 'equity', 'liabilities_and_equity']),
+                'balanced' => self::bool(),
+                'compare' => self::object(['as_of' => self::str(), 'kind' => self::str(), 'totals' => ['type' => 'object', 'additionalProperties' => self::int()]], ['as_of', 'kind', 'totals']),
+            ], ['as_of', 'currency', 'sections', 'totals', 'balanced']),
+            'AccountingCashFlow' => self::object([
+                'from' => self::str(),
+                'to' => self::str(),
+                'currency' => self::str(),
+                'ou_id' => ['type' => 'integer', 'nullable' => true],
+                'opening_minor' => self::int(),
+                'in_minor' => self::int(),
+                'out_minor' => self::int(),
+                'closing_minor' => self::int(),
+                'months' => ['type' => 'array', 'items' => $month],
+            ], ['from', 'to', 'currency', 'opening_minor', 'in_minor', 'out_minor', 'closing_minor', 'months']),
+            'AccountingOverview' => self::object([
+                'as_of' => self::str(),
+                'currency' => self::str(),
+                'money' => self::object([
+                    'cash_minor' => self::int(),
+                    'bank_minor' => self::int(),
+                    'cheques_to_collect_minor' => self::int(),
+                    'at_providers_minor' => self::int(),
+                ], ['cash_minor', 'bank_minor', 'cheques_to_collect_minor', 'at_providers_minor']),
+                'to_collect' => self::object(['total_minor' => self::int(), 'late_minor' => self::int(), 'late_count' => self::int()], ['total_minor', 'late_minor', 'late_count']),
+                'to_pay' => self::object(['total_minor' => self::int(), 'late_minor' => self::int(), 'late_count' => self::int()], ['total_minor', 'late_minor', 'late_count']),
+                'sales_tax' => self::object(['due_minor' => self::int()], ['due_minor']),
+                'this_month' => self::object([
+                    'from' => self::str(),
+                    'to' => self::str(),
+                    'income_minor' => self::int(),
+                    'cost_of_sales_minor' => self::int(),
+                    'gross_profit_minor' => self::int(),
+                    'running_costs_minor' => self::int(),
+                    'net_profit_minor' => self::int(),
+                ], ['from', 'to', 'income_minor', 'net_profit_minor']),
+                'cash_flow' => ['type' => 'array', 'items' => $month],
+            ], ['as_of', 'currency', 'money', 'to_collect', 'to_pay', 'sales_tax', 'this_month', 'cash_flow']),
+            'AccountingMonthChecklist' => self::object([
+                'period' => SchemaBuilder::ref('AccountingPeriod'),
+                'items' => ['type' => 'array', 'items' => $item],
+                'can_close' => self::bool(),
+            ], ['period', 'items', 'can_close']),
+            'AccountingYear' => self::object([
+                'id' => self::int(),
+                'starts_on' => self::str(),
+                'ends_on' => self::str(),
+                'status' => self::str() + ['enum' => ['open', 'closed']],
+                'closing_entry_id' => self::int(true),
+            ], ['id', 'starts_on', 'ends_on', 'status', 'closing_entry_id']),
+            'AccountingYearChecklist' => self::object([
+                'year' => SchemaBuilder::ref('AccountingYear'),
+                'items' => ['type' => 'array', 'items' => $item],
+                'profit_minor' => self::int(),
+                'can_close' => self::bool(),
+            ], ['year', 'items', 'profit_minor', 'can_close']),
         ];
     }
 
@@ -858,7 +1144,7 @@ final class AccountingApiSchemas
                 ], ['line_id', 'entry_id', 'number', 'date', 'debit_minor', 'credit_minor', 'balance_minor'])],
                 'next' => ['type' => 'object', 'nullable' => true, 'properties' => ['after_date' => self::str(), 'after_line' => self::int()]],
             ], ['account', 'from', 'to', 'currency', 'opening_minor', 'closing_minor', 'lines', 'next']),
-        ] + self::invoiceComponents($names) + self::paymentComponents() + self::billComponents() + self::expenseComponents() + self::stockComponents();
+        ] + self::invoiceComponents($names) + self::paymentComponents() + self::billComponents() + self::expenseComponents() + self::stockComponents() + self::reportComponents($names);
     }
 
     /**
@@ -948,6 +1234,7 @@ final class AccountingApiSchemas
                 'account_id' => self::int(),
                 'account_code' => self::str(),
                 'account_name' => self::str(),
+                'account_names' => $names,
                 'ou_id' => self::int(true),
                 'credits_line_id' => self::int(true),
             ], ['id', 'line_no', 'description', 'quantity', 'quantity_decimals', 'unit_price_minor', 'net_minor', 'tax_code_id', 'tax_minor', 'total_minor', 'account_id']),
@@ -1017,9 +1304,33 @@ final class AccountingApiSchemas
                 'issue_date' => $date() + ['description' => 'YYYY-MM-DD. Default: today.'],
                 'idempotency_key' => self::str() + ['description' => 'Retrying with the same key returns the same credit note.'],
             ], []),
+            'AccountingInvoicePrintRequest' => self::object([
+                'lang' => self::str() + ['enum' => ['en', 'ar', 'both'], 'description' => 'English, Arabic, or both side by side. Default: the workspace\'s language.'],
+            ], []),
+            'AccountingInvoiceSendRequest' => self::object([
+                'to' => self::str() + ['description' => 'The address to send it to.'],
+                'lang' => self::str() + ['enum' => ['en', 'ar', 'both'], 'description' => 'The language of the email and the PDF. Default: the workspace\'s language.'],
+            ], ['to']),
+            'AccountingInvoiceSend' => self::object([
+                'id' => self::int(),
+                'sent_to' => self::str(),
+                'language' => self::str(),
+                'document_id' => self::int(true),
+                'attached' => self::bool() + ['description' => 'Whether the PDF went with it.'],
+                'sent_by_profile_id' => self::int(true),
+                'sent_by_name' => self::str(true),
+                'by_agent' => self::bool() + ['description' => 'An agent proposed it and its person approved.'],
+                'sent_at' => self::str(),
+            ], ['id', 'sent_to', 'language', 'document_id', 'attached', 'sent_by_profile_id', 'sent_by_name', 'by_agent', 'sent_at']),
+            'AccountingInvoiceSends' => self::object([
+                'suggested_to' => self::str(true),
+                'language' => self::str(),
+                'sends' => ['type' => 'array', 'items' => SchemaBuilder::ref('AccountingInvoiceSend')],
+            ], ['suggested_to', 'language', 'sends']),
             'AccountingInvoiceSettings' => self::object([
                 'invoice_route_template_id' => self::int(true) + ['description' => 'The route invoices travel before they are issued; null for none.'],
                 'invoice_payment_terms_days' => self::int() + ['description' => 'Days from issue to due on a new invoice, 0 to 365.'],
+                'customer_prices' => self::str() + ['enum' => ['plus_tax', 'include_tax'], 'description' => 'How prices show to customers on the booking page and in the customer area (WHIT-1535): `plus_tax` (the default) before tax with "plus tax", `include_tax` with the tax in. Display only.'],
                 'prices_include_tax' => self::bool() + ['description' => 'Whether a new invoice\'s prices include tax.'],
             ], []),
         ];
@@ -1124,13 +1435,14 @@ final class AccountingApiSchemas
             ], ['from_account_id', 'to_account_id']),
             'AccountingAgedReceivables' => self::object([
                 'as_of' => self::str(),
+                'basis' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']],
                 'currency' => self::str(),
                 'rows' => ['type' => 'array', 'items' => self::object([
                     'contact_id' => self::int(),
                     'contact_name' => self::str(),
                 ] + $buckets, ['contact_id', 'contact_name', 'not_due', 'balance_minor'])],
                 'totals' => self::object($buckets, ['balance_minor']),
-            ], ['as_of', 'currency', 'rows', 'totals']),
+            ], ['as_of', 'basis', 'currency', 'rows', 'totals']),
             'AccountingCustomerStatement' => self::object([
                 'contact' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']),
                 'from' => self::str(),

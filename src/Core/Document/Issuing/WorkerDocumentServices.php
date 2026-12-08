@@ -107,6 +107,8 @@ final class WorkerDocumentServices
             $fields->add($inventoryFieldProvider);
         }
         $fields->add(new \Whity\Core\Sales\Print\QuoteFieldProvider($pdo, $settings));
+        $fields->add(new \Whity\Core\Accounting\Print\InvoiceFieldProvider($pdo, $settings));
+        $fields->add(new \Whity\Core\Proposals\Print\ProposalFieldProvider($pdo, static fn (): \Whity\Core\Proposals\Proposals => \Whity\Core\Proposals\ProposalsFactory::reader($pdo, $settings), $settings));
         $fields->addTenantSource(static fn (int $tenantId): array => TenantRecordFieldProvider::forManifests(
             $liveManifests($tenantId),
             $records,

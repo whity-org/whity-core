@@ -45,6 +45,9 @@ final class PluginMigrationRunner
     {
     }
 
+    /** Advisory lock namespace for plugin migrations (int4). */
+    private const ADVISORY_LOCK_NS = 0x5748504D; // 'WHPM'
+
     /**
      * Apply every NOT-yet-recorded migration a plugin declares, in declaration
      * order, each in its own transaction. Already-recorded migrations are
@@ -56,18 +59,20 @@ final class PluginMigrationRunner
      */
     public function applyForPlugin(PluginInterface $plugin): array
     {
-        $this->ensureMigrationTable();
+        return $this->withPluginLock($plugin->getName(), function () use ($plugin): array {
+            $this->ensureMigrationTable();
 
-        $applied = [];
-        foreach ($this->collect($plugin) as $entry) {
-            if ($this->trackingRowVisible($entry['record'])) {
-                continue;
+            $applied = [];
+            foreach ($this->collect($plugin) as $entry) {
+                if ($this->trackingRowVisible($entry['record'])) {
+                    continue;
+                }
+                $this->executeUp($entry);
+                $applied[] = $entry['record'];
             }
-            $this->executeUp($entry);
-            $applied[] = $entry['record'];
-        }
 
-        return $applied;
+            return $applied;
+        });
     }
 
     /**
@@ -81,41 +86,90 @@ final class PluginMigrationRunner
      */
     public function rollBackForPlugin(PluginInterface $plugin): array
     {
-        $this->ensureMigrationTable();
+        return $this->withPluginLock($plugin->getName(), function () use ($plugin): array {
+            $this->ensureMigrationTable();
 
-        $rolledBack = [];
-        foreach (array_reverse($this->collect($plugin)) as $entry) {
-            if (!$this->trackingRowVisible($entry['record'])) {
-                continue;
+            $rolledBack = [];
+            foreach (array_reverse($this->collect($plugin)) as $entry) {
+                if (!$this->trackingRowVisible($entry['record'])) {
+                    continue;
+                }
+
+                $fqcn = $entry['fqcn'];
+                /** @var MigrationInterface $migration */
+                $migration = new $fqcn();
+
+                $this->pdo->beginTransaction();
+                try {
+                    $migration->down($this->pdo);
+                    if (!$this->pdo->inTransaction()) {
+                        throw new \RuntimeException('the migration ended the host transaction itself');
+                    }
+                    $del = $this->pdo->prepare('DELETE FROM core_schema_migrations WHERE migration_name = ?');
+                    $del->execute([$entry['record']]);
+                    $this->pdo->commit();
+                } catch (Throwable $e) {
+                    if ($this->pdo->inTransaction()) {
+                        $this->pdo->rollBack();
+                    }
+                    throw new \RuntimeException(
+                        "Plugin migration {$entry['record']} failed (down): " . $e->getMessage(),
+                        0,
+                        $e
+                    );
+                }
+                $rolledBack[] = $entry['record'];
             }
 
-            $fqcn = $entry['fqcn'];
-            /** @var MigrationInterface $migration */
-            $migration = new $fqcn();
+            return $rolledBack;
+        });
+    }
 
-            $this->pdo->beginTransaction();
-            try {
-                $migration->down($this->pdo);
-                if (!$this->pdo->inTransaction()) {
-                    throw new \RuntimeException('the migration ended the host transaction itself');
-                }
-                $del = $this->pdo->prepare('DELETE FROM core_schema_migrations WHERE migration_name = ?');
-                $del->execute([$entry['record']]);
-                $this->pdo->commit();
-            } catch (Throwable $e) {
-                if ($this->pdo->inTransaction()) {
-                    $this->pdo->rollBack();
-                }
-                throw new \RuntimeException(
-                    "Plugin migration {$entry['record']} failed (down): " . $e->getMessage(),
-                    0,
-                    $e
-                );
-            }
-            $rolledBack[] = $entry['record'];
+    /**
+     * Serialize concurrent migration runs for the same plugin on PostgreSQL
+     * using a session-level advisory lock (#2521).
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    private function withPluginLock(string $pluginName, callable $callback): mixed
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            return $callback();
         }
 
-        return $rolledBack;
+        $lockId = self::advisoryLockId($pluginName);
+        $lock = $this->pdo->prepare('SELECT pg_advisory_lock(:ns, :id)');
+        $lock->bindValue(':ns', self::ADVISORY_LOCK_NS, PDO::PARAM_INT);
+        $lock->bindValue(':id', $lockId, PDO::PARAM_INT);
+        $lock->execute();
+
+        try {
+            return $callback();
+        } finally {
+            try {
+                $unlock = $this->pdo->prepare('SELECT pg_advisory_unlock(:ns, :id)');
+                $unlock->bindValue(':ns', self::ADVISORY_LOCK_NS, PDO::PARAM_INT);
+                $unlock->bindValue(':id', $lockId, PDO::PARAM_INT);
+                $unlock->execute();
+            } catch (Throwable) {
+                // Connection closing or aborted; PostgreSQL releases session locks on disconnect.
+            }
+        }
+    }
+
+    /**
+     * Deterministic signed 32-bit integer key for PostgreSQL two-arg advisory locks.
+     */
+    private static function advisoryLockId(string $pluginName): int
+    {
+        $unsigned = crc32(strtolower($pluginName));
+        if ($unsigned > 0x7FFFFFFF) {
+            return $unsigned - 0x100000000;
+        }
+
+        return $unsigned;
     }
 
     /**

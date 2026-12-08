@@ -209,6 +209,35 @@ final class CoreNavigationRegistrationTest extends TestCase
         }
     }
 
+    /**
+     * Money (WHIT-1318) opens onto tabs with their own permissions, so it is
+     * shown to anyone who holds one of them, and to nobody else: a member
+     * with no money permission never sees it lead to a refusal.
+     */
+    public function testMoneyIsShownToWhoeverHoldsOneOfItsTabsPermissions(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
+        self::assertSame(1, preg_match('/\$items\[\] = \[\s*\'id\' => \'money\',(.*?)\n    \];/s', $source, $m), 'The Money nav item is missing.');
+        $body = $m[1] ?? '';
+
+        self::assertStringNotContainsString("'requiredPermission'", $body, 'Money must not demand one permission: each tab has its own.');
+        foreach (['INVOICES_READ', 'PAYMENTS_READ', 'BILLS_READ', 'ACCOUNTING_READ', 'EXPENSES_SUBMIT'] as $permission) {
+            self::assertStringContainsString('CorePermissions::' . $permission, $body, "Money hides from someone who holds only {$permission}");
+        }
+        self::assertSame('operations', $this->registrations()['money']['group']);
+    }
+
+    /** Platform (WHIT-1519, MK.2) is in the menu of a workspace that runs one, and its condition is a registered one. */
+    public function testPlatformIsShownOnlyWhereThereIsOne(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
+        self::assertSame(1, preg_match('/\$items\[\] = \[\s*\'id\' => \'platform\',(.*?)\n    \];/s', $source, $m), 'The Platform nav item is missing.');
+
+        self::assertStringContainsString('CorePermissions::PLATFORM_READ', $m[1] ?? '');
+        self::assertStringContainsString("'visibleIf' => 'owns-a-platform'", $m[1] ?? '');
+        self::assertMatchesRegularExpression('/\'owns-a-platform\' => static fn .*OwnedPlatform::of\(.*\$tenantId\) !== null/', $source);
+    }
+
     public function testEveryItemDeclaresAKnownGroupOrIsDocumentedAsUngrouped(): void
     {
         foreach ($this->registrations() as $id => $item) {

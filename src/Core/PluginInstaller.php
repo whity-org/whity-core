@@ -616,7 +616,9 @@ final class PluginInstaller
                 );
             }
 
-            // PASS 2: write. Every path is re-checked and re-anchored.
+            // PASS 2: write. Every path is re-checked and re-anchored, and actual
+            // decompressed bytes are bounded while streaming (#2675).
+            $actualTotalWritten = 0;
             for ($i = 0; $i < $entryCount; $i++) {
                 $stat = $zip->statIndex($i);
                 if ($stat === false) {
@@ -634,12 +636,47 @@ final class PluginInstaller
 
                 $this->mkdirOrFail(dirname($target));
 
-                $contents = $zip->getFromIndex($i);
-                if ($contents === false) {
+                $stream = $zip->getStream($name);
+                if (!is_resource($stream)) {
                     throw new PluginPackageInvalid('An archive entry could not be extracted.');
                 }
-                if (file_put_contents($target, $contents) === false) {
+                $out = fopen($target, 'wb');
+                if ($out === false) {
+                    fclose($stream);
                     throw new PluginPackageInvalid('An archive entry could not be written.');
+                }
+                $entryWritten = 0;
+                try {
+                    while (!feof($stream)) {
+                        $chunk = fread($stream, 65536);
+                        if ($chunk === false) {
+                            throw new PluginPackageInvalid('An archive entry could not be extracted.');
+                        }
+                        if ($chunk === '') {
+                            continue;
+                        }
+                        $len = strlen($chunk);
+                        $entryWritten += $len;
+                        $actualTotalWritten += $len;
+                        if ($entryWritten > self::MAX_ENTRY_UNCOMPRESSED_BYTES) {
+                            throw new PluginExtractionUnsafe(
+                                'An archive entry is too large when uncompressed.',
+                                ['max_entry_bytes' => self::MAX_ENTRY_UNCOMPRESSED_BYTES]
+                            );
+                        }
+                        if ($actualTotalWritten > self::MAX_TOTAL_UNCOMPRESSED_BYTES) {
+                            throw new PluginExtractionUnsafe(
+                                'The archive is too large when fully uncompressed.',
+                                ['max_total_bytes' => self::MAX_TOTAL_UNCOMPRESSED_BYTES]
+                            );
+                        }
+                        if (fwrite($out, $chunk) === false) {
+                            throw new PluginPackageInvalid('An archive entry could not be written.');
+                        }
+                    }
+                } finally {
+                    fclose($out);
+                    fclose($stream);
                 }
             }
         } finally {

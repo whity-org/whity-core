@@ -175,11 +175,61 @@ PHP);
         self::assertNull($this->list('en')['templates'][1]['theme'], 'Blank has none');
     }
 
-    public function testATemplateIsOnlyOfferedWhereItsPluginIsOn(): void
+    /**
+     * WHIT-1433. Owner, 26 Nov 2026: "a plugin(template) should be turned on
+     * only for workspaces that need it". A template plugin off here is still
+     * offered, and choosing its template turns it on, for someone who may.
+     */
+    public function testATemplateOfAPluginOffHereIsOfferedAndChoosingItTurnsThePluginOn(): void
     {
+        TenantContext::setTenantId(self::BAKERY);
         $this->activation->setAccess('WsTemplates', CodePluginActivation::CHOOSE);
+        $cards = $this->list('en')['templates'];
+        self::assertSame(['bakery', 'blank'], array_column($cards, 'key'));
+        self::assertFalse($cards[0]['pluginOn']);
+        self::assertTrue($cards[1]['pluginOn']);
+
+        $request = new Request('POST', '/api/v1/workspace/templates/bakery/apply', ['content-type' => 'application/json'], '{"examples":false}');
+        $request->user = (object) ['profile_id' => self::AMRO];
+
+        $refused = $this->handler('en', static fn (): bool => false)->apply($request, ['key' => 'bakery']);
+        self::assertSame(403, $refused->getStatusCode(), 'Turning the plugin on needs plugins:enable');
+        self::assertFalse($this->activation->isOn('WsTemplates', self::BAKERY));
+        self::assertSame(0, $this->rows('workspace_template_runs'));
+
+        self::assertSame(200, $this->handler('en', static fn (): bool => true)->apply($request, ['key' => 'bakery'])->getStatusCode());
+        self::assertTrue($this->activation->isOn('WsTemplates', self::BAKERY), 'Choosing the template turned its plugin on here');
+        self::assertTrue($this->list('en')['templates'][0]['pluginOn']);
+        self::assertSame(1, $this->rows('workspace_template_runs'));
+    }
+
+    public function testATemplateOfAPluginTheOperatorKeepsOrThatCannotBeTurnedOnIsNotOffered(): void
+    {
+        $this->activation->setAccess('WsTemplates', CodePluginActivation::OPERATOR);
 
         self::assertSame(['blank'], array_column($this->list('en')['templates'], 'key'));
+    }
+
+    /**
+     * WHIT-1433: a workspace that applied a template before its plugin was
+     * left for each workspace to choose gets the plugin turned on; one that
+     * never used it, or turned it off, keeps it off.
+     */
+    public function testATemplatePluginTurnsOnOnlyWhereItsTemplateWasApplied(): void
+    {
+        $this->activation->useTemplateKeys(fn (): array => $this->loader->getWorkspaceTemplateKeysByPlugin());
+        $this->pdo->exec("INSERT INTO tenants (id, name) VALUES (2, 'example-salon'), (3, 'example-studio')");
+        $runs = new TemplateRuns($this->pdo);
+        $runs->start(self::BAKERY, 'bakery', 'WorkspaceTemplates', 2, self::AMRO);
+        $runs->start(3, 'bakery', 'WorkspaceTemplates', 2, self::AMRO);
+        $this->activation->setEnabled(3, 'WsTemplates', false, self::AMRO);
+        $this->activation->setAccess('WsTemplates', CodePluginActivation::CHOOSE);
+
+        self::assertTrue($this->activation->isOn('WsTemplates', self::BAKERY), 'It applied the bakery template');
+        self::assertFalse($this->activation->isOn('WsTemplates', 2), 'It never used the template');
+        self::assertFalse($this->activation->isOn('WsTemplates', 3), 'It turned the plugin off: that choice stays');
+        self::assertTrue($this->activation->workspaceRows(self::BAKERY)['WsTemplates']['enabled'], 'Recorded, so it is asked once');
+        self::assertArrayNotHasKey('WsTemplates', $this->activation->workspaceRows(2), 'Nothing written where it is not used');
     }
 
     public function testChoosingBlankIsRemembered(): void
@@ -194,6 +244,97 @@ PHP);
         self::assertSame(['blank'], $this->list('en')['chosen']);
         self::assertFalse($this->list('en')['offerPicker'], 'Once chosen, never again');
         self::assertSame(404, $this->handler('en')->apply($request, ['key' => 'nowhere'])->getStatusCode());
+    }
+
+    public function testThePreviewSavesNothingAndApplyingRecordsTheVersion(): void
+    {
+        TenantContext::setTenantId(self::BAKERY);
+        $request = new Request('POST', '/api/v1/workspace/templates/bakery/preview', ['content-type' => 'application/json'], '{"examples":false}');
+        $request->user = (object) ['profile_id' => self::AMRO];
+
+        $response = $this->handler('en')->preview($request, ['key' => 'bakery']);
+
+        self::assertSame(200, $response->getStatusCode());
+        $plan = json_decode($response->getBody(), true)['data'];
+        self::assertSame(2, $plan['version']);
+        self::assertNull($plan['appliedVersion']);
+        self::assertContains(['part' => 'services', 'key' => 'cake-order', 'action' => 'add', 'label' => 'Cake order'], $plan['items'], 'Each item comes with its name (WHIT-1429)');
+        self::assertContains(['part' => 'forms', 'key' => 'cake-order', 'action' => 'add', 'label' => 'Cake order'], $plan['items']);
+        self::assertNotContains('examples', array_column($plan['items'], 'part'), 'Examples were left out');
+        self::assertSame(0, $this->rows('workspace_template_runs'), 'A preview makes no run');
+        self::assertSame(0, $this->rows('workspace_template_parts'));
+        self::assertSame([], $this->list('en')['chosen']);
+        self::assertSame(404, $this->handler('en')->preview($request, ['key' => 'nowhere'])->getStatusCode());
+
+        self::assertSame(200, $this->handler('en')->apply($request, ['key' => 'bakery'])->getStatusCode());
+        $runs = new TemplateRuns($this->pdo);
+        $run = $runs->find(self::BAKERY, 'bakery');
+        self::assertNotNull($run);
+        self::assertSame(['template:bakery' => 2], $runs->parts(self::BAKERY, $run['id']));
+
+        $again = json_decode($this->handler('en')->preview($request, ['key' => 'bakery'])->getBody(), true)['data'];
+        self::assertSame(2, $again['appliedVersion']);
+        self::assertContains(['part' => 'services', 'key' => 'cake-order', 'action' => 'done', 'label' => 'Cake order'], $again['items'], 'Made by the last run: not made again');
+    }
+
+    public function testANewVersionIsOfferedItemByItemAndNeverAppliedOnItsOwn(): void
+    {
+        TenantContext::setTenantId(self::BAKERY);
+        $setup = new FakeSetup();
+        $setup->effective['billing.default_currency'] = 'USD';
+        $offered = \Tests\Support\ExampleClinicTemplates::clinic(1, '20.00');
+        $runs = new TemplateRuns($this->pdo);
+        $handler = new WorkspaceTemplatesApiHandler(
+            new TemplateCatalogue(null, static function () use (&$offered): array {
+                return [$offered + ['plugin' => 'ClinicTemplate']];
+            }),
+            $runs,
+            static fn (): TemplateApplier => new TemplateApplier($setup, $runs, static fn (): bool => true),
+            null,
+            null,
+            static fn (): string => 'en',
+        );
+        $request = new Request('POST', '/api/v1/workspace/templates/clinic/apply', ['content-type' => 'application/json'], '{}');
+        $request->user = (object) ['profile_id' => self::AMRO];
+
+        $first = $handler->apply($request, ['key' => 'clinic']);
+        self::assertSame(200, $first->getStatusCode());
+        $items = json_decode($first->getBody(), true)['data']['items'];
+        self::assertContains(['part' => 'examples', 'key' => 'ibrahim', 'action' => 'add', 'label' => 'Ibrahim Mansour'], $items);
+        self::assertContains(['part' => 'examples', 'key' => 'first', 'action' => 'add', 'label' => 'Consultation, Ibrahim Mansour'], $items, 'An example booking is its service and customer');
+        $contactsMade = $setup->count('POST /api/contacts');
+        self::assertSame(1, $contactsMade, 'Examples come with the first apply');
+        $setup->services = [['id' => 10, 'name' => ['en' => 'Consultation', 'ar' => 'استشارة']]];
+        $card = static fn (): array => json_decode($handler->list(new Request('GET', '/api/v1/workspace/templates'))->getBody(), true)['data']['templates'][0];
+        self::assertNull($card()['update'], 'Nothing new yet');
+
+        $offered = \Tests\Support\ExampleClinicTemplates::clinic(2, '25.00');
+        self::assertSame([
+            'from' => 1,
+            'to' => 2,
+            'parts' => [['key' => 'template:clinic', 'from' => 1, 'to' => 2]],
+            'changes' => [['version' => 2, 'summary' => 'Visits and an intake form']],
+        ], $card()['update']);
+
+        $plan = json_decode($handler->preview($request, ['key' => 'clinic'])->getBody(), true)['data'];
+        self::assertContains(['part' => 'services', 'key' => 'consultation', 'action' => 'changed', 'label' => 'Consultation'], $plan['items']);
+        self::assertSame(1, $plan['appliedVersion']);
+
+        self::assertSame(200, $handler->apply($request, ['key' => 'clinic'])->getStatusCode());
+        self::assertSame($contactsMade, $setup->count('POST /api/contacts'), 'An update adds no examples unless asked');
+        self::assertSame(0, $setup->count('PATCH /api/calendar/services/10'), 'Never changed on its own');
+        self::assertNull($card()['update'], 'Applied: nothing new');
+
+        $adopt = new Request('POST', '/api/v1/workspace/templates/clinic/items/services/consultation/adopt');
+        $adopt->user = (object) ['profile_id' => self::AMRO];
+        $answer = json_decode($handler->adoptItem($adopt, ['key' => 'clinic', 'part' => 'services', 'item' => 'consultation'])->getBody(), true)['data'];
+
+        self::assertSame('add', $answer['action']);
+        self::assertSame(2500, $setup->body('PATCH /api/calendar/services/10')['price_minor']);
+        $run = $runs->find(self::BAKERY, 'clinic');
+        self::assertNotNull($run);
+        $item = $runs->items(self::BAKERY, $run['id'])['service:consultation'];
+        self::assertSame(\Whity\Sdk\Templates\TemplateEngine::fingerprint($offered['services'][0]), $item['fingerprint']);
     }
 
     public function testAChosenTemplatesSetupJoinsTheOnboardingsAndTheDashboard(): void
@@ -315,6 +456,14 @@ PHP);
         self::assertStringNotContainsString('WsCounter', $offer);
     }
 
+    private function rows(string $table): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM ' . $table . ' WHERE tenant_id = ?');
+        $stmt->execute([self::BAKERY]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     /** @return array<string, mixed> */
     private function list(string $language): array
     {
@@ -329,7 +478,8 @@ PHP);
         return $body['data'];
     }
 
-    private function handler(string $language): WorkspaceTemplatesApiHandler
+    /** @param (\Closure(int, int): bool)|null $mayTurnOnPlugins */
+    private function handler(string $language, ?\Closure $mayTurnOnPlugins = null): WorkspaceTemplatesApiHandler
     {
         $runs = new TemplateRuns($this->pdo);
 
@@ -341,6 +491,7 @@ PHP);
             null,
             static fn (): string => $language,
             static fn (): TemplateSetup => new TemplateSetup(new FakeSetup()),
+            $mayTurnOnPlugins,
         );
         $handler->useDisplayNames(fn (): array => $this->loader->getDisplayNames());
         $handler->useThemes(fn (int $tenantId, string $id): ?array => $this->themeInstalled && $id === 'templates.market'

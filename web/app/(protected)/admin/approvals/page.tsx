@@ -538,7 +538,7 @@ export default function ApprovalsPage() {
             {decided.length === 0 ? (
               <EmptyState
                 title={t('approvals.decided.emptyTitle', 'Nothing decided yet')}
-                description={t('approvals.decided.emptyDescription', 'Proposals you approve or decline stay here.')}
+                description={t('approvals.decided.emptyDescription', 'Suggestions you approve or decline stay here.')}
               />
             ) : (
               <DecidedList

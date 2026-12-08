@@ -43,6 +43,7 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/whity}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 ENC_KEY="${BACKUP_ENCRYPTION_KEY:-}"
 
+umask 077
 mkdir -p "$BACKUP_DIR"
 ts="$(date -u +%Y%m%dT%H%M%SZ)"
 dump="${BACKUP_DIR}/whity_${DB_NAME}_${ts}.sql.gz"
@@ -83,7 +84,7 @@ echo "[backup] checked: ${BACKUP_CHECK_BYTES} bytes, ${BACKUP_CHECK_TABLES} tabl
 artifact="$dump"
 if [ -n "$ENC_KEY" ]; then
     enc="${dump}.enc"
-    openssl enc -aes-256-cbc -pbkdf2 -salt -in "$dump" -out "$enc" -pass "pass:${ENC_KEY}"
+    BACKUP_ENCRYPTION_KEY="$ENC_KEY" openssl enc -aes-256-cbc -pbkdf2 -salt -in "$dump" -out "$enc" -pass env:BACKUP_ENCRYPTION_KEY
     rm -f "$dump"
     artifact="$enc"
     echo "[backup] encrypted at rest (AES-256): ${artifact}"

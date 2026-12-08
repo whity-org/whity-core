@@ -44,10 +44,12 @@ final class DocumentSourceVersionRepository
             $this->db->beginTransaction();
         }
         try {
-            $stmt = $this->db->prepare(
-                'SELECT title, page, blocks, own_fields, theme FROM document_sources
-                 WHERE id = :id AND tenant_id = :tenant_id AND draft_version = :draft_version'
-            );
+            $selectSql = 'SELECT title, page, blocks, own_fields, theme FROM document_sources
+                 WHERE id = :id AND tenant_id = :tenant_id AND draft_version = :draft_version';
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $selectSql .= ' FOR UPDATE';
+            }
+            $stmt = $this->db->prepare($selectSql);
             $stmt->execute([':id' => $sourceId, ':tenant_id' => $tenantId, ':draft_version' => $draftVersion]);
             /** @var array<string, mixed>|false $draft */
             $draft = $stmt->fetch(PDO::FETCH_ASSOC);

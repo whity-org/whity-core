@@ -131,11 +131,28 @@ final class TenantOwnedTables
         'calendar_booking_services' => '302_create_calendar_booking_services.php',
         // WHIT-1334: the walk-in queue at the front desk (design section 35).
         'calendar_walkins' => '338_create_calendar_walkins.php',
+        // WHIT-1412: what each live booking holds, kept by triggers (design section 39, AP.11).
+        'calendar_holds' => '360_create_calendar_holds.php',
+        'calendar_booking_reminders' => '361_create_calendar_booking_reminders.php',
+        'calendar_no_show_resets' => '364_add_calendar_attendance.php',
         'calendar_commission_rates' => '340_create_calendar_commission_rates.php',
         'calendar_commission_closes' => '342_create_calendar_commission_closes.php',
         'calendar_commission_close_lines' => '342_create_calendar_commission_closes.php',
         // Design 3.3: rooms a service needs, filtered by branch.
-        'calendar_rooms' => '258_add_calendar_rooms_and_requests.php',
+        'calendar_resources' => '365_create_calendar_resources.php',
+        'calendar_service_resources' => '365_create_calendar_resources.php',
+        'calendar_booking_resources' => '366_create_calendar_booking_resources.php',
+        'calendar_busy_check_failures' => '367_add_calendar_staff_and_time.php',
+        'calendar_waitlist' => '369_create_calendar_waitlist.php',
+        'calendar_waitlist_offers' => '369_create_calendar_waitlist.php',
+        'calendar_service_forms' => '370_create_calendar_intake_forms.php',
+        'calendar_intake_links' => '370_create_calendar_intake_forms.php',
+        'calendar_visit_notes' => '371_create_calendar_visit_records.php',
+        'calendar_visit_corrections' => '371_create_calendar_visit_records.php',
+        'calendar_visit_files' => '371_create_calendar_visit_records.php',
+        'calendar_plans' => '372_create_calendar_plans.php',
+        'calendar_plan_steps' => '372_create_calendar_plans.php',
+        'calendar_plan_templates' => '372_create_calendar_plans.php',
         // Design 3.5: each person's own calendar view choices (CV.2, CV.4).
         'calendar_view_preferences' => '278_create_calendar_view_preferences.php',
         'calendar_event_people' => '284_extend_calendar_events.php',
@@ -164,6 +181,26 @@ final class TenantOwnedTables
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).
         'chat_message_reactions' => '282_add_chat_message_parts.php',
+        // Each person's keywords and status in a workspace (WHIT-1499).
+        'chat_profile_settings' => '397_add_chat_status_and_quiet_hours.php',
+        // What a person put off in Chat: saved messages, messages to send later, drafts (WHIT-1500).
+        'chat_saved' => '398_create_chat_later.php',
+        'chat_scheduled' => '398_create_chat_later.php',
+        'chat_drafts' => '398_create_chat_later.php',
+        // The addresses other programs post to a channel with (WHIT-1501).
+        'chat_webhooks' => '399_create_chat_webhooks.php',
+        // What was found at the links people wrote in Chat (WHIT-1502).
+        'chat_link_previews' => '400_create_chat_link_previews.php',
+        'chat_reminders' => '401_create_chat_reminders.php',
+        // The Whity events each channel posts (WHIT-1504).
+        'chat_channel_events' => '402_create_chat_channel_events.php',
+        // The workspace a person last chose for an all-workspaces app (WHIT-1532).
+        'mcp_workspace_choices' => '414_create_mcp_workspace_choices.php',
+        'acc_invoice_sends' => '415_create_accounting_invoice_sends.php',
+        // The threads each person follows, and how far they read them (WHIT-1498).
+        'chat_thread_follows' => '396_add_chat_threads_and_unread.php',
+        // Who has Whity open now (WHIT-1495).
+        'chat_presence' => '392_add_live_chat.php',
         // Files, photos and voice sent in Chat (UC.10).
         'chat_attachments' => '279_create_chat_attachments.php',
         'stored_files' => '298_create_stored_files.php',
@@ -280,6 +317,8 @@ final class TenantOwnedTables
         // it made, examples marked (migration 305).
         'workspace_template_runs' => '305_create_workspace_templates.php',
         'workspace_template_items' => '305_create_workspace_templates.php',
+        // WHIT-1409: the version of each part a template run applied (migration 358).
+        'workspace_template_parts' => '358_create_workspace_template_parts.php',
         // WHIT-1225: themes a workspace imported or installed from the store
         // (migration 323). Every query binds tenant_id.
         'themes' => '323_create_themes.php',
@@ -681,6 +720,43 @@ final class TenantOwnedTables
         'sales_quotes' => '330_create_sales_quotes.php',
         'sales_quote_lines' => '330_create_sales_quotes.php',
         'sales_quote_conversions' => '330_create_sales_quotes.php',
+        'crm_pipelines' => '374_create_crm_pipeline.php',
+        'crm_stages' => '374_create_crm_pipeline.php',
+        'crm_lost_reasons' => '374_create_crm_pipeline.php',
+        'crm_deals' => '374_create_crm_pipeline.php',
+        'crm_deal_contacts' => '374_create_crm_pipeline.php',
+        'crm_deal_moves' => '374_create_crm_pipeline.php',
+        'crm_activities' => '376_create_crm_activities.php',
+        'crm_leads' => '378_create_crm_leads.php',
+        // Loyalty (WHIT-1522, design section 45 §11). ONE unpredicated read, with an
+        // explicit `@tenant-guard-ignore`: LoyaltyAccounts::due() lists, for the
+        // hourly job, the accounts with something past its last day in any
+        // workspace; what it then writes binds each one's own.
+        'loy_programs' => '412_create_loyalty.php',
+        'loy_rewards' => '412_create_loyalty.php',
+        'loy_accounts' => '412_create_loyalty.php',
+        'loy_entries' => '412_create_loyalty.php',
+        // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
+        'time_codes' => '381_create_time_log.php',
+        'time_entries' => '381_create_time_log.php',
+        // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;
+        // published option versions and price checks never change (triggers).
+        'prop_catalogs' => '382_create_proposal_catalog.php',
+        'prop_groups' => '382_create_proposal_catalog.php',
+        'prop_options' => '382_create_proposal_catalog.php',
+        'prop_option_versions' => '382_create_proposal_catalog.php',
+        'prop_option_links' => '382_create_proposal_catalog.php',
+        'prop_templates' => '382_create_proposal_catalog.php',
+        'prop_price_entries' => '386_create_proposal_price_book.php',
+        'prop_price_checks' => '386_create_proposal_price_book.php',
+        'prop_option_costs' => '386_create_proposal_price_book.php',
+        'prop_rates' => '387_create_proposals.php',
+        'prop_proposals' => '387_create_proposals.php',
+        'prop_phase_quotes' => '387_create_proposals.php',
+        'prop_proposal_items' => '387_create_proposals.php',
+        'prop_credit_uses' => '387_create_proposals.php',
+        'prop_hour_suggestions' => '389_add_proposal_rate_working.php',
+        'prop_setup_links' => '391_add_proposal_guided_setup.php',
         // Accounting (WHIT-1318, design section 32). Every query binds tenant_id;
         // acc_entries and acc_lines are append-only (a trigger refuses UPDATE and DELETE).
         'acc_books' => '344_create_accounting_chart.php',
@@ -698,6 +774,56 @@ final class TenantOwnedTables
         'acc_invoice_lines' => '350_create_accounting_invoices.php',
         'acc_allocations' => '350_create_accounting_invoices.php',
         'acc_payments' => '351_create_accounting_payments.php',
+        // The data feed's deleted rows, kept 90 days (WHIT-1469, design section 43 §5.3).
+        'feed_deletions' => '383_add_data_feed_change_tracking.php',
+        // Feed keys and their daily use (WHIT-1470, design section 43 §6.1). ONE
+        // unpredicated read: FeedKeys::findBySecret() finds a key by its hash
+        // before any workspace is known, the key's row naming it; it carries an
+        // explicit `@tenant-guard-ignore` annotation.
+        'feed_keys' => '384_create_feed_keys.php',
+        'feed_usage_daily' => '385_create_feed_usage_daily.php',
+        // API keys and their daily use (WHIT-1497, design section 46 §3). ONE
+        // unpredicated read, ApiKeys::findBySecret(), for the same reason as
+        // the feed's: the key's own row names the workspace.
+        'api_keys' => '393_create_api_keys.php',
+        'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
+        // Customers' payments (WHIT-1518, design section 45 §7.1). TWO
+        // unpredicated statements, each with an explicit `@tenant-guard-ignore`:
+        // Gateways::workspaceFor() finds the workspace a provider's notification
+        // is for, and PaymentStore::needingAttention() finds the sweep's work in
+        // every workspace, as the job queue does.
+        'pay_gateways' => '405_create_payment_intents.php',
+        'pay_intents' => '405_create_payment_intents.php',
+        'pay_events' => '405_create_payment_intents.php',
+        'pay_refunds' => '405_create_payment_intents.php',
+        // Outgoing webhooks and what they were sent (WHIT-1505, design section 46
+        // §4). TWO unpredicated statements, each with an explicit
+        // `@tenant-guard-ignore`: WebhookStore::claim() takes the next webhook
+        // with something to send in any workspace, as the job queue does, and
+        // prune() deletes log rows older than 30 days everywhere.
+        'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
+        'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        // A vendor's place on a platform and its applications (WHIT-1519, design
+        // section 45 §4). Its own `tenant_id`, and the `platform_id` the
+        // platform's owner reads it by: see PlatformSharedTables.
+        'platform_vendors' => '406_create_platforms.php',
+        'platform_applications' => '406_create_platforms.php',
+        'platform_subscriptions' => '413_create_platform_subscriptions.php',
+        // The history of every record that goes through states (WHIT-1520, MK.10).
+        'state_changes' => '408_create_state_changes.php',
+        // What a business sells and when it is open (WHIT-1520, design section 45 §6.1).
+        'cat_addon_groups' => '409_create_catalogue.php',
+        'cat_addons' => '409_create_catalogue.php',
+        'cat_categories' => '409_create_catalogue.php',
+        'cat_listing_groups' => '409_create_catalogue.php',
+        'cat_listings' => '409_create_catalogue.php',
+        'cat_media' => '409_create_catalogue.php',
+        'opening_hours' => '409_create_catalogue.php',
+
+        // WHIT-1520: coupons and offers on what a workspace sells, and who used
+        // them. The operator's `promotions` above are something else.
+        'promo_rules' => '410_create_shop_promotions.php',
+        'promo_redemptions' => '410_create_shop_promotions.php',
         // A workspace's earlier @handles, held 90 days (design section 36,
         // HD.4). ONE unpredicated read: Handles::heldBy() resolves an old
         // handle to the workspace still holding it, the same shape as the

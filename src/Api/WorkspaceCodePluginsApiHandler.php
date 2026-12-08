@@ -89,7 +89,9 @@ final class WorkspaceCodePluginsApiHandler
             $templates = $this->templateOnboardings !== null ? ($this->templateOnboardings)($tenantId) : [];
             foreach ([...$this->loader->getOnboardings(), ...$templates] as $onboarding) {
                 $permission = (string) $onboarding['permission'];
-                if ($this->roles !== null && ($profileId === null || !$this->roles->hasPermissionForProfile($profileId, $permission, $tenantId))) {
+                if ($this->roles !== null && ($profileId === null
+                    || !\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $permission, true)
+                    || !$this->roles->hasPermissionForProfile($profileId, $permission, $tenantId))) {
                     continue;
                 }
                 $steps = [];
@@ -219,17 +221,31 @@ final class WorkspaceCodePluginsApiHandler
         if ($this->visiblePlugin($name) === null) {
             return self::notFound();
         }
-        if (!$this->activation->trialAvailable($name, $tenantId)) {
-            return Response::error('This workspace has already had its trial, or the plugin offers none', 409, ['reason' => 'trial_unavailable']);
-        }
-        $blocked = $this->dependencyRefusal($name, $tenantId);
-        if ($blocked !== null) {
-            return $blocked;
+
+        $result = $this->withWorkspaceLock($tenantId, function () use ($tenantId, $profileId, $name, $days): array {
+            $this->activation->resetRequest();
+            if (!$this->activation->trialAvailable($name, $tenantId)) {
+                return ['response' => Response::error('This workspace has already had its trial, or the plugin offers none', 409, ['reason' => 'trial_unavailable'])];
+            }
+            $blocked = $this->dependencyRefusal($name, $tenantId);
+            if ($blocked !== null) {
+                return ['response' => $blocked];
+            }
+
+            $this->turnOnDependencies($name, $tenantId, $profileId);
+            if (!$this->activation->startTrial($tenantId, $name, $profileId, $days)) {
+                return ['response' => Response::error('This workspace has already had its trial, or the plugin offers none', 409, ['reason' => 'trial_unavailable'])];
+            }
+            $state = $this->activation->stateFor($name, $tenantId);
+
+            return ['state' => $state];
+        });
+
+        if (isset($result['response'])) {
+            return $result['response'];
         }
 
-        $this->turnOnDependencies($name, $tenantId, $profileId);
-        $this->activation->startTrial($tenantId, $name, $profileId, $days);
-        $state = $this->activation->stateFor($name, $tenantId);
+        $state = $result['state'];
         $this->audit?->record(self::AUDIT_TRIAL, [
             'tenant_id' => $tenantId,
             'actor_user_id' => $profileId,
@@ -364,42 +380,52 @@ final class WorkspaceCodePluginsApiHandler
             if ($name === null) {
                 return self::notFound();
             }
-            if ($this->activation->accessOf($name) !== CodePluginActivation::CHOOSE) {
-                return Response::error('This plugin is on for every workspace', 409, ['reason' => 'always_on']);
-            }
-
-            // A paid plugin needs a plan, an add-on or a trial first (WHIT-1125).
-            if ($enabled && !$this->activation->mayTurnOn($name, $tenantId)) {
-                $paid = $this->activation->paidAccessOf($name);
-
-                return Response::error('This plugin needs a plan that includes it, a purchase or a trial', 402, [
-                    'reason' => 'needs_purchase',
-                    'product' => $paid['product'] ?? null,
-                    'trialAvailable' => $this->activation->trialAvailable($name, $tenantId),
-                ]);
-            }
-
-            if ($enabled) {
-                $blocked = $this->dependencyRefusal($name, $tenantId);
-                if ($blocked !== null) {
-                    return $blocked;
-                }
-            } else {
-                // A plugin another one here needs stays on (WHIT-1148).
-                $needing = array_values(array_filter(
-                    $this->loader->dependentsOf($name),
-                    fn (string $dependent): bool => $this->activation->isVisible($dependent, $tenantId),
-                ));
-                if ($needing !== []) {
-                    return Response::error('Other plugins here need this one; turn them off first', 409, ['reason' => 'required_by', 'plugins' => $needing]);
-                }
-            }
 
             $profileId = self::profileId($request);
-            if ($enabled) {
-                $this->turnOnDependencies($name, $tenantId, $profileId);
+            $refusal = $this->withWorkspaceLock($tenantId, function () use ($tenantId, $name, $enabled, $profileId): ?Response {
+                $this->activation->resetRequest();
+
+                if ($this->activation->accessOf($name) !== CodePluginActivation::CHOOSE) {
+                    return Response::error('This plugin is on for every workspace', 409, ['reason' => 'always_on']);
+                }
+
+                // A paid plugin needs a plan, an add-on or a trial first (WHIT-1125).
+                if ($enabled && !$this->activation->mayTurnOn($name, $tenantId)) {
+                    $paid = $this->activation->paidAccessOf($name);
+
+                    return Response::error('This plugin needs a plan that includes it, a purchase or a trial', 402, [
+                        'reason' => 'needs_purchase',
+                        'product' => $paid['product'] ?? null,
+                        'trialAvailable' => $this->activation->trialAvailable($name, $tenantId),
+                    ]);
+                }
+
+                if ($enabled) {
+                    $blocked = $this->dependencyRefusal($name, $tenantId);
+                    if ($blocked !== null) {
+                        return $blocked;
+                    }
+                    $this->turnOnDependencies($name, $tenantId, $profileId);
+                } else {
+                    // A plugin another one here needs stays on (WHIT-1148).
+                    $needing = array_values(array_filter(
+                        $this->loader->dependentsOf($name),
+                        fn (string $dependent): bool => $this->activation->isVisible($dependent, $tenantId),
+                    ));
+                    if ($needing !== []) {
+                        return Response::error('Other plugins here need this one; turn them off first', 409, ['reason' => 'required_by', 'plugins' => $needing]);
+                    }
+                }
+
+                $this->activation->setEnabled($tenantId, $name, $enabled, $profileId);
+
+                return null;
+            });
+
+            if ($refusal !== null) {
+                return $refusal;
             }
-            $this->activation->setEnabled($tenantId, $name, $enabled, $profileId);
+
             $this->audit?->record($enabled ? self::AUDIT_ENABLED : self::AUDIT_DISABLED, [
                 'tenant_id' => $tenantId,
                 'actor_user_id' => $profileId,
@@ -410,6 +436,41 @@ final class WorkspaceCodePluginsApiHandler
 
             return Response::json(['data' => ['name' => $name, 'enabled' => $enabled]]);
         });
+    }
+
+    /**
+     * Execute a workspace plugin switch/trial inside a single transaction
+     * serialized per tenant via PostgreSQL advisory xact lock (#2521).
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    private function withWorkspaceLock(int $tenantId, callable $callback): mixed
+    {
+        $ownsTx = !$this->db->inTransaction();
+        if ($ownsTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $lock = $this->db->prepare('SELECT pg_advisory_xact_lock(:ns, :id)');
+                $lock->bindValue(':ns', 0x57485750, PDO::PARAM_INT); // 'WHWP'
+                $lock->bindValue(':id', $tenantId, PDO::PARAM_INT);
+                $lock->execute();
+            }
+            $result = $callback();
+            if ($ownsTx && $this->db->inTransaction()) {
+                $this->db->commit();
+            }
+
+            return $result;
+        } catch (Throwable $e) {
+            if ($ownsTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

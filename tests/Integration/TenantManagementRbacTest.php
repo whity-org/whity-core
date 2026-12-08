@@ -87,6 +87,7 @@ class TenantManagementRbacTest extends TestCase
             $this->statement(['id' => 7]),       // SELECT target tenant
             $this->statement(['count' => 0]),    // user count
             $this->statement(),                  // DELETE its localized names (#821)
+            $this->statement(),                  // SELECT active sessions to revoke (#2584)
             $this->statement()                   // DELETE
         );
         $handler = new TenantsApiHandler($db, $this->createMock(HookManager::class));

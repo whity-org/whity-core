@@ -17,9 +17,16 @@
  * waiting for the customer. A confirmed booking has Check in, and Undo
  * check-in once the customer has arrived; both undo each other, so neither
  * asks first.
+ *
+ * WHIT-1427 (design section 39 §4, AP.3–AP.5): once a confirmed booking has
+ * started, Didn't come marks it, and Mark as came undoes that; both change
+ * back and forth, so neither asks. The facts say who marked it and when, and
+ * the customer's flag ("Missed 2 of the last 5"), always in words. Cancel asks
+ * whose cancel it is: the customer asked (early or late by the window) or we
+ * cancelled (never counted).
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Sheet,
   SheetContent,
@@ -42,6 +49,8 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Textarea } from '@whity/ui/textarea';
+import { Icon } from '@whity/ui/icon';
+import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { formatMoney } from '@whity/ui/money/currency';
 import { useTranslation } from '@whity/features/i18n';
 import { toZonedIso, useDateDisplay } from '@whity/features/datetime';
@@ -49,6 +58,7 @@ import {
   calendarApi,
   isTaken,
   type CalendarBooking,
+  type CalendarRoom,
   type CalendarService,
   type CalendarSlot,
   type CalendarStaff,
@@ -57,6 +67,10 @@ import { dateInZone, type CalendarDate } from '@/lib/calendar/layout';
 import { SlotPicker } from './slot-picker';
 import { ServiceList, isSeveral, useServicesName } from './booking-services';
 import { useCalendarWords } from './use-calendar-words';
+import { IntakeSection, VisitRecordSection } from './visit-record';
+import { BookingPlanSection } from './treatment-plans';
+import { DepositSection } from './booking-deposit';
+import { InvoiceSection } from './booking-invoice';
 
 const ANYONE = 'anyone';
 /** Moving a booking of several services: each keeps its own person. */
@@ -78,7 +92,7 @@ export function statusVariant(status: CalendarBooking['status']): 'success' | 'w
 }
 
 /** What just happened to a booking, so the screen can say it. */
-export type BookingChange = 'moved' | 'cancelled' | 'accepted' | 'suggested' | 'checkedIn' | 'notCheckedIn';
+export type BookingChange = 'moved' | 'cancelled' | 'accepted' | 'suggested' | 'checkedIn' | 'notCheckedIn' | 'cameMarked' | 'noShowMarked' | 'resourcesChanged' | 'depositRefunded';
 
 export interface BookingSheetProps {
   booking: CalendarBooking | null;
@@ -91,10 +105,12 @@ export interface BookingSheetProps {
   staff: CalendarStaff[];
   timeZone: string;
   canChange: boolean;
+  /** WHIT-1449: may make the booking's invoice (`invoices:write`). */
+  canInvoice?: boolean;
   onChanged: (booking: CalendarBooking, what: BookingChange) => void;
 }
 
-export function BookingSheet({ booking, suggest = false, startWith = null, onClose, services, staff, timeZone, canChange, onChanged }: BookingSheetProps) {
+export function BookingSheet({ booking, suggest = false, startWith = null, onClose, services, staff, timeZone, canChange, canInvoice = false, onChanged }: BookingSheetProps) {
   const t = useTranslation('calendar');
   const words = useCalendarWords();
   const dates = useDateDisplay({ timeZone });
@@ -115,7 +131,7 @@ export function BookingSheet({ booking, suggest = false, startWith = null, onClo
     setProblem(null);
   }
 
-  const act = async (what: 'accepted' | 'checkedIn' | 'notCheckedIn') => {
+  const act = async (what: 'accepted' | 'checkedIn' | 'notCheckedIn' | 'cameMarked' | 'noShowMarked') => {
     if (booking === null) return;
     setActing(true);
     setProblem(null);
@@ -123,7 +139,9 @@ export function BookingSheet({ booking, suggest = false, startWith = null, onClo
       const changed =
         what === 'accepted'
           ? await calendarApi.acceptBooking(booking.id)
-          : await calendarApi.checkIn(booking.id, what === 'checkedIn');
+          : what === 'cameMarked' || what === 'noShowMarked'
+            ? await calendarApi.markAttendance(booking.id, what === 'cameMarked' ? 'attended' : 'no_show')
+            : await calendarApi.checkIn(booking.id, what === 'checkedIn');
       onChanged(changed, what);
     } catch (error) {
       setProblem(words.errorText(error, t('booking.actError', 'That didn’t work. Try again.')));
@@ -140,6 +158,9 @@ export function BookingSheet({ booking, suggest = false, startWith = null, onClo
   const service = booking ? services.find((s) => s.id === booking.service_id) ?? null : null;
   const person = booking ? staff.find((s) => s.profile_id === booking.profile_id) ?? null : null;
   const open = booking !== null && booking.status !== 'cancelled' && booking.status !== 'expired';
+  // WHIT-1427: from its start a confirmed booking can be marked; never in the future.
+  const now = useMinuteClock();
+  const started = booking !== null && booking.status === 'confirmed' && new Date(booking.starts_at).getTime() <= now;
   // WHIT-1173: a booking of several services is named by all of them.
   const servicesName = useServicesName();
   const what = booking && isSeveral(booking) ? servicesName(booking.items ?? []) : words.serviceName(service);
@@ -164,7 +185,25 @@ export function BookingSheet({ booking, suggest = false, startWith = null, onClo
             </SheetHeader>
 
             {mode === 'view' ? (
-              <BookingFacts booking={booking} service={service} person={person} timeZone={timeZone} />
+              <>
+                <BookingFacts
+                  booking={booking}
+                  service={service}
+                  person={person}
+                  timeZone={timeZone}
+                  canChange={canChange && open}
+                  onResourcesChanged={(changed) => onChanged(changed, 'resourcesChanged')}
+                />
+                {/* WHIT-1443 (AP.20, AP.21): the forms to fill, and the visit record. */}
+                {/* WHIT-1445 (AP.26): the deposit and Refund. */}
+                {booking.deposit && <DepositSection booking={booking} timeZone={timeZone} onChanged={(changed) => onChanged(changed, 'depositRefunded')} />}
+                {/* WHIT-1449 (AP.26, MO.1): Make invoice, the deposit as its payment. */}
+                <InvoiceSection key={`invoice-${booking.id}`} booking={booking} canInvoice={canInvoice} />
+                {/* WHIT-1444 (AP.22): the treatment plan this visit is part of. */}
+                <BookingPlanSection key={`plan-${booking.id}`} booking={booking} canChange={canChange && open} />
+                <IntakeSection booking={booking} canChange={canChange && open} />
+                <VisitRecordSection key={booking.id} booking={booking} timeZone={timeZone} />
+              </>
             ) : (
               <MovePanel
                 booking={booking}
@@ -207,8 +246,17 @@ export function BookingSheet({ booking, suggest = false, startWith = null, onClo
                     <Button variant="outline" onClick={() => setMode('move')} data-testid="booking-move">
                       {t('booking.move.action', 'Move')}
                     </Button>
+                    {started && booking.attendance !== 'no_show' && !booking.checked_in_at && (
+                      <Button variant="outline" onClick={() => void act('noShowMarked')} loading={acting} data-testid="booking-no-show">
+                        {t('booking.noShow', 'Didn’t come')}
+                      </Button>
+                    )}
                     {booking.status === 'confirmed' &&
-                      (booking.checked_in_at ? (
+                      (booking.attendance === 'no_show' ? (
+                        <Button variant="outline" onClick={() => void act('cameMarked')} loading={acting} data-testid="booking-came">
+                          {t('booking.came', 'Mark as came')}
+                        </Button>
+                      ) : booking.checked_in_at ? (
                         <Button variant="outline" onClick={() => void act('notCheckedIn')} loading={acting} data-testid="booking-undo-check-in">
                           {t('booking.undoCheckIn', 'Undo check-in')}
                         </Button>
@@ -240,20 +288,113 @@ export function BookingSheet({ booking, suggest = false, startWith = null, onClo
   );
 }
 
+/** "Missed 2 of the last 5", in words, never by colour alone (WHIT-1427, AP.8). */
+export function CustomerFlag({ flag }: { flag: NonNullable<CalendarBooking['customer_flag']> }) {
+  const t = useTranslation('calendar');
+  return (
+    <span className="inline-flex items-center gap-1 text-warning-text" data-testid="customer-flag">
+      <Icon name="alert" size={14} aria-hidden />
+      {t('flag.missed', 'Missed {misses} of the last {of}', { misses: flag.misses, of: flag.of })}
+    </span>
+  );
+}
+
+/** The time now, to the minute, kept current while the sheet is open. */
+function useMinuteClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
+}
+
+type ReminderLog = NonNullable<CalendarBooking['reminders']>;
+
+/** The booking's reminders, read once for the booking shown; empty until they arrive or when none were sent. */
+function useReminderLog(booking: CalendarBooking): ReminderLog {
+  const [loaded, setLoaded] = useState<{ id: number; sent: string | null; log: ReminderLog } | null>(null);
+  const sent = booking.reminder_sent_at ?? null;
+  useEffect(() => {
+    if (booking.reminders !== undefined || sent === null) return;
+    let cancelled = false;
+    calendarApi
+      .booking(booking.id)
+      .then((full) => {
+        if (!cancelled) setLoaded({ id: booking.id, sent, log: full.reminders ?? [] });
+      })
+      .catch(() => {
+        // The line is extra: without it the booking still shows.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [booking.id, booking.reminders, sent]);
+  if (booking.reminders !== undefined) return booking.reminders;
+  return loaded !== null && loaded.id === booking.id && loaded.sent === sent ? loaded.log : [];
+}
+
+/**
+ * What a booking holds (WHIT-1439, AP.18): the one booking with its
+ * resources and the workspace's rooms and equipment, read once for the
+ * booking shown, since the calendar's list carries neither.
+ */
+function useHeld(booking: CalendarBooking): { full: CalendarBooking | null; rooms: CalendarRoom[] } {
+  const [loaded, setLoaded] = useState<{ id: number; full: CalendarBooking; rooms: CalendarRoom[] } | null>(null);
+  const roomId = booking.room_id ?? null;
+  useEffect(() => {
+    if (roomId === null) return;
+    let cancelled = false;
+    Promise.all([calendarApi.booking(booking.id), calendarApi.rooms()])
+      .then(([full, rooms]) => {
+        if (!cancelled) setLoaded({ id: booking.id, full, rooms });
+      })
+      .catch(() => {
+        // The facts still show the room by name.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [booking.id, roomId]);
+  return loaded !== null && loaded.id === booking.id ? { full: loaded.full, rooms: loaded.rooms } : { full: null, rooms: [] };
+}
+
 function BookingFacts({
   booking,
   service,
   person,
   timeZone,
+  canChange = false,
+  onResourcesChanged,
 }: {
   booking: CalendarBooking;
   service: CalendarService | null;
   person: CalendarStaff | null;
   timeZone: string;
+  canChange?: boolean;
+  onResourcesChanged?: (booking: CalendarBooking) => void;
 }) {
   const t = useTranslation('calendar');
   const words = useCalendarWords();
   const dates = useDateDisplay({ timeZone });
+  // WHIT-1417: the reminders sent come only with the one booking, not the calendar's list.
+  const reminders = useReminderLog(booking);
+  const heldInfo = useHeld(booking);
+  const [changingResource, setChangingResource] = useState(false);
+  const [resourceProblem, setResourceProblem] = useState<string | null>(null);
+  const changeResource = async (index: number, resourceId: number) => {
+    const current = (heldInfo.full?.resources ?? []).filter((r) => r.part === 0).map((r) => r.resource_id);
+    const next = current.map((id, i) => (i === index ? resourceId : id));
+    setChangingResource(true);
+    setResourceProblem(null);
+    try {
+      onResourcesChanged?.(await calendarApi.changeResources(booking.id, next));
+    } catch (error) {
+      setResourceProblem(words.errorText(error, t('booking.resources.error', 'That one is taken then. Choose another.')));
+    } finally {
+      setChangingResource(false);
+    }
+  };
 
   const rows: { label: string; value: React.ReactNode; testId?: string }[] = [];
   if (!dates.hidden) {
@@ -285,7 +426,45 @@ function BookingFacts({
     });
     rows.push({ label: t('booking.fact.service', 'Service'), value: words.serviceName(service) });
   }
-  if (booking.room_name) {
+  const held = (heldInfo.full?.resources ?? []).filter((r) => r.part === 0);
+  if (held.length > 0 && heldInfo.rooms.length > 0 && !isSeveral(booking)) {
+    // WHIT-1439 (AP.18): each thing it holds; for a group, the desk can pick another.
+    rows.push({
+      label: t('booking.fact.resources', 'Room and equipment'),
+      value: (
+        <ul className="space-y-2" data-testid="booking-resources">
+          {held.map((r, index) => {
+            const room = heldInfo.rooms.find((x) => x.id === r.resource_id);
+            const need = service?.resources?.[index];
+            const group = need?.group_key ?? null;
+            const choices = group ? heldInfo.rooms.filter((x) => x.group_key === group && (x.active || x.id === r.resource_id)) : [];
+            return (
+              <li key={`${r.resource_id}-${index}`}>
+                {canChange && choices.length > 1 ? (
+                  <>
+                    <label htmlFor={`booking-resource-${index}`} className="sr-only">
+                      {t('booking.resources.change', 'Change {name}', { name: room ? words.label(room.name) : '' })}
+                    </label>
+                    <FieldSelect
+                      id={`booking-resource-${index}`}
+                      value={String(r.resource_id)}
+                      disabled={changingResource}
+                      onChange={(value) => void changeResource(index, Number(value))}
+                      options={choices.map((x) => ({ value: String(x.id), label: words.label(x.name) }))}
+                    />
+                  </>
+                ) : (
+                  <span>{room ? words.label(room.name) : t('room.unnamed', 'Unnamed room')}</span>
+                )}
+              </li>
+            );
+          })}
+          {resourceProblem && <li className="text-destructive">{resourceProblem}</li>}
+        </ul>
+      ),
+      testId: 'booking-resources-fact',
+    });
+  } else if (booking.room_name) {
     rows.push({ label: t('booking.fact.room', 'Room'), value: words.label(booking.room_name), testId: 'booking-room' });
   }
   if (booking.checked_in_at) {
@@ -293,6 +472,72 @@ function BookingFacts({
       label: t('booking.fact.checkedIn', 'Checked in'),
       value: <span dir="ltr" className="tabular-nums">{dates.time(booking.checked_in_at) ?? '—'}</span>,
       testId: 'booking-checked-in',
+    });
+  }
+  if (booking.customer_flag) {
+    rows.push({
+      label: t('booking.fact.history', 'Before'),
+      value: <CustomerFlag flag={booking.customer_flag} />,
+      testId: 'booking-customer-flag',
+    });
+  }
+  if (booking.status === 'confirmed' && booking.attendance) {
+    const at = dates.time(booking.attendance_at ?? '') ?? '—';
+    rows.push({
+      label: t('booking.fact.attendance', 'Did they come'),
+      value:
+        booking.attendance === 'attended'
+          ? t('booking.attendance.came', 'Came')
+          : booking.attendance_auto
+            ? t('booking.attendance.noShowAuto', 'Didn’t come (marked by Whity at the end of the day)')
+            : t('booking.attendance.noShowAt', 'Didn’t come (marked at {time})', { time: at }),
+      testId: 'booking-attendance',
+    });
+  }
+  if (booking.status === 'cancelled' && booking.cancel_kind) {
+    rows.push({
+      label: t('booking.fact.cancelKind', 'Cancelled'),
+      value:
+        booking.cancel_kind === 'late'
+          ? t('booking.cancelKind.late', 'Late, by or for the customer')
+          : booking.cancel_kind === 'early'
+            ? t('booking.cancelKind.early', 'In good time, by or for the customer')
+            : t('booking.cancelKind.business', 'By us'),
+      testId: 'booking-cancel-kind',
+    });
+  }
+  if (booking.confirmed_by_customer_at) {
+    rows.push({
+      label: t('booking.fact.coming', 'Coming'),
+      value: t('booking.fact.comingValue', 'The customer said they’re coming ({time})', { time: dates.time(booking.confirmed_by_customer_at) ?? '—' }),
+      testId: 'booking-coming',
+    });
+  }
+  if (reminders.length > 0) {
+    // WHIT-1417 (AP.14): every reminder sent, newest first, one line per channel.
+    const channel = (full: string) => {
+      // A plugin's channel is "plugin:whatsapp"; the desk shows the channel.
+      const key = full.includes(':') ? full.slice(full.indexOf(':') + 1) : full;
+      return key === 'email' ? t('reminder.channel.email', 'email') : key === 'whatsapp' ? 'WhatsApp' : key === 'sms' ? 'SMS' : key;
+    };
+    rows.push({
+      label: t('booking.fact.reminders', 'Reminders'),
+      value: (
+        <ul className="space-y-1">
+          {[...reminders].reverse().map((r, i) => (
+            <li key={i} className={r.outcome === 'sent' ? undefined : 'text-destructive'}>
+              {r.outcome === 'sent'
+                ? t('reminder.sent', 'Reminder sent {time} by {channel}', { time: dates.time(r.sent_at ?? '') ?? '—', channel: channel(r.channel) })
+                : r.outcome === 'no_address'
+                ? r.channel === 'email'
+                  ? t('reminder.noEmail', 'Reminder failed: no email')
+                  : t('reminder.noPhone', 'Reminder failed: no phone ({channel})', { channel: channel(r.channel) })
+                : t('reminder.failed', 'Reminder failed on {channel} at {time}', { channel: channel(r.channel), time: dates.time(r.sent_at ?? '') ?? '—' })}
+            </li>
+          ))}
+        </ul>
+      ),
+      testId: 'booking-reminders',
     });
   }
   if (booking.status === 'requested' && booking.suggested_at) {
@@ -488,14 +733,17 @@ function CancelDialog({
   const t = useTranslation('calendar');
   const words = useCalendarWords();
   const [reason, setReason] = useState('');
+  const [whose, setWhose] = useState<'customer' | 'business'>('customer');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // WHIT-1427 (AP.5): only a confirmed booking's cancel is counted.
+  const asks = booking.status === 'confirmed';
 
   const confirm = async () => {
     setSaving(true);
     setProblem(null);
     try {
-      onCancelled(await calendarApi.cancelBooking(booking.id, reason.trim()));
+      onCancelled(await calendarApi.cancelBooking(booking.id, reason.trim(), asks ? whose : undefined));
       setReason('');
     } catch (error) {
       setProblem(words.errorText(error, t('booking.cancel.error', 'The booking could not be cancelled. Try again.')));
@@ -517,6 +765,26 @@ function CancelDialog({
             )}
           </DialogDescription>
         </DialogHeader>
+        {asks && (
+          <fieldset className="space-y-2" data-testid="booking-cancel-whose">
+            <legend className="text-sm font-medium text-foreground">{t('booking.cancel.whose', 'Who is cancelling?')}</legend>
+            <RadioGroup value={whose} onValueChange={(next) => setWhose(next === 'business' ? 'business' : 'customer')}>
+              <label className="flex items-center gap-3">
+                <RadioGroupItem value="customer" data-testid="booking-cancel-customer" />
+                <span>{t('booking.cancel.customerAsked', 'The customer asked')}</span>
+              </label>
+              <label className="flex items-center gap-3">
+                <RadioGroupItem value="business" data-testid="booking-cancel-business" />
+                <span>{t('booking.cancel.weCancelled', 'We cancelled')}</span>
+              </label>
+            </RadioGroup>
+            <p className="text-sm text-muted-foreground">
+              {whose === 'customer'
+                ? t('booking.cancel.customerHint', 'Counts as a cancel by the customer: late when it is close to the start.')
+                : t('booking.cancel.businessHint', 'Never counted against the customer.')}
+            </p>
+          </fieldset>
+        )}
         <div className="space-y-1">
           <label htmlFor="cancel-reason" className="text-sm font-medium text-foreground">
             {t('booking.cancel.reason', 'Reason (optional)')}

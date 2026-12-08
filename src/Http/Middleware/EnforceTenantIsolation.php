@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Auth\ActiveTenantMembershipGuard;
 use Whity\Auth\JwtParser;
+use Whity\Core\ApiKeys\ApiKeyGate;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Sdk\Http\Request;
@@ -106,6 +107,12 @@ class EnforceTenantIsolation
         '/api/v1/auth/password/reset',
         '/api/v1/auth/2fa-recovery/request',
         '/api/v1/auth/2fa-recovery/confirm',
+        // WHIT-1350: the one-time sign-in link `whity-cli auth operator-link`
+        // prints. Whoever opens it has no session by definition (it exists for
+        // an operator who cannot sign in), so it must be reachable without one.
+        // OperatorLinkHandler throttles per IP, checks the signed token, and
+        // lets each link work once.
+        '/api/v1/auth/operator-link',
         // WHIT-417: the public end of a tenant invitation. Unauthenticated by
         // construction — the invitee has no session and, in the case this
         // feature exists for, may have no account at all. The invitation names
@@ -292,6 +299,12 @@ class EnforceTenantIsolation
         // GET to this path is a 404 from the router rather than an
         // unauthenticated read that got this far.
         '#^/api/v1/payments/webhook/[^/]+$#',
+        // WHIT-1518: a provider telling a WORKSPACE about one of its customers'
+        // payments. Public for the same reason and as safe for the same one: the
+        // gateway verifies the raw body with that workspace's own secret before
+        // anything is read. The `key` in the query only names the workspace.
+        // Exactly one segment, for the same reason again.
+        '#^/api/v1/webhooks/payments/[^/]+$#',
         // Migration 149: the EXTERNAL billing service's notification endpoint.
         // Same reasoning as the callback above and the same non-negotiable
         // consequence: without this entry the route 401s before it is routed, so
@@ -367,17 +380,65 @@ class EnforceTenantIsolation
         '#^/api/v1/public/booking/[a-z0-9-]+$#',
         '#^/api/v1/public/booking/[a-z0-9-]+/slots$#',
         '#^/api/v1/public/booking/[a-z0-9-]+/bookings$#',
+        // WHIT-1442 (AP.23): joining the waitlist names the workspace by slug,
+        // as booking does; an offered time's page names its row by a 256-bit token.
+        '#^/api/v1/public/booking/[a-z0-9-]+/waitlist$#',
+        '#^/api/v1/public/waitlist-offers/[^/]+$#',
+        '#^/api/v1/public/waitlist-offers/[^/]+/accept$#',
+        // WHIT-1520: a workspace's menu and its photos, read-only, by slug
+        // checked against the host. PublicMenuApiHandler throttles per IP
+        // before looking anything up.
+        '#^/api/v1/public/menu/[a-z0-9-]+$#',
+        '#^/api/v1/public/menu/[a-z0-9-]+/photos/\d+$#',
         // WHIT-1179: the visitor's own name and email. The handler validates
         // the session cookie itself, as /api/v1/me does, and reads only the
         // caller's own profile; signed out, it answers null.
         '#^/api/v1/public/booking/[a-z0-9-]+/me$#',
+        // WHIT-1519: a platform's own page, where a workspace applies to sell.
+        // Its name, brand, words and categories, by @handle, throttled per IP;
+        // nothing of its vendors. Applying itself needs a signed-in person.
+        '#^/api/v1/public/platforms/[a-z0-9-]+$#',
+        // WHIT-1445 (AP.24): the embed's frame-ancestors, by slug, throttled per IP.
+        '#^/api/v1/public/booking/[a-z0-9-]+/embed$#',
         // Any single segment, so a mistyped link reaches the router and gets
         // its 404 instead of a 401 that would suggest signing in.
         '#^/api/v1/public/bookings/[^/]+$#',
-        '#^/api/v1/public/bookings/[^/]+/(slots|move|cancel|accept|ics)$#',
+        '#^/api/v1/public/bookings/[^/]+/(slots|move|cancel|accept|coming|ics)$#',
         '#^/api/v1/public/calendar/feeds/[^/]+$#',
+        // WHIT-1415 (READINESS CE-21): a customer opening a quote link. The
+        // 256-bit token names its quote and tenant and the handler rate-limits
+        // by address. Any single segment, like bookings above, so a mistyped
+        // link gets its 404 rather than a 401 asking them to sign in.
+        '#^/api/v1/public/quotes/[^/]+$#',
+        '#^/api/v1/public/quotes/[^/]+/(accept|decline)$#',
+        // WHIT-1482 (PQ, design section 44 §10): a customer opening a proposal
+        // link, and the printed QR's scope page. The same terms as quotes: the
+        // 256-bit token names its proposal and tenant, throttled by address.
+        '#^/api/v1/public/proposals/[^/]+(/pdf)?$#',
+        '#^/api/v1/public/proposals/[^/]+/phases/[0-9]{1,18}/(accept|decline)$#',
+        '#^/api/v1/public/proposal-scopes/[^/]+$#',
+        '#^/api/v1/public/proposal-questions/[^/]+$#',
         '#^/api/v1/public/forms/[^/]+/uploads$#',
         '#^/api/v1/public/forms/[^/]+/submissions$#',
+
+        // The customer area (WHIT-1416, design section 41). The workspace is the
+        // HANDLE, not the session's active workspace, so a customer of several
+        // workspaces (or staff in one, a customer of another) opens each area
+        // without switching. CustomerAreaApiHandler validates the session itself
+        // (revocation, epoch, membership guard), requires an active membership
+        // in the handle's workspace, honours confinement, and binds every query
+        // to the caller's own contacts. Exactly these shapes.
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/(join|home|bookings|bills|messages|loyalty|account|leave)$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet)$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bookings/[0-9]{1,18}(/(slots|move|cancel))?$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/quotes/[0-9]{1,18}(/(accept|decline))?$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/(invoices|receipts)/[0-9]{1,18}$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/invoices/[0-9]{1,18}/pdf$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/proposals/[0-9]{1,18}(/(pdf|phases/[0-9]{1,18}/(accept|decline)))?$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/messages/[0-9]{1,18}$#',
+        // SDK 1.174 (WHIT-1424): a plugin's screen for customers, and its token.
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/x/[a-z][a-z0-9-]{0,63}(/token)?$#',
 
         // Messages web chat (ADR 0016 §5). A visitor has no session; the workspace
         // is the slug, checked against the host, and web chat must be on.
@@ -386,11 +447,21 @@ class EnforceTenantIsolation
         '#^/api/v1/public/chat/[a-z0-9-]+$#',
         '#^/api/v1/public/chat/[a-z0-9-]+/conversations$#',
         '#^/api/v1/public/chat/[a-z0-9-]+/messages$#',
+        // A program posting to a channel's incoming webhook (WHIT-1501). The
+        // 200-bit secret names the webhook, and its row the workspace; the only
+        // thing it opens is adding a line to that one channel. Any single
+        // segment, so an address that was deleted says so instead of a 401.
+        '#^/api/v1/public/chat-webhooks/[^/]+$#',
         // Providers delivering to a message channel (ADR 0016 §3). A provider
         // cannot hold a session: the channel checks the provider's signature with
         // the workspace's own secret before anything is read, and every answer is
         // the same 202. Anchored to exactly the channel key and the slug.
         '#^/api/v1/public/messages/inbound/[a-z][a-z0-9_]*(?::|%3A)?[a-z0-9_]*/[a-z0-9-]+$#',
+
+        // A customer's phone fetching its loyalty card (WHIT-1525). A wallet app
+        // holds no session: the plugin that made the card checks the card's own
+        // secret. Reaches only WalletPassServer::answer(), never another route.
+        '#^/api/v1/public/wallet-cards/[0-9]{1,18}/[a-z][a-z0-9-]{1,39}/.{1,1000}$#',
 
         // What the page of a plugin's public form needs to show its bot check
         // (WHIT-906). The key in the path is the only thing it answers to.
@@ -488,6 +559,11 @@ class EnforceTenantIsolation
          * @var (\Closure(array<string, mixed>): bool)|null
          */
         private readonly ?\Closure $accessTokenLive = null,
+        /**
+         * Checks an API key sent as the bearer token (WHIT-1497). Null admits
+         * none: the key is then just a token that does not parse.
+         */
+        private readonly ?ApiKeyGate $apiKeys = null,
     ) {
         $this->jwtParser = $jwtParser;
         $this->logger = $logger ?? new NullLogger();
@@ -532,9 +608,24 @@ class EnforceTenantIsolation
         // stash the claims (array|null) on the Request. Downstream consumers —
         // TenantContext::resolve() below, RbacMiddleware, handlers — read the
         // stashed claims instead of re-decoding the token.
-        $token = $this->extractToken($request);
-        $payload = $token === null ? null : $this->jwtParser->parse($token);
-        $payload = $this->signedInClaims($payload, $path, $request);
+        //
+        // An API key (WHIT-1497) takes the token's place: its claims are made
+        // here, never signed, and go through every step below like a session's.
+        // From the Authorization header only, never a cookie or the address.
+        $bearer = $this->bearerFromHeader($request);
+        if ($this->apiKeys !== null && ApiKeyGate::inAddress($request->getPath(), $_GET)) {
+            return ApiKeyGate::addressRefusal();
+        }
+        if ($this->apiKeys !== null && $bearer !== null && ApiKeyGate::isKey($bearer)) {
+            $payload = $this->apiKeys->admit($request, $bearer);
+            if ($payload instanceof Response) {
+                return $payload;
+            }
+        } else {
+            $token = $this->extractToken($request);
+            $payload = $token === null ? null : $this->jwtParser->parse($token);
+            $payload = $this->signedInClaims($payload, $path, $request);
+        }
         $request->setAttribute(Request::ATTR_JWT_CLAIMS, $payload);
 
         // Dual-claim membership gate (WC-d4340daf, ADR 0005 §5): when the token
@@ -769,7 +860,7 @@ class EnforceTenantIsolation
         // Path-encoded tenant resource: /api/tenants/{id}. The {id} is a run of
         // ASCII digits only, so it shares the same fail-closed parsing as the
         // header/query below.
-        if (preg_match('#^/api/tenants/(\d+)(?:/.*)?$#', $path, $matches) === 1) {
+        if (preg_match('#^/api(?:/v1)?/tenants/(\d+)(?:/.*)?$#', $path, $matches) === 1) {
             return (int) $matches[1];
         }
 
@@ -994,6 +1085,13 @@ class EnforceTenantIsolation
         // its metadata above. Exactly those shapes, so nothing under them is ever
         // public by accident.
         if (preg_match('#^(/\.well-known/oauth-protected-resource)?/mcp/(agents/[a-z0-9][a-z0-9-]*|[a-z0-9][a-z0-9_.-]*)$#', $path) === 1) {
+            return true;
+        }
+        // WHIT-1470: the data feed authenticates its own feed keys and takes the
+        // workspace from the key (design section 43 §6), as /mcp does with its
+        // tokens. Exactly its five shapes: the service document, $metadata, a
+        // dataset and its $count.
+        if (preg_match('#^/odata/v1(/|/\$metadata|/[A-Z][A-Za-z0-9]*(/\$count)?)?$#', $path) === 1) {
             return true;
         }
         foreach (self::PUBLIC_ROUTE_PREFIXES as $prefix) {

@@ -23,7 +23,10 @@ use Whity\Sdk\PluginNamespace;
  * - Notification hooks (`*.created` / `*.updated` / `*.deleted` and the
  *   `*.async` variants): listeners observe; async variants are queued.
  *
- * The full catalogue, with each event's kind, is in docs/wiki/HOOK_SYSTEM.md.
+ * Each event's kind, documented payload keys, `.async` twin and the SDK minor
+ * it arrived in are in {@see EventCatalogue} (SDK 1.164), which
+ * docs/wiki/HOOK_SYSTEM.md's tables are generated from. A new constant here
+ * needs an entry there.
  *
  * Any listener can be OBSERVE-ONLY (SDK 1.89): subscribe with
  * `['callback' => $fn, 'observe' => true]`. The host ignores what it returns,
@@ -603,6 +606,258 @@ final class Events
     public const SALES_QUOTE_CANCELLED = 'sales.quote.cancelled';
     public const SALES_QUOTE_CANCELLED_ASYNC = 'sales.quote.cancelled.async';
 
+    // ---- the sales pipeline (SDK 1.179, WHIT-1451, design section 42 §11.2) ----
+    /**
+     * FILTER hook, before an open deal moves to another stage (by a person,
+     * a drag, an accepted proposal or a plugin). Payload: `tenant_id`,
+     * `deal_id`, `number`, `pipeline_id`, `from_stage_id`, `to_pipeline_id`,
+     * `to_stage_id`, `value_minor`, `currency`, `acting_profile_id`. Return
+     * the payload unchanged; refuse with {@see HookVetoException} ("Proposal
+     * sent needs a sent quote"): the caller gets 409 and your reason.
+     */
+    public const CRM_DEAL_STAGE_CHANGING = 'crm.deal.stage_changing';
+    /**
+     * FILTER hook, before a deal is marked won or lost. Payload as
+     * `crm.deal.stage_changing` without the `to_*` keys, plus `to_status`
+     * (`won` or `lost`) and, when lost, `lost_reason_id`. Refuse with
+     * {@see HookVetoException}: the caller gets 409 and your reason.
+     */
+    public const CRM_DEAL_CLOSING = 'crm.deal.closing';
+    /**
+     * A deal was added. This and every `crm.deal.*` notification below carry
+     * `tenant_id`, `deal_id`, `number`, `title`, `pipeline_id`, `stage_id`,
+     * `status` (`open`, `won`, `lost`), `value_minor`, `currency`,
+     * `owner_profile_id`, `contact_id`, `company_id` and `acting_profile_id`.
+     */
+    public const CRM_DEAL_CREATED = 'crm.deal.created';
+    public const CRM_DEAL_CREATED_ASYNC = 'crm.deal.created.async';
+    /** Its title, value, close date, chance or people changed. Also carries `changed` (the field names). */
+    public const CRM_DEAL_UPDATED = 'crm.deal.updated';
+    public const CRM_DEAL_UPDATED_ASYNC = 'crm.deal.updated.async';
+    /** Moved to another stage or pipeline. Also carries `from_pipeline_id` and `from_stage_id`. */
+    public const CRM_DEAL_STAGE_CHANGED = 'crm.deal.stage_changed';
+    public const CRM_DEAL_STAGE_CHANGED_ASYNC = 'crm.deal.stage_changed.async';
+    /** Marked won. */
+    public const CRM_DEAL_WON = 'crm.deal.won';
+    public const CRM_DEAL_WON_ASYNC = 'crm.deal.won.async';
+    /** Marked lost. Also carries `lost_reason_id` and `lost_note`. */
+    public const CRM_DEAL_LOST = 'crm.deal.lost';
+    public const CRM_DEAL_LOST_ASYNC = 'crm.deal.lost.async';
+    /** A won or lost deal was opened again, back in its stage. Also carries `from_status`. */
+    public const CRM_DEAL_REOPENED = 'crm.deal.reopened';
+    public const CRM_DEAL_REOPENED_ASYNC = 'crm.deal.reopened.async';
+    /** Handed to another person. Also carries `from_owner_profile_id`. */
+    public const CRM_DEAL_OWNER_CHANGED = 'crm.deal.owner_changed';
+    public const CRM_DEAL_OWNER_CHANGED_ASYNC = 'crm.deal.owner_changed.async';
+    /**
+     * A contact was added, by a person, an import, a plugin, or a lead that was
+     * converted (SDK 1.192, WHIT-1505). Payload: `tenant_id`, `contact_id`,
+     * `acting_profile_id`. Read the contact for what it says now.
+     */
+    public const CONTACTS_CONTACT_CREATED = 'contacts.contact.created';
+    public const CONTACTS_CONTACT_CREATED_ASYNC = 'contacts.contact.created.async';
+    /** A contact was changed, archived or brought back. The same payload. */
+    public const CONTACTS_CONTACT_UPDATED = 'contacts.contact.updated';
+    public const CONTACTS_CONTACT_UPDATED_ASYNC = 'contacts.contact.updated.async';
+    /**
+     * An activity was logged or planned on a deal or a contact, or a planned
+     * one was marked done (SDK 1.180, WHIT-1455). Payload: `tenant_id`,
+     * `activity_id`, `kind` (`note`, `call`, `email`, `meeting`, `task`, or a
+     * plugin's `plugin.kind`), `deal_id`, `contact_id`, `planned`, `due_at`,
+     * `assignee_profile_id`, `acting_profile_id`.
+     */
+    public const CRM_ACTIVITY_LOGGED = 'crm.activity.logged';
+    public const CRM_ACTIVITY_LOGGED_ASYNC = 'crm.activity.logged.async';
+    /**
+     * FILTER hook, before a lead is converted (SDK 1.181, WHIT-1457).
+     * Payload: `tenant_id`, `lead_id`, `source`, `owner_profile_id`,
+     * `acting_profile_id`. Return the payload unchanged; refuse with
+     * {@see HookVetoException}: the caller gets 409 and your reason.
+     */
+    public const CRM_LEAD_CONVERTING = 'crm.lead.converting';
+    /**
+     * A lead was captured (by a person, a form, a plugin or an accepted
+     * proposal). This and every `crm.lead.*` notification below carry
+     * `tenant_id`, `lead_id`, `source`, `status` (`new`, `contacted`,
+     * `converted`, `disqualified`), `owner_profile_id`, `contact_id`,
+     * `deal_id` and `acting_profile_id`.
+     */
+    public const CRM_LEAD_CREATED = 'crm.lead.created';
+    public const CRM_LEAD_CREATED_ASYNC = 'crm.lead.created.async';
+    /** Converted: `contact_id` is the person, `deal_id` the new deal (or null). Also carries `company_id`. */
+    public const CRM_LEAD_CONVERTED = 'crm.lead.converted';
+    public const CRM_LEAD_CONVERTED_ASYNC = 'crm.lead.converted.async';
+    /** Marked not a fit. Also carries `reason`. */
+    public const CRM_LEAD_DISQUALIFIED = 'crm.lead.disqualified';
+    public const CRM_LEAD_DISQUALIFIED_ASYNC = 'crm.lead.disqualified.async';
+
+    // ---- what a workspace sells (SDK 1.196, WHIT-1520, design section 45) ----
+    /**
+     * Before a listing changes state: goes on sale, sells out, is hidden.
+     * Refuse with {@see HookVetoException}; the caller gets 409 and your
+     * reason. Payload: `tenant_id`, `id`, `subject` (`listing`), `from`, `to`
+     * (`draft`, `live`, `sold_out`, `hidden`, or a plugin's), `reason`, `by`
+     * (`person`, `customer`, `system`), `acting_profile_id`, `agent_id`,
+     * `item_id`, `platform_id`.
+     */
+    public const CATALOGUE_LISTING_TRANSITIONING = 'catalogue.listing.transitioning';
+    /** It changed. The same, with `change_id`. */
+    public const CATALOGUE_LISTING_TRANSITIONED = 'catalogue.listing.transitioned';
+    public const CATALOGUE_LISTING_TRANSITIONED_ASYNC = 'catalogue.listing.transitioned.async';
+    /**
+     * Something went on sale that wasn't on the menu; coming back from sold
+     * out isn't this. Payload: `tenant_id`, `id`, `item_id`, `platform_id`,
+     * `acting_profile_id`, `agent_id`.
+     */
+    public const CATALOGUE_LISTING_PUBLISHED = 'catalogue.listing.published';
+    public const CATALOGUE_LISTING_PUBLISHED_ASYNC = 'catalogue.listing.published.async';
+    // ---- platforms (SDK 1.198, WHIT-1519, design section 45 §4.4) ----
+    /**
+     * FILTER hook, before a vendor is approved (SDK 1.198). Every `platform.*`
+     * event runs in the workspace that OWNS the platform, whoever acted, so a
+     * plugin hears it while it is on there. Payload: `tenant_id` (the owner's),
+     * `platform_id`, `vendor_id`, `way` (`applied`: a person approves it;
+     * `open`: it joins an open platform; `invited`: it accepts an invitation, so
+     * it was asked nothing), `answers` (to plugins' questions, by
+     * `<plugin>.<key>`), `form_submission_id` and `acting_profile_id`. Return the
+     * payload unchanged; refuse with {@see HookVetoException} and your reason is
+     * shown. A workspace refused on an open platform waits for a person instead.
+     */
+    public const PLATFORM_VENDOR_APPROVING = 'platform.vendor.approving';
+    /**
+     * A workspace applied. This and every `platform.vendor.*` notification below
+     * carry `tenant_id` (the owner's), `platform_id`, `vendor_id` and
+     * `acting_profile_id`.
+     */
+    public const PLATFORM_VENDOR_APPLIED = 'platform.vendor.applied';
+    public const PLATFORM_VENDOR_APPLIED_ASYNC = 'platform.vendor.applied.async';
+    /** A vendor may sell: approved, let in, an invitation accepted, or a suspension ended. Also carries `way`: `applied`, `open`, `invited` or `resumed`. */
+    public const PLATFORM_VENDOR_APPROVED = 'platform.vendor.approved';
+    public const PLATFORM_VENDOR_APPROVED_ASYNC = 'platform.vendor.approved.async';
+    /** An application was refused. Also carries `reason`. */
+    public const PLATFORM_VENDOR_REFUSED = 'platform.vendor.refused';
+    public const PLATFORM_VENDOR_REFUSED_ASYNC = 'platform.vendor.refused.async';
+    /** A vendor can't sell for now. Also carries `reason`. */
+    public const PLATFORM_VENDOR_SUSPENDED = 'platform.vendor.suspended';
+    public const PLATFORM_VENDOR_SUSPENDED_ASYNC = 'platform.vendor.suspended.async';
+    /** A vendor left, or the owner ended its membership (`removed`, with a `reason`). Also carries `was`, its status before. */
+    public const PLATFORM_VENDOR_LEFT = 'platform.vendor.left';
+    public const PLATFORM_VENDOR_LEFT_ASYNC = 'platform.vendor.left.async';
+    /** A platform rule was set. Payload: `tenant_id`, `platform_id`, `key`, `value`, `from` (the moment it counts from) and `acting_profile_id`. */
+    public const PLATFORM_RULE_CHANGED = 'platform.rule.changed';
+    public const PLATFORM_RULE_CHANGED_ASYNC = 'platform.rule.changed.async';
+
+    // ---- time log (SDK 1.185, WHIT-1466, design section 44 §6) ----
+    /**
+     * Someone logged time, or stopped a timer (SDK 1.185). Payload:
+     * `tenant_id`, `entry_id`, `profile_id`, `work_date` (YYYY-MM-DD),
+     * `minutes`, `time_code_id`, `billable`, `source` (`manual`, `timer`,
+     * `agent`, `plugin`) and `acting_profile_id`.
+     */
+    public const TIME_ENTRY_LOGGED = 'time.entry.logged';
+    public const TIME_ENTRY_LOGGED_ASYNC = 'time.entry.logged.async';
+
+    // ---- proposals (SDK 1.186, WHIT-1472, design section 44 §4, §9) ----
+    /**
+     * An option's draft was published: it can never change again and new
+     * proposals use it (SDK 1.186). Payload: `tenant_id`, `catalog_id`,
+     * `option_id`, `key`, `version_id`, `version`, `default_minutes`,
+     * `acting_profile_id`.
+     */
+    public const PROPOSALS_OPTION_PUBLISHED = 'proposals.option.published';
+    public const PROPOSALS_OPTION_PUBLISHED_ASYNC = 'proposals.option.published.async';
+    /**
+     * A price-book entry was added, or its price, renewal price, source or
+     * checked day changed (SDK 1.186). Payload: `tenant_id`, `entry_id`,
+     * `provider`, `price_minor` (null when not known yet),
+     * `renewal_price_minor`, `currency`, `checked_on`, `acting_profile_id`.
+     */
+    public const PROPOSALS_PRICE_CHECKED = 'proposals.price.checked';
+    public const PROPOSALS_PRICE_CHECKED_ASYNC = 'proposals.price.checked.async';
+    /**
+     * Before a proposal goes to the customer, or on its approval route (SDK
+     * 1.187, WHIT-1479, design section 44 §10). Payload: `tenant_id`,
+     * `proposal_id`, `title`, `contact_id`, `deal_id`, `currency`,
+     * `total_minor`, `valid_until`, `acting_profile_id`, `items` (`key`,
+     * `minutes`, `price_minor`). Throw `HookVetoException` to refuse it (409
+     * with your reason).
+     */
+    public const PROPOSALS_PROPOSAL_SENDING = 'proposals.proposal.sending';
+    /**
+     * A proposal went out, as one quote per phase (SDK 1.187). Payload:
+     * `tenant_id`, `proposal_id`, `number`, `title`, `contact_id`, `deal_id`,
+     * `currency`, `total_minor`, `valid_until`, `quote_ids`,
+     * `acting_profile_id`.
+     */
+    public const PROPOSALS_PROPOSAL_SENT = 'proposals.proposal.sent';
+    public const PROPOSALS_PROPOSAL_SENT_ASYNC = 'proposals.proposal.sent.async';
+    /**
+     * A phase of a proposal was accepted, online or recorded by a person (SDK
+     * 1.187). Payload: `tenant_id`, `proposal_id`, `number`, `phase_id`,
+     * `phase` ({en, ar}; empty when the proposal has no phases), `quote_id`,
+     * `contact_id`, `deal_id`, `total_minor`, `currency`, `decided_by_name`,
+     * `acting_profile_id` (null when the customer answered online).
+     */
+    public const PROPOSALS_PHASE_ACCEPTED = 'proposals.phase.accepted';
+    public const PROPOSALS_PHASE_ACCEPTED_ASYNC = 'proposals.phase.accepted.async';
+    /** A phase of a proposal was declined (SDK 1.187). As `proposals.phase.accepted`, with `reason`. */
+    public const PROPOSALS_PHASE_DECLINED = 'proposals.phase.declined';
+    public const PROPOSALS_PHASE_DECLINED_ASYNC = 'proposals.phase.declined.async';
+    /**
+     * A person marked an accepted phase of a proposal as delivered (SDK
+     * 1.189, WHIT-1486). Payload: `tenant_id`, `proposal_id`, `number`,
+     * `phase_id`, `phase` ({en, ar}; empty when the proposal has no phases),
+     * `quote_id`, `contact_id`, `deal_id`, `invoice_id` (the draft of what is
+     * paid on delivery, when there is one), `acting_profile_id`.
+     */
+    public const PROPOSALS_PHASE_DELIVERED = 'proposals.phase.delivered';
+    public const PROPOSALS_PHASE_DELIVERED_ASYNC = 'proposals.phase.delivered.async';
+    /**
+     * A customer answered a template's questions from the link they were sent,
+     * and their answers made a draft (SDK 1.190, WHIT-1488). Payload:
+     * `tenant_id`, `setup_id`, `proposal_id`, `template_id`, `contact_id`,
+     * `deal_id`, `created_by_profile_id` (who sent the link).
+     */
+    public const PROPOSALS_SETUP_ANSWERED = 'proposals.setup.answered';
+    public const PROPOSALS_SETUP_ANSWERED_ASYNC = 'proposals.setup.answered.async';
+    /**
+     * A person approved a new hourly rate for a catalog (SDK 1.187). Payload:
+     * `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`,
+     * `acting_profile_id`.
+     */
+    public const PROPOSALS_RATE_APPROVED = 'proposals.rate.approved';
+    public const PROPOSALS_RATE_APPROVED_ASYNC = 'proposals.rate.approved.async';
+    /**
+     * The monthly look found a catalog's hourly rate has moved more than 5%,
+     * and a new one waits for a person (SDK 1.188, WHIT-1484). Payload:
+     * `tenant_id`, `catalog_id`, `rate_id`, `rate_minor`, `currency`,
+     * `current_rate_minor`, `period_from`, `period_to`. Never the costs.
+     */
+    public const PROPOSALS_RATE_PROPOSED = 'proposals.rate.proposed';
+    public const PROPOSALS_RATE_PROPOSED_ASYNC = 'proposals.rate.proposed.async';
+
+    // ---- customers' payments (SDK 1.193, WHIT-1518, design section 45 §7.6) ----
+    /**
+     * A customer's money was reserved, or promised in cash, and not taken yet.
+     * Fired after it is saved. Payload: `id` (the payment), `tenant_id`,
+     * `reference`, `gateway`, `subject_type` and `subject_id` (what it is for,
+     * such as `booking`; null when nobody said), `currency`, `amount_minor`.
+     *
+     * A payment of another amount or currency than was asked for is not told
+     * about: a person looks at it first.
+     */
+    public const PAYMENT_AUTHORISED = 'payment.authorised';
+    public const PAYMENT_AUTHORISED_ASYNC = 'payment.authorised.async';
+    /** The money was taken. As `payment.authorised`; `amount_minor` is what was taken. */
+    public const PAYMENT_CAPTURED = 'payment.captured';
+    public const PAYMENT_CAPTURED_ASYNC = 'payment.captured.async';
+    /** The customer didn't pay: it failed or ran out. As `payment.authorised`. It can still be paid after a failure. */
+    public const PAYMENT_FAILED = 'payment.failed';
+    public const PAYMENT_FAILED_ASYNC = 'payment.failed.async';
+    /** Money went back. As `payment.authorised`; `amount_minor` is this refund's, not the total. */
+    public const PAYMENT_REFUNDED = 'payment.refunded';
+    public const PAYMENT_REFUNDED_ASYNC = 'payment.refunded.async';
+
     // ---- staff commission (SDK 1.141, WHIT-1334, design section 35 §4.3) ----
     /**
      * An owner closed a commission period: its totals are frozen. Payload:
@@ -613,6 +868,18 @@ final class Events
      */
     public const CALENDAR_COMMISSION_CLOSED = 'calendar.commission.closed';
     public const CALENDAR_COMMISSION_CLOSED_ASYNC = 'calendar.commission.closed.async';
+
+    // ---- did they come (SDK 1.175, WHIT-1427, design section 39 §4) ----
+    /**
+     * A booking was marked as came or didn't come, or the mark was cleared,
+     * by a person or by Whity at the end of the day. Fired after the change is
+     * saved. Payload: `tenant_id`, `id` (the booking), `profile_id` (the staff
+     * member), `service_id`, `attendance` (`attended`, `no_show` or null),
+     * `previous` (what it was), `auto` (true when Whity marked it at the end
+     * of the day) and `acting_profile_id` (null for Whity).
+     */
+    public const CALENDAR_ATTENDANCE_MARKED = 'calendar.attendance.marked';
+    public const CALENDAR_ATTENDANCE_MARKED_ASYNC = 'calendar.attendance.marked.async';
 
     // ---- accounting: the ledger and periods (SDK 1.154, WHIT-1318, design section 32) ----
     /**
@@ -640,6 +907,23 @@ final class Events
     /** A closed month was reopened. Payload as closed, plus `reason`. */
     public const ACCOUNTING_PERIOD_REOPENED = 'accounting.period.reopened';
     public const ACCOUNTING_PERIOD_REOPENED_ASYNC = 'accounting.period.reopened.async';
+    /**
+     * A year was closed (SDK 1.178, A5): its income and costs moved to Profit
+     * kept from past years and its months locked. Payload: `tenant_id`,
+     * `fiscal_year_id`, `starts_on`, `ends_on`, `closing_entry_id` (null when
+     * the year had no income or costs), `profit_minor`, `acting_profile_id`.
+     */
+    public const ACCOUNTING_YEAR_CLOSED = 'accounting.year.closed';
+    public const ACCOUNTING_YEAR_CLOSED_ASYNC = 'accounting.year.closed.async';
+    /**
+     * An owner reopened a closed year (SDK 1.184, WHIT-1462): its closing
+     * entry was reversed and the year is open again; its months stay closed.
+     * Payload: `tenant_id`, `fiscal_year_id`, `starts_on`, `ends_on`,
+     * `closing_entry_id` (the entry reversed, or null), `reversal_entry_id`,
+     * `reason`, `acting_profile_id`.
+     */
+    public const ACCOUNTING_YEAR_REOPENED = 'accounting.year.reopened';
+    public const ACCOUNTING_YEAR_REOPENED_ASYNC = 'accounting.year.reopened.async';
 
     // ---- accounting: sales invoices (SDK 1.155, WHIT-1318, design section 32 §5.2) ----
     /**

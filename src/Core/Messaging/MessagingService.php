@@ -81,6 +81,22 @@ final class MessagingService implements HostWiredService
         $this->afterInbound = $afterInbound;
     }
 
+    /** WHIT-1495: tells open browsers that a conversation has something new. */
+    private ?Closure $changed = null;
+
+    /** @param Closure(int, int): void $changed tenant, conversation */
+    public function useChangeNotice(Closure $changed): void
+    {
+        $this->changed = $changed;
+    }
+
+    private function noticeChange(int $tenantId, int $conversationId): void
+    {
+        if ($this->changed !== null) {
+            ($this->changed)($tenantId, $conversationId);
+        }
+    }
+
     public function conversations(): ConversationRepository
     {
         return $this->conversations;
@@ -211,6 +227,7 @@ final class MessagingService implements HostWiredService
             'by_agent' => $byAgent,
             'source' => 'staff.note',
         ]);
+        $this->noticeChange($tenantId, $conversationId);
 
         return (array) $this->messages->find($tenantId, $id);
     }
@@ -234,53 +251,69 @@ final class MessagingService implements HostWiredService
             return null;
         }
 
-        $customerProfileId ??= $channelKey === 'email' ? $this->conversations->customerByEmail($tenantId, $in->from) : null;
-        $contactId = $this->contacts->contactFor($tenantId, $in->from);
-        // C5 (owner Q35.2): a reply's own ids first; then who the customer is,
-        // on any channel (a conversation closed within 30 days reopens, Q11);
-        // then the older per-channel matches.
-        $conversationId ??= $this->threadByIds($tenantId, $in)
-            ?? $this->contacts->conversationFor($tenantId, $channelKey, $in->from, $contactId, $customerProfileId)
-            ?? $this->threadFor($tenantId, $channelKey, $in);
-        $isNew = $conversationId === null;
-        if ($conversationId === null) {
-            $subject = $in->subject !== null ? InboundEmailParser::baseSubject($in->subject) : null;
-            $conversationId = $this->conversations->create(
-                $tenantId,
-                $channelKey,
-                $in->from,
-                $in->fromName,
-                $subject !== '' ? $subject : null,
-                $customerProfileId
-            );
-        } elseif ($customerProfileId !== null) {
-            $this->conversations->linkCustomer($tenantId, $conversationId, $customerProfileId);
-        }
+        $recordInbound = function () use ($tenantId, $channelKey, $in, $customerProfileId, $conversationId): ?array {
+            if ($in->externalId !== null && $this->messages->hasExternalIdInTenant($tenantId, $in->externalId)) {
+                return null;
+            }
 
-        if ($in->externalId !== null && $this->messages->hasExternalId($tenantId, $conversationId, $in->externalId)) {
+            $customerProfileId ??= $channelKey === 'email' ? $this->conversations->customerByEmail($tenantId, $in->from) : null;
+            $contactId = $this->contacts->contactFor($tenantId, $in->from);
+            // C5 (owner Q35.2): a reply's own ids first; then who the customer is,
+            // on any channel (a conversation closed within 30 days reopens, Q11);
+            // then the older per-channel matches.
+            $conversationId ??= $this->threadByIds($tenantId, $in)
+                ?? $this->contacts->conversationFor($tenantId, $channelKey, $in->from, $contactId, $customerProfileId)
+                ?? $this->threadFor($tenantId, $channelKey, $in);
+            $isNew = $conversationId === null;
+            if ($conversationId === null) {
+                $subject = $in->subject !== null ? InboundEmailParser::baseSubject($in->subject) : null;
+                $conversationId = $this->conversations->create(
+                    $tenantId,
+                    $channelKey,
+                    $in->from,
+                    $in->fromName,
+                    $subject !== '' ? $subject : null,
+                    $customerProfileId
+                );
+            } elseif ($customerProfileId !== null) {
+                $this->conversations->linkCustomer($tenantId, $conversationId, $customerProfileId);
+            }
+
+            if ($in->externalId !== null && $this->messages->hasExternalId($tenantId, $conversationId, $in->externalId)) {
+                return null;
+            }
+
+            $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
+            $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
+
+            $id = $this->messages->insert($tenantId, $conversationId, [
+                'channel' => $channelKey,
+                'channel_address' => $in->from,
+                'kind' => MessageRepository::KIND_INBOUND,
+                'status' => 'received',
+                'body_text' => self::cleanBody($in->body, InboundEmailParser::MAX_BODY_CHARS, true),
+                'body_html' => $in->htmlBody,
+                'external_id' => $in->externalId,
+                'in_reply_to' => $in->inReplyTo,
+                'attachments_not_shown' => max(0, $in->attachmentsNotShown),
+                'source' => 'customer',
+            ]);
+            $this->conversations->touch($tenantId, $conversationId, true);
+
+            return ['message' => $this->messages->find($tenantId, $id), 'conversation_id' => $conversationId, 'is_new' => $isNew];
+        };
+
+        $recorded = $in->externalId !== null
+            ? $this->messages->withInboundExternalLock($tenantId, $in->externalId, $recordInbound)
+            : $recordInbound();
+        if ($recorded === null) {
             return null;
         }
-
-        $this->contacts->remember($tenantId, $channelKey, $in->from, $conversationId, $contactId);
-        $this->conversations->useChannel($tenantId, $conversationId, $channelKey, $in->from);
-
-        $id = $this->messages->insert($tenantId, $conversationId, [
-            'channel' => $channelKey,
-            'channel_address' => $in->from,
-            'kind' => MessageRepository::KIND_INBOUND,
-            'status' => 'received',
-            'body_text' => self::cleanBody($in->body, InboundEmailParser::MAX_BODY_CHARS, true),
-            'body_html' => $in->htmlBody,
-            'external_id' => $in->externalId,
-            'in_reply_to' => $in->inReplyTo,
-            'attachments_not_shown' => max(0, $in->attachmentsNotShown),
-            'source' => 'customer',
-        ]);
-        $this->conversations->touch($tenantId, $conversationId, true);
-        $filed = $this->messages->find($tenantId, $id);
+        $filed = $recorded['message'];
+        $this->noticeChange($tenantId, $recorded['conversation_id']);
         if ($this->afterInbound !== null) {
             try {
-                ($this->afterInbound)($this, $tenantId, $conversationId, $isNew);
+                ($this->afterInbound)($this, $tenantId, $recorded['conversation_id'], $recorded['is_new']);
             } catch (\Throwable) {
                 // The customer's message is filed whatever a bot does.
             }
@@ -308,71 +341,73 @@ final class MessagingService implements HostWiredService
      */
     public function deliver(int $tenantId, int $messageId, int $attempt = 1): string
     {
-        $message = $this->messages->find($tenantId, $messageId);
-        if ($message === null || $message['status'] !== 'queued' || $message['kind'] !== MessageRepository::KIND_OUTBOUND) {
-            return 'skipped';
-        }
-
-        if ($message['send_after'] !== null) {
-            $wait = (int) strtotime((string) $message['send_after'] . ' UTC') - time();
-            if ($wait > 0) {
-                // A NEW key for the deferral: the job running now still holds
-                // this attempt's key, so re-using it would be dropped as a
-                // duplicate and the held message would never go (#2220).
-                $this->queueDelivery($tenantId, $messageId, $wait, $attempt, 'defer:' . sprintf('%.6F', microtime(true)));
-
+        return $this->messages->withDeliveryLock($tenantId, $messageId, function () use ($tenantId, $messageId, $attempt): string {
+            $message = $this->messages->find($tenantId, $messageId);
+            if ($message === null || $message['status'] !== 'queued' || $message['kind'] !== MessageRepository::KIND_OUTBOUND) {
                 return 'skipped';
             }
-        }
 
-        $conversation = $this->conversations->find($tenantId, (int) $message['conversation_id']);
-        if ($conversation === null) {
-            return 'skipped';
-        }
-        // C5: a message goes on its own channel to its own address; older
-        // messages without one use the conversation's.
-        $channelKey = is_string($message['channel'] ?? null) && $message['channel'] !== '' ? (string) $message['channel'] : (string) $conversation['channel'];
-        $to = is_string($message['channel_address'] ?? null) && $message['channel_address'] !== '' ? (string) $message['channel_address'] : (string) $conversation['contact_address'];
-        $channel = $this->channels->get($channelKey);
-        if ($channel === null) {
-            $this->messages->markFailed($tenantId, $messageId, 'This channel is no longer installed.');
+            if ($message['send_after'] !== null) {
+                $wait = (int) strtotime((string) $message['send_after'] . ' UTC') - time();
+                if ($wait > 0) {
+                    // A NEW key for the deferral: the job running now still holds
+                    // this attempt's key, so re-using it would be dropped as a
+                    // duplicate and the held message would never go (#2220).
+                    $this->queueDelivery($tenantId, $messageId, $wait, $attempt, 'defer:' . sprintf('%.6F', microtime(true)));
+
+                    return 'skipped';
+                }
+            }
+
+            $conversation = $this->conversations->find($tenantId, (int) $message['conversation_id']);
+            if ($conversation === null) {
+                return 'skipped';
+            }
+            // C5: a message goes on its own channel to its own address; older
+            // messages without one use the conversation's.
+            $channelKey = is_string($message['channel'] ?? null) && $message['channel'] !== '' ? (string) $message['channel'] : (string) $conversation['channel'];
+            $to = is_string($message['channel_address'] ?? null) && $message['channel_address'] !== '' ? (string) $message['channel_address'] : (string) $conversation['contact_address'];
+            $channel = $this->channels->get($channelKey);
+            if ($channel === null) {
+                $this->messages->markFailed($tenantId, $messageId, 'This channel is no longer installed.');
+
+                return 'failed';
+            }
+
+            $thread = $this->messages->threadIds($tenantId, (int) $conversation['id'], $channelKey);
+            $outbound = new OutboundMessage(
+                tenantId: $tenantId,
+                conversationId: (int) $conversation['id'],
+                messageId: $messageId,
+                to: $to,
+                toName: $conversation['contact_name'] !== null ? (string) $conversation['contact_name'] : null,
+                subject: $conversation['subject'] !== null ? (string) $conversation['subject'] : null,
+                body: (string) $message['body_text'],
+                inReplyTo: $thread !== [] ? $thread[count($thread) - 1] : null,
+                references: $thread,
+            );
+
+            try {
+                $outcome = $channel->send($outbound);
+            } catch (\Throwable $e) {
+                error_log("[MessagingService] channel {$channelKey} threw while sending: " . $e->getMessage());
+                $outcome = \Whity\Sdk\Messaging\SendOutcome::failed('The channel could not send the message.', true);
+            }
+
+            if ($outcome->sent) {
+                $this->messages->markSent($tenantId, $messageId, $outcome->externalId);
+
+                return 'sent';
+            }
+            if ($outcome->retryable && $attempt < self::MAX_DELIVERY_ATTEMPTS) {
+                $this->queueDelivery($tenantId, $messageId, 60 * $attempt, $attempt + 1);
+
+                return 'retry';
+            }
+            $this->messages->markFailed($tenantId, $messageId, (string) $outcome->reason);
 
             return 'failed';
-        }
-
-        $thread = $this->messages->threadIds($tenantId, (int) $conversation['id'], $channelKey);
-        $outbound = new OutboundMessage(
-            tenantId: $tenantId,
-            conversationId: (int) $conversation['id'],
-            messageId: $messageId,
-            to: $to,
-            toName: $conversation['contact_name'] !== null ? (string) $conversation['contact_name'] : null,
-            subject: $conversation['subject'] !== null ? (string) $conversation['subject'] : null,
-            body: (string) $message['body_text'],
-            inReplyTo: $thread !== [] ? $thread[count($thread) - 1] : null,
-            references: $thread,
-        );
-
-        try {
-            $outcome = $channel->send($outbound);
-        } catch (\Throwable $e) {
-            error_log("[MessagingService] channel {$channelKey} threw while sending: " . $e->getMessage());
-            $outcome = \Whity\Sdk\Messaging\SendOutcome::failed('The channel could not send the message.', true);
-        }
-
-        if ($outcome->sent) {
-            $this->messages->markSent($tenantId, $messageId, $outcome->externalId);
-
-            return 'sent';
-        }
-        if ($outcome->retryable && $attempt < self::MAX_DELIVERY_ATTEMPTS) {
-            $this->queueDelivery($tenantId, $messageId, 60 * $attempt, $attempt + 1);
-
-            return 'retry';
-        }
-        $this->messages->markFailed($tenantId, $messageId, (string) $outcome->reason);
-
-        return 'failed';
+        });
     }
 
     /**
@@ -416,6 +451,7 @@ final class MessagingService implements HostWiredService
         } else {
             $this->queueDelivery($tenantId, $id, $hold, 1);
         }
+        $this->noticeChange($tenantId, $conversationId);
 
         return (array) $this->messages->find($tenantId, $id);
     }

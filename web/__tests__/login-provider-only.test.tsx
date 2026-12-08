@@ -22,11 +22,11 @@ jest.mock('@/components/sso-login-buttons', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { useEffect } = require('react');
   return {
-    SsoLoginButtons: ({ onLoaded, form }: { onLoaded?: (info: { providers: unknown[]; passwordSignIn: boolean }) => void; form?: string }) => {
+    SsoLoginButtons: ({ onLoaded, form, choose }: { onLoaded?: (info: { providers: unknown[]; passwordSignIn: boolean; signUp: { workspace: boolean; joinSlug: string | null } }) => void; form?: string; choose?: boolean }) => {
       useEffect(() => {
-        onLoaded?.({ providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }], passwordSignIn });
+        onLoaded?.({ providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }], passwordSignIn, signUp: { workspace: true, joinSlug: null } });
       }, [onLoaded]);
-      return <span data-testid="sso-buttons" data-form={form ?? ''}>Continue with Whity ID</span>;
+      return <span data-testid="sso-buttons" data-form={form ?? ''} data-choose={choose ? '1' : ''}>Continue with Whity ID</span>;
     },
   };
 });
@@ -80,6 +80,21 @@ describe('LoginPage when password sign-in is off', () => {
     renderLogin();
 
     await waitFor(() => expect(screen.getByTestId('sso-buttons')).toHaveAttribute('data-form', slug));
+    window.history.replaceState(null, '', '/login');
+  });
+
+  // WHIT-1546 / WHIT-1327: from a form, newcomers make an account to fill it
+  // in, never a workspace; after a refusal the provider asks which account.
+  test('from a form: an account note in place of "Create a workspace", and choose passed on', async () => {
+    passwordSignIn = true;
+    const slug = 'ab12'.repeat(16);
+    window.history.replaceState(null, '', `/login?form=${slug}&next=/forms/5&choose=1`);
+    renderLogin();
+
+    await waitFor(() => expect(screen.getByTestId('form-sign-in-note')).toBeInTheDocument());
+    expect(screen.getByTestId('sso-buttons')).toHaveAttribute('data-choose', '1');
+    expect(screen.queryByText('Create a workspace')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('provider-only-note')).not.toBeInTheDocument();
     window.history.replaceState(null, '', '/login');
   });
 

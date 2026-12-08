@@ -70,6 +70,63 @@ final class TradingEmailsTest extends TestCase
         self::assertStringContainsString('21 كانون الأول 2026', $text);
     }
 
+    public function testAProposalSaysWhatItIsItsTotalAndThatPhasesAreAcceptedOneByOne(): void
+    {
+        $proposal = ['number' => 'PRP-0042', 'title' => 'Ordering app', 'customer' => 'Ibrahim Mansour', 'language' => 'en', 'phases' => 2, 'total_minor' => 1595000, 'currency' => 'JOD', 'valid_until' => '2026-12-13'];
+        self::assertTrue($this->emails->proposal(self::TENANT, 'ibrahim@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+        self::assertTrue($this->emails->proposal(self::TENANT, 'ibrahim@example.test', ['language' => 'ar', 'phases' => 1] + $proposal, 'https://app.example.test/proposal/abc'));
+
+        [, $subject, $text] = $this->mailer->sent[0];
+        self::assertSame('Proposal PRP-0042 from Example Bakery', $subject);
+        foreach (['Ordering app', 'JOD 1,595.000', '13 December 2026', 'Each phase is accepted on its own', 'Review and accept: https://app.example.test/proposal/abc'] as $words) {
+            self::assertStringContainsString($words, $text);
+        }
+        self::assertStringContainsString('راجع واقبل', $this->mailer->sent[1][2]);
+        self::assertStringNotContainsString('كل مرحلة', $this->mailer->sent[1][2], 'one phase needs no explaining');
+    }
+
+    /** WHIT-1536: a proposal in both languages is written in both, the workspace's first. */
+    public function testAProposalInBothLanguagesIsWrittenInBoth(): void
+    {
+        $proposal = ['number' => 'PRP-0001', 'title' => 'Staff health 2027', 'customer' => 'Sara Haddad', 'language' => 'both', 'phases' => 1, 'total_minor' => 208800, 'currency' => 'USD', 'valid_until' => '2026-12-16'];
+        self::assertTrue($this->emails->proposal(self::TENANT, 'sara@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+
+        [, $subject, $text] = $this->mailer->sent[0];
+        self::assertSame('Proposal PRP-0001 from Example Bakery · عرض المشروع PRP-0001 من Example Bakery', $subject);
+        foreach (['Hello Sara Haddad', 'مرحبًا Sara Haddad', 'Review and accept', 'راجع واقبل', '$2,088.00', '16 December 2026'] as $words) {
+            self::assertStringContainsString($words, $text);
+        }
+
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::LOCALE, 'ar');
+        self::assertTrue($this->emails->proposal(self::TENANT, 'sara@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+        self::assertStringStartsWith('عرض المشروع PRP-0001', $this->mailer->sent[1][1], 'the workspace language leads');
+        self::assertStringContainsString('Hello Sara Haddad', $this->mailer->sent[1][2]);
+    }
+
+    /**
+     * WHIT-1536: a workspace that named nothing of its own, on an instance that
+     * kept Whity's default name, sends as itself, not as "Whity".
+     */
+    public function testAWorkspaceWithNoSiteNameSendsAsItself(): void
+    {
+        $this->settings->setGlobal('site_name', 'Whity');
+        $sender = new BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings);
+        $sender->useGate(new EmailGate($this->settings, $this->pdo));
+        $sender->useBranding(new \Whity\Core\Branding\BrandingService($this->settings));
+        $sender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($this->pdo));
+        $emails = new TradingEmails($sender, $this->settings);
+
+        $proposal = ['number' => 'PRP-0001', 'title' => 'Staff health 2027', 'customer' => 'Sara Haddad', 'language' => 'en', 'phases' => 1, 'total_minor' => 208800, 'currency' => 'USD', 'valid_until' => '2026-12-16'];
+        self::assertTrue($emails->proposal(self::TENANT, 'sara@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+        self::assertSame('Proposal PRP-0001 from Example Bakery', $this->mailer->sent[0][1]);
+        self::assertStringStartsWith('Example Bakery', $this->mailer->sent[0][2]);
+
+        // An operator's own name still wins.
+        $this->settings->setGlobal('site_name', 'Example Hosting');
+        self::assertTrue($emails->proposal(self::TENANT, 'sara@example.test', $proposal, 'https://app.example.test/proposal/abc'));
+        self::assertSame('Proposal PRP-0001 from Example Hosting', $this->mailer->sent[1][1]);
+    }
+
     public function testAnInvoiceOffersPayNowOnlyWithAPaymentLink(): void
     {
         $invoice = ['number' => 'INV-1042', 'customer' => 'Example Clinic', 'total_minor' => 301600, 'currency' => 'JOD', 'due_date' => '2026-12-05'];
@@ -106,6 +163,22 @@ final class TradingEmailsTest extends TestCase
         self::assertFalse($this->emails->quote(self::TENANT, 'cafe@example.test', $this->quote(), 'https://app.example.test/quote/abc'));
         self::assertSame([], $this->mailer->sent);
         self::assertTrue($this->emails->enabled(self::TENANT, TradingEmails::INVOICE), 'the others stay on');
+    }
+
+    public function testAnInvoiceAPersonSendsGoesWhenTheAutomaticOneIsOffInTheLanguageTheyChose(): void
+    {
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::SALES_EMAIL_INVOICE, 'false');
+        $invoice = ['number' => 'INV-1042', 'customer' => 'Example Clinic', 'total_minor' => 301600, 'currency' => 'JOD', 'due_date' => '2026-12-05'];
+
+        self::assertFalse($this->emails->invoice(self::TENANT, 'clinic@example.test', $invoice, 'https://app.example.test/i/1'), 'the automatic one stays off');
+        self::assertTrue($this->emails->invoice(self::TENANT, 'clinic@example.test', $invoice, 'https://app.example.test/@example-bakery/bills/invoices/7', asked: true, language: 'ar'));
+
+        [, $subject, $text] = $this->mailer->sent[0];
+        self::assertSame("فاتورة INV-1042 من Example Bakery: \u{2066}JOD 301.600\u{2069}", $subject);
+        self::assertStringContainsString('اعرض الفاتورة: https://app.example.test/@example-bakery/bills/invoices/7', $text);
+
+        self::assertTrue($this->emails->invoice(self::TENANT, 'clinic@example.test', $invoice, '', asked: true, language: 'en'));
+        self::assertStringNotContainsString('View the invoice', $this->mailer->sent[1][2], 'no customer area, no button');
     }
 
     public function testNoEmailIsSentToSomethingThatIsNotAnAddress(): void

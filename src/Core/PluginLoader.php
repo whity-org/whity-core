@@ -172,7 +172,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?PluginBillingPortals $billingPortals = null;
     private ?InboxSourceRegistry $inboxSources = null;
     private ?CalendarPlugins $calendarPlugins = null;
+
+    private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
     private ?MessageChannelRegistry $messageChannels = null;
+
+    private ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null;
 
     /** Where a plugin's licence seller goes (SDK 1.86); null means plugins cannot sell licences. */
     private ?HostLicenceSales $licenceSales = null;
@@ -537,6 +541,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->calendarPlugins = $calendarPlugins;
     }
 
+    /** Accept ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518). */
+    public function setPaymentGateways(\Whity\Core\Payments\Gateways $gateways): void
+    {
+        $this->paymentGateways = $gateways;
+    }
+
     /** Accept plugins' inbox sources (SDK 1.97, #881), stored as `<plugin>:<key>`. */
     public function setInboxSources(InboxSourceRegistry $inboxSources): void
     {
@@ -547,6 +557,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setMessageChannels(MessageChannelRegistry $messageChannels): void
     {
         $this->messageChannels = $messageChannels;
+    }
+
+    /** Accept plugins' loyalty card issuers (SDK 1.201, WHIT-1525). */
+    public function setWalletIssuers(\Whity\Core\Loyalty\WalletIssuers $walletIssuers): void
+    {
+        $this->walletIssuers = $walletIssuers;
     }
 
     /** Accept a plugin's store-licence seller (SDK 1.86, WHIT-1013). One per deployment. */
@@ -767,6 +783,10 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
             return null;
         }
+        if ($declared === []) {
+            // Nothing declared: a manifest plugin without `onboarding` (SDK 1.163).
+            return null;
+        }
 
         $name = $plugin->getName();
         $permission = $declared['permission'] ?? null;
@@ -871,6 +891,41 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private array $workspaceTemplates = [];
 
     /**
+     * Each plugin's validated workspace template extensions (SDK 1.170), by
+     * plugin key.
+     *
+     * @var array<string, list<array<string, mixed>>>
+     */
+    private array $workspaceTemplateExtensions = [];
+
+    /**
+     * The template extensions of the plugins on in the current workspace
+     * (SDK 1.170, WHIT-1413), each with the plugin that contributed it, in
+     * load order. {@see \Whity\Sdk\Templates\TemplateComposer} applies them.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getWorkspaceTemplateExtensions(): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $extensions = $this->workspaceTemplateExtensions[$pluginKey] ?? [];
+            if ($extensions === [] || isset($this->administrativelyDisabled[$pluginKey])) {
+                continue;
+            }
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey)) {
+                continue;
+            }
+            foreach ($extensions as $extension) {
+                $out[] = $extension + ['plugin' => $info['plugin']->getName()];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * The workspace templates of the plugins on in the current workspace
      * (SDK 1.116, WHIT-1194), each with the plugin that contributed it. A key
      * offered by two plugins is kept from the first loaded.
@@ -893,10 +948,80 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             foreach ($templates as $template) {
                 $key = (string) $template['key'];
                 if (isset($seen[$key])) {
+                    $this->logWarning("[Plugin:{$pluginKey}] workspace template {$key} ignored: another plugin offers that key");
                     continue;
                 }
                 $seen[$key] = true;
                 $out[] = $template + ['plugin' => $info['plugin']->getName()];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The workspace templates a workspace may choose (WHIT-1433): those of
+     * the plugins on in it, as {@see self::getWorkspaceTemplates()}, and those
+     * of installed plugins that are off in it but that the workspace may turn
+     * on (left for each workspace to choose, and free or paid for there).
+     * Owner, 26 Nov 2026: "a plugin(template) should be turned on only for
+     * workspaces that need it"; choosing its template turns it on. Each
+     * template carries `pluginOn`. A key is kept from the first plugin that
+     * offers it, on or not.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getOfferableWorkspaceTemplates(): array
+    {
+        $tenantId = TenantContext::getTenantId();
+        $out = [];
+        $seen = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $templates = $this->workspaceTemplates[$pluginKey] ?? [];
+            if ($templates === [] || isset($this->administrativelyDisabled[$pluginKey])) {
+                continue;
+            }
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($lifecycle === null || !$lifecycle->isActive()) {
+                continue;
+            }
+            $name = $info['plugin']->getName();
+            $on = !$this->isOffForWorkspace($pluginKey);
+            if (!$on) {
+                $activation = $this->workspaceActivation;
+                if ($activation === null || $tenantId === null
+                    || $activation->accessOf($name) !== \Whity\Core\Plugin\Workspace\CodePluginActivation::CHOOSE
+                    || $activation->isKilled($name) || !$activation->mayTurnOn($name, $tenantId)) {
+                    continue;
+                }
+            }
+            foreach ($templates as $template) {
+                $key = (string) $template['key'];
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $out[] = $template + ['plugin' => $name, 'pluginOn' => $on];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The template keys each loaded plugin offers, by plugin name (WHIT-1433),
+     * so {@see \Whity\Core\Plugin\Workspace\CodePluginActivation} can turn a
+     * template plugin on where its template was applied.
+     *
+     * @return array<string, list<string>>
+     */
+    public function getWorkspaceTemplateKeysByPlugin(): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $keys = array_map(static fn (array $t): string => (string) $t['key'], $this->workspaceTemplates[$pluginKey] ?? []);
+            if ($keys !== []) {
+                $out[$info['plugin']->getName()] = $keys;
             }
         }
 
@@ -1059,6 +1184,34 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      *
      * @return list<array<string, mixed>>
      */
+    private function collectWorkspaceTemplateExtensions(PluginInterface $plugin, string $pluginKey): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginWorkspaceTemplateExtensionsInterface) {
+            return [];
+        }
+        try {
+            $declared = $plugin->getWorkspaceTemplateExtensions();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getWorkspaceTemplateExtensions');
+
+            return [];
+        }
+        $out = [];
+        foreach ($declared as $i => $extension) {
+            $errors = \Whity\Sdk\Manifest\WorkspaceTemplateValidator::extensionErrors($extension);
+            if ($errors !== []) {
+                $this->logWarning("[Plugin:{$pluginKey}] getWorkspaceTemplateExtensions(): extension {$i} dropped: " . implode('; ', array_slice($errors, 0, 5)));
+                continue;
+            }
+            $out[] = $extension;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
     private function collectWorkspaceTemplates(PluginInterface $plugin, string $pluginKey): array
     {
         if (!$plugin instanceof \Whity\Sdk\PluginWorkspaceTemplatesInterface) {
@@ -1094,6 +1247,204 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private array $dashboards = [];
 
     /**
+     * Each plugin's validated chat commands (SDK 1.191), by plugin key.
+     *
+     * @var array<string, list<array{plugin: string, name: string, description: array{en: string, ar: string}, hint: array{en: string, ar: string}|null, permission: string, route: string}>>
+     */
+    private array $chatCommands = [];
+
+    /**
+     * States and steps each plugin adds to core's records (SDK 1.195,
+     * WHIT-1520), checked, by plugin key.
+     *
+     * @var array<string, array{plugin: string, permissions: list<string>, subjects: array<string, array<string, mixed>>}>
+     */
+    private array $stateExtensions = [];
+
+    /**
+     * Pricing rules each plugin adds to what workspaces sell (SDK 1.196,
+     * WHIT-1520), checked, by plugin key.
+     *
+     * @var array<string, list<\Whity\Sdk\Catalogue\ListingPricing>>
+     */
+    private array $listingPricing = [];
+
+    /**
+     * The same for conditions a plugin adds to promotions (SDK 1.197).
+     *
+     * @var array<string, list<\Whity\Sdk\Promotions\PromotionCondition>>
+     */
+    private array $promotionConditions = [];
+
+    /** @var (\Closure(string): ?\Whity\Sdk\States\Machine)|null core's machine for a subject */
+    private ?\Closure $coreMachine = null;
+
+    /**
+     * Events a broken listener refuses instead of letting through: what it checks
+     * is whether someone outside the workspace may come in (WHIT-1519).
+     */
+    private const REFUSES_WHEN_BROKEN = [\Whity\Sdk\Hooks\Events::PLATFORM_VENDOR_APPROVING];
+
+    /** @var array<string, \Whity\Core\Platform\PlatformPart|null> what each plugin adds to platforms (SDK 1.198) */
+    private array $platformParts = [];
+
+    /**
+     * Each plugin's screens for the workspace's customers (SDK 1.174,
+     * WHIT-1424), validated: id, label, placement, screen, permission, icon,
+     * order, and blocks, embed or count.
+     *
+     * @var array<string, list<array<string, mixed>>>
+     */
+    private array $customerScreens = [];
+
+    /**
+     * The customer screens of every plugin that is running and on for the
+     * current workspace (SDK 1.174, WHIT-1424), each with its plugin's name
+     * and route namespace. Who may see one is the caller's to check.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getCustomerScreens(): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $screens = $this->customerScreens[$pluginKey] ?? [];
+            if ($screens === [] || isset($this->administrativelyDisabled[$pluginKey])) {
+                continue;
+            }
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey)) {
+                continue;
+            }
+            foreach ($screens as $screen) {
+                $out[] = $screen + ['plugin' => $info['plugin']->getName(), 'namespace' => (string) $info['namespacePrefix']];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Validate a plugin's customer screens (SDK 1.174). Each is first checked
+     * exactly like a staff screen of kind blocks or embed (id, label,
+     * permission, blocks and their routes), then:
+     *  - `placement` is tab, home or page (home: blocks only);
+     *  - the permission is customer-grade and the plugin's own;
+     *  - every route it touches (any `/api/` path in its blocks, the embed
+     *    page, `count.apiPath`) is one of the plugin's customer routes.
+     * A screen breaking a rule is dropped alone, with a logged reason.
+     *
+     * @param array<string, ?string> $registeredGetRoutes
+     * @param array<string, ?string> $registeredWriteRoutes
+     * @param array<string, true> $customerRoutePaths
+     * @return list<array<string, mixed>>
+     */
+    private function collectCustomerScreens(
+        PluginInterface $plugin,
+        string $pluginKey,
+        array $registeredGetRoutes,
+        array $registeredWriteRoutes,
+        array $customerRoutePaths
+    ): array {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginCustomerScreensInterface) {
+            return [];
+        }
+        try {
+            $declared = $plugin->getCustomerScreens();
+            $ownPermissions = $plugin->getPermissions();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'customer screen declaration');
+
+            return [];
+        }
+
+        $drop = function (mixed $id, string $why) use ($pluginKey): void {
+            $this->logWarning("Plugin {$pluginKey} customer screen " . (is_string($id) ? "'{$id}'" : '(no id)') . ": {$why}; it was dropped.");
+        };
+        $bare = static fn (string $path): string => rtrim((string) preg_replace('#^/api/v[0-9]+/#', '/api/', $path), '/');
+        $customerPaths = [];
+        foreach (array_keys($customerRoutePaths) as $declaredPath) {
+            $customerPaths[$bare((string) $declaredPath)] = true;
+        }
+        $isCustomerPath = static fn (string $path): bool => isset($customerPaths[$bare($path)]);
+
+        $out = [];
+        foreach ($declared as $descriptor) {
+            if (!is_array($descriptor)) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                $drop(null, 'a screen must be an array');
+                continue;
+            }
+            $id = $descriptor['id'] ?? null;
+            $placement = $descriptor['placement'] ?? 'tab';
+            if (!in_array($placement, ['tab', 'home', 'page'], true)) {
+                $drop($id, 'placement must be tab, home or page');
+                continue;
+            }
+            $kind = $descriptor['screen'] ?? null;
+            if (!in_array($kind, ['blocks', 'embed'], true)) {
+                $drop($id, 'screen must be blocks or embed (crud, action and custom are staff screens)');
+                continue;
+            }
+            if ($placement === 'home' && $kind !== 'blocks') {
+                $drop($id, 'a Home card is blocks only');
+                continue;
+            }
+            $permission = $descriptor['requiredPermission'] ?? null;
+            if (!is_string($permission) || !\Whity\Core\Identity\CustomerGradePermissions::isCustomerGrade($permission)) {
+                $drop($id, "requiredPermission must be one of the plugin's customer permissions (PluginCustomerPermissionsInterface)");
+                continue;
+            }
+            $count = $descriptor['count'] ?? null;
+            if ($count !== null && (!is_array($count) || !is_string($count['apiPath'] ?? null)
+                || !$isCustomerPath($count['apiPath']) || !array_key_exists($count['apiPath'], $registeredGetRoutes))) {
+                $drop($id, "count.apiPath must be one of the plugin's GET customer routes");
+                continue;
+            }
+
+            // The staff rules, through the same validator (ids are shared with staff screens).
+            $feature = array_intersect_key($descriptor, array_flip(['id', 'label', 'screen', 'requiredPermission', 'blocks', 'embed', 'icon']));
+            $dropped = [];
+            $normalized = $this->validateFrontendFeature($feature, $plugin->getName(), $pluginKey, $ownPermissions, $registeredGetRoutes, $registeredWriteRoutes, $dropped);
+            if ($normalized === null) {
+                continue;
+            }
+            $paths = [];
+            array_walk_recursive($normalized, static function (mixed $value) use (&$paths): void {
+                if (is_string($value) && str_starts_with($value, '/api/')) {
+                    $paths[] = $value;
+                }
+            });
+            $foreign = array_values(array_unique(array_filter($paths, static fn (string $p): bool => !$isCustomerPath($p))));
+            if ($foreign !== []) {
+                $drop($id, 'it uses routes not declared for customers: ' . implode(', ', $foreign));
+                continue;
+            }
+
+            $screen = [
+                'id' => $normalized['id'],
+                'label' => $normalized['label'],
+                'placement' => $placement,
+                'screen' => $kind,
+                'requiredPermission' => $permission,
+                'icon' => is_string($descriptor['icon'] ?? null) ? $descriptor['icon'] : null,
+                'order' => is_int($descriptor['order'] ?? null) ? $descriptor['order'] : 100,
+            ];
+            if ($kind === 'blocks') {
+                $screen['blocks'] = $normalized['blocks'] ?? [];
+            } else {
+                $embed = is_array($normalized['embed'] ?? null) ? $normalized['embed'] : [];
+                $screen['embed'] = $embed + ['fullScreen' => is_array($descriptor['embed'] ?? null) && ($descriptor['embed']['fullScreen'] ?? false) === true];
+            }
+            if (is_array($count)) {
+                $screen['count'] = ['apiPath' => $this->router->versionedPath((string) $count['apiPath'])];
+            }
+            $out[] = $screen;
+        }
+
+        return $out;
+    }
+
+    /**
      * Setup points and widgets of the plugins on in the current workspace
      * (SDK 1.115), in load order. Who may see each is the caller's business:
      * {@see \Whity\Api\DashboardApiHandler} checks the permissions.
@@ -1113,6 +1464,259 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 continue;
             }
             $out[] = ['plugin' => $info['plugin']->getName(), 'setup' => $dashboard['setup'], 'widgets' => $dashboard['widgets']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The chat commands of every plugin that is on here (SDK 1.191, WHIT-1503),
+     * in load order. {@see \Whity\Core\Chat\ChatCommands} checks the permissions.
+     *
+     * @return list<array{plugin: string, name: string, description: array{en: string, ar: string}, hint: array{en: string, ar: string}|null, permission: string, route: string}>
+     */
+    public function getChatCommands(): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey)) {
+                continue;
+            }
+            array_push($out, ...($this->chatCommands[$pluginKey] ?? []));
+        }
+
+        return $out;
+    }
+
+    /**
+     * Core's state machines, to check what plugins add to them against. Set
+     * before {@see load()}; without it no plugin adds any.
+     *
+     * @param \Closure(string): ?\Whity\Sdk\States\Machine $coreMachine
+     */
+    public function useStateMachines(\Closure $coreMachine): void
+    {
+        $this->coreMachine = $coreMachine;
+    }
+
+    /**
+     * What the plugins that are on in a workspace add to core's records (SDK
+     * 1.195, WHIT-1520), in load order.
+     *
+     * @return list<array{plugin: string, permissions: list<string>, subjects: array<string, array<string, mixed>>}>
+     */
+    public function getStateMachineExtensions(int $tenantId): array
+    {
+        $out = [];
+        foreach ($this->stateExtensions as $pluginKey => $extension) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            $out[] = $extension;
+        }
+
+        return $out;
+    }
+
+    /**
+     * What plugins add to platforms (SDK 1.198, WHIT-1519). With a workspace,
+     * only those on there; without one, of every running plugin, so a rule set
+     * while a plugin was on keeps its meaning.
+     *
+     * @return list<\Whity\Core\Platform\PlatformPart>
+     */
+    public function getPlatformParts(?int $ownerTenantId = null): array
+    {
+        $out = [];
+        foreach ($this->platformParts as $pluginKey => $part) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($part === null || isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive()
+                || ($ownerTenantId !== null && $this->isOffForWorkspace($pluginKey, $ownerTenantId))) {
+                continue;
+            }
+            $out[] = $part;
+        }
+
+        return $out;
+    }
+
+    /**
+     * The pricing rules of the plugins that are on in a workspace (SDK 1.196,
+     * WHIT-1520), in load order.
+     *
+     * @return list<\Whity\Sdk\Catalogue\ListingPricing>
+     */
+    public function getListingPricing(int $tenantId): array
+    {
+        return $this->ofPluginsOnIn($tenantId, $this->listingPricing);
+    }
+
+    /**
+     * What plugins on in this workspace add that a promotion may ask for (SDK
+     * 1.197, WHIT-1520).
+     *
+     * @return list<\Whity\Sdk\Promotions\PromotionCondition>
+     */
+    public function getPromotionConditions(int $tenantId): array
+    {
+        return $this->ofPluginsOnIn($tenantId, $this->promotionConditions);
+    }
+
+    /**
+     * @template T
+     * @param array<string, list<T>> $byPlugin
+     * @return list<T>
+     */
+    private function ofPluginsOnIn(int $tenantId, array $byPlugin): array
+    {
+        $out = [];
+        foreach ($byPlugin as $pluginKey => $theirs) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && !$this->isOffForWorkspace($pluginKey, $tenantId)) {
+                $out = [...$out, ...$theirs];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * A plugin's small objects with a key and a label: pricing rules (SDK
+     * 1.196) and promotion conditions (1.197). One with a mistake is dropped
+     * alone, with a logged reason.
+     *
+     * @template T of \Whity\Sdk\Catalogue\ListingPricing|\Whity\Sdk\Promotions\PromotionCondition
+     * @param class-string<T> $type
+     * @param \Closure(): array<mixed> $declare read untyped: a plugin's array is runtime data whatever its declared shape
+     * @return list<T>
+     */
+    private function collectLabelled(PluginInterface $plugin, string $pluginKey, string $type, string $method, \Closure $declare): array
+    {
+        $slug = \Whity\Sdk\PluginNamespace::slug($plugin->getName());
+        if ($slug === null) {
+            return [];
+        }
+        $out = [];
+        try {
+            foreach ($declare() as $i => $one) {
+                $key = $one instanceof $type ? $one->key() : '';
+                /** @var array<mixed> $label */
+                $label = $one instanceof $type ? $one->label() : [];
+                if (!$one instanceof $type || preg_match('/^' . preg_quote($slug, '/') . '\.[a-z0-9_]{1,30}$/D', $key) !== 1
+                    || isset($out[$key]) || !self::isBilingual($label)) {
+                    $this->logWarning("[Plugin:{$pluginKey}] {$method}(): number {$i} dropped: its key is {$slug}.<name>, used once, and its label is in English and Arabic");
+                    continue;
+                }
+                $out[$key] = $one;
+            }
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, $method);
+
+            return [];
+        }
+
+        return array_values($out);
+    }
+
+    /** @param array<mixed> $label */
+    private static function isBilingual(array $label): bool
+    {
+        return is_string($label['en'] ?? null) && trim($label['en']) !== '' && is_string($label['ar'] ?? null) && trim($label['ar']) !== '';
+    }
+
+    /**
+     * The states and steps a plugin adds (SDK 1.195). One with a mistake, or
+     * for a kind of record core doesn't have, is dropped whole with a logged
+     * reason; the others and the plugin stay.
+     *
+     * @return array{plugin: string, permissions: list<string>, subjects: array<string, array<string, mixed>>}|null
+     */
+    private function collectStateExtensions(PluginInterface $plugin, string $pluginKey): ?array
+    {
+        $slug = \Whity\Sdk\PluginNamespace::slug($plugin->getName());
+        $coreMachine = $this->coreMachine;
+        if (!$plugin instanceof \Whity\Sdk\Contribute\StateMachineExtensions || $coreMachine === null || $slug === null) {
+            return null;
+        }
+        try {
+            // Read untyped: a plugin's array is runtime data whatever its declared shape.
+            /** @var array<mixed> $declared */
+            $declared = $plugin->getStateMachineExtensions();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getStateMachineExtensions');
+
+            return null;
+        }
+        $permissions = array_values($plugin->getPermissions());
+        $subjects = [];
+        foreach ($declared as $subject => $extension) {
+            $machine = $coreMachine((string) $subject);
+            $problems = $machine === null ? ['core has no states for it here'] : $machine->problemsWith($extension, $slug, $permissions);
+            if ($problems !== [] || !is_array($extension)) {
+                $this->logWarning("[Plugin:{$pluginKey}] getStateMachineExtensions(): {$subject} dropped: " . implode('; ', $problems));
+                continue;
+            }
+            $subjects[(string) $subject] = $extension;
+        }
+
+        return $subjects === [] ? null : ['plugin' => $slug, 'permissions' => $permissions, 'subjects' => $subjects];
+    }
+
+    /**
+     * A plugin's chat commands (SDK 1.191): each needs one of the plugin's own
+     * permissions and a POST route of its own under it. A bad one is dropped
+     * alone, with a logged reason.
+     *
+     * @param array<string, string|null> $registeredWriteRoutes
+     * @return list<array{plugin: string, name: string, description: array{en: string, ar: string}, hint: array{en: string, ar: string}|null, permission: string, route: string}>
+     */
+    private function collectChatCommands(PluginInterface $plugin, string $pluginKey, array $registeredWriteRoutes): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginChatCommandsInterface) {
+            return [];
+        }
+        try {
+            // Read untyped: a plugin's array is runtime data whatever its
+            // declared shape, so every field is checked here.
+            /** @var array<mixed> $declared */
+            $declared = $plugin->getChatCommands();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getChatCommands');
+
+            return [];
+        }
+        $own = $plugin->getPermissions();
+        $out = [];
+        foreach ($declared as $i => $command) {
+            $errors = \Whity\Core\Chat\ChatCommands::errors($command);
+            if ($errors === [] && is_array($command)) {
+                $permission = $command['permission'] ?? null;
+                $route = $command['route'] ?? null;
+                if (!is_string($permission) || !in_array($permission, $own, true)) {
+                    $errors[] = "permission: one of the plugin's own";
+                } elseif (!is_string($route) || str_contains($route, '{') || ($registeredWriteRoutes[self::normalizeRouteKey('POST', $route)] ?? null) !== $permission) {
+                    $errors[] = 'route: a POST route of this plugin under the same permission, with no parameters';
+                } elseif (in_array($command['name'], array_column($out, 'name'), true)) {
+                    $errors[] = 'name: used twice';
+                } elseif (count($out) >= \Whity\Sdk\Contribute\PluginChatCommandsInterface::MAX_COMMANDS) {
+                    $errors[] = 'at most ' . \Whity\Sdk\Contribute\PluginChatCommandsInterface::MAX_COMMANDS . ' commands';
+                }
+            }
+            if ($errors !== [] || !is_array($command)) {
+                $this->logWarning("[Plugin:{$pluginKey}] getChatCommands(): command {$i} dropped: " . implode('; ', $errors));
+                continue;
+            }
+            $words = static fn (array $label): array => ['en' => trim((string) $label['en']), 'ar' => trim((string) $label['ar'])];
+            $out[] = [
+                'plugin' => $plugin->getName(),
+                'name' => (string) $command['name'],
+                'description' => $words($command['description']),
+                'hint' => isset($command['hint']) ? $words($command['hint']) : null,
+                'permission' => (string) $command['permission'],
+                'route' => $this->router->versionedPath((string) $command['route']),
+            ];
         }
 
         return $out;
@@ -1882,6 +2486,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             // plugins: another loader in the same process keeps its own.
             \Whity\Core\Identity\CustomerGradePermissions::remove((string) $pluginKey);
         \Whity\Core\Plugin\PluginServiceRoutes::removeOwner($info['namespacePrefix']);
+        \Whity\Core\Plugin\PluginCustomerRoutes::removeOwner((string) $info['namespacePrefix']);
 
             if ($this->hookManager !== null) {
                 foreach ($info['hooks'] as $hook) {
@@ -3161,7 +3766,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             !isset($this->registeredPlugins[$pluginKey])
             && isset($this->disabledDirectoryPlugins[$pluginKey])
         ) {
-            $this->materializeDisabledDirectoryPlugin($pluginKey);
+            if (!$this->materializeDisabledDirectoryPlugin($pluginKey)) {
+                return false;
+            }
         }
 
         // A plugin disabled via disablePlugin() had its routes and hooks
@@ -3170,7 +3777,46 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // plugins keep their capabilities registered (short-circuited by the
         // error boundary) and so must not be re-registered.
         $info = $this->registeredPlugins[$pluginKey] ?? null;
-        $reRegister = isset($this->administrativelyDisabled[$pluginKey]) && $info !== null;
+        if ($info === null) {
+            return false;
+        }
+        $reRegister = isset($this->administrativelyDisabled[$pluginKey]);
+
+        // WC-210 / #2520: clear any persisted disable signal BEFORE transitioning
+        // lifecycle to Active, so a disk persistence failure leaves the plugin
+        // cleanly Disabled in memory instead of phantom-Active with a lingering
+        // .disabled sentinel on disk.
+        $this->clearDisableSignal($pluginKey, $info['plugin']->getName());
+
+        if ($reRegister) {
+            try {
+                $registered = $this->registerCapabilities(
+                    $info['plugin'],
+                    $info['namespacePrefix'],
+                    $pluginKey
+                );
+            } catch (Throwable $e) {
+                // Roll back partial registrations and restore disable sentinel so
+                // the plugin stays cleanly Disabled on capability registration failure.
+                $this->router->unregisterByNamespace($info['namespacePrefix']);
+                try {
+                    $this->persistDisableSignal($pluginKey, $info['plugin']->getName());
+                } catch (Throwable) {
+                    // Best-effort rollback; surface original capability registration error.
+                }
+                throw $e;
+            }
+            $this->registeredPlugins[$pluginKey] = [
+                'plugin' => $info['plugin'],
+                'namespacePrefix' => $info['namespacePrefix'],
+                'hooks' => $registered['hooks'],
+                'frontendFeatures' => $registered['frontendFeatures'],
+                'droppedFrontendFeatures' => $registered['droppedFrontendFeatures'],
+                'themeOverrideRoute' => $registered['themeOverrideRoute'],
+                'homeCard' => $registered['homeCard'],
+            ];
+            unset($this->administrativelyDisabled[$pluginKey]);
+        }
 
         $lifecycle->reEnable();
 
@@ -3181,26 +3827,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $this->roleSeeder?->catalogue($enabled);
         }
 
-        if ($reRegister) {
-            $registered = $this->registerCapabilities(
-                $info['plugin'],
-                $info['namespacePrefix'],
-                $pluginKey
-            );
-            $this->registeredPlugins[$pluginKey]['hooks'] = $registered['hooks'];
-            $this->registeredPlugins[$pluginKey]['frontendFeatures'] = $registered['frontendFeatures'];
-            $this->registeredPlugins[$pluginKey]['droppedFrontendFeatures'] = $registered['droppedFrontendFeatures'];
-            $this->registeredPlugins[$pluginKey]['themeOverrideRoute'] = $registered['themeOverrideRoute'];
-            $this->registeredPlugins[$pluginKey]['homeCard'] = $registered['homeCard'];
-            unset($this->administrativelyDisabled[$pluginKey]);
-        }
-
-        // WC-210: clear any persisted disable signal so a fresh worker loading
-        // this plugin sees it Active again, converging the fleet on re-enable.
-        if ($info !== null) {
-            $this->clearDisableSignal($pluginKey, $info['plugin']->getName());
-        }
         unset($this->discoveredDisabledByDisk[$pluginKey]);
+        $this->fingerprint = $this->computeFingerprint();
 
         $this->announceRegistryChange('enable');
 
@@ -3223,6 +3851,18 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function disablePlugin(string $pluginKey): bool
     {
         if (!$this->disableInMemory($pluginKey)) {
+            // #2520: an unloaded disabled directory plugin is already Disabled
+            // on disk and in the lifecycle table; treat disable as idempotent
+            // instead of returning false (404 Plugin not found).
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (
+                $lifecycle !== null
+                && $lifecycle->getState() === PluginState::Disabled
+                && isset($this->disabledDirectoryPlugins[$pluginKey])
+            ) {
+                return true;
+            }
+
             return false;
         }
 
@@ -3233,6 +3873,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($info !== null) {
             $this->persistDisableSignal($pluginKey, $info['plugin']->getName());
         }
+        $this->fingerprint = $this->computeFingerprint();
 
         // Announced from here rather than from disableInMemory(): that helper also
         // runs once per already-disabled plugin during loadDiscovered(), and a
@@ -3271,6 +3912,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // plugin leaves nothing reachable without tenant resolution.
         \Whity\Core\Plugin\PluginPublicRoutes::removeOwner($info['namespacePrefix']);
         \Whity\Core\Plugin\PluginServiceRoutes::removeOwner($info['namespacePrefix']);
+        \Whity\Core\Plugin\PluginCustomerRoutes::removeOwner((string) $info['namespacePrefix']);
         \Whity\Core\Plugin\PluginCapabilities::forget($info['plugin']->getName());
         \Whity\Core\Plugin\PluginRouteLimits::removeOwner((string) $info['namespacePrefix']);
         // A disabled or uninstalled plugin vouches for nothing (#1872): its
@@ -4453,6 +5095,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // requiredPermission with the block's. Merging the two maps removes a
         // duplicated fact rather than adding a permission.
         $registeredWriteRoutes = [];
+        // Paths declared `'customer' => true` (SDK 1.174), as the plugin wrote them.
+        /** @var array<string, true> $customerRoutePaths */
+        $customerRoutePaths = [];
         // GET path => the SAME wrapped handler passed to Router::register(),
         // so a theme-override route (WC-242) can be invoked in-process
         // without a second HTTP round-trip; keyed identically to
@@ -4518,6 +5163,21 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 }
             }
 
+            // A CUSTOMER route (SDK 1.174, WHIT-1424): the only kind the
+            // customer area's token opens. Refused, never quietly made
+            // private or public, when the declaration is off.
+            $wantsCustomer = array_key_exists('customer', $declared) && $declared['customer'] !== false;
+            if ($wantsCustomer) {
+                $refusal = \Whity\Core\Plugin\PluginCustomerRoutes::refusal($declared['customer'], $requiredPermission, $declared['public'] ?? null, $wantsService);
+                if ($refusal !== null) {
+                    $this->logWarning(
+                        "Plugin {$pluginKey} route {$method} {$path} asks to be a customer route: {$refusal}; "
+                        . 'the route was NOT registered (fail-closed).'
+                    );
+                    continue;
+                }
+            }
+
             if ($wantsPublic) {
                 $refusal = match (true) {
                     $declared['public'] === true => \Whity\Core\Plugin\PluginPublicRoutes::refusal(
@@ -4557,7 +5217,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 // OpenAPI declaration through to the router/generator.
                 $schema = isset($route['schema']) && is_array($route['schema']) ? $route['schema'] : null;
 
-                $wrappedHandler = $this->wrapHandler($pluginKey, $handler, $wantsPublic, $wantsPublicForm, $wantsPublicRead, $wantsService);
+                $wrappedHandler = $this->wrapHandler($pluginKey, $handler, $wantsPublic, $wantsPublicForm, $wantsPublicRead, $wantsService, $wantsCustomer);
                 $accepted = $this->router->register(
                     $method,
                     $path,
@@ -4612,6 +5272,21 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                         $this->logWarning(
                             "Plugin {$pluginKey} service route {$method} {$path} could not be resolved to itself; "
                             . 'it stays registered but no token can open it.'
+                        );
+                    }
+                }
+
+                if ($wantsCustomer && is_string($requiredPermission)) {
+                    $served = $this->router->versionedPath((string) $path);
+                    $probe = (string) preg_replace('/\{[^}]+\}/', '1', $served);
+                    $resolved = $this->router->match(new \Whity\Core\Request(strtoupper((string) $method), $probe, [], ''));
+                    if ($resolved !== null && ($resolved['namespacePrefix'] ?? null) === $namespacePrefix) {
+                        \Whity\Core\Plugin\PluginCustomerRoutes::add((string) $namespacePrefix, (string) $method, (string) $resolved['path'], (string) $path, $requiredPermission);
+                        $customerRoutePaths[(string) $path] = true;
+                    } else {
+                        $this->logWarning(
+                            "Plugin {$pluginKey} customer route {$method} {$path} could not be resolved to itself; "
+                            . 'it stays registered but the customer area cannot open it.'
                         );
                     }
                 }
@@ -4844,6 +5519,21 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($this->calendarPlugins !== null && $plugin instanceof PluginCalendarBusyInterface) {
             $this->calendarPlugins->addBusyPlugin($plugin->getName(), $plugin);
         }
+        // 2a-ter-ter. Accept a plugin's PAYMENT GATEWAYS (SDK 1.193, WHIT-1518).
+        //     A key someone else has is refused: payments are kept under it.
+        $gateways = $this->paymentGateways;
+        if ($gateways !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginPaymentGatewaysInterface) {
+            try {
+                foreach ($plugin->getPaymentGateways() as $gateway) {
+                    $refused = $gateways->offer($plugin->getName(), $gateway);
+                    if ($refused !== null) {
+                        $this->logWarning("Plugin {$pluginKey} offers a payment gateway that was not used: {$refused}.");
+                    }
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getPaymentGateways');
+            }
+        }
 
         // 2a-quater. Accept a plugin BILLING PORTAL (SDK 1.77, WHIT-1010). One
         //     per deployment: the slot refuses a second and says so, because two
@@ -4884,6 +5574,21 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $this->logWarning("Plugin {$pluginKey} declares an invalid message channel: " . $e->getMessage());
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getMessageChannels');
+            }
+        }
+
+        // 2a-quater-ter. Accept a plugin's LOYALTY CARD ISSUERS (SDK 1.201, WHIT-1525).
+        if ($this->walletIssuers !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginWalletPassIssuersInterface) {
+            try {
+                $walletIssuers = $this->walletIssuers;
+                foreach ($plugin->getWalletPassIssuers() as $issuer) {
+                    $refused = $walletIssuers->offer($plugin->getName(), $issuer);
+                    if ($refused !== null) {
+                        $this->logWarning("Plugin {$pluginKey} offers a wallet card issuer that was not used: {$refused}.");
+                    }
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getWalletPassIssuers');
             }
         }
 
@@ -5112,6 +5817,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $registeredWriteRoutes
         );
 
+        // 4a'. Screens for the workspace's customers (SDK 1.174, WHIT-1424):
+        //      checked like staff screens, and every route they touch must
+        //      be one of the plugin's customer routes.
+        $this->customerScreens[$pluginKey] = $this->collectCustomerScreens($plugin, $pluginKey, $registeredGetRoutes, $registeredWriteRoutes, $customerRoutePaths);
+
         // 4b. The plugin's guided setup (SDK 1.109, WHIT-1148): each step is
         //     checked exactly like a blocks screen, so its forms may only post
         //     to the plugin's own routes.
@@ -5128,9 +5838,35 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
         $this->dashboards[$pluginKey] = $this->collectDashboard($plugin, $pluginKey, $registeredGetRoutes, $registeredWriteRoutes, $screenIds);
 
+        // 4c'. Commands it adds to team chat (SDK 1.191, WHIT-1503).
+        $this->chatCommands[$pluginKey] = $this->collectChatCommands($plugin, $pluginKey, $registeredWriteRoutes);
+
+        // 4c''. States and steps it adds to core's records (SDK 1.195, WHIT-1520).
+        unset($this->stateExtensions[$pluginKey]);
+        $stateExtension = $this->collectStateExtensions($plugin, $pluginKey);
+        if ($stateExtension !== null) {
+            $this->stateExtensions[$pluginKey] = $stateExtension;
+        }
+
+        // 4c'''. Ways to price what workspaces sell (SDK 1.196, WHIT-1520).
+        $this->listingPricing[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\ListingPricingInterface
+            ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Catalogue\ListingPricing::class, 'getListingPricing', $plugin->getListingPricing(...)) : [];
+        $this->promotionConditions[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\PromotionConditionsInterface
+            ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Promotions\PromotionCondition::class, 'getPromotionConditions', $plugin->getPromotionConditions(...)) : [];
+
+        // 4c''''. What it adds to platforms (SDK 1.198, WHIT-1519): data only,
+        //       each checked alone.
+        $this->platformParts[$pluginKey] = \Whity\Core\Platform\PlatformPart::of(
+            $plugin,
+            $screenIds,
+            fn (string $why) => $this->logWarning("[Plugin:{$pluginKey}] {$why}"),
+        );
+
         // 4d. Workspace templates (SDK 1.116, WHIT-1194): data only, each
         //     checked alone.
         $this->workspaceTemplates[$pluginKey] = $this->collectWorkspaceTemplates($plugin, $pluginKey);
+        // SDK 1.170 (WHIT-1413): pieces it adds to other plugins' templates.
+        $this->workspaceTemplateExtensions[$pluginKey] = $this->collectWorkspaceTemplateExtensions($plugin, $pluginKey);
 
         // 4d'. Themes (SDK 1.125, WHIT-1225): data only, each checked alone.
         $this->themes[$pluginKey] = $this->collectThemes($plugin, $pluginKey);
@@ -6420,9 +7156,17 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * @param callable $handler The raw plugin route handler.
      * @return callable(Request, array<string, string>): Response
      */
-    private function wrapHandler(string $pluginKey, callable $handler, bool $public = false, bool $publicForm = false, bool $publicRead = false, bool $service = false): callable
+    private function wrapHandler(string $pluginKey, callable $handler, bool $public = false, bool $publicForm = false, bool $publicRead = false, bool $service = false, bool $customer = false): callable
     {
-        return function (Request $request, array $params = []) use ($pluginKey, $handler, $public, $publicForm, $publicRead, $service): Response {
+        return function (Request $request, array $params = []) use ($pluginKey, $handler, $public, $publicForm, $publicRead, $service, $customer): Response {
+            // SDK 1.174 (WHIT-1424): the customer area's token opens only
+            // customer routes; on one, who the customer is goes on the request.
+            if ($request instanceof \Whity\Core\Request) {
+                $refused = \Whity\Core\Plugin\PluginCustomerRoutes::guard($request, $customer);
+                if ($refused !== null) {
+                    return $refused;
+                }
+            }
             // Defence in depth: a service route runs only once the tenant
             // isolation middleware has verified a service token and attached the call.
             if ($service && \Whity\Sdk\Http\ServiceCall::from($request) === null) {
@@ -6508,15 +7252,19 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param callable $callback The raw hook callback.
+     * @param string|null $refuse The event's name when it is one of
+     *        {@see REFUSES_WHEN_BROKEN}: a fault then vetoes it. It doesn't count
+     *        towards the three strikes, because what the plugin is given there
+     *        comes from another workspace.
      * @return callable(array<mixed>, array<mixed>): array<mixed>
      */
-    private function wrapHookCallback(string $pluginKey, callable $callback): callable
+    private function wrapHookCallback(string $pluginKey, callable $callback, ?string $refuse = null): callable
     {
-        return function (array $data, array $context = []) use ($pluginKey, $callback): array {
+        return function (array $data, array $context = []) use ($pluginKey, $callback, $refuse): array {
             $lifecycle = $this->lifecycles[$pluginKey] ?? null;
 
-            if ($lifecycle !== null && $lifecycle->isFailed()) {
-                return $data;
+            if ($lifecycle !== null && $lifecycle->isFailed() && !$this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
+                return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
 
             // Off for the workspace this event belongs to (WHIT-1123): the
@@ -6535,10 +7283,15 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $this->logVeto($pluginKey, $e);
                 throw $e;
             } catch (Throwable $e) {
-                $this->handlePluginThrowable($pluginKey, $e, 'hook callback');
-                return $data;
+                $this->handlePluginThrowable($pluginKey, $e, 'hook callback', $refuse === null);
+                return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
         };
+    }
+
+    private static function brokenCheck(string $event): HookVetoException
+    {
+        return new HookVetoException($event, 'A plugin that checks this is not working right now. Try again later.');
     }
 
     /**
@@ -6695,7 +7448,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $subscribe = function (callable $callback, int $priority = 10, bool $observe = false) use ($hooks, $pluginKey, $eventName, &$registered): void {
             $wrapped = $observe
                 ? $this->wrapObserveOnlyCallback($pluginKey, $callback)
-                : $this->wrapHookCallback($pluginKey, $callback);
+                : $this->wrapHookCallback($pluginKey, $callback, in_array($eventName, self::REFUSES_WHEN_BROKEN, true) ? $eventName : null);
             $hooks->listen($eventName, $wrapped, $priority);
             $registered[] = $wrapped;
         };

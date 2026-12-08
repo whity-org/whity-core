@@ -240,7 +240,7 @@ final class RegisterApiHandler
                     if ($ownTx && $this->db->inTransaction()) {
                         $this->db->rollBack();
                     }
-                    return Response::error('An account with this email already exists', 409);
+                    return Response::error('Registration could not be completed with the provided details', 409);
                 }
 
                 // Reject a taken workspace name. A taken handle never gets
@@ -252,7 +252,7 @@ final class RegisterApiHandler
                     if ($ownTx && $this->db->inTransaction()) {
                         $this->db->rollBack();
                     }
-                    return Response::error('That workspace name is already taken', 409);
+                    return Response::error('Registration could not be completed with the provided details', 409);
                 }
 
                 // 1. New tenant.

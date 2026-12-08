@@ -27,6 +27,7 @@ final class TenantEmailDomainPolicyService
     private TenantEmailDomainsRepository $domains;
     private MembershipRepository $memberships;
     private AssignableRole $assignableRole;
+    private ?\Whity\Core\Seat\SeatService $seats = null;
 
     public function __construct(
         TenantEmailDomainsRepository $domains,
@@ -40,6 +41,11 @@ final class TenantEmailDomainPolicyService
         // check that bounds it should be visible in the constructor rather than
         // conjured inside the method that provisions.
         $this->assignableRole = $assignableRole;
+    }
+
+    public function useSeats(\Whity\Core\Seat\SeatService $seats): void
+    {
+        $this->seats = $seats;
     }
 
     /**
@@ -112,8 +118,15 @@ final class TenantEmailDomainPolicyService
                     continue;
                 }
 
+                // #2663: domain auto-provisioning must respect the workspace's staff seat cap.
+                if ($this->seats !== null && !$this->seats->decide($tenantId, $profileId)->allowed) {
+                    continue;
+                }
+
                 try {
                     $this->memberships->insert($profileId, $tenantId, $safeRoleId);
+                    // WHIT-1547: the workspace knows them by the address that matched.
+                    $this->memberships->rememberContactEmail($profileId, $tenantId, $email);
                 } catch (\PDOException $e) {
                     // Check-then-insert race: two verifications of the same email
                     // (or a verification concurrent with a JIT/federated provision)

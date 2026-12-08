@@ -243,13 +243,13 @@ final class DocumentThemesApiHandler
         if ($ctx instanceof Response) {
             return $ctx;
         }
-        [$tenantId] = $ctx;
+        [$tenantId, $callerId] = $ctx;
         $ref = (string) ($params['ref'] ?? '');
         if ($ref !== DocumentThemeRef::STANDARD && $this->find($tenantId, $ref) === null) {
             return Response::error('Theme not found', 404);
         }
 
-        return Response::json(['data' => $this->usageOf($tenantId, $ref)]);
+        return Response::json(['data' => $this->usageOf($tenantId, $ref, $callerId)]);
     }
 
     /**
@@ -452,9 +452,9 @@ final class DocumentThemesApiHandler
     /**
      * @return array{drafts: list<array{id: int, title: string, kind: string}>, published: list<array{id: int, title: string, version: int}>, defaults: list<string>}
      */
-    private function usageOf(int $tenantId, string $ref): array
+    private function usageOf(int $tenantId, string $ref, ?int $viewerProfileId = null): array
     {
-        $usage = $tenantId !== 0 ? $this->themes->usage($tenantId, $ref) : ['drafts' => [], 'published' => []];
+        $usage = $tenantId !== 0 ? $this->themes->usage($tenantId, $ref, $viewerProfileId) : ['drafts' => [], 'published' => []];
 
         return $usage + ['defaults' => self::defaultFor($ref, $this->defaults($tenantId))];
     }

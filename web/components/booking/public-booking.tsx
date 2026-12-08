@@ -33,6 +33,7 @@ import { safeTimeZone, toZonedIso, useDateDisplay, zonedDate } from '@whity/feat
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { PublicShell } from '@/components/auth/public-shell';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
+import { WaitlistJoin } from './waitlist-join';
 import { addDays } from '@/lib/calendar/layout';
 import {
   MIN_FILL_MS,
@@ -40,6 +41,7 @@ import {
   bookingRequestBody,
   descriptionOf,
   icsUrl,
+  newIdempotencyKey,
   publicBookingApi,
   type BookedResult,
   type FreeTime,
@@ -52,8 +54,38 @@ import { FreeTimePicker } from './free-time-picker';
 import { BookingFacts, InYourZone, ZoneNote, useWhenAt } from './booking-parts';
 import { moneyText, useBookingWords } from './use-booking-words';
 import { cn } from '@/lib/utils';
+import { publicFrameAncestors, tellEmbedder } from '@/lib/booking/embed-message';
 
 const ANYONE = 'anyone';
+
+/**
+ * WHIT-1535: a price as the workspace shows it to customers (before tax, or
+ * with its tax in), and whether to say "plus tax" beside it.
+ */
+type Priced = { price_minor: number | null; price_shown_minor?: number | null; price_tax?: string | null };
+const shownPrice = (p: Priced): number | null => (p.price_shown_minor !== undefined ? p.price_shown_minor : p.price_minor);
+
+/**
+ * WHIT-1440 (AP.19): a service's length and price for one person (their own,
+ * or the service's), or the range over everyone who offers it.
+ */
+function serviceSpan(
+  s: PublicService,
+  profileId: number | null
+): { minutes: [number, number]; price: [number, number] | null; tax: string | null } {
+  const people = (s.staff ?? []).filter((p) => profileId === null || p.profile_id === profileId);
+  if (people.length === 0) {
+    const own = shownPrice(s);
+    return { minutes: [s.duration_minutes, s.duration_minutes], price: own === null || own === undefined ? null : [own, own], tax: s.price_tax ?? null };
+  }
+  const minutes = people.map((p) => p.duration_minutes);
+  const prices = people.map((p) => shownPrice(p)).filter((p): p is number => p !== null && p !== undefined);
+  return {
+    minutes: [Math.min(...minutes), Math.max(...minutes)],
+    price: prices.length === 0 ? null : [Math.min(...prices), Math.max(...prices)],
+    tax: people.some((p) => p.price_tax === 'plus') ? 'plus' : null,
+  };
+}
 /** Several services: a different person for each (WHIT-1173). */
 const EACH = 'each';
 /** At most this many services in one booking (the server's limit). */
@@ -70,7 +102,7 @@ type Field = 'name' | 'email' | 'phone';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^\+?[0-9 ()-]{6,40}$/;
 
-export function PublicBookingScreen({ workspace }: { workspace: string }) {
+export function PublicBookingScreen({ workspace, embedded = false }: { workspace: string; embedded?: boolean }) {
   const t = useTranslation('booking');
   const [phase, setPhase] = useState<Phase>('loading');
   const [page, setPage] = useState<PublicBookingPage | null>(null);
@@ -213,11 +245,77 @@ export function PublicBookingScreen({ workspace }: { workspace: string }) {
             setResult(booked);
             setPhase('booked');
             window.scrollTo?.({ top: 0 });
+            // WHIT-1445 (AP.24): tell the widget on the website, and only that website when it is on the workspace's list.
+            if (embedded) {
+              void tellEmbedder(workspace, 'booked', {
+                search: window.location.search,
+                parent: window.parent !== window ? window.parent : null,
+                frameAncestors: publicFrameAncestors,
+              });
+            }
           }}
           onClosed={() => setPhase('closed')}
         />
       )}
     </PublicShell>
+  );
+}
+
+/**
+ * WHIT-1445 (AP.25, AP.26): before Book, in one or two plain sentences, the
+ * deposit paid now and until when cancelling or moving is free. The deposit
+ * is the chosen person's, from their own price.
+ */
+function BookingPolicy({
+  page,
+  chosen,
+  profileId,
+  startsAt,
+  sendsRequest,
+  whenAt,
+}: {
+  page: PublicBookingPage;
+  chosen: PublicService[];
+  profileId: number | null;
+  startsAt: string;
+  sendsRequest: boolean;
+  whenAt: (value: string) => string;
+}) {
+  const t = useTranslation('booking');
+  const [now] = useState(() => Date.now());
+  const hours = page.settings.late_cancel_hours;
+  const deposits = chosen.map((s) => {
+    const row = s.staff?.find((p) => p.profile_id === profileId) ?? (profileId === null ? s.staff?.[0] : undefined);
+    return row?.deposit_minor ?? null;
+  });
+  const deposit = deposits.some((d) => d !== null) ? deposits.reduce<number>((sum, d) => sum + (d ?? 0), 0) : null;
+  const currency = chosen[0]?.currency ?? '';
+  const freeUntil = typeof hours === 'number' ? new Date(new Date(startsAt).getTime() - hours * 3_600_000).toISOString() : null;
+  // A time already inside the window: a cancel would count as late from the start.
+  const inside = freeUntil !== null && new Date(freeUntil).getTime() <= now;
+  const hoursText = hours ?? 0;
+  if (freeUntil === null && deposit === null) return null;
+  const keeps = deposit !== null && !sendsRequest;
+
+  return (
+    <div className="space-y-1 text-sm text-foreground" data-testid="book-policy">
+      {deposit !== null && !sendsRequest && (
+        <p className="m-0" data-testid="book-deposit">
+          {t('policy.deposit', 'A deposit of {amount} is paid when you book. It counts toward your bill.', { amount: moneyText(deposit, currency) })}
+        </p>
+      )}
+      {freeUntil !== null && (
+        <p className="m-0 text-muted-foreground" data-testid="book-free-until">
+          {inside
+            ? keeps
+              ? t('policy.insideDeposit', 'This time is less than {hours} hours away, so cancelling it would count as late and the deposit would be kept. You can move it once.', { hours: hoursText })
+              : t('policy.inside', 'This time is less than {hours} hours away, so cancelling it would count as late. You can move it once.', { hours: hoursText })
+            : keeps
+            ? t('policy.freeUntilDeposit', 'Free to cancel or move until {when}. After that, a cancel counts as late and the deposit is kept.', { when: whenAt(freeUntil) })
+            : t('policy.freeUntil', 'Free to cancel or move until {when}. After that, a cancel counts as late.', { when: whenAt(freeUntil) })}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -252,9 +350,6 @@ function BookingForm({
   const words = useBookingWords();
   const { currentLanguage } = useCurrentLanguage();
   const { resolved: theme } = useThemeMode();
-  const timeZone = safeTimeZone(page.settings.time_zone);
-  const whenAt = useWhenAt(timeZone);
-
   const [serviceId, setServiceId] = useState<number | null>(page.services.length === 1 ? page.services[0].id : null);
   const [person, setPerson] = useState<string>(ANYONE);
   const [slot, setSlot] = useState<FreeTime | null>(null);
@@ -317,6 +412,14 @@ function BookingForm({
   const providers =
     chosen.length === 0 ? [] : page.staff.filter((p) => chosen.every((s) => s.staff_profile_ids.includes(p.profile_id)));
   const profileId = person === ANYONE || person === EACH ? null : Number(person);
+  // WHIT-1440 (AP.16): times are in the zone of the person's branch; for
+  // anyone, the zone they share, else the workspace's.
+  const zoneOfPerson = (id: number): string => page.staff.find((p) => p.profile_id === id)?.time_zone ?? page.settings.time_zone;
+  const sharedZones = new Set(providers.map((p) => zoneOfPerson(p.profile_id)));
+  const timeZone = safeTimeZone(
+    profileId !== null ? zoneOfPerson(profileId) : sharedZones.size === 1 ? [...sharedZones][0] : page.settings.time_zone
+  );
+  const whenAt = useWhenAt(timeZone);
   const several: ServicePick[] | null = severalOn
     ? chosen.map((s, i) => ({
         service_id: s.id,
@@ -325,9 +428,24 @@ function BookingForm({
     : null;
   const severalKey = several ? several.map((s) => `${s.service_id}:${s.profile_id ?? 0}`).join(',') : '';
   const showPerson = severalOn ? true : providers.length > 1;
-  const totalMinutes = chosen.reduce((sum, s) => sum + s.duration_minutes, 0);
-  const pricedServices = chosen.filter((s) => s.price_minor !== null && s.price_minor !== undefined);
-  const totalPrice = pricedServices.length > 0 ? pricedServices.reduce((sum, s) => sum + (s.price_minor ?? 0), 0) : null;
+  // WHIT-1440 (AP.19): the person's own length and price, or a range for anyone.
+  const whoFor = (i: number): number | null =>
+    person === EACH ? (each[i] && each[i] !== ANYONE ? Number(each[i]) : null) : profileId;
+  const spans = chosen.map((s, i) => serviceSpan(s, whoFor(i)));
+  const totalMinutes = spans.reduce((sum, r) => sum + r.minutes[0], 0);
+  const totalMinutesMost = spans.reduce((sum, r) => sum + r.minutes[1], 0);
+  const priced = spans.filter((r) => r.price !== null);
+  const totalPrice = priced.length > 0 ? priced.reduce((sum, r) => sum + (r.price?.[0] ?? 0), 0) : null;
+  const totalPriceMost = priced.length > 0 ? priced.reduce((sum, r) => sum + (r.price?.[1] ?? 0), 0) : null;
+  const totalTax = words.taxNote(priced.some((r) => r.tax === 'plus') ? 'plus' : null);
+  const durationText = (from: number, to: number): string =>
+    from === to ? (words.duration(from) ?? '') : t('range.between', '{from}–{to}', { from: words.duration(from) ?? '', to: words.duration(to) ?? '' });
+  const priceText = (from: number | null, to: number | null, currency: string): string | null => {
+    if (from === null || to === null) return null;
+    return from === to
+      ? words.price(from, currency)
+      : t('range.between', '{from}–{to}', { from: words.price(from, currency) ?? '', to: words.price(to, currency) ?? '' });
+  };
   const sendsRequest = chosen.some((s) => s.sends_request);
   const servicesChanged = () => {
     setPerson(ANYONE);
@@ -410,6 +528,7 @@ function BookingForm({
         elapsedMs: nowMs() - opened,
         botToken,
         several,
+        idempotencyKey: newIdempotencyKey(),
       });
       const booked = await publicBookingApi.book(workspace, body);
       onBooked(booked);
@@ -423,7 +542,7 @@ function BookingForm({
         onClosed();
         return;
       }
-      if (error instanceof PublicBookingError && error.status === 409) {
+      if (error instanceof PublicBookingError && error.status === 409 && error.code !== 'already_sent') {
         setSlot(null);
         setReloadKey((k) => k + 1);
       }
@@ -471,7 +590,9 @@ function BookingForm({
               {page.services.map((s) => {
                 const on = s.id === serviceId;
                 const description = descriptionOf(s);
-                const price = words.price(s.price_minor, s.currency);
+                const span = serviceSpan(s, null);
+                const price = priceText(span.price?.[0] ?? null, span.price?.[1] ?? null, s.currency);
+                const tax = price !== null ? words.taxNote(span.tax) : null;
                 return (
                   <label
                     key={s.id}
@@ -489,7 +610,7 @@ function BookingForm({
                         <span className="block text-sm text-muted-foreground">{words.name(description)}</span>
                       )}
                       <span className="mt-0.5 block text-sm text-muted-foreground">
-                        {words.duration(s.duration_minutes)}
+                        {durationText(span.minutes[0], span.minutes[1])}
                       </span>
                       {s.sends_request && (
                         <span className="mt-0.5 block text-sm text-muted-foreground" data-testid="book-service-request">
@@ -498,8 +619,15 @@ function BookingForm({
                       )}
                     </span>
                     {price !== null && (
-                      <span className="shrink-0 text-sm font-medium text-foreground tabular-nums" dir="ltr">
-                        {price}
+                      <span className="shrink-0 text-end text-sm font-medium text-foreground">
+                        <span className="tabular-nums" dir="ltr">
+                          {price}
+                        </span>
+                        {tax && (
+                          <span className="block font-normal text-muted-foreground" data-testid="book-service-tax">
+                            {tax}
+                          </span>
+                        )}
                       </span>
                     )}
                   </label>
@@ -527,7 +655,16 @@ function BookingForm({
                         invalid={extra[i] === null && problem !== null}
                         options={page.services.map((s) => ({
                           value: String(s.id),
-                          label: [words.name(s.name), words.duration(s.duration_minutes), words.price(s.price_minor, s.currency)]
+                          label: [
+                            words.name(s.name),
+                            durationText(serviceSpan(s, null).minutes[0], serviceSpan(s, null).minutes[1]),
+                            [
+                              priceText(serviceSpan(s, null).price?.[0] ?? null, serviceSpan(s, null).price?.[1] ?? null, s.currency),
+                              words.taxNote(serviceSpan(s, null).tax),
+                            ]
+                              .filter((part): part is string => part !== null && part !== '')
+                              .join(' '),
+                          ]
                             .filter((part): part is string => part !== null && part !== '')
                             .join(' · '),
                         }))}
@@ -566,13 +703,14 @@ function BookingForm({
                   )}
                   {more.length > 0 && (
                     <p className="text-sm text-muted-foreground" aria-live="polite" data-testid="book-total">
-                      {t('more.total', 'In all: {time}', { time: words.duration(totalMinutes) ?? '' })}
+                      {t('more.total', 'In all: {time}', { time: durationText(totalMinutes, totalMinutesMost) })}
                       {totalPrice !== null && (
                         <>
                           {' · '}
                           <span dir="ltr" className="tabular-nums">
-                            {words.price(totalPrice, service.currency)}
+                            {priceText(totalPrice, totalPriceMost, service.currency)}
                           </span>
+                          {totalTax && <span data-testid="book-total-tax"> {totalTax}</span>}
                         </>
                       )}
                     </p>
@@ -667,6 +805,19 @@ function BookingForm({
                 }}
                 reloadKey={reloadKey}
               />
+              {/* WHIT-1442 (AP.23): no time that suits them? The waitlist. */}
+              {!severalOn && (
+                <WaitlistJoin
+                  key={`${serviceId}:${person}`}
+                  workspace={workspace}
+                  page={page}
+                  serviceId={service.id}
+                  profileId={profileId}
+                  timeZone={timeZone}
+                  loadedAt={loadedAt}
+                  defaults={{ name, email, phone }}
+                />
+              )}
             </section>
           )}
 
@@ -765,18 +916,22 @@ function BookingForm({
                 </span>
                 {severalOn && (
                   <span className="block text-sm text-muted-foreground" data-testid="book-summary-total">
-                    {t('more.total', 'In all: {time}', { time: words.duration(totalMinutes) ?? '' })}
+                    {t('more.total', 'In all: {time}', { time: durationText(totalMinutes, totalMinutesMost) })}
                   </span>
                 )}
-                {words.price(totalPrice, service.currency) !== null && (
+                {priceText(totalPrice, totalPriceMost, service.currency) !== null && (
                   <span className="block text-sm text-muted-foreground">
                     <span dir="ltr" className="tabular-nums">
-                      {words.price(totalPrice, service.currency)}
+                      {priceText(totalPrice, totalPriceMost, service.currency)}
                     </span>
+                    {totalTax && <span data-testid="book-summary-tax"> {totalTax}</span>}
                   </span>
                 )}
               </p>
               <InYourZone item={slot} timeZone={timeZone} />
+              {/* WHIT-1445 (AP.25, AP.26): the deposit, and the cancellation policy, before Book. */}
+              {/* @date-display-ignore: passed on, not rendered here; BookingPolicy shows it through useWhenAt in the workspace's zone */}
+              <BookingPolicy page={page} chosen={chosen} profileId={profileId} startsAt={slot.starts_at} sendsRequest={sendsRequest} whenAt={whenAt} />
 
               {page.bot_check?.site_key && (
                 <div className="space-y-1.5">
@@ -879,7 +1034,8 @@ function TextField({
 /** After booking: what was booked, the link to change it, and a payment to make when one is held. */
 function BookedView({ page, result }: { page: PublicBookingPage; result: BookedResult }) {
   const t = useTranslation('booking');
-  const timeZone = safeTimeZone(page.settings.time_zone);
+  // WHIT-1440 (AP.16): in the zone of the person's branch.
+  const timeZone = safeTimeZone(result.booking.time_zone ?? page.settings.time_zone);
   const holdUntil = useDateDisplay({ timeZone }).time(result.payment?.hold_expires_at ?? null);
   const { booking, manageToken, payment } = result;
   const owes = payment !== null;
@@ -909,6 +1065,22 @@ function BookedView({ page, result }: { page: PublicBookingPage; result: BookedR
       </CardHeader>
       <CardContent className="space-y-5">
         <BookingFacts booking={booking} timeZone={timeZone} />
+
+        {/* WHIT-1443 (AP.20): the forms to fill before the visit. */}
+        {(result.intakeForms ?? []).length > 0 && (
+          <div className="space-y-2" data-testid="book-intake">
+            <p className="m-0 font-medium text-foreground">{t('done.intake', 'Before your visit, please fill in:')}</p>
+            <ul className="m-0 grid gap-2 p-0">
+              {(result.intakeForms ?? []).map((form) => (
+                <li key={form.url} className="list-none">
+                  <a href={form.url} className="inline-flex min-h-12 items-center font-medium text-primary hover:underline">
+                    {form.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {payment && (
           <div className="space-y-3 rounded-card border border-warning bg-warning-tint px-4 py-4" data-testid="book-payment">

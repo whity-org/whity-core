@@ -354,9 +354,10 @@ fn safe_extract(bytes: &[u8], stage_root: &Path) -> Result<(), String> {
     // Pass 2: write, re-anchored under the canonicalized stage root.
     let anchor =
         std::fs::canonicalize(stage_root).map_err(|e| format!("the staging directory is unavailable: {e}"))?;
+    let mut actual_total_uncompressed: u64 = 0;
 
     for i in 0..entry_count {
-        let mut entry = archive
+        let entry = archive
             .by_index(i)
             .map_err(|e| format!("a package entry could not be read: {e}"))?;
         let name = entry
@@ -372,10 +373,18 @@ fn safe_extract(bytes: &[u8], stage_root: &Path) -> Result<(), String> {
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("failed to create a directory in the package: {e}"))?;
         }
-        let mut contents = Vec::with_capacity(entry.size() as usize);
+        // #2569: never trust ZIP header sizes; bound the actual decompressed stream.
+        let remaining = MAX_TOTAL_UNCOMPRESSED_BYTES.saturating_sub(actual_total_uncompressed);
+        let entry_cap = MAX_ENTRY_UNCOMPRESSED_BYTES.min(remaining);
+        let mut contents = Vec::with_capacity(entry.size().min(entry_cap) as usize);
         entry
+            .take(entry_cap.saturating_add(1))
             .read_to_end(&mut contents)
             .map_err(|e| format!("a package entry could not be extracted: {e}"))?;
+        if contents.len() as u64 > entry_cap {
+            return Err("the package exceeds the maximum allowed uncompressed size.".to_string());
+        }
+        actual_total_uncompressed = actual_total_uncompressed.saturating_add(contents.len() as u64);
         std::fs::write(&target, contents).map_err(|e| format!("a package entry could not be written: {e}"))?;
     }
 

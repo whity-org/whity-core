@@ -407,10 +407,20 @@ final class StockOperations
         ], $this->lineRows($tenantId, $id));
 
         $this->db->transaction(function () use ($tenantId, $id, $actor, $op, $lines): void {
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM inv_operations WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
+            }
+            $updated = $this->db->run(
+                "UPDATE inv_operations SET status = 'in_transit', sent_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                  WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'",
+                [':tenant_id' => $tenantId, ':id' => $id]
+            );
+            if ($updated->rowCount() !== 1) {
+                throw new InventoryRejectedException('Only a draft transfer can be sent', 409);
+            }
             $posted = $this->ledger->postSteps($tenantId, $actor, $lines, $this->postMeta($op, 'transfer'));
             $this->db->run(
-                "UPDATE inv_operations SET status = 'in_transit', sent_batch_key = :batch, sent_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-                  WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'",
+                'UPDATE inv_operations SET sent_batch_key = :batch, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id',
                 [':batch' => $posted['batch_key'], ':tenant_id' => $tenantId, ':id' => $id]
             );
         });
@@ -583,15 +593,28 @@ final class StockOperations
                 409
             );
         }
-        $this->db->transaction(function () use ($tenantId, $id, $actor, $op, $note): void {
-            if ($op['status'] === 'in_transit' && is_string($op['sent_batch_key'])) {
-                $this->ledger->reverse($tenantId, $op['sent_batch_key'], $actor, $note !== '' ? $note : 'Transfer ' . $op['number'] . ' cancelled', 'transfer');
+        $this->db->transaction(function () use ($tenantId, $id, $actor, $note): void {
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM inv_operations WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
             }
-            $this->db->run(
+            $fresh = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Stock operation');
+            if (in_array($fresh['status'], ['done', 'cancelled'], true)) {
+                throw new InventoryRejectedException(
+                    $fresh['status'] === 'done' ? 'This is done; undo it from the stock history instead' : 'This is already cancelled',
+                    409
+                );
+            }
+            $updated = $this->db->run(
                 "UPDATE inv_operations SET status = 'cancelled', cancelled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
                   WHERE tenant_id = :tenant_id AND id = :id AND status = :status",
-                [':tenant_id' => $tenantId, ':id' => $id, ':status' => $op['status']]
+                [':tenant_id' => $tenantId, ':id' => $id, ':status' => $fresh['status']]
             );
+            if ($updated->rowCount() !== 1) {
+                throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);
+            }
+            if ($fresh['status'] === 'in_transit' && is_string($fresh['sent_batch_key'])) {
+                $this->ledger->reverse($tenantId, $fresh['sent_batch_key'], $actor, $note !== '' ? $note : 'Transfer ' . $fresh['number'] . ' cancelled', 'transfer');
+            }
         });
 
         return $this->get($tenantId, $id);
@@ -638,13 +661,16 @@ final class StockOperations
 
     private function markDone(int $tenantId, int $id, ?int $actor, ?string $batchKey, string $from): void
     {
-        $this->db->run(
+        $updated = $this->db->run(
             "UPDATE inv_operations
                 SET status = 'done', batch_key = :batch, done_at = CURRENT_TIMESTAMP, done_by_profile_id = :actor,
                     sent_at = COALESCE(sent_at, CASE WHEN kind = 'transfer' THEN CURRENT_TIMESTAMP END), updated_at = CURRENT_TIMESTAMP
               WHERE tenant_id = :tenant_id AND id = :id AND status = :from",
             [':batch' => $batchKey, ':actor' => $actor, ':tenant_id' => $tenantId, ':id' => $id, ':from' => $from]
         );
+        if ($updated->rowCount() !== 1) {
+            throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);
+        }
         $op = $this->row($tenantId, $id);
         if ($op === null || $op['status'] !== 'done') {
             throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);

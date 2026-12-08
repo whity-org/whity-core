@@ -7,11 +7,14 @@ import { AppCommandPalette } from '@/components/shell/app-command-palette';
 import { MaintenanceNotice } from '@/components/shell/maintenance-notice';
 import { PlanLimitBanner } from '@/components/billing/plan-limit-banner';
 import { WorkspaceTrialBanner } from '@/components/billing/workspace-trial-banner';
+import { TwoStepReminderBanner } from '@/components/auth/two-step-reminder-banner';
 import { WorkspacePauseBanner, WorkspacePauseGate, WorkspacePauseProvider } from '@/components/billing/workspace-pause';
 import { PhoneNav } from '@/components/shell/phone-nav';
 import { DataTableLabels } from '@/components/shell/data-table-labels';
+import { LiveUpdates } from '@/components/shell/live-updates';
 import { PushOffer } from '@/components/pwa/push-offer';
 import { AppSwitchSheet } from '@/components/pwa/app-switch-sheet';
+import { CustomerAreaReturn } from '@/components/customer-area/customer-area-return';
 
 /**
  * The standard app shell: sidebar + a padded, max-width content column; on a
@@ -28,6 +31,10 @@ export default function ProtectedLayout({
 }>) {
   return (
     <AuthGate>
+      {/* WHIT-1416: back to the customer area page sign-in started from. */}
+      <CustomerAreaReturn />
+      {/* WHIT-1495: hears when a chat changes, and says the person is here. */}
+      <LiveUpdates />
       {/* `fixed inset-0` (not `h-screen`, which is only a same-magnitude
           *coincidence* with the viewport, not a binding to it) takes the shell
           out of document flow entirely: it always exactly covers the viewport
@@ -39,11 +46,11 @@ export default function ProtectedLayout({
           that clips the fixed sidebar out of view as you scroll it.
           Being fixed, it also ignores body's safe-area padding (#1733), so it
           carries the insets itself (physical sides: the notch doesn't mirror).
-          Under 640px the phone's tab bar (PwNav) takes the bottom 4rem, so the
+          Under 640px the phone's tab bar (PwNav) takes the bottom 4.5rem, so the
           shell stops above it and `main`, sticky save bars included, ends where
           the bar begins; while the keyboard is open the bar is `hidden` and the
           room comes back. */}
-      <div className="fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4rem+env(safe-area-inset-bottom))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
+      <div className="fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
         {/* Sidebar - responsive widths handled in component */}
         <Sidebar />
 
@@ -59,6 +66,8 @@ export default function ProtectedLayout({
           <WorkspaceTrialBanner />
           {/* 2026-11-22: an expired or canceled workspace: read-only for payers, with Billing. */}
           <WorkspacePauseBanner />
+          {/* WC-525: a two-step rule's grace period, with the date and the way to set it up. */}
+          <TwoStepReminderBanner />
           {/* Gutters 16px on phones, 24 from 640, 32 from 768 (register 4.5).
               A page marked data-full-width (the calendar, CV.1) takes the whole width. */}
           <div className="p-4 sm:p-6 md:p-8 max-w-7xl has-[[data-full-width]]:max-w-none">

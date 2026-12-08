@@ -103,11 +103,14 @@ if (-not $ready) {
 try {
     Log ("Starting backup of {0} from {1} -> {2}" -f $DbName, $Container, $outFile)
 
-    # pg_dump inside the container, gzip inside the container too (avoids a huge
-    # stdout round-trip through PowerShell), then docker cp the artifact out.
+    # #2571: run under bash -o pipefail so a pg_dump failure is never masked by
+    # gzip's 0 exit code, and verify the dump completion footer before copying.
     $tmpInContainer = "/tmp/whity_core_$ts.sql.gz"
-    docker exec $Container sh -c "pg_dump -U $DbUser -d $DbName --no-owner --no-privileges | gzip -9 > $tmpInContainer"
+    docker exec $Container bash -o pipefail -c "pg_dump -U $DbUser -d $DbName --no-owner --no-privileges | gzip -9 > $tmpInContainer"
     if ($LASTEXITCODE -ne 0) { throw "pg_dump failed inside the container (exit $LASTEXITCODE)" }
+
+    docker exec $Container bash -o pipefail -c "gzip -dc $tmpInContainer | tail -n 20 | grep -q 'PostgreSQL database dump complete'"
+    if ($LASTEXITCODE -ne 0) { throw "backup integrity check failed: dump footer missing (exit $LASTEXITCODE)" }
 
     docker cp "${Container}:${tmpInContainer}" $outFile
     if ($LASTEXITCODE -ne 0) { throw "docker cp failed (exit $LASTEXITCODE)" }

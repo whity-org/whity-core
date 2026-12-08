@@ -5,6 +5,7 @@ import { backendUrl } from '@/lib/backend-url';
 import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
 import { brandThemeCss } from '@/lib/brand-theme-css';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath, type BackToProduct } from '@/lib/home-path';
+import { parseOperatorCredit, type OperatorCredit } from '@/lib/operator-credit';
 
 export type Branding = {
   siteName: string;
@@ -22,6 +23,8 @@ export type Branding = {
   homePath?: string;
   /** #2386: the sidebar's link back to the product Whity runs beside. */
   backToProduct?: BackToProduct | null;
+  /** The operator's credit beside "Built on Whity", or null for none. */
+  credit?: OperatorCredit | null;
 };
 
 const FALLBACK: Branding = {
@@ -32,6 +35,7 @@ const FALLBACK: Branding = {
   builtOnWhity: true,
   homePath: DEFAULT_HOME_PATH,
   backToProduct: null,
+  credit: null,
 };
 
 /**
@@ -67,6 +71,32 @@ export const fetchBranding = cache(async (): Promise<Record<string, unknown> | n
   }
 });
 
+/**
+ * Host-only branding fetch without user cookies (#2676).
+ * Used by publicly cacheable endpoints (`/manifest.webmanifest`, `/app-icon/*`)
+ * so an authenticated user's session cookie can never poison a shared CDN cache
+ * with private tenant branding.
+ */
+export const fetchPublicBranding = cache(async (): Promise<Record<string, unknown> | null> => {
+  try {
+    const h = await headers();
+    const host = trustedForwardedHostFrom(h);
+
+    const res = await fetch(`${backendUrl()}/api/v1/branding`, {
+      headers: {
+        ...(host !== null ? { 'X-Forwarded-Host': host } : {}),
+      },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: unknown };
+    const d = body?.data;
+    return typeof d === 'object' && d !== null && !Array.isArray(d) ? (d as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+});
+
 /** Resolve effective branding server-side. */
 export const getBranding = cache(async (): Promise<Branding> => {
   const d = await fetchBranding();
@@ -80,6 +110,7 @@ export const getBranding = cache(async (): Promise<Branding> => {
     currency: typeof d.currency === 'string' && /^[A-Z]{3}$/.test(d.currency) ? d.currency : undefined,
     homePath: safeHomePath(d.homePath),
     backToProduct: parseBackToProduct(d.backToProduct),
+    credit: parseOperatorCredit(d.credit),
   };
 });
 

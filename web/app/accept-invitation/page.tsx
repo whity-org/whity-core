@@ -4,7 +4,8 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useBranding } from '@/lib/branding-context';
+import { useBranding, type WorkspaceBrand } from '@/lib/branding-context';
+import { PublicShell } from '@/components/auth/public-shell';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
@@ -13,6 +14,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
+import { isCustomerAreaPath, rememberCustomerAreaReturn } from '@/lib/customer-area-return';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
 
 /**
@@ -67,6 +69,9 @@ function AcceptInvitationInner() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const previewStarted = useRef(false);
+  const [areaPath, setAreaPath] = useState<string | null>(null);
+  /** WHIT-1534: the workspace's brand, for an invitation to a customer's account. */
+  const [areaBrand, setAreaBrand] = useState<WorkspaceBrand | null>(null);
 
   // The preview fetch is declared INSIDE the effect and guarded by a ref, the
   // same shape verify-email/page.tsx uses: it keeps every setState indirect
@@ -99,6 +104,25 @@ function AcceptInvitationInner() {
           inviterName: typeof data?.inviter_name === 'string' ? data.inviter_name : null,
           roleName: typeof data?.role_name === 'string' ? data.role_name : null,
         });
+        // WHIT-1428: an invitation to a customer's account lands on its Home,
+        // also after a sign-in provider's round trip.
+        const path = typeof data?.customer_area_path === 'string' && isCustomerAreaPath(data.customer_area_path) ? data.customer_area_path : null;
+        if (path !== null) {
+          setAreaPath(path);
+          rememberCustomerAreaReturn(path);
+          // WHIT-1534: the page wears the workspace's brand, as its customer
+          // area does. Without it the page still works, in the host's brand.
+          const handle = path.slice(2).split('/')[0];
+          try {
+            const { data: area, response: areaResponse } = await api.GET('/api/v1/customer-area/{handle}', {
+              params: { path: { handle } },
+            });
+            const brand = (area as { data?: { workspace?: { brand?: WorkspaceBrand } } } | undefined)?.data?.workspace?.brand;
+            if (areaResponse.ok && brand) setAreaBrand(brand);
+          } catch {
+            // The host's brand, then.
+          }
+        }
         setStatus('form');
       } catch {
         setStatus('error');
@@ -164,6 +188,9 @@ function AcceptInvitationInner() {
   };
 
   const workspace = invitation?.tenantName ?? '';
+  // WHIT-1534: an invitation to a customer's own account reads as one, not as
+  // joining a workspace's staff with a role.
+  const customer = areaPath !== null;
 
   const logo = branding.logoWideUrl ? (
     <Image
@@ -175,20 +202,25 @@ function AcceptInvitationInner() {
     />
   ) : null;
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
-      <Card className="w-full max-w-md">
+  const card = (
+      <Card className="w-full max-w-md" data-testid={customer ? 'accept-invitation-customer' : undefined}>
         <CardHeader className="text-center">
-          {logo}
+          {!customer && logo}
           <CardTitle className="text-2xl">
-            {t('acceptInvitation.title', 'Accept your invitation')}
+            {customer
+              ? workspace !== ''
+                ? t('acceptInvitation.customer.title', 'Your account with {workspace}', { workspace })
+                : t('acceptInvitation.customer.titlePlain', 'Your account')
+              : t('acceptInvitation.title', 'Accept your invitation')}
           </CardTitle>
           <CardDescription>
             {status === 'accepted'
               ? t('acceptInvitation.subtitle.accepted', 'You are all set')
-              : workspace !== ''
-                ? t('acceptInvitation.subtitle.workspace', 'You have been invited to join a workspace')
-                : t('acceptInvitation.subtitle', 'Join the workspace you were invited to')}
+              : customer
+                ? t('acceptInvitation.customer.subtitle', 'See your bookings, bills and messages in one place.')
+                : workspace !== ''
+                  ? t('acceptInvitation.subtitle.workspace', 'You have been invited to join a workspace')
+                  : t('acceptInvitation.subtitle', 'Join the workspace you were invited to')}
           </CardDescription>
         </CardHeader>
 
@@ -207,6 +239,15 @@ function AcceptInvitationInner() {
                 </Alert>
               )}
 
+              {customer ? (
+                <Alert>
+                  <AlertDescription data-testid="invitation-customer-summary">
+                    {invitation.requiresPassword
+                      ? t('acceptInvitation.customer.summaryNew', 'This account is for {email}. Choose a password to open it.', { email: invitation.email })
+                      : t('acceptInvitation.customer.summaryExisting', 'This account is for {email}.', { email: invitation.email })}
+                  </AlertDescription>
+                </Alert>
+              ) : (
               <Alert>
                 <AlertDescription>
                   {workspace !== ''
@@ -229,6 +270,7 @@ function AcceptInvitationInner() {
                   )}
                 </AlertDescription>
               </Alert>
+              )}
 
               {!invitation.passwordSignIn ? (
                 // Accept by signing in: the provider brings them back, the
@@ -285,10 +327,15 @@ function AcceptInvitationInner() {
                 // They already have an account. Say so, and ask for nothing —
                 // accepting adds a workspace, it does not change a credential.
                 <p className="text-sm text-muted-foreground">
-                  {t(
-                    'acceptInvitation.existingAccount',
-                    'You already have an account with this address. Accepting adds this workspace to it — your password does not change.'
-                  )}
+                  {customer
+                    ? t(
+                        'acceptInvitation.customer.existingAccount',
+                        'You already have an account with this address. Opening this one adds it to that account. Your password does not change.'
+                      )
+                    : t(
+                        'acceptInvitation.existingAccount',
+                        'You already have an account with this address. Accepting adds this workspace to it — your password does not change.'
+                      )}
                 </p>
               )}
 
@@ -296,7 +343,9 @@ function AcceptInvitationInner() {
                 <Button type="submit" className="w-full" disabled={submitting}>
                   {submitting
                     ? t('acceptInvitation.submit.pending', 'Accepting…')
-                    : t('acceptInvitation.submit', 'Accept invitation')}
+                    : customer
+                      ? t('acceptInvitation.customer.submit', 'Open my account')
+                      : t('acceptInvitation.submit', 'Accept invitation')}
                 </Button>
               )}
             </form>
@@ -306,14 +355,18 @@ function AcceptInvitationInner() {
             <div className="space-y-4 text-center" data-testid="accept-invitation-accepted">
               <Alert>
                 <AlertDescription>
-                  {t(
-                    'acceptInvitation.accepted',
-                    'Your invitation has been accepted. Sign in to continue.'
-                  )}
+                  {customer
+                    ? t('acceptInvitation.customer.accepted', 'Your account is ready. Sign in to open it.')
+                    : t(
+                        'acceptInvitation.accepted',
+                        'Your invitation has been accepted. Sign in to continue.'
+                      )}
                 </AlertDescription>
               </Alert>
               <Button asChild className="w-full">
-                <Link href="/login">{t('acceptInvitation.continue', 'Continue to sign in')}</Link>
+                <Link href={areaPath !== null ? `/login?next=${encodeURIComponent(areaPath)}` : '/login'}>
+                  {t('acceptInvitation.continue', 'Continue to sign in')}
+                </Link>
               </Button>
             </div>
           )}
@@ -355,6 +408,17 @@ function AcceptInvitationInner() {
           )}
         </CardContent>
       </Card>
+  );
+
+  // WHIT-1534: a customer's invitation is a public page of the workspace's,
+  // in its brand (SU.1, SU.10), like its customer area's front door.
+  if (customer) {
+    return <PublicShell brand={areaBrand}>{card}</PublicShell>;
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
+      {card}
     </div>
   );
 }

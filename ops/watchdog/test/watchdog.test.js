@@ -341,6 +341,100 @@ test('an unconfigured Telegram is reported rather than silently dropped', async 
   assert.match((await res.json()).reason, /not configured/);
 });
 
+// ── email next to Telegram ──────────────────────────────────────────────────
+
+/** An env with email set up; `refuse` lists the addresses that are turned away. */
+function makeEmailEnv({ refuse = [], ...overrides } = {}) {
+  const mails = [];
+  const made = makeEnv({
+    ALERT_EMAIL_FROM: 'watchdog@alerts.example.test',
+    ALERT_EMAIL_TO: 'one@example.test, two@example.test',
+    EMAIL: {
+      async send(mail) {
+        if (refuse.includes(mail.to)) {
+          throw Object.assign(new Error(`${mail.to} is not verified`), { code: 'E_RECIPIENT_NOT_ALLOWED' });
+        }
+        mails.push(mail);
+        return { messageId: 'm' };
+      },
+    },
+    ...overrides,
+  });
+  return { ...made, mails };
+}
+
+const raise = (env) =>
+  handleRequest(
+    new Request('https://w.test/alert', {
+      method: 'POST',
+      headers: { authorization: 'Bearer shhh', 'content-type': 'application/json' },
+      body: JSON.stringify({ source: 'ci', text: 'something *broke*' }),
+    }),
+    env
+  );
+
+test('an alert goes to Telegram and to every email address', async () => {
+  const { env, sent, mails } = makeEmailEnv();
+  captureAlerts(sent);
+
+  const res = await raise(env);
+
+  assert.deepEqual(await res.json(), { delivered: true });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(mails.map((m) => m.to), ['one@example.test', 'two@example.test']);
+  assert.equal(mails[0].subject, '🚨 ci', 'the headline without the marks Telegram uses for bold');
+  assert.match(mails[0].text, /something \*broke\*/, 'the details arrive as they were written');
+});
+
+test('a blocked Telegram does not stop the email, and is still named', async () => {
+  const { env, mails } = makeEmailEnv();
+  globalThis.fetch = async () => {
+    throw new Error('connection refused');
+  };
+
+  const res = await raise(env);
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    delivered: true,
+    failed: [{ channel: 'telegram', reason: 'connection refused' }],
+  });
+  assert.equal(mails.length, 2);
+});
+
+test('one refused address stops neither the other address nor Telegram', async () => {
+  const { env, sent, mails } = makeEmailEnv({ refuse: ['one@example.test'] });
+  captureAlerts(sent);
+
+  const body = await (await raise(env)).json();
+
+  assert.equal(sent.length, 1);
+  assert.deepEqual(mails.map((m) => m.to), ['two@example.test']);
+  assert.deepEqual(body.failed, [{ channel: 'email', reason: 'recipient 1: E_RECIPIENT_NOT_ALLOWED' }]);
+  assert.doesNotMatch(JSON.stringify(body), /@example/, 'an address must not reach a CI log');
+});
+
+test('email on its own is enough', async () => {
+  const { env, mails } = makeEmailEnv({ TELEGRAM_BOT_TOKEN: '' });
+
+  const res = await raise(env);
+
+  assert.deepEqual(await res.json(), { delivered: true });
+  assert.equal(mails.length, 2);
+});
+
+test('when every channel fails the caller hears about each', async () => {
+  const { env } = makeEmailEnv({ refuse: ['one@example.test', 'two@example.test'] });
+  globalThis.fetch = async () => {
+    throw new Error('connection refused');
+  };
+
+  const res = await raise(env);
+
+  assert.equal(res.status, 502);
+  assert.match((await res.json()).reason, /telegram: connection refused; email: recipient 1/);
+});
+
 test('an UNAUTHENTICATED caller cannot raise an alert', async () => {
   const { env, sent } = makeEnv();
   captureAlerts(sent);

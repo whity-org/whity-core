@@ -36,7 +36,7 @@
 # `COPY --from=manifests` that follows on the CONTENT of what this stage
 # leaves, so a commit that changes packages/ui/src, and not a manifest, reuses
 # the cached install from the registry cache (images.yml).
-FROM node:22.23.5-bookworm-slim AS manifests
+FROM node:24.23.0-bookworm-slim AS manifests
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages packages
@@ -45,7 +45,7 @@ COPY web/package.json web/package.json
 RUN find packages templates -type f ! -regex '^[^/]*/[^/]*/\(package\.json\|bin/.*\)$' -delete \
     && find packages templates -mindepth 1 -type d -empty -delete
 
-FROM node:22.23.5-bookworm-slim AS build
+FROM node:24.23.0-bookworm-slim AS build
 
 # Deliberately NOT NODE_ENV=production in this stage: that would make `npm ci`
 # skip the devDependencies that ARE the build toolchain.
@@ -114,7 +114,17 @@ RUN grep -Eq '^[0-9a-f]{7,40}$' web/.next/BUILD_ID \
 # Strip the toolchain from the tree the runtime stage inherits.
 RUN npm prune --omit=dev
 
-FROM node:22.23.5-bookworm-slim AS runtime
+FROM node:24.23.0-bookworm-slim AS runtime
+
+# Debian security fixes (WHIT-1463). Without this, the image carries whatever
+# the node base image shipped, and Trivy blocks every develop image on fixed
+# HIGH CVEs (zlib, zstd, PAM on 2026-11-28). APT_REFRESH is the build date, as
+# in the root Dockerfile (WHIT-1391): it re-runs this layer once a day despite
+# the registry layer cache.
+ARG APT_REFRESH=""
+RUN echo "apt refresh ${APT_REFRESH}" && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

@@ -220,7 +220,28 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
             PHP);
 
         self::assertSame(
-            [\Whity\Core\Report\ReportSourceRegistry::CORE_DOCUMENTS],
+            [
+                \Whity\Core\Report\ReportSourceRegistry::CORE_DOCUMENTS,
+                // WHIT-1524: how loyalty is doing.
+                'loyalty_branches',
+                'loyalty_customers',
+                'loyalty_days',
+                'loyalty_expiring',
+                'loyalty_programs',
+                'loyalty_rewards',
+                'loyalty_staff',
+                // WHIT-1461: core's money reports, through WorkspaceReports.
+                'money_aged_payables',
+                'money_aged_receivables',
+                'money_balance_sheet',
+                'money_cash_flow',
+                'money_profit_and_loss',
+                'money_trial_balance',
+                // WHIT-1484: proposals and logged time.
+                'proposal_hours',
+                'proposals',
+                'time_entries',
+            ],
             $result['keys'],
             'The registry must boot POPULATED. An empty one is indistinguishable from an '
             . 'installation with no reports, so the caller is told their report does not exist '
@@ -784,6 +805,32 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
         foreach ($services as $service) {
             self::assertTrue($result['resolved'][$service] ?? null, "queue:work must resolve {$service}");
         }
+    }
+
+    /**
+     * WHIT-1526: resolving the settings service was not enough. The worker's had
+     * no plugin settings in its catalogue, so a job reading one its own plugin
+     * declares was told the plugin never declared it.
+     */
+    public function testAPluginReadsItsOwnDeclaredSettingInTheQueueWorker(): void
+    {
+        $result = $this->runProbe(<<<'PHP'
+            require __DIR__ . '/vendor/autoload.php';
+            require __DIR__ . '/src/helpers.php';
+
+            new \Whity\Cli\Commands\QueueWorkCommand();
+
+            \Whity\Core\Tenant\TenantContext::setTenantId(1);
+            try {
+                $store = \Whity\app(\Whity\Sdk\Settings\PluginSettings::class)->for(new \DemoCatalog\DemoCatalogPlugin());
+                $read = ['sync_page_size' => $store->get('sync_page_size'), 'sync_mode' => $store->get('sync_mode')];
+            } catch (\Throwable $e) {
+                $read = $e->getMessage();
+            }
+            whity_probe_emit(['read' => $read]);
+            PHP);
+
+        self::assertSame(['sync_page_size' => 100, 'sync_mode' => 'incremental'], $result['read']);
     }
 
     /**

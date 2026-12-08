@@ -69,12 +69,12 @@ final class StockCostInboxSource implements InboxSource
         return array_map(static fn (array $r): InboxItem => new InboxItem(
             id: (string) $r['variant_id'],
             title: (string) $r['item_name'],
-            subtitle: 'No cost yet, so this stock is not in the books. Give it a cost in Accounting, under Stock.',
+            subtitle: 'No cost yet, so this stock is not in the books. Give it a cost in Money, under Settings.',
             timestamp: (string) $r['updated_at'],
             status: 'waiting',
             resourceType: 'inventory_item',
             resourceId: (string) $r['item_id'],
-            meta: ['variant_id' => (int) $r['variant_id'], 'quantity' => (int) $r['quantity']],
+            meta: ['text' => 'stock_no_cost', 'variant_id' => (int) $r['variant_id'], 'quantity' => (int) $r['quantity']],
         ), $this->db->all(
             'SELECT c.variant_id, v.item_id, i.name AS item_name, c.quantity, c.updated_at
                FROM inv_costs c

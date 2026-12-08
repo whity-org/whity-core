@@ -158,7 +158,11 @@ final class SettingsApiRealEngineTest extends TestCase
         // 57 since WHIT-1225: branding_theme and branding_theme_overrides.
         // 58 since WHIT-1334: calendar.walkins_enabled.
         // 59 since #1730: documents.qr_public_signer_names.
-        self::assertCount(59, $data['registry']);
+        // 60 since WHIT-1417: calendar.reminders.
+        // 66 since WHIT-1427: six calendar.* keys for did they come.
+        // 69 since WHIT-1445: the deposit policy, its threshold and Your website.
+        // 71 since WHIT-1447: Approve their online bookings and its threshold.
+        self::assertCount(71, $data['registry']);
         self::assertArrayNotHasKey('auth.self_registration_enabled', $data['effective']);
         self::assertSame([], $data['overridden']);
     }

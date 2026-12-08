@@ -35,8 +35,19 @@ final class StoredFiles
     public const DOCUMENT_SOURCE = 'document_source';
     public const DOCUMENT_ARTIFACT = 'document_artifact';
     public const CHAT_ATTACHMENT = 'chat_attachment';
+    /** WHIT-1443 (AP.21): a file on a visit record. */
+    public const VISIT_FILE = 'visit_file';
 
-    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT];
+    /** WHIT-1480 (PQ.21): the scan of a proposal's phase signed on paper. */
+    public const PROPOSAL_PAPER = 'proposal_paper';
+
+    /** WHIT-1502: the picture of a page somebody linked to in Chat. */
+    public const CHAT_LINK_PICTURE = 'chat_link_picture';
+
+    /** WHIT-1520 (MK.9): a photo of something the workspace sells. */
+    public const CATALOGUE_PHOTO = 'catalogue_photo';
+
+    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER, self::CHAT_LINK_PICTURE, self::CATALOGUE_PHOTO];
 
     private const KEY_ENTROPY_BYTES = 16;
 

@@ -102,6 +102,7 @@ final class ExternalBillingApiHandler
         if (!is_string($planKey) || trim($planKey) === '') {
             return Response::error('Name the plan to buy with plan_key.', 422);
         }
+        $planKey = trim($planKey);
 
         // ── WHICH KIND IS THIS, AND MAY THEY BUY IT ────────────────────────
         //
@@ -267,12 +268,31 @@ final class ExternalBillingApiHandler
         // would read as "and now it is gone", silently walling a paying customer
         // because somebody cleared an environment variable. There is nothing to
         // confirm here, so nothing is read and nothing is written.
-        if (!$this->portal->isConfigured()) {
-            return Response::error('This deployment does not sell subscriptions.', 404);
-        }
-
+        //
+        // The Billing page asks this with no checkout reference on every visit,
+        // just to learn the state (WHIT-1537): that is an ordinary question on
+        // a deployment that sells nothing, so it gets an ordinary answer, not a
+        // 404 in every browser console. A payer coming BACK from a checkout
+        // (a reference given) still hears that nothing is sold here.
         $query = self::queryParams($request);
         $reference = $query['checkout'] ?? '';
+
+        if (!$this->portal->isConfigured()) {
+            if ($reference === '') {
+                return Response::json(['data' => [
+                    'has_access' => false,
+                    'status' => null,
+                    'plan' => null,
+                    'plan_name' => null,
+                    'access_until' => null,
+                    'cancel_at_period_end' => false,
+                    'checkout_status' => null,
+                    'sells_subscriptions' => false,
+                ]]);
+            }
+
+            return Response::error('This deployment does not sell subscriptions.', 404);
+        }
 
         $checkoutStatus = null;
         // No second isConfigured() check — the guard above already returned.
@@ -301,11 +321,15 @@ final class ExternalBillingApiHandler
             'has_access' => $snapshot->hasAccess,
             'status' => $snapshot->status,
             'plan' => $snapshot->planCode,
+            // The plan's name as the cards show it (WHIT-1397): the code is
+            // the billing service's key, which people should never read.
+            'plan_name' => $this->planName($snapshot->planCode),
             'access_until' => $snapshot->accessUntil,
             'cancel_at_period_end' => $snapshot->cancelAtPeriodEnd,
             // From the billing service when it could be reached, null otherwise
             // — never the query string's copy of it.
             'checkout_status' => $checkoutStatus,
+            'sells_subscriptions' => true,
         ]]);
     }
 
@@ -383,9 +407,23 @@ final class ExternalBillingApiHandler
     {
         $tenantId = BillingSubject::tenantIdFrom($subjectRef);
         if ($tenantId === null) {
-            // A subject that is not a tenant of this deployment. Once seats or a
-            // tenant's own customers can pay, this will be an ordinary event
-            // about something else.
+            // Not a tenant of this deployment: perhaps what a vendor pays its
+            // platform (WHIT-1519), otherwise an event about something else.
+            try {
+                $this->vendorBilling?->reread($subjectRef);
+            } catch (BillingPortalException $e) {
+                if ($e->isTransient()) {
+                    $this->ledger->release($eventId);
+
+                    return Response::error('Try again shortly.', 503);
+                }
+                $this->logger->error('A vendor payment notification could not be acted on', ['reason' => $e->reason]);
+            } catch (\Throwable $e) {
+                $this->ledger->release($eventId);
+
+                throw $e;
+            }
+
             return Response::json(self::ACK);
         }
 
@@ -839,6 +877,14 @@ final class ExternalBillingApiHandler
         $this->cashPayments = $cash;
     }
 
+    private ?\Whity\Core\Platform\VendorBilling $vendorBilling = null;
+
+    /** WHIT-1519: what vendors pay their platforms, told through the same notifications. */
+    public function useVendorBilling(\Whity\Core\Platform\VendorBilling $billing): void
+    {
+        $this->vendorBilling = $billing;
+    }
+
     /** Plugins sold per seat (SDK 1.110): the count a checkout buys. */
     public function usePluginSeats(\Whity\Core\Plugin\Workspace\PluginSeats $seats): void
     {
@@ -931,6 +977,7 @@ final class ExternalBillingApiHandler
                FROM plan_prices pp
                JOIN plans p ON p.id = pp.plan_id
               WHERE p.plan_key = :plan_key
+                AND p.is_active = :plan_on
                 AND pp.currency = :currency
                 AND pp.billing_period = :billing_period
                 AND pp.is_active = :on
@@ -938,6 +985,7 @@ final class ExternalBillingApiHandler
               LIMIT 1'
         );
         $statement->bindValue(':plan_key', $planKey);
+        $statement->bindValue(':plan_on', true, PDO::PARAM_BOOL);
         $statement->bindValue(':currency', $currency);
         $statement->bindValue(':billing_period', $interval);
         $statement->bindValue(':on', true, PDO::PARAM_BOOL);
@@ -966,6 +1014,20 @@ final class ExternalBillingApiHandler
             }
             throw $e;
         }
+    }
+
+    /** The name of the plan with this key, or null when there is none. */
+    private function planName(?string $planKey): ?string
+    {
+        if ($planKey === null || $planKey === '') {
+            return null;
+        }
+        $statement = $this->pdo->prepare('SELECT name FROM plans WHERE plan_key = :plan_key');
+        $statement->bindValue(':plan_key', $planKey);
+        $statement->execute();
+        $name = $statement->fetchColumn();
+
+        return is_string($name) && $name !== '' ? $name : null;
     }
 
     private function currentPlanKey(int $tenantId): ?string
@@ -1002,7 +1064,7 @@ final class ExternalBillingApiHandler
      */
     private function monthlyPrice(int $tenantId, string $planKey, string $preferredPeriod): ?float
     {
-        $currency = strtoupper($this->setting($tenantId, SettingsRegistry::BILLING_DEFAULT_CURRENCY, 'USD'));
+        $currency = $this->subscriptionCurrency();
         $statement = $this->pdo->prepare(
             'SELECT pp.unit_amount, pp.billing_period
                FROM plan_prices pp
@@ -1057,11 +1119,7 @@ final class ExternalBillingApiHandler
             return $tenantId;
         }
 
-        $currency = strtoupper($this->setting(
-            $tenantId,
-            SettingsRegistry::BILLING_DEFAULT_CURRENCY,
-            'USD'
-        ));
+        $currency = $this->subscriptionCurrency();
 
         $statement = $this->pdo->prepare(
             'SELECT p.plan_key, p.name, p.description, p.is_addon,
@@ -1086,9 +1144,11 @@ final class ExternalBillingApiHandler
         $statement->execute();
 
         $current = $this->currentPlanKey($tenantId);
+        $prices = $statement->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $entitlements = $this->entitlementsByPlan(array_values(array_map(static fn (array $row): string => (string) $row['plan_key'], $prices)));
 
         $rows = [];
-        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+        foreach ($prices as $row) {
             $rows[] = [
                 'plan_key' => (string) $row['plan_key'],
                 // So Change plan can mark this workspace's own without another call.
@@ -1108,10 +1168,51 @@ final class ExternalBillingApiHandler
                 // does not. Offering them in one undifferentiated list would
                 // show every tenant at least one button that answers 409.
                 'is_addon' => DbBool::of($row['is_addon'] ?? false),
+                // What the plan comes with, so each card can list it (owner
+                // 23 Nov 2026). -1 is unlimited, true is a feature included.
+                'entitlements' => (object) ($entitlements[(string) $row['plan_key']] ?? []),
             ];
         }
 
         return Response::json(['data' => $rows]);
+    }
+
+    /**
+     * Each listed plan's entitlements, typed: "true"/"false" as booleans,
+     * whole numbers as integers, anything else as the stored text.
+     *
+     * @param list<string> $planKeys
+     * @return array<string, array<string, bool|int|string>>
+     */
+    private function entitlementsByPlan(array $planKeys): array
+    {
+        $planKeys = array_values(array_unique($planKeys));
+        if ($planKeys === []) {
+            return [];
+        }
+
+        $marks = implode(', ', array_fill(0, count($planKeys), '?'));
+        $statement = $this->pdo->prepare(
+            "SELECT p.plan_key, e.entitlement_key, e.value
+               FROM plan_entitlements e
+               JOIN plans p ON p.id = e.plan_id
+              WHERE p.plan_key IN ({$marks})
+              ORDER BY e.entitlement_key ASC"
+        );
+        $statement->execute($planKeys);
+
+        $out = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+            $value = (string) $row['value'];
+            $out[(string) $row['plan_key']][(string) $row['entitlement_key']] = match (true) {
+                $value === 'true' => true,
+                $value === 'false' => false,
+                preg_match('/^-?\d+$/', $value) === 1 => (int) $value,
+                default => $value,
+            };
+        }
+
+        return $out;
     }
 
     /**
@@ -1120,11 +1221,7 @@ final class ExternalBillingApiHandler
      */
     private function externalPriceRef(int $tenantId, string $planKey, string $interval): ?string
     {
-        $currency = strtoupper($this->setting(
-            $tenantId,
-            SettingsRegistry::BILLING_DEFAULT_CURRENCY,
-            'USD'
-        ));
+        $currency = $this->subscriptionCurrency();
 
         $bridge = $this->pluginBridge();
         if ($bridge !== null) {
@@ -1136,6 +1233,7 @@ final class ExternalBillingApiHandler
                FROM plan_prices pp
                JOIN plans p ON p.id = pp.plan_id
               WHERE p.plan_key = :plan_key
+                AND p.is_active = :plan_on
                 AND pp.currency = :currency
                 AND pp.billing_period = :billing_period
                 AND pp.is_active = :on
@@ -1144,6 +1242,7 @@ final class ExternalBillingApiHandler
               LIMIT 1'
         );
         $statement->bindValue(':plan_key', $planKey);
+        $statement->bindValue(':plan_on', true, PDO::PARAM_BOOL);
         $statement->bindValue(':currency', $currency);
         $statement->bindValue(':billing_period', $interval);
         $statement->bindValue(':on', true, PDO::PARAM_BOOL);
@@ -1209,14 +1308,22 @@ final class ExternalBillingApiHandler
         return is_string($ref) && $ref !== '' ? $ref : null;
     }
 
-    private function setting(int $tenantId, string $key, string $fallback): string
+    /**
+     * The currency workspaces are billed in for their Whity subscription: the
+     * INSTANCE's setting, never the workspace's own. A workspace's
+     * `billing.default_currency` is what it charges its own customers in (a salon
+     * in Amman invoices in JOD); the operator sets what Whity itself is sold in.
+     * Reading the workspace's value hid every plan from a JOD workspace when the
+     * payment provider takes no JOD.
+     */
+    private function subscriptionCurrency(): string
     {
-        $value = $this->settings->effective($tenantId)[$key] ?? null;
-        if (is_string($value) && $value !== '') {
-            return $value;
+        $value = $this->settings->getGlobal()[SettingsRegistry::BILLING_DEFAULT_CURRENCY] ?? null;
+        if (is_string($value) && trim($value) !== '') {
+            return strtoupper(trim($value));
         }
 
-        return SettingsRegistry::defaultFor($key) ?: $fallback;
+        return strtoupper((string) (SettingsRegistry::defaultFor(SettingsRegistry::BILLING_DEFAULT_CURRENCY) ?: 'USD'));
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Contacts\Import;
 
 use PDO;
+use Whity\Core\Contacts\ContactEvents;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Contacts\ContactTags;
@@ -58,6 +59,7 @@ final class ContactImportService
         private readonly ContactRepository $contacts,
         private readonly ContactTags $tags,
         private readonly ContactImportRepository $imports,
+        private readonly ?ContactEvents $events = null,
     ) {
     }
 
@@ -123,6 +125,8 @@ final class ContactImportService
      */
     public function run(int $tenantId, int $id, ?int $actor): array
     {
+        $created = [];
+        $updated = [];
         $this->db->beginTransaction();
         try {
             $import = $this->imports->find($tenantId, $id, true) ?? throw ContactRejectedException::notFound('Import');
@@ -140,6 +144,7 @@ final class ContactImportService
                     $added = $this->tags->add($tenantId, $contactId, $row['tags']);
                     $this->writeExtra($tenantId, $contactId, $row['extra']);
                     $this->imports->recordChange($tenantId, $id, $contactId, 'created', null, $added);
+                    $created[] = $contactId;
                 } elseif ($row['action'] === 'update') {
                     $contactId = (int) ($row['contact_id'] ?? 0);
                     $before = $row['before'];
@@ -147,6 +152,7 @@ final class ContactImportService
                     $added = $this->tags->add($tenantId, $contactId, $row['tags']);
                     $this->writeExtra($tenantId, $contactId, $row['extra']);
                     $this->imports->recordChange($tenantId, $id, $contactId, 'updated', $before, $added);
+                    $updated[] = $contactId;
                 }
             }
             $this->imports->markImported($tenantId, $id, self::summary($plan));
@@ -156,6 +162,12 @@ final class ContactImportService
                 $this->db->rollBack();
             }
             throw $e;
+        }
+        foreach ($created as $contactId) {
+            $this->events?->created($tenantId, $contactId, $actor);
+        }
+        foreach ($updated as $contactId) {
+            $this->events?->updated($tenantId, $contactId, $actor);
         }
 
         return $this->show($tenantId, $id);
@@ -168,6 +180,7 @@ final class ContactImportService
      */
     public function undo(int $tenantId, int $id): array
     {
+        $restored = [];
         $this->db->beginTransaction();
         try {
             $import = $this->imports->find($tenantId, $id, true) ?? throw ContactRejectedException::notFound('Import');
@@ -187,6 +200,13 @@ final class ContactImportService
                             ['code' => 'in_the_books', 'contact_id' => $contactId]
                         );
                     }
+                    if ($this->collects($tenantId, $contactId)) {
+                        throw new ContactRejectedException(
+                            'A contact this import made collects stamps or points now, so the import can no longer be undone. Archive the contacts you don\'t need instead.',
+                            409,
+                            ['code' => 'in_loyalty', 'contact_id' => $contactId]
+                        );
+                    }
                     $this->contacts->delete($tenantId, $contactId);
                     continue;
                 }
@@ -196,6 +216,7 @@ final class ContactImportService
                 $this->tags->remove($tenantId, $contactId, $change['tags_added']);
                 $extra = is_array($before['extra'] ?? null) ? $before['extra'] : [];
                 $this->writeExtra($tenantId, $contactId, $extra);
+                $restored[] = $contactId;
             }
             $this->imports->markUndone($tenantId, $id);
             $this->db->commit();
@@ -204,6 +225,9 @@ final class ContactImportService
                 $this->db->rollBack();
             }
             throw $e;
+        }
+        foreach ($restored as $contactId) {
+            $this->events?->updated($tenantId, $contactId, null);
         }
 
         return $this->show($tenantId, $id);
@@ -222,6 +246,15 @@ final class ContactImportService
              LIMIT 1'
         );
         $stmt->execute([':tenant_id' => $tenantId, ':contact_id' => $contactId, ':tenant_id2' => $tenantId, ':contact_id2' => $contactId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** Whether a contact is in a loyalty programme, whose ledger is kept (WHIT-1522). */
+    private function collects(int $tenantId, int $contactId): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM loy_accounts WHERE tenant_id = :tenant_id AND contact_id = :contact_id LIMIT 1');
+        $stmt->execute([':tenant_id' => $tenantId, ':contact_id' => $contactId]);
 
         return $stmt->fetchColumn() !== false;
     }

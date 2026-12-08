@@ -94,6 +94,9 @@ final class InvitationAcceptHandler
             'password_sign_in' => PasswordSignIn::allowed($this->settings),
             'inviter_name' => $preview['inviter_name'],
             'role_name' => $preview['role_name'],
+            // WHIT-1428: an invitation to a customer's account, and where it lands.
+            'customer_account' => $preview['customer_account'],
+            'customer_area_path' => $preview['customer_area_path'],
         ]], 200);
     }
 
@@ -159,6 +162,13 @@ final class InvitationAcceptHandler
             InvitationService::ACCEPT_SUSPENDED => Response::error(
                 'Your access to this workspace has been suspended. Contact an administrator.',
                 409
+            ),
+
+            // #2663: plan seat limit reached while accepting a staff invitation.
+            InvitationService::ACCEPT_SEAT_LIMIT => Response::error(
+                'This workspace has reached its staff limit. Contact an administrator to upgrade the plan.',
+                409,
+                ['code' => 'seat_limit']
             ),
 
             default => $this->invalid($request),

@@ -11,11 +11,12 @@ use Whity\Core\Import\ImportKind;
 use Whity\Core\Import\ImportKinds;
 use Whity\Core\Import\ImportOption;
 use Whity\Core\Inventory\Import\InventoryImports;
+use Whity\Core\Proposals\OptionImports;
 use Whity\Core\RBAC\CorePermissions;
 
 /**
  * The import kinds the shared screen draws (WHIT-1326, design section 34
- * §6.5): core's four, filtered by permission and area, each describing its
+ * §6.5): core's own, filtered by permission and area, each describing its
  * targets in both languages.
  */
 final class ImportKindsTest extends TestCase
@@ -28,11 +29,11 @@ final class ImportKindsTest extends TestCase
         return $kinds;
     }
 
-    public function testCoreRegistersItsFourKindsInOrder(): void
+    public function testCoreRegistersItsKindsInOrder(): void
     {
         $keys = array_map(static fn (ImportKind $k): string => $k->key, $this->kinds()->all());
 
-        self::assertSame(['contacts', 'inventory.items', 'inventory.opening_stock', 'inventory.supplier_prices'], $keys);
+        self::assertSame(['contacts', 'inventory.items', 'inventory.opening_stock', 'inventory.supplier_prices', 'proposals.options'], $keys);
     }
 
     public function testAKindIsOfferedOnlyWithEveryPermissionItNeeds(): void
@@ -61,6 +62,7 @@ final class ImportKindsTest extends TestCase
             'inventory.items' => array_column(InventoryImports::targets('items'), 'key'),
             'inventory.opening_stock' => array_column(InventoryImports::targets('opening_stock'), 'key'),
             'inventory.supplier_prices' => array_column(InventoryImports::targets('supplier_prices'), 'key'),
+            'proposals.options' => array_keys(OptionImports::TARGETS),
         ];
         foreach ($this->kinds()->all() as $kind) {
             self::assertSame($engine[$kind->key], array_keys($kind->targets), $kind->key . ' targets drift from its engine');

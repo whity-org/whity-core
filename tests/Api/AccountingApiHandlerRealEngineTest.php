@@ -8,13 +8,17 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\AccountingApiHandler;
+use Whity\Api\AccountingReportsApiHandler;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingReports;
 use Whity\Core\Accounting\AccountingWorkspace;
+use Whity\Core\Accounting\BooksClosing;
 use Whity\Core\Accounting\ChartOfAccounts;
+use Whity\Core\Accounting\FinancialReports;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\ManualEntries;
 use Whity\Core\Accounting\Periods;
+use Whity\Core\Accounting\Receivables;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\SequenceCounters;
@@ -62,7 +66,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
     {
         $byRoute = [];
         foreach (AccountingApiSchemas::routes() as $route) {
-            if (self::isInvoiceRoute($route['path']) || self::isPaymentRoute($route['path']) || self::isBillRoute($route['path']) || self::isExpenseRoute($route['path']) || self::isStockRoute($route['path'])) {
+            if (self::isInvoiceRoute($route['path']) || self::isPaymentRoute($route['path']) || self::isBillRoute($route['path']) || self::isExpenseRoute($route['path']) || self::isStockRoute($route['path']) || self::isReportRoute($route['path'])) {
                 continue;
             }
             $byRoute[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
@@ -87,7 +91,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
             self::assertSame($expected, $permission, $route);
             [$method, $path] = explode(' ', $route, 2);
             self::assertMatchesRegularExpression(
-                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accountingHandler, \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
+                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accounting(Reports)?Handler, \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
                 $index,
                 $route . ' is registered with its permission'
             );
@@ -102,7 +106,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
                 $byRoute[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
             }
         }
-        self::assertCount(14, $byRoute);
+        self::assertCount(17, $byRoute);
         $constants = ['invoices:read' => 'INVOICES_READ', 'invoices:write' => 'INVOICES_WRITE', 'accounting:settings' => 'ACCOUNTING_SETTINGS'];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         foreach ($byRoute as $route => $permission) {
@@ -110,13 +114,15 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
             // invoices:write, and the invoice settings accounting:settings.
             $expected = match (true) {
                 str_starts_with($route, 'GET ') => 'invoices:read',
+                // Printing makes a copy to read; sending is a change (WHIT-1542).
+                str_ends_with($route, '/print') => 'invoices:read',
                 str_contains($route, '/invoice-settings'), str_contains($route, '/tax-codes') => 'accounting:settings',
                 default => 'invoices:write',
             };
             self::assertSame($expected, $permission, $route);
             [$method, $path] = explode(' ', $route, 2);
             self::assertMatchesRegularExpression(
-                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accountingInvoicesHandler, \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
+                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accountingInvoice(?:s|Papers)Handler, \'\w+\'\],\s+null, null, CorePermissions::' . $constants[$expected] . '\);#',
                 $index,
                 $route . ' is registered with its permission'
             );
@@ -233,6 +239,32 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
         }
     }
 
+    /**
+     * A5 (design 32 §9.1): reports, the checklists and the export read with
+     * accounting:read; closing a year is accounting:close.
+     */
+    public function testEveryReportRouteDeclaresItsPermission(): void
+    {
+        $byRoute = [];
+        foreach (AccountingApiSchemas::routes() as $route) {
+            if (self::isReportRoute($route['path'])) {
+                $byRoute[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
+            }
+        }
+        self::assertCount(12, $byRoute);
+        $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
+        foreach ($byRoute as $route => $permission) {
+            $expected = str_starts_with($route, 'GET ') ? 'accounting:read' : 'accounting:close';
+            self::assertSame($expected, $permission, $route);
+            [$method, $path] = explode(' ', $route, 2);
+            self::assertMatchesRegularExpression(
+                '#\$router->register\(\'' . $method . '\',\s+\'' . preg_quote($path, '#') . '\',\s+\[\$accountingReportsHandler, \'\w+\'\],\s+null, null, CorePermissions::' . ($expected === 'accounting:read' ? 'ACCOUNTING_READ' : 'ACCOUNTING_CLOSE') . '\);#',
+                $index,
+                $route . ' is registered with its permission'
+            );
+        }
+    }
+
     public function testAManualEntryFromDraftToTheTrialBalance(): void
     {
         TenantContext::setTenantId(1);
@@ -278,6 +310,52 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $this->call('showAccount', 'GET', '/api/accounting/accounts/x', null, ['id' => (string) $accounts['6200']])['status']);
     }
 
+    /**
+     * WHIT-1462: reopening a closed year is for owners only, on top of
+     * accounting:close, and needs a reason.
+     */
+    public function testOnlyAnOwnerReopensAClosedYear(): void
+    {
+        TenantContext::setTenantId(1);
+        $db = new AccountingDb($this->pdo);
+        $books = new AccountingWorkspace($db, static fn (int $t): string => 'JOD');
+        $periods = new Periods($db, $books);
+        $ledger = new Ledger($db, $books, $periods, new SequenceCounters($this->pdo));
+        $reports = new AccountingReports($db, $books, $periods);
+        $closing = new BooksClosing($db, $books, $periods, $ledger, $reports);
+        $financial = new FinancialReports($db, $books, $periods, new Receivables($db, $books));
+        $handler = fn (bool $owner): AccountingReportsApiHandler => new AccountingReportsApiHandler(
+            $financial,
+            $closing,
+            $reports,
+            $db,
+            $books,
+            static fn (int $tenantId, int $profileId): bool => $owner && $tenantId === 1 && $profileId === 11,
+        );
+        $books->ensure(1);
+        $periods->periodFor(1, gmdate('Y-m-d'));
+        $year = $closing->years(1)[0];
+        $closing->closeYear(1, $year['id'], 11, '2099-01-01');
+
+        $call = static function (AccountingReportsApiHandler $h, array $body) use ($year): array {
+            $request = new Request('POST', '/api/accounting/years/x/reopen', ['Content-Type' => 'application/json'], (string) json_encode($body));
+            $request->user = (object) ['profile_id' => 11];
+            $response = $h->reopenYear($request, ['id' => (string) $year['id']]);
+            $decoded = json_decode($response->getBody(), true);
+
+            return ['status' => $response->getStatusCode(), 'body' => is_array($decoded) ? $decoded : []];
+        };
+
+        $notOwner = $call($handler(false), ['reason' => 'Correction']);
+        self::assertSame(403, $notOwner['status'], 'accounting:close alone does not reopen a year');
+        self::assertSame('closed', $closing->years(1)[0]['status']);
+
+        self::assertSame(422, $call($handler(true), ['reason' => ''])['status']);
+        $done = $call($handler(true), ['reason' => 'Correction']);
+        self::assertSame(200, $done['status']);
+        self::assertSame('open', $done['body']['data']['status']);
+    }
+
     private static function isInvoiceRoute(string $path): bool
     {
         return str_contains($path, '/invoices') || str_contains($path, '/tax-codes') || str_contains($path, '/invoice-settings');
@@ -287,6 +365,13 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
     {
         return !self::isBillRoute($path)
             && (str_contains($path, '/payments') || str_contains($path, '/transfers') || str_contains($path, '/aged-receivables') || str_contains($path, '/customers/'));
+    }
+
+    private static function isReportRoute(string $path): bool
+    {
+        return str_contains($path, '/overview') || str_contains($path, '/profit-and-loss') || str_contains($path, '/balance-sheet')
+            || str_contains($path, '/cash-flow') || str_contains($path, '/checklist') || str_contains($path, '/accounting/years')
+            || str_contains($path, '/accounting/export/') || str_contains($path, '/accounting/branches');
     }
 
     private static function isStockRoute(string $path): bool

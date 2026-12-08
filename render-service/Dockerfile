@@ -21,7 +21,7 @@
 # and copies in that one file + the server source, so neither the PHP file nor
 # the build script ships in the image.
 
-FROM node:22.23.5-bookworm-slim AS build
+FROM node:24.23.0-bookworm-slim AS build
 WORKDIR /workspace/render-service
 
 COPY render-service/package.json ./
@@ -43,7 +43,7 @@ ENV WHITY_BUILD_COMMIT=$WHITY_BUILD_COMMIT
 COPY src/Core/CoreVersion.php /workspace/src/Core/CoreVersion.php
 RUN npm run build:info
 
-FROM node:22.23.5-bookworm-slim AS runtime
+FROM node:24.23.0-bookworm-slim AS runtime
 
 # System Chromium + fonts baked into the image, including Arabic (Noto Naskh /
 # Noto Sans Arabic — hard cross-cutting RTL requirement across this app;
@@ -81,7 +81,15 @@ FROM node:22.23.5-bookworm-slim AS runtime
 # If you do decide to pin, pin here AND update docs/wiki/Document-Render-Service.md,
 # because the wiki's measured-facts table is what the probe's expectations are
 # calibrated against.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+#
+# APT_REFRESH is the build date (WHIT-1463, as WHIT-1391 in the root
+# Dockerfile). The registry layer cache would otherwise reuse this layer, and
+# its Chromium, forever; a new date re-runs it once a day so Debian security
+# fixes (Chromium, CUPS, zlib, zstd, PAM) reach the next build.
+ARG APT_REFRESH=""
+RUN echo "apt refresh ${APT_REFRESH}" && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
       chromium \
       fonts-noto-core \
       fontconfig \

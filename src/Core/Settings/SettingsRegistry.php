@@ -881,7 +881,14 @@ final class SettingsRegistry
     public const CALENDAR_MIN_NOTICE_MINUTES = 'calendar.min_notice_minutes';
     public const CALENDAR_MAX_ADVANCE_DAYS = 'calendar.max_advance_days';
     public const CALENDAR_SLOT_STEP_MINUTES = 'calendar.slot_step_minutes';
+    /** Replaced by {@see self::CALENDAR_REMINDERS} (migration 361); nothing reads it any more. */
     public const CALENDAR_REMINDER_HOURS_BEFORE = 'calendar.reminder_hours_before';
+    /**
+     * WHIT-1417 (design section 39, AP.15): the reminders before each booking,
+     * as hours before the start, comma separated, at most three ("24,2" by
+     * default; empty = no reminders).
+     */
+    public const CALENDAR_REMINDERS = 'calendar.reminders';
     public const CALENDAR_PAYMENT_HOLD_MINUTES = 'calendar.payment_hold_minutes';
     public const CALENDAR_WEEK_START = 'calendar.week_start';
     public const CALENDAR_WEEKEND_DAYS = 'calendar.weekend_days';
@@ -898,6 +905,33 @@ final class SettingsRegistry
      * desk. Off by default; the salon workspace template turns it on.
      */
     public const CALENDAR_WALKINS_ENABLED = 'calendar.walkins_enabled';
+    /**
+     * WHIT-1427 (design section 39 §4, AP.3–AP.5, AP.10): did they come.
+     * A booking joins the desk's Did they come? list this many minutes after
+     * its start; end-of-day marking turns what is still unmarked into Didn't
+     * come (off by default, Q2); a cancel by or for the customer within this
+     * many hours of the start is late. The flag on a customer counts misses
+     * over this many months, from this many misses, late cancels included
+     * unless turned off.
+     */
+    public const CALENDAR_NO_SHOW_GRACE_MINUTES = 'calendar.no_show_grace_minutes';
+    public const CALENDAR_AUTO_NO_SHOW = 'calendar.auto_no_show';
+    public const CALENDAR_LATE_CANCEL_HOURS = 'calendar.late_cancel_hours';
+    public const CALENDAR_NO_SHOW_WINDOW_MONTHS = 'calendar.no_show_window_months';
+    public const CALENDAR_NO_SHOW_FLAG_AFTER = 'calendar.no_show_flag_after';
+    public const CALENDAR_NO_SHOW_COUNT_LATE_CANCELS = 'calendar.no_show_count_late_cancels';
+    /**
+     * WHIT-1445 (design section 39 §4.4 and §9, AP.10, AP.24, AP.26): Ask for
+     * a deposit, off by default, from this many misses in the window; and
+     * Your website, the https origins that may show the booking page in their
+     * own pages (comma separated, none by default; see Calendar\EmbedOrigins).
+     */
+    public const CALENDAR_DEPOSIT_POLICY = 'calendar.deposit_policy';
+    public const CALENDAR_DEPOSIT_AFTER_NO_SHOWS = 'calendar.deposit_after_no_shows';
+    /** WHIT-1447 (AP.10, §4.4): Approve their online bookings, from how many misses (off by default). */
+    public const CALENDAR_APPROVE_POLICY = 'calendar.approve_policy';
+    public const CALENDAR_APPROVE_AFTER_NO_SHOWS = 'calendar.approve_after_no_shows';
+    public const CALENDAR_EMBED_ORIGINS = 'calendar.embed_origins';
 
     /**
      * Whether the web app offers itself as an installable app (#1733): the web
@@ -937,6 +971,15 @@ final class SettingsRegistry
     public const NAVIGATION_BACK_TO_PRODUCT_URL = 'navigation.back_to_product_url';
     public const NAVIGATION_BACK_TO_PRODUCT_LABEL = 'navigation.back_to_product_label';
 
+    /**
+     * The operator's credit beside "Built on Whity" on public pages, such as
+     * "Enabled by Example Partner", and an optional https address it links
+     * to. Empty: WHITY_CREDIT_LABEL / _URL, else no credit. GLOBAL-ONLY. See
+     * {@see \Whity\Core\Branding\OperatorCredit}.
+     */
+    public const BRANDING_CREDIT_LABEL = 'branding.credit_label';
+    public const BRANDING_CREDIT_URL = 'branding.credit_url';
+
     // Customer sign-up for one workspace (WHIT-915, #1872), kept in the
     // workspace_signup_settings table until WHIT-1035 folded it in here. Set on
     // the workspace's own Customer sign-up screen (signup:manage), which checks
@@ -970,6 +1013,13 @@ final class SettingsRegistry
     public const MESSAGING_WEBCHAT_ENABLED = 'messaging.webchat_enabled';
     public const MESSAGING_WEBCHAT_GREETING = 'messaging.webchat_greeting';
     public const MESSAGING_INBOUND_EMAIL_ADDRESS = 'messaging.inbound_email_address';
+
+    // Whether only admins make channels in Chat (WC.3, WHIT-1496). Set on
+    // Settings > Chat, so an OWN-SCREEN key. Per workspace.
+    public const CHAT_CHANNELS_ADMINS_ONLY = 'chat.channels_admins_only';
+
+    // Whether links in Chat show what they are about (WHIT-1502). Also there.
+    public const CHAT_LINK_PREVIEWS = 'chat.link_previews';
 
     // A workspace's inventory settings (WHIT-1233, design 31 §3.2, register
     // IV.14-IV.16). Set on Inventory's own settings with inventory:settings, so
@@ -1012,6 +1062,19 @@ final class SettingsRegistry
     public const SALES_EMAIL_INVOICE = 'sales.email_invoice';
     public const SALES_EMAIL_RECEIPT = 'sales.email_receipt';
     public const SALES_EMAIL_REMINDER = 'sales.email_reminder';
+    /**
+     * The sales pipeline (WHIT-1451, design section 42 §10.1, CR.16): when
+     * true, people without `deals:manage` see and change only the deals they
+     * own or were added to. Off by default: small teams share.
+     */
+    public const CRM_OWN_DEALS_ONLY = 'crm.own_deals_only';
+    /**
+     * The route a win travels before the deal counts as won (WHIT-1459,
+     * design section 42 §10.1, route subject `crm.deal_won`): conditions such
+     * as "value above $5,000.00" live in the template's own rules. 0 means
+     * none, and a win counts at once.
+     */
+    public const CRM_WON_ROUTE_TEMPLATE_ID = 'crm.won_route_template_id';
 
     // ---- Sales invoices (WHIT-1318 A2a, design section 32 §5.2, AC.11) ----
     //   - invoice_route_template_id: the route an invoice travels before it is
@@ -1022,9 +1085,48 @@ final class SettingsRegistry
     public const ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID = 'accounting.invoice_route_template_id';
     public const ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS = 'accounting.invoice_payment_terms_days';
     public const ACCOUNTING_PRICES_INCLUDE_TAX = 'accounting.prices_include_tax';
+    //   - customer_prices (WHIT-1535, owner 6 Dec 2026): how prices SHOW to
+    //     customers on the booking page and in the customer area: `plus_tax`
+    //     ("$28.00 plus tax") or `include_tax` ($32.48). Display only; what is
+    //     stored and how invoices work out tax don't change.
+    public const ACCOUNTING_CUSTOMER_PRICES = 'accounting.customer_prices';
     //   - bill_route_template_id: the route a supplier bill travels before it
     //     is posted (WHIT-1318 A3a); 0 means none.
     public const ACCOUNTING_BILL_ROUTE_TEMPLATE_ID = 'accounting.bill_route_template_id';
+
+    // ---- The data feed (WHIT-1470, design section 43 §6.4) ----
+    //   - feed.enabled: whether this workspace's feed keys work. On by
+    //     default; turning it off stops every key at once without deleting
+    //     them. Changed on Settings › Connect a tool. FEED_ENABLED=false in
+    //     the environment turns the feed off for the whole deployment.
+    public const FEED_ENABLED = 'feed.enabled';
+
+    /** WHIT-1520 (section 45): whether anyone can read the menu at /menu/ and the workspace's handle. Off until turned on. */
+    public const CATALOGUE_MENU_PAGE_ENABLED = 'catalogue.menu_page_enabled';
+
+    // ---- The customer area (WHIT-1416, design section 41, CA.22) ----
+    //   - enabled: whether the workspace's customers can sign in to their own
+    //     area at /@handle (on, Q2).
+    //   - hidden_tabs: a JSON list of the core tabs the workspace hides, from
+    //     bookings, bills and messages; Home and Account always show.
+    //   - tab_order: a JSON list of those tabs in the order the workspace
+    //     wants them between Home and Account; empty keeps the default.
+    //   - welcome_*: a line on Home, in English and Arabic.
+    //   - how_to_pay_*: how a customer pays an invoice by hand, in English and
+    //     Arabic, shown when no payment plugin takes the money (CA.15).
+    public const CUSTOMER_AREA_ENABLED = 'customer_area.enabled';
+    public const CUSTOMER_AREA_HIDDEN_TABS = 'customer_area.hidden_tabs';
+    public const CUSTOMER_AREA_TAB_ORDER = 'customer_area.tab_order';
+    public const CUSTOMER_AREA_WELCOME_EN = 'customer_area.welcome_en';
+    public const CUSTOMER_AREA_WELCOME_AR = 'customer_area.welcome_ar';
+    public const CUSTOMER_AREA_HOW_TO_PAY_EN = 'customer_area.how_to_pay_en';
+    public const CUSTOMER_AREA_HOW_TO_PAY_AR = 'customer_area.how_to_pay_ar';
+    // WHIT-1438 (Q8): plugin customer screens the workspace turned off, by
+    // screen id. A screen not listed is on (it still shows only to customers
+    // who hold its permission).
+    public const CUSTOMER_AREA_HIDDEN_SCREENS = 'customer_area.hidden_screens';
+    /** The core tabs a workspace may hide or order (CA.13). */
+    public const CUSTOMER_AREA_TABS = ['bookings', 'bills', 'loyalty', 'messages'];
 
     /**
      * Keys a dedicated screen and endpoint manage, with checks the generic
@@ -1044,6 +1146,8 @@ final class SettingsRegistry
         self::MESSAGING_WEBCHAT_ENABLED,
         self::MESSAGING_WEBCHAT_GREETING,
         self::MESSAGING_INBOUND_EMAIL_ADDRESS,
+        self::CHAT_CHANNELS_ADMINS_ONLY,
+        self::CHAT_LINK_PREVIEWS,
         self::INVENTORY_APPROVE_ADJUSTMENTS_ABOVE,
         self::INVENTORY_APPROVE_COUNTS_ABOVE,
         self::INVENTORY_ADJUSTMENT_ROUTE_TEMPLATE_ID,
@@ -1059,10 +1163,23 @@ final class SettingsRegistry
         self::SALES_EMAIL_INVOICE,
         self::SALES_EMAIL_RECEIPT,
         self::SALES_EMAIL_REMINDER,
+        self::CATALOGUE_MENU_PAGE_ENABLED,
+        self::CRM_OWN_DEALS_ONLY,
+        self::CRM_WON_ROUTE_TEMPLATE_ID,
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID,
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS,
         self::ACCOUNTING_PRICES_INCLUDE_TAX,
+        self::ACCOUNTING_CUSTOMER_PRICES,
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
+        self::FEED_ENABLED,
+        self::CUSTOMER_AREA_ENABLED,
+        self::CUSTOMER_AREA_HIDDEN_TABS,
+        self::CUSTOMER_AREA_TAB_ORDER,
+        self::CUSTOMER_AREA_WELCOME_EN,
+        self::CUSTOMER_AREA_WELCOME_AR,
+        self::CUSTOMER_AREA_HOW_TO_PAY_EN,
+        self::CUSTOMER_AREA_HOW_TO_PAY_AR,
+        self::CUSTOMER_AREA_HIDDEN_SCREENS,
     ];
 
     /**
@@ -1175,6 +1292,9 @@ final class SettingsRegistry
         self::NAVIGATION_HOME_PATH,
         self::NAVIGATION_BACK_TO_PRODUCT_URL,
         self::NAVIGATION_BACK_TO_PRODUCT_LABEL,
+        // Who runs this installation, credited on its public pages.
+        self::BRANDING_CREDIT_LABEL,
+        self::BRANDING_CREDIT_URL,
         // The operator's own website; no workspace has one of these.
         self::WEBSITE_PLANS,
         self::WEBSITE_CONTACT_WORKSPACE,
@@ -1188,7 +1308,10 @@ final class SettingsRegistry
      */
     private const BOOL_KEYS = [
         self::SIGNUP_CUSTOMER_INVITES,
+        self::CUSTOMER_AREA_ENABLED,
         self::MESSAGING_WEBCHAT_ENABLED,
+        self::CHAT_CHANNELS_ADMINS_ONLY,
+        self::CHAT_LINK_PREVIEWS,
         self::INVENTORY_TRANSFERS_ONE_STEP,
         self::INVENTORY_FEFO,
         self::MAINTENANCE_ACTIVE,
@@ -1223,9 +1346,14 @@ final class SettingsRegistry
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
         self::CALENDAR_BOOKING_PAGE_ENABLED,
+        self::CATALOGUE_MENU_PAGE_ENABLED,
         self::CALENDAR_INSTANT_BOOKING,
         self::CALENDAR_MULTI_SERVICE_BOOKING,
         self::CALENDAR_WALKINS_ENABLED,
+        self::CALENDAR_AUTO_NO_SHOW,
+        self::CALENDAR_NO_SHOW_COUNT_LATE_CANCELS,
+        self::CALENDAR_DEPOSIT_POLICY,
+        self::CALENDAR_APPROVE_POLICY,
         self::BILLING_TAX_INCLUSIVE,
         self::PAYMENTS_MOCK_ENABLED,
         self::BILLING_LOCAL_RUNS_ENABLED,
@@ -1297,6 +1425,7 @@ final class SettingsRegistry
      * @var array<string, list<string>>
      */
     private const ENUM_OPTIONS = [
+        self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
         self::SIGNUP_MODE => ['off', 'approval', 'open'],
         self::MAIL_TRANSPORT => ['none', 'log', 'smtp'],
         self::MAIL_SMTP_ENCRYPTION => ['none', 'tls', 'ssl'],
@@ -1574,12 +1703,24 @@ final class SettingsRegistry
         self::CALENDAR_MAX_ADVANCE_DAYS => '60',
         self::CALENDAR_SLOT_STEP_MINUTES => '15',
         self::CALENDAR_REMINDER_HOURS_BEFORE => '24',
+        self::CALENDAR_REMINDERS => '24,2',
         self::CALENDAR_PAYMENT_HOLD_MINUTES => '15',
         self::CALENDAR_WEEK_START => 'saturday',
         self::CALENDAR_WEEKEND_DAYS => 'friday,saturday',
         self::CALENDAR_INSTANT_BOOKING => 'true',
         self::CALENDAR_MULTI_SERVICE_BOOKING => 'false',
         self::CALENDAR_WALKINS_ENABLED => 'false',
+        self::CALENDAR_NO_SHOW_GRACE_MINUTES => '15',
+        self::CALENDAR_AUTO_NO_SHOW => 'false',
+        self::CALENDAR_LATE_CANCEL_HOURS => '24',
+        self::CALENDAR_NO_SHOW_WINDOW_MONTHS => '12',
+        self::CALENDAR_NO_SHOW_FLAG_AFTER => '2',
+        self::CALENDAR_NO_SHOW_COUNT_LATE_CANCELS => 'true',
+        self::CALENDAR_DEPOSIT_POLICY => 'false',
+        self::CALENDAR_DEPOSIT_AFTER_NO_SHOWS => '2',
+        self::CALENDAR_APPROVE_POLICY => 'false',
+        self::CALENDAR_APPROVE_AFTER_NO_SHOWS => '2',
+        self::CALENDAR_EMBED_ORIGINS => '',
         // On: app.whity.dev installs as a phone app. See APP_INSTALLABLE.
         self::APP_INSTALLABLE => 'true',
         // Empty: every page is in the menus. See NAVIGATION_HIDDEN_IDS.
@@ -1588,6 +1729,9 @@ final class SettingsRegistry
         self::NAVIGATION_HOME_PATH => '',
         self::NAVIGATION_BACK_TO_PRODUCT_URL => '',
         self::NAVIGATION_BACK_TO_PRODUCT_LABEL => '',
+        // Empty: the environment, else no operator credit. See OperatorCredit.
+        self::BRANDING_CREDIT_LABEL => '',
+        self::BRANDING_CREDIT_URL => '',
         // Empty: the plans page shows the active plans as they are, and the
         // contact form is off until a workspace is named.
         self::WEBSITE_PLANS => '',
@@ -1604,6 +1748,8 @@ final class SettingsRegistry
         self::MESSAGING_WEBCHAT_ENABLED => 'false',
         self::MESSAGING_WEBCHAT_GREETING => '',
         self::MESSAGING_INBOUND_EMAIL_ADDRESS => '',
+        self::CHAT_CHANNELS_ADMINS_ONLY => 'false',
+        self::CHAT_LINK_PREVIEWS => 'true',
         self::INVENTORY_APPROVE_ADJUSTMENTS_ABOVE => '25',
         self::INVENTORY_APPROVE_COUNTS_ABOVE => '25',
         self::INVENTORY_ADJUSTMENT_ROUTE_TEMPLATE_ID => '0',
@@ -1619,10 +1765,23 @@ final class SettingsRegistry
         self::SALES_EMAIL_INVOICE => 'true',
         self::SALES_EMAIL_RECEIPT => 'true',
         self::SALES_EMAIL_REMINDER => 'true',
+        self::CATALOGUE_MENU_PAGE_ENABLED => 'false',
+        self::CRM_OWN_DEALS_ONLY => 'false',
+        self::CRM_WON_ROUTE_TEMPLATE_ID => '0',
         self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID => '0',
         self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => '0',
         self::ACCOUNTING_PRICES_INCLUDE_TAX => 'false',
+        self::ACCOUNTING_CUSTOMER_PRICES => 'plus_tax',
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID => '0',
+        self::FEED_ENABLED => 'true',
+        self::CUSTOMER_AREA_ENABLED => 'true',
+        self::CUSTOMER_AREA_HIDDEN_TABS => '[]',
+        self::CUSTOMER_AREA_TAB_ORDER => '[]',
+        self::CUSTOMER_AREA_WELCOME_EN => '',
+        self::CUSTOMER_AREA_WELCOME_AR => '',
+        self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
+        self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
+        self::CUSTOMER_AREA_HIDDEN_SCREENS => '[]',
     ];
 
     /**
@@ -2085,17 +2244,31 @@ final class SettingsRegistry
             self::CALENDAR_MAX_ADVANCE_DAYS => self::validateWholeNumberBetween($value, self::CALENDAR_MAX_ADVANCE_DAYS, 1, 730),
             self::CALENDAR_SLOT_STEP_MINUTES => self::validateWholeNumberBetween($value, self::CALENDAR_SLOT_STEP_MINUTES, 5, 240),
             self::CALENDAR_REMINDER_HOURS_BEFORE => self::validateWholeNumberBetween($value, self::CALENDAR_REMINDER_HOURS_BEFORE, 0, 168),
+            self::CALENDAR_REMINDERS => self::validateReminderHours($value),
             self::CALENDAR_PAYMENT_HOLD_MINUTES => self::validateWholeNumberBetween($value, self::CALENDAR_PAYMENT_HOLD_MINUTES, 1, 1440),
             self::CALENDAR_WEEK_START => in_array($value, self::ENUM_OPTIONS[self::CALENDAR_WEEK_START], true) ? null : 'calendar.week_start must be a day of the week.',
             self::CALENDAR_WEEKEND_DAYS => self::validateWeekdayList($value),
             self::CALENDAR_INSTANT_BOOKING => self::validateBoolean($value, self::CALENDAR_INSTANT_BOOKING),
             self::CALENDAR_MULTI_SERVICE_BOOKING => self::validateBoolean($value, self::CALENDAR_MULTI_SERVICE_BOOKING),
             self::CALENDAR_WALKINS_ENABLED => self::validateBoolean($value, self::CALENDAR_WALKINS_ENABLED),
+            self::CALENDAR_NO_SHOW_GRACE_MINUTES => self::validateWholeNumberBetween($value, self::CALENDAR_NO_SHOW_GRACE_MINUTES, 0, 240),
+            self::CALENDAR_AUTO_NO_SHOW => self::validateBoolean($value, self::CALENDAR_AUTO_NO_SHOW),
+            self::CALENDAR_LATE_CANCEL_HOURS => self::validateWholeNumberBetween($value, self::CALENDAR_LATE_CANCEL_HOURS, 0, 168),
+            self::CALENDAR_NO_SHOW_WINDOW_MONTHS => self::validateWholeNumberBetween($value, self::CALENDAR_NO_SHOW_WINDOW_MONTHS, 1, 36),
+            self::CALENDAR_NO_SHOW_FLAG_AFTER => self::validateWholeNumberBetween($value, self::CALENDAR_NO_SHOW_FLAG_AFTER, 0, 20),
+            self::CALENDAR_NO_SHOW_COUNT_LATE_CANCELS => self::validateBoolean($value, self::CALENDAR_NO_SHOW_COUNT_LATE_CANCELS),
+            self::CALENDAR_DEPOSIT_POLICY => self::validateBoolean($value, self::CALENDAR_DEPOSIT_POLICY),
+            self::CALENDAR_DEPOSIT_AFTER_NO_SHOWS => self::validateWholeNumberBetween($value, self::CALENDAR_DEPOSIT_AFTER_NO_SHOWS, 1, 20),
+            self::CALENDAR_APPROVE_POLICY => self::validateBoolean($value, self::CALENDAR_APPROVE_POLICY),
+            self::CALENDAR_APPROVE_AFTER_NO_SHOWS => self::validateWholeNumberBetween($value, self::CALENDAR_APPROVE_AFTER_NO_SHOWS, 1, 20),
+            self::CALENDAR_EMBED_ORIGINS => \Whity\Core\Calendar\EmbedOrigins::validate($value),
             self::APP_INSTALLABLE => self::validateBoolean($value, self::APP_INSTALLABLE),
             self::NAVIGATION_HIDDEN_IDS => \Whity\Core\Navigation\HiddenNavIds::validate($value),
             self::NAVIGATION_HOME_PATH => \Whity\Core\Navigation\HomeLinks::validateHomePath($value),
             self::NAVIGATION_BACK_TO_PRODUCT_URL => \Whity\Core\Navigation\HomeLinks::validateBackUrl($value),
             self::NAVIGATION_BACK_TO_PRODUCT_LABEL => \Whity\Core\Navigation\HomeLinks::validateBackLabel($value),
+            self::BRANDING_CREDIT_LABEL => \Whity\Core\Branding\OperatorCredit::validateLabel($value),
+            self::BRANDING_CREDIT_URL => \Whity\Core\Branding\OperatorCredit::validateUrl($value),
             // #billing free-text. Declared with defaults and no validate() arm,
             // these fell straight through to `default` below — so six keys the
             // registry plainly knows were refused as "Unknown setting key" and
@@ -2132,6 +2305,8 @@ final class SettingsRegistry
                 ? null
                 : self::SIGNUP_ROUTE_TEMPLATE_ID . ' must be a route template id, or 0 for the default.',
             self::MESSAGING_WEBCHAT_ENABLED => self::validateBoolean($value, self::MESSAGING_WEBCHAT_ENABLED),
+            self::CHAT_CHANNELS_ADMINS_ONLY => self::validateBoolean($value, self::CHAT_CHANNELS_ADMINS_ONLY),
+            self::CHAT_LINK_PREVIEWS => self::validateBoolean($value, self::CHAT_LINK_PREVIEWS),
             self::MESSAGING_WEBCHAT_GREETING => mb_strlen($value) <= 500
                 ? null
                 : self::MESSAGING_WEBCHAT_GREETING . ' must be 500 characters or fewer.',
@@ -2153,13 +2328,64 @@ final class SettingsRegistry
                 ? null
                 : $key . ' must be a route template id, or 0 for none.',
             self::SALES_EMAIL_QUOTE, self::SALES_EMAIL_INVOICE, self::SALES_EMAIL_RECEIPT, self::SALES_EMAIL_REMINDER => self::validateBoolean($value, $key),
+            self::CATALOGUE_MENU_PAGE_ENABLED => self::validateBoolean($value, $key),
+            self::CRM_OWN_DEALS_ONLY => self::validateBoolean($value, $key),
+            self::CRM_WON_ROUTE_TEMPLATE_ID => preg_match('/^(0|[1-9][0-9]{0,18})$/', $value) === 1
+                ? null
+                : $key . ' must be a route template id, or 0 for none.',
             self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID, self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID => preg_match('/^(0|[1-9][0-9]{0,18})$/', $value) === 1
                 ? null
                 : $key . ' must be a route template id, or 0 for none.',
             self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => self::validateWholeNumberBetween($value, $key, 0, 365),
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
+            self::ACCOUNTING_CUSTOMER_PRICES => self::validateEnum($key, $value),
+            self::FEED_ENABLED => self::validateBoolean($value, $key),
+            self::CUSTOMER_AREA_ENABLED => self::validateBoolean($value, $key),
+            self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),
+            self::CUSTOMER_AREA_WELCOME_EN, self::CUSTOMER_AREA_WELCOME_AR => mb_strlen($value) <= 300
+                ? null
+                : $key . ' must be at most 300 characters.',
+            self::CUSTOMER_AREA_HOW_TO_PAY_EN, self::CUSTOMER_AREA_HOW_TO_PAY_AR => mb_strlen($value) <= 2000
+                ? null
+                : $key . ' must be at most 2000 characters.',
+            self::CUSTOMER_AREA_HIDDEN_SCREENS => self::validateScreenIds($value, $key),
             default => "Unknown setting key: {$key}",
         };
+    }
+
+    /**
+     * A JSON list of distinct plugin screen ids (WHIT-1438). Ids of screens no
+     * longer installed are kept: turning the plugin back on keeps the choice.
+     */
+    private static function validateScreenIds(string $value, string $key): ?string
+    {
+        $list = json_decode($value, true);
+        if (!is_array($list) || !array_is_list($list) || count($list) > 200) {
+            return $key . ' must be a JSON list of at most 200 screen ids.';
+        }
+        foreach ($list as $id) {
+            if (!is_string($id) || preg_match('/^[a-z][a-z0-9-]{0,63}$/', $id) !== 1) {
+                return $key . ' may list only screen ids.';
+            }
+        }
+
+        return count(array_unique($list)) === count($list) ? null : $key . ' must not list a screen twice.';
+    }
+
+    /** A JSON list of distinct core tab ids from {@see CUSTOMER_AREA_TABS}. */
+    private static function validateCustomerAreaTabs(string $value, string $key): ?string
+    {
+        $list = json_decode($value, true);
+        if (!is_array($list) || !array_is_list($list)) {
+            return $key . ' must be a JSON list of tabs.';
+        }
+        foreach ($list as $tab) {
+            if (!is_string($tab) || !in_array($tab, self::CUSTOMER_AREA_TABS, true)) {
+                return $key . ' may list only bookings, bills and messages.';
+            }
+        }
+
+        return count(array_unique($list)) === count($list) ? null : $key . ' must not list a tab twice.';
     }
 
     /**
@@ -2290,6 +2516,28 @@ final class SettingsRegistry
         }
         if ((int) $value < $min || (int) $value > $max) {
             return "{$key} must be between {$min} and {$max}.";
+        }
+
+        return null;
+    }
+
+    /** Up to three different hours before a booking, 1 to 168, comma separated; empty means none. */
+    private static function validateReminderHours(string $value): ?string
+    {
+        if (trim($value) === '') {
+            return null;
+        }
+        $hours = array_map('trim', explode(',', $value));
+        if (count($hours) > 3) {
+            return 'calendar.reminders can hold at most three reminders.';
+        }
+        foreach ($hours as $hour) {
+            if (preg_match('/^\d+$/', $hour) !== 1 || (int) $hour < 1 || (int) $hour > 168) {
+                return 'calendar.reminders must be hours between 1 and 168, comma separated.';
+            }
+        }
+        if (count(array_unique(array_map('intval', $hours))) !== count($hours)) {
+            return 'calendar.reminders must not repeat an hour.';
         }
 
         return null;

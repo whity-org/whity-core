@@ -35,6 +35,11 @@ use Whity\Database\Database;
  * finish-current-job-then-stop graceful shutdown would additionally need
  * ext-pcntl added to the image — a separate follow-up.)
  *
+ * OUTGOING WEBHOOKS (WHIT-1505) have a queue of their own, the
+ * `webhook_deliveries` table. Any worker sends one whenever it finds no job to
+ * run. Where they need a worker to themselves, run one with `--queue=webhooks`:
+ * no job is ever put there, so it only sends webhooks.
+ *
  * `--once` drains all currently-due jobs then exits (cron-style / tests).
  *
  * No-arg constructable (Database::connect) so CliRunner + public/index.php can
@@ -58,12 +63,16 @@ final class QueueWorkCommand implements CliCommand
     /** @var \Closure(int): void */
     private \Closure $sleeper;
 
+    /** @var (\Closure(): bool)|null Sends one outgoing webhook that is due. */
+    private ?\Closure $sendWebhook;
+
     /**
      * #2205: the worker's services hold the raw PDO, so `Database`'s own
      * connection lifetime never rotates it. The worker recycles instead once it
      * has run that long. Null: never, as when a test injects its own deps.
      */
     private ?int $connectionMaxAge = null;
+    private ?Database $database = null;
 
     public function recycleAfterConnectionAge(?int $seconds): void
     {
@@ -72,13 +81,16 @@ final class QueueWorkCommand implements CliCommand
 
     /**
      * @param \Closure(int): void|null $sleeper Idle sleeper (seconds); default sleep(), a no-op in tests.
+     * @param \Closure(): bool|null $sendWebhook Sends one outgoing webhook that is due; false when there is none.
      */
     public function __construct(
         ?JobRunner $runner = null,
         ?JobRepository $repo = null,
         ?LoggerInterface $logger = null,
-        ?\Closure $sleeper = null
+        ?\Closure $sleeper = null,
+        ?\Closure $sendWebhook = null
     ) {
+        $this->sendWebhook = $sendWebhook;
         $this->logger = $logger ?? new NullLogger();
         if ($repo === null || $runner === null) {
             // WHIT-1247: every host service a request has, a plugin's job has
@@ -89,6 +101,7 @@ final class QueueWorkCommand implements CliCommand
             // One connection for both, as in a request.
             $kernel = \Whity\Core\Kernel\HostKernel::boot();
             $database = $kernel['db'];
+            $this->database = $database;
             $pdo = $database->getPdo();
             $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
             // A plugin builds its own job handlers and resolves what they need
@@ -165,9 +178,17 @@ final class QueueWorkCommand implements CliCommand
             $messageChannels = new \Whity\Core\Messaging\MessageChannelRegistry();
             \Whity\register_service(\Whity\Core\Messaging\MessageChannelRegistry::class, $messageChannels);
             $workerSecrets = \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV);
+            // With the plugins' declared settings in the catalogue (WHIT-1526): without
+            // them a job reading its own setting was told it never declared it.
+            $pluginSettings = new \Whity\Core\Settings\PluginSettingsRegistry($hookManager);
+            \Whity\register_service(\Whity\Core\Settings\PluginSettingsRegistry::class, $pluginSettings);
+            $settingsCatalog = new \Whity\Core\Settings\SettingsCatalog($pluginSettings);
+            \Whity\register_service(\Whity\Core\Settings\SettingsCatalog::class, $settingsCatalog);
             $workerSettings = new \Whity\Core\Settings\SettingsService(
                 new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
-                new \Whity\Core\Settings\TenantSettingsRepository($pdo)
+                new \Whity\Core\Settings\TenantSettingsRepository($pdo),
+                $settingsCatalog,
+                $hookManager,
             );
             // WHIT-1243: a plugin's job reads its own secrets and settings here
             // exactly as its routes do. The worker isn't a BaseCommand, so the
@@ -196,6 +217,7 @@ final class QueueWorkCommand implements CliCommand
                 $workerSettings,
                 entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo))
             ));
+            $workerSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             // WHIT-1072: a final document this worker's retry makes (FinaliseRouteJob)
             // announces document.finalised here, so the form-decision email goes from
             // here too. The shared store keeps it to one email per route and decision,
@@ -234,7 +256,8 @@ final class QueueWorkCommand implements CliCommand
                 false
             );
             $killList = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
-            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name));
+            $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
+            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings, $walletIssuers);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.
             $registry->register(
                 \Whity\Core\Document\Issuing\IssueBatchJob::NAME,
@@ -276,6 +299,24 @@ final class QueueWorkCommand implements CliCommand
                 ),
                 false
             );
+            // WHIT-1522: stamps and points past their last day. Internal.
+            $loyalty = \Whity\Core\Loyalty\Loyalty::of(
+                new \Whity\Core\Inventory\InventoryDb($pdo),
+                static fn (int $tenantId): string => (string) ($workerSettings->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'),
+                $walletIssuers,
+                new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($pdo)),
+            );
+            $registry->register(
+                \Whity\Core\Loyalty\LoyaltyExpiryJob::NAME,
+                new \Whity\Core\Loyalty\LoyaltyExpiryJob($loyalty->accounts),
+                false
+            );
+            // WHIT-1525: the cards in customers' wallets show what they have now. Internal.
+            $registry->register(
+                \Whity\Core\Loyalty\LoyaltyWalletJob::NAME,
+                new \Whity\Core\Loyalty\LoyaltyWalletJob($loyalty->wallets),
+                false
+            );
             // WHIT-1153: reminders before a cash payment's cover ends. Internal.
             $cashRecipients = new \Whity\Core\Mail\WorkspaceRecipients(
                 $pdo,
@@ -306,6 +347,12 @@ final class QueueWorkCommand implements CliCommand
                 ),
                 false
             );
+            // WHIT-1519: what vendors pay their platforms, asked again once a day. Internal.
+            $registry->register(
+                \Whity\Core\Platform\VendorPaymentsJob::NAME,
+                new \Whity\Core\Platform\VendorPaymentsJob(\Whity\Core\Platform\VendorBilling::outsideTheApp($pdo, static fn (): array => $loaded->loader?->getPlugins() ?? [], $this->logger)),
+                false
+            );
             // WHIT-1014: the Whity store's Verified marks for code plugins. Internal.
             $registry->register(
                 \Whity\Core\Queue\Jobs\RefreshStoreMarksJob::NAME,
@@ -322,6 +369,7 @@ final class QueueWorkCommand implements CliCommand
                 $activation = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
                 // WHIT-1125: and pause while a paid plugin is read-only there.
                 $activation->usePaidAccess(static fn (): array => $loaded->loader?->getPaidAccess() ?? []);
+                $activation->useTemplateKeys(static fn (): array => $loaded->loader?->getWorkspaceTemplateKeysByPlugin() ?? []);
                 $entitlements = new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo));
                 $activation->useEntitlements(static function (int $tenantId, string $key) use ($entitlements): bool {
                     try {
@@ -332,6 +380,17 @@ final class QueueWorkCommand implements CliCommand
                 });
                 $runner->setWorkspaceActivation($activation);
                 $runner->setAfterJob($kernel['resetRequest']);
+                // WHIT-1505: outgoing webhooks, whose queue is their own table.
+                $webhooks = \Whity\app(\Whity\Core\Webhooks\WebhookSender::class);
+                if ($webhooks instanceof \Whity\Core\Webhooks\WebhookSender) {
+                    $this->sendWebhook = static function () use ($webhooks, $kernel): bool {
+                        try {
+                            return $webhooks->sendNext();
+                        } finally {
+                            $kernel['resetRequest']();
+                        }
+                    };
+                }
             }
         }
         $this->repo = $repo;
@@ -365,7 +424,15 @@ final class QueueWorkCommand implements CliCommand
                 $lastReclaim = time();
             }
 
-            $ran = $this->runner->processNext($opts['queue']);
+            try {
+                // WHIT-1505: a webhook goes out when no job is waiting, one between
+                // two looks at the queue, so a slow program holds up no job for long.
+                $ran = $this->runner->processNext($opts['queue']) || ($this->sendWebhook !== null && ($this->sendWebhook)());
+            } finally {
+                // #2575: reset DB session state between jobs so dangling
+                // transactions or session settings never leak across tenants.
+                $this->database?->resetSessionState();
+            }
 
             if ($ran) {
                 $processed++;

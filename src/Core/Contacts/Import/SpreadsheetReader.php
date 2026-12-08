@@ -290,9 +290,23 @@ final class SpreadsheetReader
         if ((int) $stat['size'] > self::MAX_UNPACKED) {
             throw new ContactRejectedException('The Excel file is too large to read');
         }
-        $data = $zip->getFromName($name);
+        $stream = $zip->getStream($name);
+        if (!is_resource($stream)) {
+            return null;
+        }
+        try {
+            $data = stream_get_contents($stream, self::MAX_UNPACKED + 1);
+            if ($data === false) {
+                return null;
+            }
+            if (strlen($data) > self::MAX_UNPACKED) {
+                throw new ContactRejectedException('The Excel file is too large to read');
+            }
 
-        return $data === false ? null : $data;
+            return $data;
+        } finally {
+            fclose($stream);
+        }
     }
 
     private static function xml(string $xml): ?\SimpleXMLElement

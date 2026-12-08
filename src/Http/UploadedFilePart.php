@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Whity\Http;
 
+use Whity\Sdk\Http\Exception\MultipartException;
+use Whity\Sdk\Http\MultipartConfig;
+use Whity\Sdk\Http\MultipartParser;
 use Whity\Sdk\Http\Request;
 
 /**
@@ -121,5 +124,30 @@ final class UploadedFilePart
             'filename'   => $file->getClientFilename(),
             'media_type' => $file->getClientMediaType(),
         ];
+    }
+
+    /**
+     * A text field sent in the same form as the file, or ''.
+     *
+     * In the running app PHP has already read the form into `$_POST` and the
+     * body is empty, as it is for the file; in tests the body is there.
+     */
+    public static function text(Request $request, string $field): string
+    {
+        $contentType = $request->getHeader('Content-Type');
+        if ($contentType === null || !MultipartParser::isMultipart($contentType)) {
+            return '';
+        }
+        if ($request->getBody() === '') {
+            $value = $_POST[$field] ?? '';
+        } else {
+            try {
+                $value = (new MultipartParser(MultipartConfig::fromEnvironment()))->parse($contentType, $request->getBody())->getFields()[$field] ?? '';
+            } catch (MultipartException) {
+                $value = '';
+            }
+        }
+
+        return is_string($value) && mb_check_encoding($value, 'UTF-8') ? trim($value) : '';
     }
 }

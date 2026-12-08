@@ -25,6 +25,7 @@ final class StatusReport
         'queue' => 'Background jobs',
         'scheduler' => 'Scheduled tasks',
         'render' => 'Document rendering',
+        'calendars' => 'External calendars',
         'web' => 'Web application',
     ];
 
@@ -150,7 +151,9 @@ final class StatusReport
      *
      * Samples arrive at a roughly fixed cadence, so a gap larger than the
      * stitch window means recovery happened in between and this is a NEW
-     * incident rather than a continuation of the old one.
+     * incident rather than a continuation of the old one. So does a check in
+     * between that found it working: two restarts ten minutes apart are two
+     * short incidents, not one long one (WHIT-1523).
      *
      * @return list<array{component: string, status: string, started_at: string, ended_at: string, minutes: int}>
      */
@@ -169,8 +172,12 @@ final class StatusReport
             $component = $row['component'];
             $at = (int) strtotime($row['observed_at']);
 
-            if (isset($open[$component]) && ($at - $open[$component]['last']) <= $stitchSeconds) {
+            if (isset($open[$component])
+                && ($at - $open[$component]['last']) <= $stitchSeconds
+                && !$this->samples->wasOperationalBetween($component, $open[$component]['last_at'], $row['observed_at'])
+            ) {
                 $open[$component]['last'] = $at;
+                $open[$component]['last_at'] = $row['observed_at'];
                 $open[$component]['status'] = HealthStatus::worst(
                     HealthStatus::from($open[$component]['status']),
                     HealthStatus::tryFrom($row['status']) ?? HealthStatus::Degraded
@@ -185,6 +192,7 @@ final class StatusReport
             $open[$component] = [
                 'start' => $at,
                 'last' => $at,
+                'last_at' => $row['observed_at'],
                 'status' => (HealthStatus::tryFrom($row['status']) ?? HealthStatus::Degraded)->value,
             ];
         }
@@ -200,7 +208,7 @@ final class StatusReport
     }
 
     /**
-     * @param array{start: int, last: int, status: string} $state
+     * @param array{start: int, last: int, last_at: string, status: string} $state
      * @return array{component: string, status: string, started_at: string, ended_at: string, minutes: int}
      */
     private function close(string $component, array $state): array

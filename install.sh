@@ -58,7 +58,7 @@ fi
 
 # Always the current release: a `whity` from an older @whity/cli can't do the server install.
 {
-  LOG="${TMPDIR:-/tmp}/whity-npm.$$.log"
+  LOG="$(mktemp "${TMPDIR:-/tmp}/whity-npm.XXXXXX.log")"
   if ! npm install -g --no-audit --no-fund @whity/cli@latest >"$LOG" 2>&1; then
     if grep -q 'EACCES' "$LOG" 2>/dev/null; then
       stop "$(m "The whity command couldn't be installed" 'تعذّر تثبيت الأمر whity')" \

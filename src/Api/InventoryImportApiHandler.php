@@ -126,7 +126,10 @@ final class InventoryImportApiHandler
 
     private function may(int $tenantId, ?int $actor, string $permission): bool
     {
-        return $this->roleChecker !== null && $actor !== null && $this->roleChecker->hasPermissionForProfile($actor, $permission, $tenantId);
+        return $this->roleChecker !== null
+            && $actor !== null
+            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, false)
+            && $this->roleChecker->hasPermissionForProfile($actor, $permission, $tenantId);
     }
 
     /** @return array{0: string, 1: string} the file's name and bytes */

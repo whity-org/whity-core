@@ -43,7 +43,9 @@ export class ContactRequestError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly serverMessage: string | null
+    public readonly serverMessage: string | null,
+    /** WHIT-1534: the server's `details.reason`, such as `no_customer_role`. */
+    public readonly reason: string | null = null
   ) {
     super(message);
     this.name = 'ContactRequestError';
@@ -62,6 +64,11 @@ function serverText(error: unknown): string | null {
   return typeof text === 'string' && text !== '' ? text : null;
 }
 
+function serverReason(error: unknown): string | null {
+  const reason = (error as { details?: { reason?: unknown } } | null | undefined)?.details?.reason;
+  return typeof reason === 'string' && reason !== '' ? reason : null;
+}
+
 function readBody<T>(result: Result, fallback: string): T {
   if (result.response.status === 403) throw new ForbiddenError();
   if (!result.response.ok) {
@@ -77,7 +84,7 @@ function read<T>(result: Result, fallback: string): T {
 /** A write: a 403 is a plain refusal here, as before, not the access-denied state. */
 function send<T>(result: Result, fallback: string): T {
   if (!result.response.ok) {
-    throw new ContactRequestError(fallback, result.response.status, serverText(result.error));
+    throw new ContactRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error));
   }
   return (result.data as { data: T }).data;
 }
@@ -92,7 +99,10 @@ function query(params: Record<string, string | number | boolean | null | undefin
 }
 
 export interface ContactListParams {
-  kind?: 'customer' | 'supplier' | null;
+  /** Customers or suppliers, or people or companies (WHIT-1452). */
+  kind?: 'customer' | 'supplier' | 'person' | 'company' | null;
+  /** The people who work at this company. */
+  companyId?: number | null;
   tagId?: number | null;
   q?: string;
   archived?: boolean;
@@ -118,6 +128,7 @@ export const contactsApi = {
         params: {
           query: query({
             kind: p.kind,
+            company_id: p.companyId,
             tag_id: p.tagId,
             q: p.q?.trim(),
             archived: p.archived === true ? 'true' : null,
@@ -140,6 +151,12 @@ export const contactsApi = {
     send<Contact>(
       await api.POST('/api/v1/contacts/{id}/archive', { params: { path: { id } }, body: {} as never }),
       'The contact could not be archived'
+    ),
+  /** WHIT-1428: email the contact a link to their account in the customer area. */
+  invite: async (id: number) =>
+    send<{ result: string; email: string; expires_in_days: number }>(
+      await api.POST('/api/v1/contacts/{id}/invite', { params: { path: { id } }, body: {} as never }),
+      'The invitation was not sent'
     ),
   restore: async (id: number) =>
     send<Contact>(

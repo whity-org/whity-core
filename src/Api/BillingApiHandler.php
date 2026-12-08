@@ -202,13 +202,21 @@ final class BillingApiHandler
         // attempt one forever and collide with its own pending row.
         $attempt = $this->ledger->failedAttempts($context, $invoiceId) + 1;
 
+        $returnUrl = null;
+        if (array_key_exists('return_url', $body) && $body['return_url'] !== null && $body['return_url'] !== '') {
+            if (!is_string($body['return_url']) || !$this->isSafeReturnUrl($body['return_url'])) {
+                return Response::error('Invalid return_url. Must be an http or https URL.', 422);
+            }
+            $returnUrl = trim($body['return_url']);
+        }
+
         try {
             $instruction = $adapter->initiatePayment(PaymentRequest::forInvoiceAttempt(
                 Money::of($balance, (string) $invoice['currency']),
                 $context,
                 $invoiceId,
                 $attempt,
-                returnUrl: is_string($body['return_url'] ?? null) ? $body['return_url'] : null,
+                returnUrl: $returnUrl,
                 description: 'Invoice ' . (string) ($invoice['number'] ?? $invoiceId),
             ));
         } catch (UnsupportedPaymentOperation) {
@@ -363,5 +371,32 @@ final class BillingApiHandler
         }
 
         return new DateTimeImmutable();
+    }
+
+    /**
+     * Validate a client-supplied payment return_url (#2683).
+     * Rejects non-http(s) schemes (javascript:, data:, etc.), control chars,
+     * embedded credentials, and malformed URLs.
+     */
+    private function isSafeReturnUrl(string $raw): bool
+    {
+        $url = trim($raw);
+        if ($url === '' || strlen($url) > 2048 || preg_match('/[\x00-\x1F\x7F\\\\]/', $url) === 1) {
+            return false;
+        }
+        $parts = parse_url($url);
+        if (!is_array($parts)) {
+            return false;
+        }
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = (string) ($parts['host'] ?? '');
+        if (!in_array($scheme, ['http', 'https'], true) || $host === '') {
+            return false;
+        }
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+
+        return filter_var($url, FILTER_VALIDATE_URL) !== false;
     }
 }

@@ -95,6 +95,17 @@ final class AuditOrigin
     public const CHANNEL_JOB = 'job';
 
     /**
+     * A request that came with an API key (WHIT-1497): the row's actor is the
+     * person or service account the key acts as, and this says it was not them
+     * at a screen. Stamped by {@see AuditLogger} from the request's checked key,
+     * with the key's id under {@see self::API_KEY_METADATA_KEY}.
+     */
+    public const CHANNEL_API_KEY = 'api_key';
+
+    /** Which key, beside {@see self::CHANNEL_API_KEY}. Writer-owned like the rest. */
+    public const API_KEY_METADATA_KEY = '_api_key';
+
+    /**
      * What a recorded command name may look like: a lower-case verb, optionally
      * namespaced (`queue:work`), and short.
      *

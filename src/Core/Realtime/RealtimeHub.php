@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Realtime;
+
+use Closure;
+use Firebase\JWT\JWT;
+
+/**
+ * Tells open browsers that something changed, through the Mercure hub built
+ * into FrankenPHP (design section 47 §4, WC.1, WHIT-1495;
+ * `docker/realtime.caddyfile`).
+ *
+ * A nudge carries ids only, never a message's words: the browser then asks the
+ * API, which checks who may read what as it always does. Each person has one
+ * topic per workspace and their token opens only that one, so nobody can
+ * listen in on someone else.
+ *
+ * A nudge is a courtesy, never a duty. Where there is no hub (a queue worker,
+ * the CLI, another web server) nothing is sent, and browsers find the change on
+ * their next poll.
+ */
+final class RealtimeHub
+{
+    /** How long a listener's token lasts. The browser then asks for a new one, so leaving a workspace ends it. */
+    public const TOKEN_SECONDS = 300;
+
+    /** Names this hub in its tokens, so no other Whity token works on it. Never looked up. */
+    private const RESOURCE = 'https://realtime.whity.invalid';
+    private const ISSUER = 'whity-realtime';
+
+    /** @var (Closure(list<string>, string): void)|null */
+    private readonly ?Closure $publish;
+
+    /** @param (Closure(list<string>, string): void)|null $publish for tests; the built-in hub when null */
+    public function __construct(private readonly string $secret, ?Closure $publish = null)
+    {
+        $builtIn = 'mercure_publish';
+        $this->publish = $publish ?? (function_exists($builtIn)
+            ? static function (array $topics, string $data) use ($builtIn): void {
+                $builtIn($topics, $data, true);
+            }
+            : null);
+    }
+
+    /**
+     * @param list<int>                 $profileIds
+     * @param array<string, int|string> $data
+     */
+    public function toPeople(int $tenantId, array $profileIds, array $data): void
+    {
+        $this->send(array_map(static fn (int $id): string => self::personTopic($tenantId, $id), array_values(array_unique($profileIds))), $data);
+    }
+
+    /**
+     * To everyone in the workspace who may read customer conversations.
+     *
+     * @param array<string, int|string> $data
+     */
+    public function toCustomerReaders(int $tenantId, array $data): void
+    {
+        $this->send([self::customersTopic($tenantId)], $data);
+    }
+
+    /**
+     * What a person listens to here, and the token that opens it.
+     *
+     * @return array{token: string, topics: list<string>, expires_in: int}
+     */
+    public function subscription(int $tenantId, int $profileId, bool $readsCustomers): array
+    {
+        $topics = [self::personTopic($tenantId, $profileId)];
+        if ($readsCustomers) {
+            $topics[] = self::customersTopic($tenantId);
+        }
+        $now = time();
+        $token = JWT::encode([
+            'iss' => self::ISSUER,
+            'aud' => self::RESOURCE,
+            'iat' => $now,
+            'exp' => $now + self::TOKEN_SECONDS,
+            'authorization_details' => [[
+                'type' => 'https://mercure.rocks/authorization-detail',
+                'actions' => ['subscribe'],
+                'topics' => array_map(static fn (string $t): array => ['match' => $t], $topics),
+            ]],
+        ], $this->secret, 'HS256', null, ['typ' => 'at+jwt']);
+
+        return ['token' => $token, 'topics' => $topics, 'expires_in' => self::TOKEN_SECONDS];
+    }
+
+    /**
+     * @param list<string>              $topics
+     * @param array<string, int|string> $data
+     */
+    private function send(array $topics, array $data): void
+    {
+        if ($this->publish === null || $topics === []) {
+            return;
+        }
+        try {
+            ($this->publish)($topics, json_encode($data, JSON_THROW_ON_ERROR));
+        } catch (\Throwable) {
+            // The change itself is saved; browsers find it on their next poll.
+        }
+    }
+
+    private static function personTopic(int $tenantId, int $profileId): string
+    {
+        return self::RESOURCE . "/workspaces/{$tenantId}/people/{$profileId}";
+    }
+
+    private static function customersTopic(int $tenantId): string
+    {
+        return self::RESOURCE . "/workspaces/{$tenantId}/customers";
+    }
+}

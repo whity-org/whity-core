@@ -19,7 +19,7 @@
 
 Whity Core is a foundation for building data-driven, multi-tenant applications. It pairs a [FrankenPHP](https://frankenphp.dev/) worker runtime with a logical multi-tenant data model, a hot-loadable plugin system, and a permission-mesh RBAC layer — plus a token-driven design system and a Next.js admin UI.
 
-> **License:** AGPL-3.0-only with the [Whity Plugin Exception](LICENSE) — free software, commercial use permitted. Plugins are yours to license as you wish. See [License](#license).
+> **License:** AGPL for everyone, or a commercial licence: contact us. Whity Core is AGPL-3.0-only with the [Whity Plugin Exception](LICENSE): free software, commercial use permitted, and plugins are yours to license as you wish. If the AGPL doesn't fit your business, a commercial licence is available from **amro@whity.dev**. See [License](#license).
 
 ---
 
@@ -39,7 +39,7 @@ Domain logic ships as **plugins** dropped into `/plugins/` — discovered, loade
 - **Operational safety** — graceful worker recycling on a configurable memory ceiling, `/api/health` endpoint reporting worker/memory/DB status (200 healthy, 503 degraded).
 - **Design system** — OKLCH design tokens (light + dark, white-label-overridable per tenant) generated from a single source to CSS, JSON, and Dart; shadcn/Radix component library on Tailwind v4.
 - **OpenAPI** — schema generated from the routing layer for client/type generation.
-- **Tested** — 11,700+ PHPUnit tests (run against both SQLite and real PostgreSQL in CI), 2,300+ Jest component tests, 187 Playwright E2E tests, PHPStan at max level, and a set of standalone CI guards for tenant isolation, driver-dependent boolean reads, undeclared foreign keys, generated-artifact drift and i18n catalogue drift.
+- **Tested** — 13,500+ PHPUnit tests (run against both SQLite and real PostgreSQL in CI), 2,300+ Jest component tests, 187 Playwright E2E tests, PHPStan at max level, and a set of standalone CI guards for tenant isolation, driver-dependent boolean reads, undeclared foreign keys, generated-artifact drift and i18n catalogue drift.
 
 ## Architecture
 
@@ -209,6 +209,11 @@ Embedding an n8n workflow engine was **deferred, not adopted** — [ADR 0008](do
 
 ## License
 
+**AGPL for everyone, or a commercial licence: contact us.** You choose which applies to you:
+
+- **The AGPL**, free of charge, for everyone (below).
+- **A commercial licence** for Whity Core, if you can't or don't want to meet the AGPL. For example, you may want to keep changes to the core private while offering it over a network, or ship it inside a product on other terms. Contact **amro@whity.dev**. The [CLA](CLA.md) is what lets us offer this.
+
 **[AGPL-3.0-only with the Whity Plugin Exception](LICENSE)** — genuine free software. Run it, modify it, deploy it, sell services around it. If you modify Whity Core and offer it to users over a network, you owe those users your source; that is the whole of the bargain.
 
 **Plugins are exempt.** The plugin boundary — `whity/plugin-sdk` on the PHP side, `@whity/ui` and friends on the client side — is MIT. A plugin that depends only on those is not a derivative work of the core, and you may license and sell it on any terms you choose. See the [Whity Plugin Exception](LICENSE) and [NOTICE](NOTICE).
@@ -219,7 +224,13 @@ Contributing? Sign the [CLA](CLA.md) in your first pull request.
 
 The Commons Clause that previously accompanied this licence has been withdrawn in full. It forbade commercial use, which made Whity neither open source nor safely adoptable, and contradicted the AGPL text it was attached to.
 
-For a licence other than the AGPL: **amroksaleh@gmail.com**
+For a commercial licence, or any licence other than the AGPL: **amro@whity.dev**
+
+## Team
+
+| Who | Looks after | Write to |
+| --- | --- | --- |
+| **Amro Saleh** | Founder, maintainer and copyright holder: the product and the code, commercial licences, offers, business and trademark permissions | amro@whity.dev |
 
 ## Getting help
 

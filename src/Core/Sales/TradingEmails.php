@@ -48,10 +48,18 @@ final class TradingEmails
         self::REMINDER => SettingsRegistry::SALES_EMAIL_REMINDER,
     ];
 
+    /** WHIT-1428: "See it in your account" for customers who have one. */
+    private ?\Whity\Core\CustomerArea\CustomerAreaLinks $accountLinks = null;
+
     public function __construct(
         private readonly BrandedEmailSender $sender,
         private readonly SettingsService $settings,
     ) {
+    }
+
+    public function setAccountLinks(\Whity\Core\CustomerArea\CustomerAreaLinks $links): void
+    {
+        $this->accountLinks = $links;
     }
 
     /** Whether the workspace sends this email. */
@@ -71,11 +79,123 @@ final class TradingEmails
     }
 
     /**
+     * A proposal to its customer (WHIT-1480), in the language it is written
+     * in. One with both languages (WHIT-1536) is written in both: the
+     * workspace's language first, then the other, each isolated so it reads
+     * in its own direction. The workspace's switch for quotes holds for it too.
+     *
+     * @param array{number: string, title: string, customer: string, language: string, phases: int, total_minor: int, currency: string, valid_until: string} $proposal
+     */
+    public function proposal(int $tenantId, string $to, array $proposal, string $link): bool
+    {
+        if (!$this->enabled($tenantId, self::QUOTE)) {
+            return false;
+        }
+        $both = $proposal['language'] === 'both';
+        $ar = $both ? $this->arabic($tenantId) : $proposal['language'] === 'ar';
+        $workspace = $this->workspace($tenantId);
+        $words = function (bool $inArabic) use ($proposal, $workspace): array {
+            $total = self::money($proposal['total_minor'], $proposal['currency'], $inArabic);
+            $valid = self::date($proposal['valid_until'], $inArabic);
+            $phases = $proposal['phases'] > 1
+                ? ($inArabic ? ' كل مرحلة تُقبل وحدها، فيمكنك أن تبدأ بما تحتاجه أولًا.' : ' Each phase is accepted on its own, so you can start with what you need first.')
+                : '';
+
+            return $inArabic ? [
+                'subject' => 'عرض المشروع ' . $proposal['number'] . ' من ' . $workspace,
+                'hello' => 'مرحبًا ' . $proposal['customer'] . '، هذا عرضنا: ما ستحصلون عليه بالضبط، وما لا يشمله، وسعره.' . $phases,
+                'cta' => 'راجع واقبل',
+                'footnote' => 'أسئلة أو تعديلات؟ فقط ردّ على هذه الرسالة.',
+                'preheader' => 'صالح حتى ' . $valid . '.',
+                'total' => 'الإجمالي مع الضريبة', 'until' => 'صالح حتى', 'totalValue' => $total, 'validValue' => $valid,
+            ] : [
+                'subject' => 'Proposal ' . $proposal['number'] . ' from ' . $workspace,
+                'hello' => 'Hello ' . $proposal['customer'] . ', here is our proposal: exactly what you get, what is not included, and what it costs.' . $phases,
+                'cta' => 'Review and accept',
+                'footnote' => 'Questions or changes? Just reply to this email.',
+                'preheader' => 'Valid until ' . $valid . '.',
+                'total' => 'Total with tax', 'until' => 'Valid until', 'totalValue' => $total, 'validValue' => $valid,
+            ];
+        };
+        $main = $words($ar);
+        $other = $both ? $words(!$ar) : null;
+        $pair = static fn (string $key): string => $other === null ? $main[$key] : $main[$key] . ' · ' . self::isolate($other[$key]);
+
+        return $this->deliver($tenantId, $to, $ar, $other === null ? $main['subject'] : $main['subject'] . ' · ' . $other['subject'], new EmailContent(
+            heading: $proposal['title'],
+            paragraphs: $other === null ? [$main['hello']] : [$main['hello'], self::isolate($other['hello'])],
+            ctaLabel: $pair('cta'),
+            ctaUrl: $link,
+            footnote: $other === null ? $main['footnote'] : $main['footnote'] . ' ' . self::isolate($other['footnote']),
+            preheader: $main['preheader'],
+            rows: [[$pair('total'), $main['totalValue']], [$pair('until'), $main['validValue']]],
+            notice: $this->notice($tenantId, $ar),
+            language: $ar ? 'ar' : 'en',
+            rowStyles: [0 => 'strong'],
+        ));
+    }
+
+    /**
+     * A template's questions to a customer, before their proposal (WHIT-1488).
+     * Both languages are written in both, as {@see proposal()} is.
+     *
+     * @param array{title: string, customer: string, language: string, open_until: string} $setup
+     */
+    public function proposalQuestions(int $tenantId, string $to, array $setup, string $link): bool
+    {
+        if (!$this->enabled($tenantId, self::QUOTE)) {
+            return false;
+        }
+        $both = $setup['language'] === 'both';
+        $ar = $both ? $this->arabic($tenantId) : $setup['language'] === 'ar';
+        $workspace = $this->workspace($tenantId);
+        $words = function (bool $inArabic) use ($setup, $workspace): array {
+            $until = self::date($setup['open_until'], $inArabic);
+
+            return $inArabic ? [
+                'subject' => 'بضعة أسئلة من ' . $workspace . ' لإعداد عرضك',
+                'heading' => 'ما الذي تحتاجه؟',
+                'hello' => 'مرحبًا ' . $setup['customer'] . '، أجب عن بضعة أسئلة قصيرة لنُعدّ لك عرضًا يناسب ما تحتاجه. إجاباتك لا تُلزمك بشيء.',
+                'cta' => 'أجب عن الأسئلة',
+                'footnote' => 'تفضّل أن نتحدث؟ فقط ردّ على هذه الرسالة.',
+                'preheader' => 'الرابط يعمل حتى ' . $until . '.',
+            ] : [
+                'subject' => 'A few questions from ' . $workspace . ' for your proposal',
+                'heading' => 'What do you need?',
+                'hello' => 'Hello ' . $setup['customer'] . ', answer a few short questions and we will prepare a proposal that fits what you need. Your answers don\'t commit you to anything.',
+                'cta' => 'Answer the questions',
+                'footnote' => 'Would you rather talk? Just reply to this email.',
+                'preheader' => 'The link works until ' . $until . '.',
+            ];
+        };
+        $main = $words($ar);
+        $other = $both ? $words(!$ar) : null;
+        $pair = static fn (string $key): string => $other === null ? $main[$key] : $main[$key] . ' · ' . self::isolate($other[$key]);
+
+        return $this->deliver($tenantId, $to, $ar, $other === null ? $main['subject'] : $main['subject'] . ' · ' . $other['subject'], new EmailContent(
+            heading: $setup['title'] !== '' ? $setup['title'] : $pair('heading'),
+            paragraphs: $other === null ? [$main['hello']] : [$main['hello'], self::isolate($other['hello'])],
+            ctaLabel: $pair('cta'),
+            ctaUrl: $link,
+            footnote: $other === null ? $main['footnote'] : $main['footnote'] . ' ' . self::isolate($other['footnote']),
+            preheader: $main['preheader'],
+            notice: $this->notice($tenantId, $ar),
+            language: $ar ? 'ar' : 'en',
+        ));
+    }
+
+    /** Text in the other language, isolated (FSI … PDI) so it reads in its own direction. */
+    private static function isolate(string $text): string
+    {
+        return "\u{2068}" . $text . "\u{2069}";
+    }
+
+    /**
      * A quote to its customer.
      *
      * @param array{number: string, customer: string, what: string, total_minor: int, currency: string, valid_until: string} $quote
      */
-    public function quote(int $tenantId, string $to, array $quote, string $link, ?MailAttachment $pdf = null): bool
+    public function quote(int $tenantId, string $to, array $quote, string $link, ?MailAttachment $pdf = null, ?int $quoteId = null): bool
     {
         if (!$this->enabled($tenantId, self::QUOTE)) {
             return false;
@@ -101,20 +221,33 @@ final class TradingEmails
                 notice: $this->notice($tenantId, $ar),
                 language: $ar ? 'ar' : 'en',
                 rowStyles: [0 => 'strong'],
-            ), $pdf);
+            )->withAccountLink($quoteId !== null ? $this->accountLinks?->forEmail($tenantId, $to, 'bills/quotes/' . $quoteId, $ar) : null), $pdf);
     }
 
     /**
      * An issued invoice to its customer (accounting A2 calls this).
      *
+     * A person who sends it themselves (Send by email, WHIT-1542) has asked
+     * for it: the workspace's switch for the automatic invoice email does not
+     * hold it back, only its email channel switch does. `$language` is the
+     * language they chose (en, ar; both goes in the workspace's).
+     *
      * @param array{number: string, customer: string, total_minor: int, currency: string, due_date: string} $invoice
      */
-    public function invoice(int $tenantId, string $to, array $invoice, string $viewLink, ?string $payLink = null, ?MailAttachment $pdf = null): bool
-    {
-        if (!$this->enabled($tenantId, self::INVOICE)) {
+    public function invoice(
+        int $tenantId,
+        string $to,
+        array $invoice,
+        string $viewLink,
+        ?string $payLink = null,
+        ?MailAttachment $pdf = null,
+        bool $asked = false,
+        ?string $language = null,
+    ): bool {
+        if ($asked ? !$this->sender->gate()->workspace($tenantId) : !$this->enabled($tenantId, self::INVOICE)) {
             return false;
         }
-        $ar = $this->arabic($tenantId);
+        $ar = $language === 'ar' || ($language !== 'en' && $this->arabic($tenantId));
         $workspace = $this->workspace($tenantId);
         $total = self::money($invoice['total_minor'], $invoice['currency'], $ar);
         $due = self::date($invoice['due_date'], $ar);
@@ -124,8 +257,9 @@ final class TradingEmails
             : 'Invoice ' . $invoice['number'] . ' from ' . $workspace . ': ' . $total, new EmailContent(
                 heading: $ar ? 'الفاتورة ' . $invoice['number'] : 'Invoice ' . $invoice['number'],
                 paragraphs: [$ar ? 'مرحباً ' . $invoice['customer'] . '، هذه فاتورتك. شكراً لطلبك.' : 'Hello ' . $invoice['customer'] . ', here is your invoice. Thank you for your order.'],
-                ctaLabel: $payLink !== null ? ($ar ? 'ادفع الآن' : 'Pay now') : ($ar ? 'اعرض الفاتورة' : 'View the invoice'),
-                ctaUrl: $payLink ?? $viewLink,
+                // No page to open (the workspace has no customer area): the PDF is the invoice.
+                ctaLabel: $payLink !== null ? ($ar ? 'ادفع الآن' : 'Pay now') : ($viewLink !== '' ? ($ar ? 'اعرض الفاتورة' : 'View the invoice') : null),
+                ctaUrl: $payLink ?? ($viewLink !== '' ? $viewLink : null),
                 footnote: $pdf !== null
                     ? ($ar ? 'الفاتورة مرفقة كملف PDF مع رمز QR للتحقق.' : 'The invoice is attached as a PDF, with its QR code for checking.')
                     : null,

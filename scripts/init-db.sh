@@ -18,6 +18,10 @@ fi
 DB_USER=${DB_USER:-whity}
 DB_PASSWORD=${DB_PASSWORD:-whity_dev}
 DB_NAME=${DB_NAME:-whity_core}
+if ! [[ "$DB_NAME" =~ ^[a-zA-Z0-9_]+$ ]]; then
+    echo -e "${RED}✗ Invalid DB_NAME: must contain only letters, digits, and underscores${NC}" >&2
+    exit 1
+fi
 DB_HOST=${DB_HOST:-localhost}
 DB_PORT=${DB_PORT:-5432}
 

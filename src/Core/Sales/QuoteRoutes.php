@@ -28,9 +28,14 @@ final class QuoteRoutes implements QuoteApprovals
     public function issue(int $tenantId, ?int $actor, array $quote): ?int
     {
         $templateId = (int) (($this->settings)($tenantId)[SettingsRegistry::SALES_QUOTE_ROUTE_TEMPLATE_ID] ?? 0);
-        $template = $templateId > 0 ? $this->templates->findById($templateId, $tenantId) : null;
-        if ($template === null) {
+        if ($templateId <= 0) {
             return null;
+        }
+        $template = $this->templates->findById($templateId, $tenantId);
+        if ($template === null) {
+            // #2672: fail closed rather than silently auto-approving when a
+            // configured approval route template is unavailable.
+            throw new SalesRejectedException('The configured quote approval route template is unavailable', 409);
         }
         $steps = RouteTemplateInstantiation::toRouteSteps(
             $this->templates->stepsFor((int) $template['id'], $tenantId),

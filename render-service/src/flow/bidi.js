@@ -120,7 +120,19 @@ function isolateForeignRuns(text, direction) {
   while (match !== null) {
     out += escapeHtml(source.slice(last, match.index));
     const run = match[0];
-    const trimmed = withoutTrailingNeutrals(run);
+    let trimmed = withoutTrailingNeutrals(run);
+    // The full stop that ends an Arabic sentence is the sentence's, not the
+    // number's: kept inside, "2026." prints it on the number's right. A
+    // name on its own keeps its own ("Example Co."), and so does one followed
+    // by more text.
+    if (
+      direction === 'rtl' &&
+      /[A-Za-z0-9)]\.$/.test(trimmed) &&
+      rtlRun().test(source.slice(0, match.index)) &&
+      source.slice(match.index + trimmed.length).trim() === ''
+    ) {
+      trimmed = trimmed.slice(0, -1);
+    }
     out += '<bdi>' + escapeHtml(trimmed) + '</bdi>';
     // Trailing whitespace the run happened to swallow belongs OUTSIDE the
     // isolate; inside it, the gap between the isolated run and the next word

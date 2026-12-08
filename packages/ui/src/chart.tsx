@@ -62,6 +62,8 @@ export interface ChartProps extends React.ComponentProps<"div"> {
   highlight?: number
   /** Formats the highlighted value. */
   formatValue?: (value: number) => string
+  /** Formats the values in the tooltip; as they are when left out. */
+  formatTooltip?: (value: number) => string
   /** For `pie`: draw a ring instead of a full disc. */
   donut?: boolean
 }
@@ -82,10 +84,12 @@ function ChartTooltipContent({
   active,
   payload,
   label,
+  format,
 }: {
   active?: boolean
   payload?: { name?: string; value?: string | number; color?: string }[]
   label?: string | number
+  format?: (value: number) => string
 }) {
   if (active !== true || !payload || payload.length === 0) return null
   return (
@@ -100,7 +104,7 @@ function ChartTooltipContent({
               aria-hidden
             />
             <span className="text-muted-foreground">{entry.name}</span>
-            <span className="font-medium">{entry.value}</span>
+            <span className="font-medium">{format !== undefined && entry.value !== undefined ? format(Number(entry.value)) : entry.value}</span>
           </div>
         ))}
       </div>
@@ -117,6 +121,7 @@ function Chart({
   legend = true,
   highlight,
   formatValue = String,
+  formatTooltip,
   donut = false,
   className,
   ...props
@@ -130,7 +135,7 @@ function Chart({
             {xKey !== undefined && <XAxis dataKey={xKey} tickLine={false} axisLine={false} />}
             {/* Headroom above the tallest bar, so its printed value is not clipped. */}
             <YAxis tickLine={false} axisLine={false} domain={highlight !== undefined ? [0, (max: number) => niceCeil(max * 1.1)] : undefined} />
-            <Tooltip content={<ChartTooltipContent />} />
+            <Tooltip content={<ChartTooltipContent format={formatTooltip} />} />
             {legend && <Legend />}
             {series.map((s, i) => (
               // At most 24px thick, rounded at the end and square on the baseline (BarChart card).
@@ -151,7 +156,7 @@ function Chart({
             <CartesianGrid vertical={false} stroke="var(--border)" />
             {xKey !== undefined && <XAxis dataKey={xKey} tickLine={false} axisLine={false} />}
             <YAxis tickLine={false} axisLine={false} />
-            <Tooltip content={<ChartTooltipContent />} />
+            <Tooltip content={<ChartTooltipContent format={formatTooltip} />} />
             {legend && <Legend />}
             {series.map((s) => (
               <Line
@@ -172,7 +177,7 @@ function Chart({
             <CartesianGrid vertical={false} stroke="var(--border)" />
             {xKey !== undefined && <XAxis dataKey={xKey} tickLine={false} axisLine={false} />}
             <YAxis tickLine={false} axisLine={false} />
-            <Tooltip content={<ChartTooltipContent />} />
+            <Tooltip content={<ChartTooltipContent format={formatTooltip} />} />
             {legend && <Legend />}
             {series.map((s) => (
               <Area
@@ -192,7 +197,7 @@ function Chart({
         if (first === undefined || xKey === undefined) return null
         return (
           <PieChart>
-            <Tooltip content={<ChartTooltipContent />} />
+            <Tooltip content={<ChartTooltipContent format={formatTooltip} />} />
             {legend && <Legend />}
             <Pie data={data} dataKey={first.key} nameKey={xKey} label={!donut} innerRadius={donut ? "60%" : 0}>
               {data.map((_, index) => (
@@ -207,7 +212,7 @@ function Chart({
         )
       }
     }
-  }, [type, data, series, xKey, legend, highlight, formatValue, donut])
+  }, [type, data, series, xKey, legend, highlight, formatValue, formatTooltip, donut])
 
   return (
     <div

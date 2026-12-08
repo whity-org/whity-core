@@ -167,7 +167,7 @@ final class TwoFactorRecoveryService
 
             $requestId = (int) $row['id'];
 
-            $this->db->prepare(
+            $update = $this->db->prepare(
                 "UPDATE two_factor_recovery_requests
                     SET status = '" . self::STATUS_PENDING . "',
                         reason = :reason,
@@ -175,12 +175,20 @@ final class TwoFactorRecoveryService
                         expires_at = :approvable_until,
                         updated_at = NOW()
                   WHERE id = :id AND consumed_at IS NULL"
-            )->execute([
+            );
+            $update->execute([
                 ':reason' => $reason,
                 ':now' => $now,
                 ':approvable_until' => gmdate('Y-m-d H:i:s', time() + self::APPROVAL_TTL_SECONDS),
                 ':id' => $requestId,
             ]);
+            if ($update->rowCount() !== 1) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                return null;
+            }
 
             if ($ownTx) {
                 $this->db->commit();
@@ -708,10 +716,14 @@ final class TwoFactorRecoveryService
         }
 
         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        // #2680: bump token_epoch so sessions on a lost/stolen device are
+        // invalidated when 2FA is cleared via recovery.
         $this->db->prepare(
             'UPDATE profiles
                 SET two_factor_secret = NULL, two_factor_enabled = false,
-                    two_factor_backup_codes_version = 0, updated_at = NOW()
+                    two_factor_backup_codes_version = 0,
+                    token_epoch = token_epoch + 1,
+                    updated_at = NOW()
               WHERE id = :pid'
         )->execute([':pid' => $profileId]);
     }

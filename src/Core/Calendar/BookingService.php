@@ -9,8 +9,12 @@ use DateTimeZone;
 use PDO;
 use Throwable;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Payments\BookingDeposits;
 use Whity\Core\Queue\QueueService;
+use Whity\Sdk\Calendar\BookingDepositRefunds;
 use Whity\Sdk\Calendar\BookingPaymentStep;
+use Whity\Sdk\Calendar\DepositRefund;
 use Whity\Sdk\Calendar\BookingQuote;
 use Whity\Sdk\Calendar\PaymentRequirement;
 use Whity\Sdk\Calendar\PendingBooking;
@@ -30,6 +34,14 @@ use Whity\Core\Settings\SettingsService;
  *
  * A service that needs a room (design 3.3) also takes that room's lock,
  * AFTER the people's, and the room's live bookings count as busy time.
+ *
+ * THE DATABASE TOO (migration 360, design section 39, AP.11)
+ * On PostgreSQL every live booking's people and rooms are also written to
+ * `calendar_holds` by triggers, and an exclusion constraint refuses two that
+ * overlap, whoever writes them. The locks above stay: they give the friendly
+ * reason. {@see self::locked()} checks the constraint before it returns and
+ * turns a refusal into the same 409; Book anyway marks only the person's hold
+ * as allowed to overlap (`overlap_ok`), never a room's.
  *
  * SEVERAL SERVICES (WHIT-1173)
  * With `calendar.multi_service_booking` on, one booking may hold several
@@ -70,6 +82,18 @@ final class BookingService
     private string $manageUrlBase = '';
 
     private ?RoomRepository $rooms = null;
+    private ?BranchZones $zones = null;
+    private ?Waitlist $waitlist = null;
+    private ?IntakeForms $intake = null;
+    private ?VisitRecords $visits = null;
+
+    private ?TreatmentPlans $plans = null;
+    private ?\Whity\Storage\StorageDriverInterface $storage = null;
+
+    /** WHIT-1427: every attendance mark is audited (AP.3). */
+    private ?\Whity\Core\Audit\AuditLoggerInterface $audit = null;
+
+    private ?AttendanceRepository $attendance = null;
 
     public function __construct(
         private readonly PDO $db,
@@ -102,6 +126,7 @@ final class BookingService
     public function setMessenger(BookingMessenger $messenger): void
     {
         $this->messenger = $messenger;
+        $this->waitlist = null;
     }
 
     /** Customer manage links (WHIT-942): issued on create and move, revoked on cancel. */
@@ -115,6 +140,7 @@ final class BookingService
     public function setTextReminders(BookingTextReminders $textReminders): void
     {
         $this->textReminders = $textReminders;
+        $this->waitlist = null;
     }
 
     public function setPlugins(CalendarPlugins $plugins): void
@@ -122,10 +148,25 @@ final class BookingService
         $this->plugins = $plugins;
     }
 
+    /** Attendance marks are recorded here (WHIT-1427, AP.3). */
+    public function setAudit(\Whity\Core\Audit\AuditLoggerInterface $audit): void
+    {
+        $this->audit = $audit;
+        $this->visits = null;
+    }
+
+    public function attendanceRepository(): AttendanceRepository
+    {
+        return $this->attendance ??= new AttendanceRepository($this->db);
+    }
+
     /** Where the customer's manage page lives; a payment step returns them there. */
     public function setManageUrlBase(string $base): void
     {
         $this->manageUrlBase = $base;
+        $this->waitlist = null;
+        $this->intake = null;
+        $this->visits = null;
     }
 
     /** Reminders are queued here when set ({@see BookingReminderJob}). */
@@ -166,9 +207,12 @@ final class BookingService
 
         $byStart = [];
         foreach ($this->candidates($tenantId, $service, $profileId, $publicOnly) as $candidate) {
-            foreach ($this->slotsFor($tenantId, $candidate, $service, $settings, $earliest, $latest, $now, $exceptBookingId) as $slot) {
+            // WHIT-1440 (AP.19): each person's own length and buffer after.
+            $own = ServiceRepository::forPerson($service, $candidate);
+            foreach ($this->slotsFor($tenantId, $candidate, $own, $settings, $earliest, $latest, $now, $exceptBookingId) as $slot) {
                 $key = $slot->getTimestamp();
-                $byStart[$key] ??= ['start' => $slot, 'profile_ids' => []];
+                // The end is the first free person's, in the order "anyone" tries them.
+                $byStart[$key] ??= ['start' => $slot, 'minutes' => (int) $own['duration_minutes'], 'profile_ids' => []];
                 $byStart[$key]['profile_ids'][] = $candidate;
             }
         }
@@ -176,7 +220,7 @@ final class BookingService
 
         return array_values(array_map(static fn (array $s): array => [
             'starts_at' => Interval::toApi($s['start']),
-            'ends_at' => Interval::toApi($s['start']->modify('+' . $service['duration_minutes'] . ' minutes')),
+            'ends_at' => Interval::toApi($s['start']->modify('+' . $s['minutes'] . ' minutes')),
             'profile_ids' => $s['profile_ids'],
         ], $byStart));
     }
@@ -207,13 +251,17 @@ final class BookingService
             return [];
         }
 
+        // The longest the whole booking can take, whoever does each part.
         $total = 0;
-        foreach ($plan['services'] as $service) {
-            $total += (int) $service['duration_minutes'];
+        foreach ($plan['services'] as $k => $service) {
+            $longest = (int) $service['duration_minutes'];
+            foreach ($plan['candidates'][$k] as $person) {
+                $longest = max($longest, (int) ServiceRepository::forPerson($service, $person)['duration_minutes']);
+            }
+            $total += $longest;
         }
         $wideFrom = $earliest->modify('-1 day');
         $wideTo = $latest->modify('+1 day')->modify('+' . $total . ' minutes');
-        $dayStart = $earliest->setTimezone($settings->zone)->setTime(0, 0);
         $windows = [];
         $busy = [];
         foreach ($plan['candidates'] as $who) {
@@ -221,25 +269,28 @@ final class BookingService
                 if (isset($windows[$person])) {
                     continue;
                 }
+                // WHIT-1440 (AP.16): each person's hours in their branch's zone.
+                $zone = $this->zoneOf($tenantId, $person, $settings);
                 $windows[$person] = Availability::openWindows(
                     $this->calendar->hours($tenantId, $person),
                     $this->calendar->exceptions($tenantId, $person, $wideFrom, $wideTo),
-                    $settings->zone,
-                    $dayStart,
+                    $zone,
+                    $earliest->setTimezone($zone)->setTime(0, 0),
                     $latest->modify('+' . $total . ' minutes'),
                 );
                 $busy[$person] = Interval::merge($this->busyFor($tenantId, $person, $wideFrom, $wideTo, $now, $exceptBookingId));
             }
         }
-        $roomBusy = [];
-        foreach ($plan['services'] as $service) {
-            $roomId = $service['room_id'] ?? null;
-            if (is_int($roomId) && !isset($roomBusy[$roomId])) {
-                $roomBusy[$roomId] = Interval::merge($this->rooms()->busy($tenantId, $roomId, $wideFrom, $wideTo, $now, $exceptBookingId));
+        // WHIT-1439 (AP.18): what each service needs, and each resource's busy time, read once.
+        $needs = [];
+        foreach ($plan['services'] as $k => $service) {
+            foreach ($plan['candidates'][$k] as $person) {
+                $needs[$k][$person] = $this->needs($tenantId, ServiceRepository::forPerson($service, $person));
             }
         }
-        $free = static function (int $person, int $k, DateTimeImmutable $at) use ($plan, $windows, $busy, $roomBusy): bool {
-            $service = $plan['services'][$k];
+        $busyOf = $this->busyReader($tenantId, $wideFrom, $wideTo, $now, $exceptBookingId);
+        $free = static function (int $person, int $k, DateTimeImmutable $at) use ($plan, $windows, $busy, $needs, $busyOf): bool {
+            $service = ServiceRepository::forPerson($plan['services'][$k], $person);
             $minutes = (int) $service['duration_minutes'];
             if (!Availability::withinWindows($at, $minutes, $windows[$person] ?? [])) {
                 return false;
@@ -247,17 +298,18 @@ final class BookingService
             if (Availability::clashes($at, $minutes, (int) $service['buffer_before_minutes'], (int) $service['buffer_after_minutes'], $busy[$person] ?? [])) {
                 return false;
             }
-            $roomId = $service['room_id'] ?? null;
 
-            return !is_int($roomId) || !Availability::clashes($at, $minutes, (int) $service['buffer_before_minutes'], (int) $service['buffer_after_minutes'], $roomBusy[$roomId] ?? []);
+            $own = $needs[$k][$person] ?? [];
+
+            return $own === [] || self::choose($own, Availability::blockFor($at, $minutes, (int) $service['buffer_before_minutes'], (int) $service['buffer_after_minutes']), $busyOf) !== null;
         };
 
         // Start times step from the start of each open window of whoever may
         // do the first service, as one service's do (on the hours' grid).
         $step = max(1, $settings->slotStepMinutes) * 60;
-        $firstMinutes = (int) $plan['services'][0]['duration_minutes'] * 60;
         $starts = [];
         foreach ($plan['candidates'][0] as $person) {
+            $firstMinutes = (int) ServiceRepository::forPerson($plan['services'][0], $person)['duration_minutes'] * 60;
             foreach ($windows[$person] as $window) {
                 for ($t = $window->start->getTimestamp(); $t + $firstMinutes <= $window->end->getTimestamp(); $t += $step) {
                     if ($t >= $earliest->getTimestamp() && $t < $latest->getTimestamp()) {
@@ -337,18 +389,39 @@ final class BookingService
             throw new CalendarRejectedException('Nobody offers this service.', 422);
         }
 
-        $end = $start->modify('+' . $service['duration_minutes'] . ' minutes');
-        $block = Availability::blockFor($start, $service['duration_minutes'], $service['buffer_before_minutes'], $service['buffer_after_minutes']);
         // A request is not paid for until it is accepted: no payment step.
-        $asRequest = $request['public'] && ($service['needs_approval'] || !$settings->instantBooking);
-        $step = $asRequest ? null : $this->plugins?->paymentStep();
+        // WHIT-1447 (AP.10): so is one by a customer Approve their online
+        // bookings names, which comes before any deposit.
+        $baseRequest = $request['public'] && ($service['needs_approval'] || !$settings->instantBooking
+            || $this->approvePolicyNames($tenantId, $settings, (string) $request['customer_email']));
+        $baseStep = $baseRequest ? null : $this->plugins?->paymentStep($tenantId);
+        // WHIT-1445 (AP.10): Ask for a deposit names this customer.
+        $policyDeposit = $request['public'] && !$baseRequest && $this->depositPolicyNames($tenantId, $settings, (string) $request['customer_email']);
         $room = $this->roomLock($tenantId, $service);
         $why = null;
+        $base = $service;
         foreach ($candidates as $candidate) {
+            // WHIT-1440 (AP.19): the person's own length, buffer after and
+            // price; the booking keeps what it used (its end, block and price).
+            $service = ServiceRepository::forPerson($base, $candidate);
+            $end = $start->modify('+' . $service['duration_minutes'] . ' minutes');
+            $block = Availability::blockFor($start, $service['duration_minutes'], $service['buffer_before_minutes'], $service['buffer_after_minutes']);
+            // WHIT-1445 (AP.26): the deposit an online booking pays, from this
+            // person's price. Without a payment provider to take it, or when
+            // the policy asks for one and the service has none, the booking
+            // becomes a request staff approve (§9.3, §4.4).
+            $asRequest = $baseRequest;
+            $step = $baseStep;
+            $deposit = $request['public'] && !$asRequest ? Deposits::amountFor(Deposits::clean($service['deposit'] ?? null), $service['price_minor']) : null;
+            if (($deposit !== null || $policyDeposit) && ($deposit === null || $step === null)) {
+                $asRequest = true;
+                $step = null;
+                $deposit = null;
+            }
             // Asked before the lock: a plugin never runs while a person's
             // calendar is held. A step that fails refuses the booking rather
             // than letting it through unpaid.
-            $quote = new BookingQuote($tenantId, (int) $service['id'], $candidate, $start, $end, $service['price_minor'], (string) $service['currency'], $request['customer_email'], $request['source']);
+            $quote = new BookingQuote($tenantId, (int) $service['id'], $candidate, $start, $end, $service['price_minor'], (string) $service['currency'], $request['customer_email'], $request['source'], $deposit);
             $requirement = null;
             if ($step !== null) {
                 try {
@@ -358,34 +431,58 @@ final class BookingService
                     throw new CalendarRejectedException('Booking is unavailable right now. Try again later.', 503);
                 }
             }
+            if ($deposit !== null && $requirement === null) {
+                // A step that takes no deposit: never confirm it unpaid.
+                $asRequest = true;
+                $step = null;
+            }
+            $depositMinor = $deposit !== null && $requirement !== null ? $requirement->amountMinor : null;
             $hold = $requirement !== null ? $now->modify('+' . $settings->paymentHoldMinutes . ' minutes') : null;
-            $id = $this->underLock([[$tenantId, $candidate]], function () use ($tenantId, $candidate, $service, $settings, $request, $start, $end, $block, $now, $hold, $asRequest, $bookAnyway, $checkHours, &$why): ?int {
-                $why = $this->whyNotFree($tenantId, $candidate, $service, $settings, $start, $now, null, $checkHours, $bookAnyway);
-                if ($why !== null) {
-                    return null;
-                }
+            try {
+                $id = $this->underLock([[$tenantId, $candidate]], function () use ($tenantId, $candidate, $service, $settings, $request, $start, $end, $block, $now, $hold, $asRequest, $bookAnyway, $checkHours, $depositMinor, &$why): ?int {
+                    $why = $this->whyNotFree($tenantId, $candidate, $service, $settings, $start, $now, null, $checkHours, $bookAnyway);
+                    if ($why !== null) {
+                        return null;
+                    }
+                    // WHIT-1439 (AP.18): the first free resource for each need.
+                    $chosen = $this->chooseFor($tenantId, $service, $start, $now, null) ?? [];
 
-                return $this->bookings->insert($tenantId, [
-                    'service_id' => $service['id'],
-                    'profile_id' => $candidate,
-                    'customer_profile_id' => $request['customer_profile_id'],
-                    'customer_name' => $request['customer_name'],
-                    'customer_email' => $request['customer_email'],
-                    'customer_phone' => $request['customer_phone'],
-                    'customer_note' => $request['customer_note'],
-                    'starts_at' => $start,
-                    'ends_at' => $end,
-                    'block' => $block,
-                    'status' => $asRequest ? BookingRepository::STATUS_REQUESTED : ($hold !== null ? BookingRepository::STATUS_PENDING_PAYMENT : BookingRepository::STATUS_CONFIRMED),
-                    'hold_expires_at' => $hold,
-                    'source' => $request['source'],
-                    'price_minor' => $service['price_minor'],
-                    'currency' => $service['currency'],
-                    'reminder_due_at' => $asRequest ? null : $this->reminderDue($start, $settings, $now),
-                    'created_by_profile_id' => $request['created_by_profile_id'],
-                    'room_id' => $service['room_id'] ?? null,
-                ]);
-            }, $room);
+                    $newId = $this->bookings->insert($tenantId, [
+                        'service_id' => $service['id'],
+                        'profile_id' => $candidate,
+                        'customer_profile_id' => $request['customer_profile_id'],
+                        'customer_name' => $request['customer_name'],
+                        'customer_email' => $request['customer_email'],
+                        'customer_phone' => $request['customer_phone'],
+                        'customer_note' => $request['customer_note'],
+                        'starts_at' => $start,
+                        'ends_at' => $end,
+                        'block' => $block,
+                        'status' => $asRequest ? BookingRepository::STATUS_REQUESTED : ($hold !== null ? BookingRepository::STATUS_PENDING_PAYMENT : BookingRepository::STATUS_CONFIRMED),
+                        'hold_expires_at' => $hold,
+                        'source' => $request['source'],
+                        'price_minor' => $service['price_minor'],
+                        'currency' => $service['currency'],
+                        'reminder_due_at' => $asRequest ? null : $this->reminderDue($start, $settings, $now),
+                        'created_by_profile_id' => $request['created_by_profile_id'],
+                        'room_id' => $chosen[0] ?? null,
+                        'overlap_ok' => $bookAnyway && $this->personClashes($tenantId, $candidate, $service, $start, $now, null),
+                        'deposit_minor' => $depositMinor,
+                    ]);
+                    if ($chosen !== []) {
+                        $this->bookings->setResources($tenantId, $newId, self::resourceRows([$chosen], [$block]));
+                    }
+
+                    return $newId;
+                }, $room);
+            } catch (CalendarRejectedException $e) {
+                // The database refused it (AP.11): try the next person.
+                if (!HoldConflicts::isHeld($e)) {
+                    throw $e;
+                }
+                $why = is_string($e->extra['reason'] ?? null) ? $e->extra['reason'] : null;
+                $id = null;
+            }
             if ($id !== null) {
                 return $this->created($tenantId, $id, $quote, $requirement, $hold, $step, $asRequest, $notify);
             }
@@ -436,15 +533,17 @@ final class BookingService
         foreach ($plan['services'] as $service) {
             $needsApproval = $needsApproval || $service['needs_approval'] === true;
         }
-        $asRequest = $public && ($needsApproval || !$settings->instantBooking);
-        $step = $asRequest ? null : $this->plugins?->paymentStep();
-        $total = self::totalPrice($plan['services']);
-
+        // WHIT-1447 (AP.10): as for one service.
+        $baseRequest = $public && ($needsApproval || !$settings->instantBooking
+            || $this->approvePolicyNames($tenantId, $settings, (string) $request['customer_email']));
+        $baseStep = $baseRequest ? null : $this->plugins?->paymentStep($tenantId);
+        // WHIT-1445 (AP.10, AP.26): as for one service; the deposit is the sum of each service's.
+        $policyDeposit = $public && !$baseRequest && $this->depositPolicyNames($tenantId, $settings, (string) $request['customer_email']);
         $why = null;
         $tried = [];
         for ($attempt = 0; $attempt < 3; $attempt++) {
             $people = self::assign($plan, $start, function (int $person, int $k, DateTimeImmutable $at) use ($tenantId, $plan, $settings, $now, $checkHours, $bookAnyway, &$why): bool {
-                $why = $this->whyNotFree($tenantId, $person, $plan['services'][$k], $settings, $at, $now, null, $checkHours, $bookAnyway);
+                $why = $this->whyNotFree($tenantId, $person, ServiceRepository::forPerson($plan['services'][$k], $person), $settings, $at, $now, null, $checkHours, $bookAnyway);
 
                 return $why === null;
             });
@@ -453,8 +552,25 @@ final class BookingService
             }
             $tried[implode(',', $people)] = true;
             $parts = self::parts($plan['services'], $people, $start);
+            // WHIT-1440 (AP.19): each part as its person provides it.
+            $own = array_map(static fn (array $service, int $person): array => ServiceRepository::forPerson($service, $person), $plan['services'], $people);
+            $total = self::totalPrice($own);
             $end = $parts[count($parts) - 1]['ends_at'];
-            $quote = new BookingQuote($tenantId, $parts[0]['service_id'], $parts[0]['profile_id'], $start, $end, $total, $plan['currency'], (string) $request['customer_email'], (string) $request['source']);
+            $asRequest = $baseRequest;
+            $step = $baseStep;
+            $deposit = null;
+            if ($public && !$asRequest) {
+                foreach ($own as $part) {
+                    $amount = Deposits::amountFor(Deposits::clean($part['deposit'] ?? null), $part['price_minor']);
+                    $deposit = $amount !== null ? ($deposit ?? 0) + $amount : $deposit;
+                }
+            }
+            if (($deposit !== null || $policyDeposit) && ($deposit === null || $step === null)) {
+                $asRequest = true;
+                $step = null;
+                $deposit = null;
+            }
+            $quote = new BookingQuote($tenantId, $parts[0]['service_id'], $parts[0]['profile_id'], $start, $end, $total, $plan['currency'], (string) $request['customer_email'], (string) $request['source'], $deposit);
             $requirement = null;
             if ($step !== null) {
                 try {
@@ -464,38 +580,61 @@ final class BookingService
                     throw new CalendarRejectedException('Booking is unavailable right now. Try again later.', 503);
                 }
             }
+            if ($deposit !== null && $requirement === null) {
+                $asRequest = true;
+                $step = null;
+            }
+            $depositMinor = $deposit !== null && $requirement !== null ? $requirement->amountMinor : null;
             $hold = $requirement !== null ? $now->modify('+' . $settings->paymentHoldMinutes . ' minutes') : null;
-            $id = $this->underLocks($tenantId, $people, self::roomsOf($parts), function () use ($tenantId, $plan, $parts, $settings, $request, $start, $end, $now, $hold, $asRequest, $total, $checkHours, $bookAnyway, &$why): ?int {
-                foreach ($parts as $k => $part) {
-                    $why = $this->whyNotFree($tenantId, $part['profile_id'], $plan['services'][$k], $settings, $part['starts_at'], $now, null, $checkHours, $bookAnyway);
-                    if ($why !== null) {
-                        return null;
+            try {
+                $id = $this->underLocks($tenantId, $people, $this->resourceIds($tenantId, $plan['services']), function () use ($tenantId, $plan, $own, $parts, $settings, $request, $start, $end, $now, $hold, $asRequest, $total, $checkHours, $bookAnyway, $depositMinor, &$why): ?int {
+                    $overlapOk = false;
+                    $chosen = [];
+                    foreach ($parts as $k => $part) {
+                        $why = $this->whyNotFree($tenantId, $part['profile_id'], $own[$k], $settings, $part['starts_at'], $now, null, $checkHours, $bookAnyway);
+                        if ($why !== null) {
+                            return null;
+                        }
+                        $overlapOk = $overlapOk || ($bookAnyway && $this->personClashes($tenantId, $part['profile_id'], $own[$k], $part['starts_at'], $now, null));
+                        // WHIT-1439 (AP.18): each part's own resources.
+                        $chosen[$k] = $this->chooseFor($tenantId, $own[$k], $part['starts_at'], $now, null) ?? [];
+                        $parts[$k]['room_id'] = $chosen[$k][0] ?? null;
                     }
-                }
-                $id = $this->bookings->insert($tenantId, [
-                    'service_id' => $parts[0]['service_id'],
-                    'profile_id' => $parts[0]['profile_id'],
-                    'customer_profile_id' => $request['customer_profile_id'],
-                    'customer_name' => $request['customer_name'],
-                    'customer_email' => $request['customer_email'],
-                    'customer_phone' => $request['customer_phone'],
-                    'customer_note' => $request['customer_note'],
-                    'starts_at' => $start,
-                    'ends_at' => $end,
-                    'block' => self::span($parts),
-                    'status' => $asRequest ? BookingRepository::STATUS_REQUESTED : ($hold !== null ? BookingRepository::STATUS_PENDING_PAYMENT : BookingRepository::STATUS_CONFIRMED),
-                    'hold_expires_at' => $hold,
-                    'source' => $request['source'],
-                    'price_minor' => $total,
-                    'currency' => $plan['currency'],
-                    'reminder_due_at' => $asRequest ? null : $this->reminderDue($start, $settings, $now),
-                    'created_by_profile_id' => $request['created_by_profile_id'],
-                    'room_id' => $parts[0]['room_id'],
-                ]);
-                $this->bookings->insertItems($tenantId, $id, $parts);
+                    $id = $this->bookings->insert($tenantId, [
+                        'service_id' => $parts[0]['service_id'],
+                        'profile_id' => $parts[0]['profile_id'],
+                        'customer_profile_id' => $request['customer_profile_id'],
+                        'customer_name' => $request['customer_name'],
+                        'customer_email' => $request['customer_email'],
+                        'customer_phone' => $request['customer_phone'],
+                        'customer_note' => $request['customer_note'],
+                        'starts_at' => $start,
+                        'ends_at' => $end,
+                        'block' => self::span($parts),
+                        'status' => $asRequest ? BookingRepository::STATUS_REQUESTED : ($hold !== null ? BookingRepository::STATUS_PENDING_PAYMENT : BookingRepository::STATUS_CONFIRMED),
+                        'hold_expires_at' => $hold,
+                        'source' => $request['source'],
+                        'price_minor' => $total,
+                        'currency' => $plan['currency'],
+                        'reminder_due_at' => $asRequest ? null : $this->reminderDue($start, $settings, $now),
+                        'created_by_profile_id' => $request['created_by_profile_id'],
+                        'room_id' => $parts[0]['room_id'],
+                        'overlap_ok' => $overlapOk,
+                        'deposit_minor' => $depositMinor,
+                    ]);
+                    $this->bookings->insertItems($tenantId, $id, $parts);
+                    $this->bookings->setResources($tenantId, $id, self::resourceRows($chosen, array_column($parts, 'block')));
 
-                return $id;
-            });
+                    return $id;
+                });
+            } catch (CalendarRejectedException $e) {
+                // The database refused it (AP.11): choose again.
+                if (!HoldConflicts::isHeld($e)) {
+                    throw $e;
+                }
+                $why = is_string($e->extra['reason'] ?? null) ? $e->extra['reason'] : null;
+                $id = null;
+            }
             if ($id !== null) {
                 return $this->created($tenantId, $id, $quote, $requirement, $hold, $step, $asRequest, $notify);
             }
@@ -517,6 +656,8 @@ final class BookingService
         if ($requirement !== null && $hold !== null && $step !== null) {
             return $this->startPayment($tenantId, $booking, $quote, $requirement, $hold, $step);
         }
+        // WHIT-1443 (AP.20): the forms to fill, linked from the email and the page.
+        $booking['intake_forms'] = $this->intakeLinks($tenantId, $booking);
         if ($asRequest) {
             $this->announceBooking(CalendarEventNames::BOOKING_CREATED, $tenantId, $booking);
             $this->tell('requested', $tenantId, $booking);
@@ -555,6 +696,7 @@ final class BookingService
             $booking['suggested_at'] = null;
             $this->announceBooking(CalendarEventNames::BOOKING_RESCHEDULED, $tenantId, $booking);
             $this->tell('requested', $tenantId, $booking);
+            $this->offerFreed($tenantId, $before);
 
             return $booking;
         }
@@ -562,8 +704,159 @@ final class BookingService
         if ($notify) {
             $this->tell('rescheduled', $tenantId, $booking);
         }
+        // WHIT-1442 (AP.23): the time it left is offered to the waitlist.
+        $this->offerFreed($tenantId, $before);
 
         return $booking;
+    }
+
+    /** Where visit files are kept: the tenant's own storage (WHIT-1443, AP.21). */
+    public function setStorage(\Whity\Storage\StorageDriverInterface $storage): void
+    {
+        $this->storage = $storage;
+        $this->visits = null;
+    }
+
+    /** Forms to fill before a visit (WHIT-1443, AP.20). */
+    public function intake(): IntakeForms
+    {
+        // The public form page sits beside the manage page: `/booking` → `/f`.
+        $base = $this->manageUrlBase !== '' ? (preg_replace('#/booking/?$#', '/f', rtrim($this->manageUrlBase, '/')) ?? '') : '';
+
+        return $this->intake ??= new IntakeForms($this->db, $base);
+    }
+
+    /** Visit records (WHIT-1443, AP.21). */
+    public function visits(): VisitRecords
+    {
+        return $this->visits ??= new VisitRecords($this->db, $this->intake(), $this->storage, $this->audit, fn (): DateTimeImmutable => $this->now());
+    }
+
+    /**
+     * Each booking with the intake forms it needs, read once for a whole list.
+     *
+     * @param list<array<string, mixed>> $bookings
+     * @return list<array<string, mixed>>
+     */
+    public function withIntake(int $tenantId, array $bookings): array
+    {
+        $status = $this->intake()->statusFor($tenantId, $bookings);
+        foreach ($bookings as $i => $b) {
+            $bookings[$i]['intake'] = $status[(int) $b['id']] ?? ['status' => IntakeForms::NOT_NEEDED, 'forms' => []];
+        }
+
+        return $bookings;
+    }
+
+    /**
+     * A link to each intake form a booking still needs (WHIT-1443, AP.20),
+     * for its confirmation and the page after booking.
+     *
+     * @param array<string, mixed> $booking
+     * @return list<array{form_id: int, name: string, url: string}>
+     */
+    public function intakeLinks(int $tenantId, array $booking): array
+    {
+        $links = [];
+        try {
+            foreach ($this->intake()->statusFor($tenantId, [$booking])[(int) $booking['id']]['forms'] ?? [] as $form) {
+                if ($form['done']) {
+                    continue;
+                }
+                $url = $this->intake()->linkFor($tenantId, (int) $booking['id'], $form['form_id'], $this->now());
+                if ($url !== null) {
+                    $links[] = ['form_id' => $form['form_id'], 'name' => $form['name'], 'url' => $url];
+                }
+            }
+        } catch (Throwable $e) {
+            ScrubbedErrorLog::failure('[calendar] could not make the intake form links', $e);
+        }
+
+        return $links;
+    }
+
+    /**
+     * A fresh link to one of a booking's intake forms (WHIT-1443, AP.20): for
+     * Send again (`$send`, emailed to the customer) or Fill in at the desk.
+     *
+     * @return array{url: string, sent: ?string}
+     */
+    public function intakeLink(int $tenantId, int $bookingId, int $formId, bool $send): array
+    {
+        $booking = $this->bookingOrFail($tenantId, $bookingId);
+        $form = null;
+        foreach ($booking['intake']['forms'] ?? [] as $f) {
+            if ($f['form_id'] === $formId) {
+                $form = $f;
+            }
+        }
+        if ($form === null) {
+            throw new CalendarRejectedException('This booking doesn\'t ask for that form.', 422);
+        }
+        $url = $this->intake()->linkFor($tenantId, $bookingId, $formId, $this->now())
+            ?? throw new CalendarRejectedException('That form has no public link. Turn on its link under Forms first.', 422, ['code' => 'form_not_public']);
+        $sent = null;
+        if ($send) {
+            if (!$this->messenger instanceof IntakeMessenger) {
+                throw new CalendarRejectedException('Email isn\'t set up here.', 503);
+            }
+            $sent = $this->messenger->intakeForm($tenantId, [
+                'to' => (string) ($booking['customer']['email'] ?? ''),
+                'name' => (string) ($booking['customer']['name'] ?? ''),
+                'form' => $form['name'],
+                'url' => $url,
+                'service' => is_array($booking['service']['name'] ?? null) ? $booking['service']['name'] : [],
+                'starts_at' => (string) $booking['starts_at'],
+                'time_zone' => is_string($booking['time_zone'] ?? null) ? $booking['time_zone'] : null,
+            ]);
+            if ($sent === BookingRepository::REMINDER_NO_ADDRESS) {
+                throw new CalendarRejectedException('This customer has no email. Fill it in at the desk instead.', 422, ['code' => 'no_email']);
+            }
+        }
+
+        return ['url' => $url, 'sent' => $sent];
+    }
+
+    /** Treatment plans (WHIT-1444, AP.22). */
+    public function plans(): TreatmentPlans
+    {
+        return $this->plans ??= new TreatmentPlans($this->db, $this);
+    }
+
+    /** The waitlist (WHIT-1442, AP.23). */
+    public function waitlist(): Waitlist
+    {
+        return $this->waitlist ??= new Waitlist(
+            $this->db,
+            $this,
+            $this->messenger instanceof WaitlistMessenger ? $this->messenger : null,
+            $this->textReminders ??= BookingTextReminders::fromApp($this->settings),
+            $this->manageUrlBase !== '' ? rtrim($this->manageUrlBase, '/') . '/offer' : '/booking/offer',
+        );
+    }
+
+    /**
+     * After a booking's time was freed (it was cancelled, or moved away from
+     * it), offer that time to the waitlist (WHIT-1442, AP.23). Outside the
+     * locks and after the write; never fails the cancel or the move.
+     *
+     * @param array<string, mixed>|null $before the booking as it was
+     */
+    private function offerFreed(int $tenantId, ?array $before): void
+    {
+        if ($before === null || (is_array($before['items'] ?? null) && $before['items'] !== []) || !is_string($before['starts_at'] ?? null)) {
+            return;
+        }
+        $still = $this->bookings->find($tenantId, (int) $before['id']);
+        if ($still !== null && in_array($still['status'], BookingRepository::LIVE, true)
+            && $still['starts_at'] === $before['starts_at'] && (int) $still['profile_id'] === (int) $before['profile_id']) {
+            return;
+        }
+        try {
+            $this->waitlist()->offerFreed($tenantId, (int) $before['profile_id'], (int) $before['service_id'], Interval::fromDb($before['starts_at']));
+        } catch (Throwable $e) {
+            ScrubbedErrorLog::failure('[calendar] could not offer a freed time to the waitlist', $e);
+        }
     }
 
     /**
@@ -629,14 +922,681 @@ final class BookingService
      *
      * @return array<string, mixed>
      */
-    public function checkIn(int $tenantId, int $bookingId, bool $arrived): array
+    public function checkIn(int $tenantId, int $bookingId, bool $arrived, ?int $actor = null): array
     {
-        $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if (!$this->bookings->checkIn($tenantId, $bookingId, $arrived ? $this->now() : null)) {
             throw new CalendarRejectedException('Only a confirmed booking can be checked in.', 422);
         }
+        // WHIT-1427 (AP.3): arriving is coming; undoing the check-in undoes that.
+        $was = is_string($row['attendance'] ?? null) ? $row['attendance'] : null;
+        if ($arrived && $was !== BookingRepository::ATTENDED) {
+            $this->recordAttendance($tenantId, $row, BookingRepository::ATTENDED, $actor, false);
+        } elseif (!$arrived && $was === BookingRepository::ATTENDED) {
+            $this->recordAttendance($tenantId, $row, null, $actor, false);
+        }
 
         return $this->bookingOrFail($tenantId, $bookingId);
+    }
+
+    /** WHIT-1441 (AP.27): the desk's statuses, in the order a visit goes. */
+    public const DESK_STEPS = ['expected', 'arrived', 'with_staff', 'done'];
+
+    /**
+     * Set where a visit is at the front desk (WHIT-1441, design section 39
+     * §10.1, AP.27): Expected, Arrived (checked in), With staff (started) or
+     * Done (finished). A later step fills in the earlier ones it skipped
+     * (Start on someone not checked in checks them in), and an earlier one
+     * clears the later ones, so each button can be undone by the one before.
+     * Didn't come is {@see self::markAttendance()}. Only a confirmed booking.
+     *
+     * @return array<string, mixed>
+     */
+    public function setDeskStatus(int $tenantId, int $bookingId, string $status, ?int $actor): array
+    {
+        $to = array_search($status, self::DESK_STEPS, true);
+        if ($to === false) {
+            throw new CalendarRejectedException('status is expected, arrived, with_staff or done.', 422);
+        }
+        $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        if ($row['status'] !== BookingRepository::STATUS_CONFIRMED) {
+            throw new CalendarRejectedException('Only a confirmed booking can be checked in, started or finished.', 422);
+        }
+        $now = $this->now();
+        $arrivedNow = $row['checked_in_at'] !== null;
+        if ($to >= 1 && !$arrivedNow) {
+            $this->checkIn($tenantId, $bookingId, true, $actor);
+        } elseif ($to === 0 && $arrivedNow) {
+            $this->checkIn($tenantId, $bookingId, false, $actor);
+        }
+        $started = is_string($row['started_at'] ?? null) && $row['started_at'] !== '' ? Interval::fromDb($row['started_at']) : null;
+        $finished = is_string($row['finished_at'] ?? null) && $row['finished_at'] !== '' ? Interval::fromDb($row['finished_at']) : null;
+        $started = $to >= 2 ? ($started ?? $now) : null;
+        $finished = $to >= 3 ? ($finished ?? $now) : null;
+        $this->bookings->setVisit($tenantId, $bookingId, $started, $finished);
+        try {
+            $this->audit?->record('calendar.desk.status', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $actor !== null && $actor > 0 ? $actor : null,
+                'target_type' => 'booking',
+                'target_id' => $bookingId,
+                'metadata' => ['status' => $status],
+            ]);
+        } catch (Throwable $e) {
+            ScrubbedErrorLog::failure('[calendar] could not audit a desk status', $e);
+        }
+
+        return $this->bookingOrFail($tenantId, $bookingId);
+    }
+
+    /**
+     * The customer is running late (WHIT-1441, §10.2, AP.29): shown on the
+     * booking, and nothing moves. Null clears it. A late arrival past the
+     * grace time can still be checked in.
+     *
+     * @return array<string, mixed>
+     */
+    public function markLate(int $tenantId, int $bookingId, ?int $minutes): array
+    {
+        if ($minutes !== null && ($minutes < 1 || $minutes > 240)) {
+            throw new CalendarRejectedException('minutes is from 1 to 240, or null.', 422);
+        }
+        $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        if (!in_array($row['status'], BookingRepository::LIVE, true)) {
+            throw new CalendarRejectedException('Only a booking that is still on can be marked late.', 422);
+        }
+        $this->bookings->setLate($tenantId, $bookingId, $minutes, $this->now());
+
+        return $this->bookingOrFail($tenantId, $bookingId);
+    }
+
+    /**
+     * The front desk's day in one read (WHIT-1441, §10.1, AP.27, AP.28): the
+     * local day's bookings with their desk status and customer flag, and the
+     * walk-ins waiting. With `$since`, only the bookings changed since then,
+     * cancelled ones included so the desk can drop them.
+     *
+     * @return array{date: string, time_zone: string, now: string, full: bool, bookings: list<array<string, mixed>>, waitlist_count: int}
+     */
+    public function deskDay(int $tenantId, ?string $date, ?int $unitId, ?DateTimeImmutable $since): array
+    {
+        $settings = $this->settingsFor($tenantId);
+        $now = $this->now();
+        $day = $date !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1
+            ? new DateTimeImmutable($date . ' 00:00:00', $settings->zone)
+            : $now->setTimezone($settings->zone)->setTime(0, 0);
+        $from = $day->setTimezone(new DateTimeZone('UTC'));
+        $to = $day->modify('+1 day')->setTimezone(new DateTimeZone('UTC'));
+        $statuses = $since === null
+            ? BookingRepository::LIVE
+            : [...BookingRepository::LIVE, BookingRepository::STATUS_CANCELLED, BookingRepository::STATUS_EXPIRED];
+        $rows = array_map([BookingRepository::class, 'toApi'], $this->bookings->list($tenantId, [], $from, $to, $statuses, $unitId));
+        if ($since !== null) {
+            $rows = array_values(array_filter($rows, static fn (array $b): bool => is_string($b['updated_at'] ?? null) && Interval::fromApi($b['updated_at']) >= $since));
+        }
+
+        return [
+            'date' => $day->format('Y-m-d'),
+            'time_zone' => $settings->zone->getName(),
+            'now' => Interval::toApi($now),
+            'full' => $since === null,
+            'bookings' => $this->withIntake($tenantId, $this->withCustomerFlags($tenantId, $rows)),
+            // WHIT-1442 (AP.23): how many are on the waitlist.
+            'waitlist_count' => $this->waitlist()->count($tenantId),
+        ];
+    }
+
+    /**
+     * A staff member is behind (WHIT-1441, §10.2, AP.29): the rest of their
+     * bookings today (not started and not over yet), each with the time it would move to when pushed by
+     * `$minutes`, or why it can't (it would run into something, outside
+     * their hours, or a room or piece of equipment is taken then). Nothing
+     * moves here. Read from the last booking back, so one that can't move
+     * stops the ones before it from being pushed into it.
+     *
+     * @return list<array{booking: array<string, mixed>, to: ?string, reason: ?string}>
+     */
+    public function lateStaffPlan(int $tenantId, int $profileId, int $minutes): array
+    {
+        if ($minutes < 1 || $minutes > 240) {
+            throw new CalendarRejectedException('minutes is from 1 to 240.', 422);
+        }
+        $settings = $this->settingsFor($tenantId);
+        $now = $this->now();
+        $zone = $this->zoneOf($tenantId, $profileId, $settings);
+        $endOfDay = $now->setTimezone($zone)->setTime(0, 0)->modify('+1 day')->setTimezone(new DateTimeZone('UTC'));
+        $rows = array_values(array_filter(
+            array_map([BookingRepository::class, 'toApi'], $this->bookings->list($tenantId, [$profileId], $now, $endOfDay, [BookingRepository::STATUS_CONFIRMED, BookingRepository::STATUS_REQUESTED])),
+            // Not started yet, whether or not its time has come: a booking
+            // waiting because they are behind is the one to push.
+            static fn (array $b): bool => $b['started_at'] === null && $b['attendance'] !== BookingRepository::NO_SHOW && $b['items'] === [],
+        ));
+        usort($rows, static fn (array $a, array $b): int => strcmp((string) $a['starts_at'], (string) $b['starts_at']));
+        if ($rows === []) {
+            return [];
+        }
+        // Their busy time without the bookings that would move.
+        $moving = [];
+        foreach ($rows as $b) {
+            $moving[$b['blocks_from'] . '|' . $b['blocks_until']] = true;
+        }
+        $busy = array_values(array_filter(
+            $this->busyFor($tenantId, $profileId, $now->modify('-1 day'), $endOfDay->modify('+1 day'), $now, null),
+            static fn (Interval $i): bool => !isset($moving[Interval::toApi($i->start) . '|' . Interval::toApi($i->end)]),
+        ));
+        $windows = Availability::openWindows(
+            $this->calendar->hours($tenantId, $profileId),
+            $this->calendar->exceptions($tenantId, $profileId, $now->modify('-1 day'), $endOfDay->modify('+1 day')),
+            $zone,
+            $now->modify('-1 day'),
+            $endOfDay->modify('+1 day'),
+        );
+
+        $plan = [];
+        foreach (array_reverse($rows) as $b) {
+            $service = self::asBooked($this->service($tenantId, (int) $b['service_id'], false), ['starts_at' => $b['starts_at'], 'ends_at' => $b['ends_at'], 'blocks_until' => $b['blocks_until']]);
+            $service['for_profile_id'] = $profileId;
+            $length = (int) $service['duration_minutes'];
+            $start = Interval::fromApi($b['starts_at']) ?? $now;
+            $to = $start->modify('+' . $minutes . ' minutes');
+            $reason = null;
+            if (Availability::clashes($to, $length, (int) $service['buffer_before_minutes'], (int) $service['buffer_after_minutes'], $busy)) {
+                $reason = CalendarRejectedException::PERSON_BUSY;
+            } elseif (!Availability::withinWindows($to, $length, $windows)) {
+                $reason = CalendarRejectedException::CLOSED;
+            } elseif ($this->chooseFor($tenantId, $service, $to, $now, (int) $b['id'], $this->bookings->resourcesOf($tenantId, (int) $b['id'])[0] ?? []) === null) {
+                $reason = CalendarRejectedException::ROOM_TAKEN;
+            }
+            if ($reason !== null) {
+                // It stays where it is, so the ones before it can't run into it.
+                $busy[] = new Interval(Interval::fromApi($b['blocks_from']) ?? $start, Interval::fromApi($b['blocks_until']) ?? $start);
+            }
+            $plan[] = ['booking' => $b, 'to' => $reason === null ? Interval::toApi($to) : null, 'reason' => $reason];
+        }
+
+        return array_reverse($plan);
+    }
+
+    /**
+     * Move and tell them (WHIT-1441, AP.29): push each booking named in
+     * `$bookingIds` that the plan can move by `$minutes`, from the last back,
+     * each under the locks and with the customer told the new time. One that
+     * can no longer move is left and said so; nothing else is touched.
+     *
+     * @param list<int> $bookingIds
+     * @return list<array{id: int, moved: bool, to: ?string, reason: ?string}>
+     */
+    public function applyLateStaff(int $tenantId, int $profileId, int $minutes, array $bookingIds, ?int $actor): array
+    {
+        $out = [];
+        foreach (array_reverse($this->lateStaffPlan($tenantId, $profileId, $minutes)) as $step) {
+            $id = (int) $step['booking']['id'];
+            if (!in_array($id, $bookingIds, true)) {
+                continue;
+            }
+            if ($step['to'] === null) {
+                $out[] = ['id' => $id, 'moved' => false, 'to' => null, 'reason' => $step['reason']];
+                continue;
+            }
+            try {
+                $this->move($tenantId, $id, Interval::fromApi($step['to']) ?? $this->now(), null, false, true);
+                $out[] = ['id' => $id, 'moved' => true, 'to' => $step['to'], 'reason' => null];
+            } catch (CalendarRejectedException $e) {
+                $out[] = ['id' => $id, 'moved' => false, 'to' => null, 'reason' => is_string($e->extra['reason'] ?? null) ? $e->extra['reason'] : CalendarRejectedException::PERSON_BUSY];
+            }
+        }
+        try {
+            $this->audit?->record('calendar.desk.staff_late', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $actor !== null && $actor > 0 ? $actor : null,
+                'target_type' => 'profile',
+                'target_id' => $profileId,
+                'metadata' => ['minutes' => $minutes, 'moved' => array_column(array_filter($out, static fn (array $r): bool => $r['moved']), 'id')],
+            ]);
+        } catch (Throwable $e) {
+            ScrubbedErrorLog::failure('[calendar] could not audit a running-late move', $e);
+        }
+
+        return array_reverse($out);
+    }
+
+    /**
+     * Came, didn't come, or clear the mark (WHIT-1427, AP.3, AP.4). Only a
+     * confirmed booking whose time has started; a mark can always be changed.
+     * Who and when are kept and audited, and the change is announced.
+     *
+     * @return array<string, mixed>
+     */
+    public function markAttendance(int $tenantId, int $bookingId, ?string $attendance, ?int $actor): array
+    {
+        if ($attendance !== null && $attendance !== BookingRepository::ATTENDED && $attendance !== BookingRepository::NO_SHOW) {
+            throw new CalendarRejectedException('attendance is attended, no_show or null.', 422);
+        }
+        $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        if ($row['status'] !== BookingRepository::STATUS_CONFIRMED) {
+            throw new CalendarRejectedException('Only a confirmed booking can be marked.', 422);
+        }
+        if ($attendance !== null && Interval::fromDb((string) $row['starts_at']) > $this->now()) {
+            throw new CalendarRejectedException('This booking hasn\'t started yet. Check them in when they arrive.', 422);
+        }
+        if ($attendance === BookingRepository::NO_SHOW && $row['checked_in_at'] !== null) {
+            // They didn't come after all: the check-in goes with the mark.
+            $this->bookings->checkIn($tenantId, $bookingId, null);
+        }
+        if (($row['attendance'] ?? null) !== $attendance || \Whity\Core\Db\DbBool::of($row['attendance_auto'] ?? false)) {
+            $this->recordAttendance($tenantId, $row, $attendance, $actor, false);
+        }
+
+        return $this->bookingOrFail($tenantId, $bookingId);
+    }
+
+    /**
+     * End-of-day marking (WHIT-1427, AP.4, Q2): in each workspace that turned
+     * it on, confirmed bookings nobody marked whose day has ended in the
+     * workspace's zone become Didn't come, marked by Whity. Only bookings from
+     * the last two days and since the switch was turned on. Returns how many.
+     */
+    public function autoMarkNoShows(): int
+    {
+        $marked = 0;
+        foreach ($this->attendanceRepository()->autoNoShowWorkspaces() as $tenantId => $onSince) {
+            try {
+                $settings = $this->settingsFor($tenantId);
+                if (!$settings->autoNoShow) {
+                    continue;
+                }
+                $now = $this->now();
+                $workspaceMidnight = $now->setTimezone($settings->zone)->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'));
+                // #2542: widen candidate window to cover branches ahead/behind workspace TZ,
+                // then evaluate each booking against its own branch timezone midnight.
+                $windowEnd = $workspaceMidnight > $now ? $workspaceMidnight : $now;
+                $from = $workspaceMidnight->modify('-3 days');
+                $on = $onSince !== '' ? Interval::fromDb($onSince) : $from;
+                if ($on > $from) {
+                    $from = $on;
+                }
+                foreach ($this->attendanceRepository()->unmarkedIds($tenantId, $from, $windowEnd) as $id) {
+                    $row = $this->bookings->find($tenantId, $id);
+                    if ($row === null || $row['attendance'] !== null) {
+                        continue;
+                    }
+                    $branchTzName = is_string($row['branch_time_zone'] ?? null) && $row['branch_time_zone'] !== ''
+                        ? $row['branch_time_zone']
+                        : $settings->zone->getName();
+                    try {
+                        $branchZone = new DateTimeZone($branchTzName);
+                    } catch (Throwable) {
+                        $branchZone = $settings->zone;
+                    }
+                    $branchMidnight = $now->setTimezone($branchZone)->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'));
+                    $branchFrom = $branchMidnight->modify('-2 days');
+                    if ($on > $branchFrom) {
+                        $branchFrom = $on;
+                    }
+                    $bookingStart = Interval::fromDb((string) $row['starts_at']);
+                    if ($bookingStart < $branchFrom || $bookingStart >= $branchMidnight) {
+                        continue;
+                    }
+                    if ($this->recordAttendance($tenantId, $row, BookingRepository::NO_SHOW, null, true)) {
+                        $marked++;
+                    }
+                }
+            } catch (Throwable $e) {
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] end-of-day marking failed for workspace ' . $tenantId, $e);
+            }
+        }
+
+        return $marked;
+    }
+
+    /**
+     * Today's bookings that started at least the grace minutes ago and nobody
+     * has marked: the desk's Did they come? list (WHIT-1427, AP.4).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function unmarkedToday(int $tenantId, ?string $date, ?int $unitId): array
+    {
+        $settings = $this->settingsFor($tenantId);
+        $now = $this->now();
+        $day = $date !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1
+            ? new DateTimeImmutable($date . ' 00:00:00', $settings->zone)
+            : $now->setTimezone($settings->zone)->setTime(0, 0);
+        $from = $day->setTimezone(new DateTimeZone('UTC'));
+        $to = $day->modify('+1 day')->setTimezone(new DateTimeZone('UTC'));
+        $cutoff = $now->modify('-' . $settings->noShowGraceMinutes . ' minutes');
+        $out = [];
+        foreach ($this->bookings->list($tenantId, [], $from, $to, [BookingRepository::STATUS_CONFIRMED], $unitId) as $row) {
+            if (($row['attendance'] ?? null) === null && Interval::fromDb((string) $row['starts_at']) <= $cutoff) {
+                $out[] = BookingRepository::toApi($row);
+            }
+        }
+
+        return $this->withCustomerFlags($tenantId, $out);
+    }
+
+    /**
+     * The flag "Missed 2 of the last 5" on each booking's customer (WHIT-1427,
+     * AP.8, AP.10), as `customer_flag` {misses, of}, or null when the policy
+     * does not apply. Counted over the window, or since the count started again.
+     *
+     * @param list<array<string, mixed>> $bookings {@see BookingRepository::toApi()}
+     * @return list<array<string, mixed>>
+     */
+    public function withCustomerFlags(int $tenantId, array $bookings): array
+    {
+        $settings = $this->settingsFor($tenantId);
+        if ($bookings === [] || $settings->noShowFlagAfter <= 0) {
+            return array_map(static fn (array $b): array => $b + ['customer_flag' => null], $bookings);
+        }
+        $keys = [];
+        foreach ($bookings as $b) {
+            $key = AttendanceRepository::customerKey($b);
+            if ($key !== null) {
+                $keys[] = $key;
+            }
+        }
+        $now = $this->now();
+        $history = $this->attendanceRepository()->history($tenantId, $keys, $now->modify('-' . $settings->noShowWindowMonths . ' months'), $now, $settings->noShowCountLateCancels);
+
+        return array_map(static function (array $b) use ($history, $settings): array {
+            $key = AttendanceRepository::customerKey($b);
+            $missedFlags = $key !== null ? ($history[$key] ?? []) : [];
+            $misses = count(array_filter($missedFlags));
+            $b['customer_flag'] = $misses >= $settings->noShowFlagAfter ? ['misses' => $misses, 'of' => count($missedFlags)] : null;
+
+            return $b;
+        }, $bookings);
+    }
+
+    /**
+     * One customer's line and flag (WHIT-1427, AP.8): came, didn't come and
+     * late cancels over all time, since their first booking, and the flag.
+     *
+     * @return array{came: int, no_show: int, late_cancels: int, since: ?string, flag: ?array{misses: int, of: int}, window_months: int}
+     */
+    public function customerAttendance(int $tenantId, string $key): array
+    {
+        $settings = $this->settingsFor($tenantId);
+        $now = $this->now();
+        $totals = $this->attendanceRepository()->customerTotals($tenantId, $key, $now);
+        $history = $this->attendanceRepository()->history($tenantId, [$key], $now->modify('-' . $settings->noShowWindowMonths . ' months'), $now, $settings->noShowCountLateCancels)[$key] ?? [];
+        $misses = count(array_filter($history));
+
+        return [
+            'came' => $totals['came'],
+            'no_show' => $totals['no_show'],
+            'late_cancels' => $totals['late_cancels'],
+            'since' => $totals['first_at'],
+            'flag' => $settings->noShowFlagAfter > 0 && $misses >= $settings->noShowFlagAfter ? ['misses' => $misses, 'of' => count($history)] : null,
+            'window_months' => $settings->noShowWindowMonths,
+        ];
+    }
+
+    /**
+     * WHIT-1445 (AP.10, §4.4): Ask for a deposit applies to this customer:
+     * the switch is on and they missed at least the workspace's number over
+     * the window (late cancels as the flag counts them), since their count
+     * last started again. A customer is their contact, found by email, or the
+     * email itself.
+     */
+    private function depositPolicyNames(int $tenantId, CalendarSettings $settings, string $email): bool
+    {
+        return $settings->depositPolicy && $this->missedAtLeast($tenantId, $settings, $email, $settings->depositAfterNoShows);
+    }
+
+    /**
+     * WHIT-1447 (AP.10, §4.4): Approve their online bookings applies to this
+     * customer, counted the same way: their online bookings become requests
+     * the business confirms. Never a silent block, and never the word no-show.
+     */
+    private function approvePolicyNames(int $tenantId, CalendarSettings $settings, string $email): bool
+    {
+        return $settings->approvePolicy && $this->missedAtLeast($tenantId, $settings, $email, $settings->approveAfterNoShows);
+    }
+
+    /** Whether this customer missed at least $times bookings over the window, since their count last started again. */
+    private function missedAtLeast(int $tenantId, CalendarSettings $settings, string $email, int $times): bool
+    {
+        $email = strtolower(trim($email));
+        if ($email === '') {
+            return false;
+        }
+        $contact = (new \Whity\Core\Contacts\ContactRepository($this->db))->findBy($tenantId, 'email', $email);
+        $key = AttendanceRepository::keyFor(is_array($contact) ? (int) $contact['id'] : null, $email);
+        if ($key === null) {
+            return false;
+        }
+        $now = $this->now();
+        $history = $this->attendanceRepository()->history($tenantId, [$key], $now->modify('-' . $settings->noShowWindowMonths . ' months'), $now, $settings->noShowCountLateCancels);
+
+        return count(array_filter($history[$key] ?? [])) >= $times;
+    }
+
+    /** WHIT-1445 (AP.26): a payment provider is connected to take deposits. */
+    public function depositsConnected(int $tenantId): bool
+    {
+        return $this->plugins?->paymentStep($tenantId) !== null;
+    }
+
+    /** WHIT-1445 (AP.26): the provider can also refund them from here. */
+    public function refundsConnected(int $tenantId): bool
+    {
+        $step = $this->plugins?->paymentStep($tenantId);
+
+        return $step instanceof BookingDepositRefunds || ($step instanceof BookingDeposits && $step->canRefund($tenantId));
+    }
+
+    /**
+     * WHIT-1445 (AP.26, Q13): a person with `calendar:manage` pressed Refund.
+     *
+     * Only a paid deposit that is to refund (an early cancel, or we
+     * cancelled) or kept (a late cancel or a no-show, refunded as a goodwill
+     * choice) can be refunded, once. With a provider that refunds, the money
+     * goes back through it; `$outside` records a refund made in the
+     * provider's own dashboard instead. Never called on its own. Audited.
+     *
+     * @return array<string, mixed> the booking
+     */
+    public function refundDeposit(int $tenantId, int $bookingId, int $actor, bool $outside): array
+    {
+        // WHIT-1518: one taken with a gateway is a payment, which keeps its own
+        // refunds and locks. It marks the booking itself.
+        $row = $this->bookings->find($tenantId, $bookingId);
+        $deposits = $this->plugins?->deposits();
+        if ($row !== null && isset($row['payment_intent_id']) && $deposits !== null) {
+            $state = self::refundableState($row);
+            $deposits->giveBack($tenantId, $bookingId, (int) $row['payment_intent_id'], $actor, $outside);
+            $this->auditRefund($tenantId, $bookingId, $actor, $row, $state, $outside);
+
+            return $this->bookingOrFail($tenantId, $bookingId);
+        }
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            // #2527: lock the booking row BEFORE invoking the external payment
+            // provider so concurrent clicks cannot issue duplicate refunds.
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $lock = $this->db->prepare('SELECT id FROM calendar_bookings WHERE tenant_id = :t AND id = :id FOR UPDATE');
+                $lock->execute([':t' => $tenantId, ':id' => $bookingId]);
+                $lock->fetchColumn();
+            }
+            $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+            $state = self::refundableState($row);
+            $step = $this->plugins?->pluginPaymentStep();
+            $ref = 'outside';
+            if (!$outside) {
+                if (!$step instanceof BookingDepositRefunds) {
+                    throw new CalendarRejectedException('Your payment provider can\'t refund from here. Refund it in its own dashboard, then mark it refunded.', 409, ['code' => 'refund_outside']);
+                }
+                try {
+                    $ref = $step->refund(new DepositRefund($tenantId, $bookingId, (string) ($row['payment_ref'] ?? ''), (int) $row['deposit_minor'], trim((string) $row['currency']), $actor));
+                } catch (Throwable $e) {
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] the payment provider refused a deposit refund', $e);
+                    throw new CalendarRejectedException('The refund didn\'t go through. Nothing was refunded. Try again, or refund it in your payment provider.', 502, ['code' => 'refund_failed']);
+                }
+            }
+            if (!$this->bookings->markDepositRefunded($tenantId, $bookingId, $actor, $ref)) {
+                throw new CalendarRejectedException('This deposit was already refunded.', 409);
+            }
+            if ($ownTx) {
+                $this->db->commit();
+            }
+        } catch (Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+        $this->auditRefund($tenantId, $bookingId, $actor, $row, $state, $outside);
+
+        return $this->bookingOrFail($tenantId, $bookingId);
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function refundableState(array $row): string
+    {
+        $state = Deposits::state($row);
+        if (!in_array($state, Deposits::REFUNDABLE, true)) {
+            throw new CalendarRejectedException(match ($state) {
+                Deposits::REFUNDED => 'This deposit was already refunded.',
+                Deposits::APPLIED => 'They came, so the deposit counts toward the bill.',
+                Deposits::PAID => 'The visit is still to come. Cancel it first.',
+                default => 'There is no paid deposit to refund.',
+            }, 422, ['state' => $state]);
+        }
+
+        return $state;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function auditRefund(int $tenantId, int $bookingId, int $actor, array $row, string $state, bool $outside): void
+    {
+        try {
+            $this->audit?->record('calendar.deposit.refunded', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $actor > 0 ? $actor : null,
+                'target_type' => 'calendar_booking',
+                'target_id' => $bookingId,
+                'metadata' => ['amount_minor' => (int) $row['deposit_minor'], 'currency' => trim((string) $row['currency']), 'was' => $state, 'outside' => $outside],
+            ]);
+        } catch (Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] could not audit a deposit refund', $e);
+        }
+    }
+
+    /**
+     * WHIT-1445 (AP.25): until when the customer may cancel or move for free.
+     * After it a cancel is late (the deposit is kept), and a move is allowed
+     * once online (§9.2).
+     *
+     * @param array<string, mixed> $booking a row or {@see BookingRepository::toApi()}
+     */
+    public function freeUntil(int $tenantId, array $booking): ?DateTimeImmutable
+    {
+        $raw = $booking['starts_at'] ?? null;
+        if (!is_string($raw) || $raw === '') {
+            return null;
+        }
+        $start = str_contains($raw, 'T') ? Interval::fromApi($raw) : Interval::fromDb($raw);
+
+        return $start?->modify('-' . $this->settingsFor($tenantId)->lateCancelHours . ' hours');
+    }
+
+    /**
+     * WHIT-1445 (§9.2, Q4): the customer moves their booking on their link.
+     * Inside the window they may move it once online, and it doesn't count
+     * as a miss; a second move inside it is for the desk.
+     *
+     * @return array<string, mixed>
+     */
+    public function moveByCustomer(int $tenantId, int $bookingId, DateTimeImmutable $start): array
+    {
+        $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        $freeUntil = $this->freeUntil($tenantId, $row);
+        $late = $row['status'] === BookingRepository::STATUS_CONFIRMED && $freeUntil !== null && $this->now() >= $freeUntil;
+        if ($late && ($row['late_moved_at'] ?? null) !== null) {
+            throw new CalendarRejectedException('You have already moved this booking once. To move it again, please call us.', 422, ['code' => 'call_to_move']);
+        }
+        $booking = $this->move($tenantId, $bookingId, $start, null, true);
+        if ($late) {
+            $this->bookings->markLateMoved($tenantId, $bookingId);
+            $booking['late_moved_at'] = Interval::toApi($this->now());
+        }
+
+        return $booking;
+    }
+
+    /** "Start again from today" for a customer's count (AP.10), recorded and audited. */
+    public function resetCustomerAttendance(int $tenantId, string $key, int $actor): void
+    {
+        $this->attendanceRepository()->reset($tenantId, $key, $this->now(), $actor);
+        try {
+            $this->audit?->record('calendar.attendance.reset', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $actor > 0 ? $actor : null,
+                'target_type' => 'contact',
+                'target_id' => str_starts_with($key, 'c:') ? (int) substr($key, 2) : null,
+                'metadata' => ['customer' => str_starts_with($key, 'c:') ? $key : 'email'],
+            ]);
+        } catch (Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] could not audit a count started again', $e);
+        }
+    }
+
+    /**
+     * The rates for a period (WHIT-1427, AP.6), in the workspace's zone.
+     *
+     * @param array{profile_id?: ?int, service_id?: ?int, customer?: ?string, source?: ?string} $filters
+     * @return array<string, mixed>
+     */
+    public function attendanceRates(int $tenantId, DateTimeImmutable $from, DateTimeImmutable $to, array $filters): array
+    {
+        $settings = $this->settingsFor($tenantId);
+        $cutoff = $this->now()->modify('-' . $settings->noShowGraceMinutes . ' minutes');
+
+        return ['from' => Interval::toApi($from), 'to' => Interval::toApi($to)]
+            + $this->attendanceRepository()->counts($tenantId, $from, $to, $cutoff, $filters);
+    }
+
+    /**
+     * Save a mark, then audit and announce it. False when the booking is no
+     * longer confirmed.
+     *
+     * @param array<string, mixed> $row as {@see BookingRepository::find()} returns it
+     */
+    private function recordAttendance(int $tenantId, array $row, ?string $attendance, ?int $actor, bool $auto): bool
+    {
+        $id = (int) $row['id'];
+        if (!$this->bookings->setAttendance($tenantId, $id, $attendance, $this->now(), $actor !== null && $actor > 0 ? $actor : null, $auto)) {
+            return false;
+        }
+        $previous = is_string($row['attendance'] ?? null) ? $row['attendance'] : null;
+        try {
+            $this->audit?->record('calendar.attendance.marked', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $actor !== null && $actor > 0 ? $actor : null,
+                'target_type' => 'booking',
+                'target_id' => $id,
+                'metadata' => ['attendance' => $attendance, 'previous' => $previous, 'auto' => $auto],
+            ]);
+        } catch (Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] could not audit an attendance mark', $e);
+        }
+        $this->announce(CalendarEventNames::ATTENDANCE_MARKED, [
+            'id' => $id,
+            'tenant_id' => $tenantId,
+            'profile_id' => (int) $row['profile_id'],
+            'service_id' => (int) $row['service_id'],
+            'attendance' => $attendance,
+            'previous' => $previous,
+            'auto' => $auto,
+            'acting_profile_id' => $actor !== null && $actor > 0 ? $actor : null,
+        ]);
+
+        return true;
     }
 
     /**
@@ -673,10 +1633,10 @@ final class BookingService
         }
         $isRequest = $current['status'] === BookingRepository::STATUS_REQUESTED;
         $service = $this->service($tenantId, (int) $current['service_id'], false);
-        // A move keeps the booking's own length, so one made before the
-        // service's length changed keeps the time it was booked for.
-        $kept = (int) round((Interval::fromDb((string) $current['ends_at'])->getTimestamp() - Interval::fromDb((string) $current['starts_at'])->getTimestamp()) / 60);
-        $service = self::withLength($service, $kept > 0 && $kept !== $service['duration_minutes'] ? $kept : null);
+        // A move keeps the booking's own length and buffer after, so one made
+        // before the service changed, or with a person's own length
+        // (WHIT-1440, AP.19), keeps the time it was booked for.
+        $service = self::asBooked($service, $current);
         $settings = $this->settingsFor($tenantId);
         $now = $this->now();
         $from = (int) $current['profile_id'];
@@ -684,6 +1644,8 @@ final class BookingService
         if ($to !== $from && !in_array($to, $this->candidates($tenantId, $service, $to, false), true)) {
             throw new CalendarRejectedException('That person does not offer this service.', 422);
         }
+        // WHIT-1440 (AP.16): a group's resource from the branch of whoever has it.
+        $service['for_profile_id'] = $to;
         if ($enforceHours) {
             $this->assertInWindow($start, $settings, $now);
         }
@@ -698,7 +1660,15 @@ final class BookingService
             if ($why !== null) {
                 return false;
             }
-            $this->bookings->move($tenantId, $bookingId, $to, $start, $end, $block, $isRequest ? null : $this->reminderDue($start, $settings, $now));
+            $overlapOk = $bookAnyway && $this->personClashes($tenantId, $to, $service, $start, $now, $bookingId);
+            // WHIT-1439 (AP.18): keep what it held when that is still free.
+            $chosen = $this->chooseFor($tenantId, $service, $start, $now, $bookingId, $this->bookings->resourcesOf($tenantId, $bookingId)[0] ?? []) ?? [];
+            if (!$this->bookings->move($tenantId, $bookingId, $to, $start, $end, $block, $isRequest ? null : $this->reminderDue($start, $settings, $now), $overlapOk)) {
+                $why = 'This booking is no longer active.';
+
+                return false;
+            }
+            $this->bookings->setResources($tenantId, $bookingId, self::resourceRows([$chosen], [$block]));
 
             return true;
         }, $this->roomLock($tenantId, $service));
@@ -737,14 +1707,14 @@ final class BookingService
         foreach ($items as $item) {
             $service = $this->service($tenantId, (int) $item['service_id'], false);
             $from = Interval::fromDb((string) $item['starts_at']);
-            // Each keeps the length it was booked for.
-            $kept = (int) round((Interval::fromDb((string) $item['ends_at'])->getTimestamp() - $from->getTimestamp()) / 60);
-            $service = self::withLength($service, $kept > 0 && $kept !== $service['duration_minutes'] ? $kept : null);
+            // Each keeps the length and buffer after it was booked with.
+            $service = self::asBooked($service, $item);
             $was = (int) $item['profile_id'];
             $person = $profileId ?? $was;
             if ($person !== $was && !in_array($person, $this->candidates($tenantId, $service, $person, false), true)) {
                 throw new CalendarRejectedException('That person does not offer all of these services.', 422);
             }
+            $service['for_profile_id'] = $person;
             $at = (new DateTimeImmutable('@' . ($from->getTimestamp() + $shift)))->setTimezone(new DateTimeZone('UTC'));
             $parts[] = [
                 'service_id' => (int) $item['service_id'],
@@ -764,15 +1734,26 @@ final class BookingService
         }
 
         $why = null;
-        $moved = $this->underLocks($tenantId, $people, self::roomsOf($parts), function () use ($tenantId, $bookingId, $parts, $services, $settings, $start, $now, $enforceHours, $withinHours, $isRequest, $bookAnyway, &$why): bool {
+        $moved = $this->underLocks($tenantId, $people, array_merge(self::roomsOf($parts), $this->resourceIds($tenantId, $services)), function () use ($tenantId, $bookingId, $parts, $services, $settings, $start, $now, $enforceHours, $withinHours, $isRequest, $bookAnyway, &$why): bool {
+            $overlapOk = false;
+            $held = $this->bookings->resourcesOf($tenantId, $bookingId);
+            $chosen = [];
             foreach ($parts as $k => $part) {
                 $why = $this->whyNotFree($tenantId, $part['profile_id'], $services[$k], $settings, $part['starts_at'], $now, $bookingId, $enforceHours || $withinHours, $bookAnyway);
                 if ($why !== null) {
                     return false;
                 }
+                $overlapOk = $overlapOk || ($bookAnyway && $this->personClashes($tenantId, $part['profile_id'], $services[$k], $part['starts_at'], $now, $bookingId));
+                $chosen[$k] = $this->chooseFor($tenantId, $services[$k], $part['starts_at'], $now, $bookingId, $held[$k] ?? []) ?? [];
+                $parts[$k]['room_id'] = $chosen[$k][0] ?? null;
             }
-            $this->bookings->move($tenantId, $bookingId, $parts[0]['profile_id'], $start, $parts[count($parts) - 1]['ends_at'], self::span($parts), $isRequest ? null : $this->reminderDue($start, $settings, $now));
+            if (!$this->bookings->move($tenantId, $bookingId, $parts[0]['profile_id'], $start, $parts[count($parts) - 1]['ends_at'], self::span($parts), $isRequest ? null : $this->reminderDue($start, $settings, $now), $overlapOk)) {
+                $why = 'This booking is no longer active.';
+
+                return false;
+            }
             $this->bookings->moveItems($tenantId, $bookingId, $parts);
+            $this->bookings->setResources($tenantId, $bookingId, self::resourceRows($chosen, array_column($parts, 'block')));
 
             return true;
         });
@@ -783,16 +1764,41 @@ final class BookingService
         return $this->afterWrite($tenantId, $bookingId);
     }
 
-    /** @return array<string, mixed> */
-    public function cancel(int $tenantId, int $bookingId, string $by, string $reason): array
+    /**
+     * WHIT-1427 (AP.5): `$for` says whose cancel it is when staff cancel:
+     * `customer` (the customer asked) counts early or late by the window,
+     * `business` (we cancelled) never counts, and null records no kind. A
+     * customer cancelling on their link is always theirs.
+     *
+     * @return array<string, mixed>
+     */
+    public function cancel(int $tenantId, int $bookingId, string $by, string $reason, ?string $for = null): array
     {
-        $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        if (in_array($row['attendance'] ?? null, [BookingRepository::ATTENDED, BookingRepository::NO_SHOW], true)
+            || ($row['finished_at'] ?? null) !== null) {
+            throw new CalendarRejectedException('This booking has already ended and cannot be cancelled.', 422);
+        }
+        if ($for !== null && $for !== 'customer' && $for !== 'business') {
+            throw new CalendarRejectedException('cancelled_for is customer or business.', 422);
+        }
+        $kind = null;
+        if ($by === 'customer' || $for === 'customer') {
+            // Only a confirmed booking counts: a request or an unpaid hold was never due.
+            if ($row['status'] === BookingRepository::STATUS_CONFIRMED) {
+                $hours = $this->settingsFor($tenantId)->lateCancelHours;
+                $late = Interval::fromDb((string) $row['starts_at'])->getTimestamp() - $this->now()->getTimestamp() < $hours * 3600;
+                $kind = $late ? BookingRepository::CANCEL_LATE : BookingRepository::CANCEL_EARLY;
+            }
+        } elseif ($for === 'business') {
+            $kind = BookingRepository::CANCEL_BUSINESS;
+        }
         $done = $this->bookings->transition(
             $tenantId,
             $bookingId,
             BookingRepository::LIVE,
             BookingRepository::STATUS_CANCELLED,
-            ['cancelled_by' => $by, 'cancel_reason' => mb_substr($reason, 0, 500)],
+            ['cancelled_by' => $by, 'cancel_reason' => mb_substr($reason, 0, 500), 'cancel_kind' => $kind],
         );
         if (!$done) {
             throw new CalendarRejectedException('This booking is already cancelled or has ended.', 422);
@@ -801,6 +1807,8 @@ final class BookingService
         $booking = $this->bookingOrFail($tenantId, $bookingId);
         $this->announceBooking(CalendarEventNames::BOOKING_CANCELLED, $tenantId, $booking);
         $this->tell('cancelled', $tenantId, $booking);
+        // WHIT-1442 (AP.23): a cancel, or "I can't come", frees the time for the waitlist.
+        $this->offerFreed($tenantId, $row);
 
         return $booking;
     }
@@ -910,19 +1918,32 @@ final class BookingService
 
             return $done;
         }
-        $done = $this->underLock([[$tenantId, (int) $row['profile_id']]], function () use ($tenantId, $bookingId, $row, $service, $settings, $start, $paymentRef): bool {
-            if ($this->whyNotFree($tenantId, (int) $row['profile_id'], $service, $settings, $start, $this->now(), $bookingId, false) !== null) {
+        $service = self::asBooked($service, $row);
+        // #2541: scope resource-group selection to the booking's branch/staff.
+        $service['for_profile_id'] = (int) $row['profile_id'];
+        $block = new Interval(Interval::fromDb((string) $row['blocks_from']), Interval::fromDb((string) $row['blocks_until']));
+        $done = $this->settleHeld(fn (): bool => $this->underLock([[$tenantId, (int) $row['profile_id']]], function () use ($tenantId, $bookingId, $row, $service, $settings, $start, $block, $paymentRef): bool {
+            $now = $this->now();
+            if ($this->whyNotFree($tenantId, (int) $row['profile_id'], $service, $settings, $start, $now, $bookingId, false) !== null) {
                 return false;
             }
-
-            return $this->bookings->transition(
+            $chosen = $this->chooseFor($tenantId, $service, $start, $now, $bookingId, $this->bookings->resourcesOf($tenantId, $bookingId)[0] ?? []);
+            if ($chosen === null) {
+                return false;
+            }
+            $transitioned = $this->bookings->transition(
                 $tenantId,
                 $bookingId,
                 [BookingRepository::STATUS_PENDING_PAYMENT, BookingRepository::STATUS_EXPIRED],
                 BookingRepository::STATUS_CONFIRMED,
                 ['payment_ref' => mb_substr($paymentRef, 0, 255)],
             );
-        }, $this->roomLock($tenantId, $service));
+            if ($transitioned && $chosen !== []) {
+                $this->bookings->setResources($tenantId, $bookingId, self::resourceRows([$chosen], [$block]));
+            }
+
+            return $transitioned;
+        }, $this->roomLock($tenantId, $service)));
         if (!$done) {
             return false;
         }
@@ -950,15 +1971,14 @@ final class BookingService
                 return false;
             }
             $at = Interval::fromDb((string) $item['starts_at']);
-            $kept = (int) round((Interval::fromDb((string) $item['ends_at'])->getTimestamp() - $at->getTimestamp()) / 60);
-            $checks[] = [(int) $item['profile_id'], self::withLength($service, $kept > 0 ? $kept : null), $at];
+            $checks[] = [(int) $item['profile_id'], self::asBooked($service, $item), $at];
             $people[] = (int) $item['profile_id'];
             if (isset($item['room_id'])) {
                 $rooms[] = (int) $item['room_id'];
             }
         }
 
-        return $this->underLocks($tenantId, $people, $rooms, function () use ($tenantId, $bookingId, $checks, $settings, $paymentRef): bool {
+        return $this->settleHeld(fn (): bool => $this->underLocks($tenantId, $people, $rooms, function () use ($tenantId, $bookingId, $checks, $settings, $paymentRef): bool {
             foreach ($checks as [$person, $service, $at]) {
                 if ($this->whyNotFree($tenantId, $person, $service, $settings, $at, $this->now(), $bookingId, false) !== null) {
                     return false;
@@ -972,7 +1992,26 @@ final class BookingService
                 BookingRepository::STATUS_CONFIRMED,
                 ['payment_ref' => mb_substr($paymentRef, 0, 255)],
             );
-        });
+        }));
+    }
+
+    /**
+     * A late payment whose time the database finds taken (AP.11) is simply
+     * not confirmed, as when the service's own check finds it taken.
+     *
+     * @param callable(): bool $confirm
+     */
+    private function settleHeld(callable $confirm): bool
+    {
+        try {
+            return $confirm();
+        } catch (CalendarRejectedException $e) {
+            if (!HoldConflicts::isHeld($e)) {
+                throw $e;
+            }
+
+            return false;
+        }
     }
 
     /** A payment step gives up on a held booking: cancel it and free its time. */
@@ -1055,6 +2094,26 @@ final class BookingService
         $booking = BookingRepository::toApi($row);
         $booking['service'] = $this->services->find($tenantId, (int) $row['service_id']);
         $booking['staff_name'] = $this->calendar->displayName((int) $row['profile_id']);
+        // WHIT-1536: the names the lists carry, so a booking answered after a
+        // desk step replaces the desk's copy without losing its service.
+        $names = $this->bookings->namesOf($tenantId, $id);
+        if ($names !== null) {
+            $booking['service_name'] = $names['service_name'];
+            $booking['room_name'] = $names['room_name'];
+        }
+        // WHIT-1417 (AP.14): every reminder sent, with its channel and outcome.
+        $booking['reminders'] = $this->bookings->reminderLog($tenantId, $id);
+        // WHIT-1427 (AP.8): the customer's flag.
+        $booking = $this->withCustomerFlags($tenantId, [$booking])[0];
+        // WHIT-1443 (AP.20): the intake forms it needs, done or not.
+        $booking['intake'] = $this->intake()->statusFor($tenantId, [$booking])[$id] ?? ['status' => IntakeForms::NOT_NEEDED, 'forms' => []];
+        // WHIT-1439 (AP.18): every resource it holds, by part.
+        $booking['resources'] = [];
+        foreach ($this->bookings->resourcesOf($tenantId, $id) as $part => $resources) {
+            foreach ($resources as $resource) {
+                $booking['resources'][] = ['part' => $part, 'resource_id' => $resource];
+            }
+        }
         // WHIT-1173: a booking of several services reads as one to everything
         // that shows a booking's service (the emails, reminders, calendar
         // files, the customer's page): their names joined, the whole length
@@ -1070,15 +2129,23 @@ final class BookingService
                 $booking['service']['price_minor'] = $booking['price_minor'];
             }
             $booking['staff_name'] = BookingRepository::joinedStaff($booking['items']);
+            $booking['service_name'] = BookingRepository::joinedNames($booking['items']);
         }
 
         return $booking;
     }
 
     /**
-     * Send a booking's reminder if it is still due (the queued job's work).
-     * Returns what happened, or `['due' => …]` when it is not due yet and the
-     * job must be queued again.
+     * Send a booking's reminder if it is still due (the queued job's and the
+     * sweep's work). Returns what happened, or `['due' => …]` when it is not
+     * due yet and the job must be queued again.
+     *
+     * WHIT-1417 (AP.14, AP.15): a booking has several reminders
+     * (`calendar.reminders`, 24 and 2 hours before by default).
+     * `reminder_due_at` is always the next one; sending it moves the booking
+     * on to the one after, in the same statement that claims it, so the
+     * queued job and the sweep never both send it. Each channel's outcome is
+     * kept in `calendar_booking_reminders` for the desk.
      *
      * @return string|array{due: DateTimeImmutable}
      */
@@ -1088,31 +2155,174 @@ final class BookingService
         if ($row === null || $row['status'] !== BookingRepository::STATUS_CONFIRMED) {
             return 'not on';
         }
-        if (Interval::toApi(Interval::fromDb((string) $row['starts_at'])) !== $startsAt) {
+        $start = Interval::fromDb((string) $row['starts_at']);
+        if (Interval::toApi($start) !== $startsAt) {
             return 'moved';
         }
-        if ($row['reminder_sent_at'] !== null || $row['reminder_due_at'] === null) {
+        if ($row['reminder_due_at'] === null) {
             return 'nothing due';
         }
         $due = Interval::fromDb((string) $row['reminder_due_at']);
-        if ($due->getTimestamp() > $this->now()->getTimestamp() + 60) {
+        $now = $this->now();
+        if ($due->getTimestamp() > $now->getTimestamp() + 60) {
             return ['due' => $due];
         }
+        if ($start <= $now) {
+            // Too late to remind anyone; stop it being found again.
+            $this->bookings->claimReminder($tenantId, $bookingId, $due, null, $now);
+
+            return 'too late';
+        }
+        $next = $this->reminderDue($start, $this->settingsFor($tenantId), $now);
         // Claimed before sending, so two workers never both send it.
-        if (!$this->bookings->markReminded($tenantId, $bookingId, $this->now())) {
+        if (!$this->bookings->claimReminder($tenantId, $bookingId, $due, $next, $now)) {
             return 'already sent';
         }
+        $hoursBefore = (int) round(($start->getTimestamp() - $due->getTimestamp()) / 3600);
         $booking = $this->bookingOrFail($tenantId, $bookingId);
-        $this->tell('remind', $tenantId, $booking);
+        $email = trim((string) ($booking['customer']['email'] ?? ''));
+        $phone = trim((string) ($booking['customer']['phone'] ?? ''));
+        if ($this->links !== null && ($email !== '' || $phone !== '')) {
+            // A fresh link for I'm coming and I can't come; the reminder is now
+            // the customer's latest message, so it carries the link that works.
+            $booking['manage_token'] = $this->links->issue($tenantId, $bookingId, $start);
+            if ($this->manageUrlBase !== '') {
+                $booking['manage_url'] = rtrim($this->manageUrlBase, '/') . '/' . $booking['manage_token'];
+            }
+        }
+
+        $emailed = BookingRepository::REMINDER_NO_ADDRESS;
+        if ($email !== '') {
+            try {
+                if ($this->messenger instanceof ReportsReminderDelivery) {
+                    $emailed = $this->messenger->remindReported($tenantId, $booking);
+                } else {
+                    $this->messenger->remind($tenantId, $booking);
+                    $emailed = BookingRepository::REMINDER_SENT;
+                }
+            } catch (Throwable $e) {
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] could not send the reminder email', $e);
+                $emailed = BookingRepository::REMINDER_FAILED;
+            }
+        }
+        $this->logReminder($tenantId, $bookingId, $hoursBefore, 'email', $emailed, $now);
         // C4: and by text on every channel a plugin adds (design 3.3: WhatsApp
         // is paid), through the one way Whity messages customers.
         try {
-            ($this->textReminders ??= BookingTextReminders::fromApp($this->settings))->remind($tenantId, $booking);
+            $texts = ($this->textReminders ??= BookingTextReminders::fromApp($this->settings))->remind($tenantId, $booking);
+            foreach ($texts as $channel => $outcome) {
+                $this->logReminder($tenantId, $bookingId, $hoursBefore, $channel, $outcome, $now);
+            }
         } catch (Throwable $e) {
             error_log('[calendar] the text reminders failed: ' . $e->getMessage());
         }
 
+        if ($next !== null && $this->queue !== null) {
+            try {
+                BookingReminderJob::schedule($this->queue, $tenantId, $bookingId, $startsAt, $next, $now);
+            } catch (Throwable $e) {
+                // The sweep sends it anyway.
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] could not queue the next reminder', $e);
+            }
+        }
+
         return 'sent';
+    }
+
+    /**
+     * Reminders that are due and unsent, in every workspace, for the sweep
+     * (WHIT-1417, AP.14).
+     *
+     * @return list<array{tenant_id: int, id: int, starts_at: string}>
+     */
+    public function dueReminders(int $limit = 500): array
+    {
+        return array_map(
+            static fn (array $r): array => ['tenant_id' => $r['tenant_id'], 'id' => $r['id'], 'starts_at' => Interval::toApi(Interval::fromDb($r['starts_at']))],
+            $this->bookings->dueReminders($this->now(), $limit),
+        );
+    }
+
+    /**
+     * The desk changes the resources a booking of one service holds (WHIT-1439,
+     * AP.18): one for each need, in order, each one that can meet that need
+     * and is free then. Under the locks, like a booking.
+     *
+     * @param list<int> $resourceIds
+     * @return array<string, mixed>
+     */
+    public function changeResources(int $tenantId, int $bookingId, array $resourceIds): array
+    {
+        $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        if (!in_array($row['status'], BookingRepository::LIVE, true)) {
+            throw new CalendarRejectedException('Only a booking that is still on can change its room or equipment.', 422);
+        }
+        if ($this->bookings->itemsFor($tenantId, [$bookingId]) !== []) {
+            throw new CalendarRejectedException('A booking of several services keeps the room and equipment chosen for each.', 422);
+        }
+        $service = $this->service($tenantId, (int) $row['service_id'], false);
+        $needs = $this->needs($tenantId, $service);
+        if (count($resourceIds) !== count($needs) || count(array_unique($resourceIds)) !== count($resourceIds)) {
+            throw new CalendarRejectedException('Choose one room or piece of equipment for each thing the service needs.', 422);
+        }
+        foreach ($needs as $k => $candidates) {
+            if (!in_array($resourceIds[$k], $candidates, true)) {
+                throw new CalendarRejectedException('That room or equipment can\'t be used for this service.', 422);
+            }
+        }
+        $block = new Interval(Interval::fromDb((string) $row['blocks_from']), Interval::fromDb((string) $row['blocks_until']));
+        $now = $this->now();
+        $ok = $this->underLock([[$tenantId, (int) $row['profile_id']]], function () use ($tenantId, $bookingId, $resourceIds, $block, $now): bool {
+            $busyOf = $this->busyReader($tenantId, $block->start->modify('-1 day'), $block->end->modify('+1 day'), $now, $bookingId);
+            if (self::choose(array_map(static fn (int $r): array => [$r], $resourceIds), $block, $busyOf) === null) {
+                return false;
+            }
+            $this->bookings->setResources($tenantId, $bookingId, self::resourceRows([$resourceIds], [$block]));
+
+            return true;
+        }, array_map(static fn (int $r): array => [$tenantId, $r], self::sorted($resourceIds)));
+        if (!$ok) {
+            throw CalendarRejectedException::notFree(CalendarRejectedException::ROOM_TAKEN);
+        }
+
+        return $this->bookingOrFail($tenantId, $bookingId);
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return list<int>
+     */
+    private static function sorted(array $ids): array
+    {
+        sort($ids);
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * The customer pressed I'm coming on their page (WHIT-1417, AP.15).
+     * Pressing it again changes nothing.
+     *
+     * @return array<string, mixed>
+     */
+    public function confirmByCustomer(int $tenantId, int $bookingId): array
+    {
+        $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        if ($row['status'] !== BookingRepository::STATUS_CONFIRMED) {
+            throw new CalendarRejectedException('This booking is not confirmed, so there is nothing to answer.', 409);
+        }
+        $this->bookings->confirmByCustomer($tenantId, $bookingId, $this->now());
+
+        return $this->bookingOrFail($tenantId, $bookingId);
+    }
+
+    private function logReminder(int $tenantId, int $bookingId, int $hoursBefore, string $channel, string $outcome, DateTimeImmutable $now): void
+    {
+        try {
+            $this->bookings->logReminder($tenantId, $bookingId, $hoursBefore, $channel, $outcome, $now);
+        } catch (Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[calendar] could not keep the reminder\'s outcome', $e);
+        }
     }
 
     /**
@@ -1193,18 +2403,20 @@ final class BookingService
         // "now plus notice", so free times stay on the working-hours grid
         // (09:00, 09:15, ...) instead of starting at an odd minute and second;
         // slots() then drops the ones before `$earliest`.
-        $dayStart = $earliest->setTimezone($settings->zone)->setTime(0, 0);
+        // WHIT-1440 (AP.16): in the zone of the person's branch.
+        $zone = $this->zoneOf($tenantId, $profileId, $settings);
+        $dayStart = $earliest->setTimezone($zone)->setTime(0, 0);
         $windows = Availability::openWindows(
             $this->calendar->hours($tenantId, $profileId),
             $this->calendar->exceptions($tenantId, $profileId, $from, $to),
-            $settings->zone,
+            $zone,
             $dayStart,
             $latest->modify('+' . $service['duration_minutes'] . ' minutes'),
         );
 
-        return Availability::slots(
+        $slots = Availability::slots(
             $windows,
-            $this->busyFor($tenantId, $profileId, $from, $to, $now, $exceptBookingId, $service['room_id'] ?? null),
+            $this->busyFor($tenantId, $profileId, $from, $to, $now, $exceptBookingId),
             $service['duration_minutes'],
             $service['buffer_before_minutes'],
             $service['buffer_after_minutes'],
@@ -1212,6 +2424,32 @@ final class BookingService
             $earliest,
             $latest,
         );
+        // WHIT-1439 (AP.18): a time is free only when every need can be met.
+        $needs = $this->needs($tenantId, $service);
+        if ($needs === []) {
+            return $slots;
+        }
+        $busyOf = $this->busyReader($tenantId, $from, $to, $now, $exceptBookingId);
+
+        return array_values(array_filter($slots, static fn (DateTimeImmutable $at): bool => self::choose(
+            $needs,
+            Availability::blockFor($at, (int) $service['duration_minutes'], (int) $service['buffer_before_minutes'], (int) $service['buffer_after_minutes']),
+            $busyOf,
+        ) !== null));
+    }
+
+    /**
+     * Whether the person is busy then, ignoring Book anyway: such a booking
+     * is written with `overlap_ok`, so the database lets it overlap (AP.11).
+     * Only asked when staff chose Book anyway.
+     *
+     * @param array<string, mixed> $service
+     */
+    private function personClashes(int $tenantId, int $profileId, array $service, DateTimeImmutable $start, DateTimeImmutable $now, ?int $exceptBookingId): bool
+    {
+        $block = Availability::blockFor($start, $service['duration_minutes'], $service['buffer_before_minutes'], $service['buffer_after_minutes']);
+
+        return Availability::clashes($start, $service['duration_minutes'], $service['buffer_before_minutes'], $service['buffer_after_minutes'], $this->busyFor($tenantId, $profileId, $block->start->modify('-1 day'), $block->end->modify('+1 day'), $now, $exceptBookingId));
     }
 
     /**
@@ -1227,8 +2465,8 @@ final class BookingService
         $block = Availability::blockFor($start, $service['duration_minutes'], $service['buffer_before_minutes'], $service['buffer_after_minutes']);
         $from = $block->start->modify('-1 day');
         $to = $block->end->modify('+1 day');
-        $roomId = $service['room_id'] ?? null;
-        if (is_int($roomId) && Availability::clashes($start, $service['duration_minutes'], $service['buffer_before_minutes'], $service['buffer_after_minutes'], $this->rooms()->busy($tenantId, $roomId, $from, $to, $now, $exceptBookingId))) {
+        // WHIT-1439 (AP.18): every need met by a free resource, or the room is taken.
+        if ($this->chooseFor($tenantId, $service, $start, $now, $exceptBookingId) === null) {
             return CalendarRejectedException::ROOM_TAKEN;
         }
         if (!$bookAnyway && Availability::clashes($start, $service['duration_minutes'], $service['buffer_before_minutes'], $service['buffer_after_minutes'], $this->busyFor($tenantId, $profileId, $from, $to, $now, $exceptBookingId))) {
@@ -1240,7 +2478,7 @@ final class BookingService
         $windows = Availability::openWindows(
             $this->calendar->hours($tenantId, $profileId),
             $this->calendar->exceptions($tenantId, $profileId, $block->start->modify('-1 day'), $block->end->modify('+1 day')),
-            $settings->zone,
+            $this->zoneOf($tenantId, $profileId, $settings),
             $start->modify('-1 day'),
             $start->modify('+2 days'),
         );
@@ -1249,18 +2487,29 @@ final class BookingService
     }
 
     /**
-     * The service as this booking uses it: the length it was booked for, when
-     * that differs from the service's today.
+     * The service as this booking (or one part of it) uses it: the length and
+     * buffer after it was booked with, when they differ from the service's
+     * today or were the person's own (WHIT-1440, AP.19). The booking keeps
+     * them in its end and its block.
      *
      * @param array<string, mixed> $service
+     * @param array<string, mixed> $row a booking or booking-part row
      * @return array<string, mixed>
      */
-    private static function withLength(array $service, ?int $minutes): array
+    private static function asBooked(array $service, array $row): array
     {
-        if ($minutes === null) {
-            return $service;
+        $starts = Interval::fromDb((string) $row['starts_at'])->getTimestamp();
+        $ends = Interval::fromDb((string) $row['ends_at'])->getTimestamp();
+        $kept = (int) round(($ends - $starts) / 60);
+        if ($kept > 0) {
+            $service['duration_minutes'] = $kept;
         }
-        $service['duration_minutes'] = $minutes;
+        if (is_string($row['blocks_until'] ?? null) && $row['blocks_until'] !== '') {
+            $after = (int) round((Interval::fromDb($row['blocks_until'])->getTimestamp() - $ends) / 60);
+            if ($after >= 0) {
+                $service['buffer_after_minutes'] = $after;
+            }
+        }
 
         return $service;
     }
@@ -1284,12 +2533,16 @@ final class BookingService
         }
         foreach ($sources as $source) {
             try {
-                foreach ($source->busyTimes($tenantId, $profileId, $from, $to) as $interval) {
+                $times = $source instanceof PluginBusySource
+                    ? $source->read($tenantId, $profileId, $from, $to)
+                    : $source->busyTimes($tenantId, $profileId, $from, $to);
+                foreach ($times as $interval) {
                     $busy[] = $interval;
                 }
             } catch (Throwable $e) {
-                // Fail open (ADR 0017, section 4).
-                error_log('[calendar] an external busy-time source failed: ' . $e->getMessage());
+                // Fail open (ADR 0017, section 4), and say so: the desk and
+                // the person see that this calendar wasn't checked (WHIT-1440, AP.17).
+                $this->busyCheckFailed($tenantId, $profileId, $source instanceof PluginBusySource ? $source->plugin() : BusyCheckFailures::UNNAMED, $now, $e);
             }
         }
 
@@ -1306,14 +2559,18 @@ final class BookingService
         }
     }
 
+    /** The next reminder still ahead of `$now`, or null (WHIT-1417: there may be several). */
     private function reminderDue(DateTimeImmutable $start, CalendarSettings $settings, DateTimeImmutable $now): ?DateTimeImmutable
     {
-        if ($settings->reminderHoursBefore <= 0) {
-            return null;
+        $next = null;
+        foreach ($settings->reminderHours as $hours) {
+            $due = $start->modify('-' . $hours . ' hours');
+            if ($due > $now && ($next === null || $due < $next)) {
+                $next = $due;
+            }
         }
-        $due = $start->modify('-' . $settings->reminderHoursBefore . ' hours');
 
-        return $due > $now ? $due : null;
+        return $next;
     }
 
     /** @return list<int> */
@@ -1332,12 +2589,12 @@ final class BookingService
      * @template T
      * @param list<array{0: int, 1: int}> $locks [tenantId, profileId] pairs
      * @param callable(): T $work
-     * @param array{0: int, 1: int}|null $room [tenantId, roomId], locked after the people
+     * @param list<array{0: int, 1: int}> $rooms [tenantId, resourceId] pairs in id order, locked after the people
      * @return T
      */
-    private function underLock(array $locks, callable $work, ?array $room = null): mixed
+    private function underLock(array $locks, callable $work, array $rooms = []): mixed
     {
-        return $this->locked($locks, $room !== null ? [$room] : [], $work);
+        return $this->locked($locks, $rooms, $work);
     }
 
     /**
@@ -1374,6 +2631,12 @@ final class BookingService
     private function locked(array $locks, array $rooms, callable $work): mixed
     {
         $own = !$this->db->inTransaction();
+        $postgres = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+        if ($postgres && $own) {
+            // Outside the transaction, so each expiry commits and is announced
+            // on its own, whatever this write then does.
+            $this->expireLapsedHolds($locks, $rooms);
+        }
         if ($own) {
             $this->db->beginTransaction();
         }
@@ -1384,7 +2647,13 @@ final class BookingService
             foreach ($rooms as [$tenantId, $roomId]) {
                 $this->rooms()->lock($tenantId, $roomId);
             }
+            if ($postgres && !$own) {
+                $this->expireLapsedHolds($locks, $rooms);
+            }
             $result = $work();
+            if ($postgres) {
+                $this->checkHolds();
+            }
             if ($own) {
                 $this->db->commit();
             }
@@ -1398,9 +2667,71 @@ final class BookingService
         }
     }
 
+    /**
+     * The database's own check that no two bookings overlap (migration 360,
+     * AP.11). The constraint is deferred, because a booking of several
+     * services is written in steps; here it is checked at once, so a refusal
+     * comes back as the usual 409 from the write that caused it rather than
+     * from a commit somewhere above.
+     *
+     * The application's locks and re-read make this a second line: it fires
+     * only when something wrote a booking without them.
+     */
+    private function checkHolds(): void
+    {
+        try {
+            $this->db->exec('SET CONSTRAINTS ' . HoldConflicts::CONSTRAINT . ' IMMEDIATE');
+            $this->db->exec('SET CONSTRAINTS ' . HoldConflicts::CONSTRAINT . ' DEFERRED');
+        } catch (\PDOException $e) {
+            throw HoldConflicts::fromPdo($e) ?? $e;
+        }
+    }
+
+    /**
+     * Payment holds whose time ran out still hold their rows until something
+     * expires them. Expire the ones on these people and rooms first, so the
+     * database's check agrees with the busy time the service reads (which
+     * already skips them).
+     *
+     * @param list<array{0: int, 1: int}> $locks
+     * @param list<array{0: int, 1: int}> $rooms
+     */
+    private function expireLapsedHolds(array $locks, array $rooms): void
+    {
+        $byTenant = [];
+        foreach ($locks as [$tenantId, $profileId]) {
+            $byTenant[$tenantId]['person'][] = $profileId;
+        }
+        foreach ($rooms as [$tenantId, $roomId]) {
+            $byTenant[$tenantId]['resource'][] = $roomId;
+        }
+        foreach ($byTenant as $tenantId => $holders) {
+            foreach (HoldConflicts::lapsed($this->db, $tenantId, $holders['person'] ?? [], $holders['resource'] ?? [], $this->now()) as $bookingId) {
+                $this->expireHold($tenantId, $bookingId);
+            }
+        }
+    }
+
     private function rooms(): RoomRepository
     {
         return $this->rooms ??= new RoomRepository($this->db);
+    }
+
+    /** Keep a busy source's failure for the desk; never let keeping it fail a booking. */
+    private function busyCheckFailed(int $tenantId, int $profileId, string $source, DateTimeImmutable $now, Throwable $e): void
+    {
+        ScrubbedErrorLog::failure('[calendar] an external busy-time source failed', $e);
+        try {
+            (new BusyCheckFailures($this->db))->record($tenantId, $profileId, $source, $now);
+        } catch (Throwable $kept) {
+            ScrubbedErrorLog::failure('[calendar] could not keep a busy-source failure', $kept);
+        }
+    }
+
+    /** WHIT-1440 (AP.16): the zone of the person's branch, or the workspace's. */
+    private function zoneOf(int $tenantId, int $profileId, CalendarSettings $settings): DateTimeZone
+    {
+        return ($this->zones ??= new BranchZones($this->db))->forPerson($tenantId, $profileId, $settings->zone);
     }
 
     /**
@@ -1475,30 +2806,31 @@ final class BookingService
      */
     private static function assign(array $plan, DateTimeImmutable $start, callable $free): ?array
     {
-        $starts = [];
-        $at = $start;
-        foreach ($plan['services'] as $service) {
-            $starts[] = $at;
-            $at = $at->modify('+' . (int) $service['duration_minutes'] . ' minutes');
-        }
+        // WHIT-1440 (AP.19): each part lasts as long as its person takes, so
+        // the next part starts when that person's part ends.
+        $length = static fn (int $k, int $person): int => (int) ServiceRepository::forPerson($plan['services'][$k], $person)['duration_minutes'];
+        $count = count($plan['services']);
         if ($plan['same']) {
             foreach ($plan['candidates'][0] as $person) {
                 $all = true;
-                foreach ($starts as $k => $t) {
+                $t = $start;
+                for ($k = 0; $k < $count; $k++) {
                     if (!$free($person, $k, $t)) {
                         $all = false;
                         break;
                     }
+                    $t = $t->modify('+' . $length($k, $person) . ' minutes');
                 }
                 if ($all) {
-                    return array_fill(0, count($starts), $person);
+                    return array_fill(0, $count, $person);
                 }
             }
 
             return null;
         }
         $people = [];
-        foreach ($starts as $k => $t) {
+        $t = $start;
+        for ($k = 0; $k < $count; $k++) {
             $order = $plan['candidates'][$k];
             $previous = $k > 0 ? $people[$k - 1] : null;
             if ($previous !== null && in_array($previous, $order, true)) {
@@ -1515,6 +2847,7 @@ final class BookingService
                 return null;
             }
             $people[] = $chosen;
+            $t = $t->modify('+' . $length($k, $chosen) . ' minutes');
         }
 
         return $people;
@@ -1532,6 +2865,8 @@ final class BookingService
         $parts = [];
         $at = $start;
         foreach ($services as $k => $service) {
+            // WHIT-1440 (AP.19): the part as its person provides it.
+            $service = ServiceRepository::forPerson($service, $people[$k]);
             $end = $at->modify('+' . (int) $service['duration_minutes'] . ' minutes');
             $parts[] = [
                 'service_id' => (int) $service['id'],
@@ -1602,14 +2937,151 @@ final class BookingService
     }
 
     /**
+     * The locks for every resource a service could take (AP.18), in id order:
+     * every candidate of a group, so two bookings choosing from one group
+     * queue rather than both taking the same chair.
+     *
      * @param array<string, mixed> $service
-     * @return array{0: int, 1: int}|null
+     * @return list<array{0: int, 1: int}>
      */
-    private function roomLock(int $tenantId, array $service): ?array
+    private function roomLock(int $tenantId, array $service): array
     {
-        $roomId = $service['room_id'] ?? null;
+        return array_map(static fn (int $r): array => [$tenantId, $r], $this->resourceIds($tenantId, [$service]));
+    }
 
-        return is_int($roomId) ? [$tenantId, $roomId] : null;
+    /**
+     * Every resource these services could take, without repeats, in id order.
+     *
+     * @param list<array<string, mixed>> $services
+     * @return list<int>
+     */
+    private function resourceIds(int $tenantId, array $services): array
+    {
+        $ids = [];
+        foreach ($services as $service) {
+            foreach ($this->needs($tenantId, $service) as $candidates) {
+                foreach ($candidates as $id) {
+                    $ids[$id] = $id;
+                }
+            }
+        }
+        ksort($ids);
+
+        return array_values($ids);
+    }
+
+    /**
+     * What a service needs (AP.18): for each need, the resources that can
+     * meet it, in the order to try them.
+     *
+     * @param array<string, mixed> $service
+     * @return list<list<int>>
+     */
+    private function needs(int $tenantId, array $service): array
+    {
+        if (!is_int($service['id'] ?? null)) {
+            return is_int($service['room_id'] ?? null) ? [[$service['room_id']]] : [];
+        }
+
+        // WHIT-1440 (AP.16): for a person, a group's resources in their branch.
+        $branch = is_int($service['for_profile_id'] ?? null) ? ($this->zones ??= new BranchZones($this->db))->branchOf($tenantId, $service['for_profile_id']) : null;
+
+        return $this->rooms()->needsFor($tenantId, $service['id'], is_int($service['room_id'] ?? null) ? $service['room_id'] : null, $branch);
+    }
+
+    /**
+     * Each resource's busy time in `[from, to)`, read once per resource.
+     *
+     * @return \Closure(int): list<Interval>
+     */
+    private function busyReader(int $tenantId, DateTimeImmutable $from, DateTimeImmutable $to, DateTimeImmutable $now, ?int $exceptBookingId): \Closure
+    {
+        $read = [];
+
+        return function (int $resourceId) use (&$read, $tenantId, $from, $to, $now, $exceptBookingId): array {
+            return $read[$resourceId] ??= $this->rooms()->busy($tenantId, $resourceId, $from, $to, $now, $exceptBookingId);
+        };
+    }
+
+    /**
+     * The resources a service would take at `$start`, one for each need, or
+     * null when a need can't be met. `$prefer` (what a booking already holds)
+     * is tried first, so moving a booking keeps its chair when it can.
+     *
+     * @param array<string, mixed> $service
+     * @param list<int> $prefer
+     * @return list<int>|null
+     */
+    private function chooseFor(int $tenantId, array $service, DateTimeImmutable $start, DateTimeImmutable $now, ?int $exceptBookingId, array $prefer = []): ?array
+    {
+        $needs = $this->needs($tenantId, $service);
+        if ($needs === []) {
+            return [];
+        }
+        $block = Availability::blockFor($start, (int) $service['duration_minutes'], (int) $service['buffer_before_minutes'], (int) $service['buffer_after_minutes']);
+
+        return self::choose($needs, $block, $this->busyReader($tenantId, $block->start->modify('-1 day'), $block->end->modify('+1 day'), $now, $exceptBookingId), $prefer);
+    }
+
+    /**
+     * For each need in order, the first of its resources that is free over
+     * `$block` and not already taken by an earlier need; null when one can't
+     * be met. Resources in `$prefer` go first.
+     *
+     * @param list<list<int>> $needs
+     * @param callable(int): list<Interval> $busyOf
+     * @param list<int> $prefer
+     * @return list<int>|null
+     */
+    private static function choose(array $needs, Interval $block, callable $busyOf, array $prefer = []): ?array
+    {
+        $chosen = [];
+        foreach ($needs as $candidates) {
+            usort($candidates, static fn (int $a, int $b): int => (in_array($b, $prefer, true) <=> in_array($a, $prefer, true)));
+            $pick = null;
+            foreach ($candidates as $resource) {
+                if (in_array($resource, $chosen, true)) {
+                    continue;
+                }
+                $free = true;
+                foreach ($busyOf($resource) as $busy) {
+                    if ($busy->start < $block->end && $busy->end > $block->start) {
+                        $free = false;
+                        break;
+                    }
+                }
+                if ($free) {
+                    $pick = $resource;
+                    break;
+                }
+            }
+            if ($pick === null) {
+                return null;
+            }
+            $chosen[] = $pick;
+        }
+
+        return $chosen;
+    }
+
+    /**
+     * Rows for {@see BookingRepository::setResources()}: each part's chosen
+     * resources over that part's block.
+     *
+     * @param array<int, list<int>> $chosen part => resources
+     * @param array<int, Interval> $blocks part => block
+     * @return list<array{resource_id: int, part: int, block: Interval}>
+     */
+    private static function resourceRows(array $chosen, array $blocks): array
+    {
+        $rows = [];
+        foreach ($chosen as $part => $resources) {
+            foreach ($resources as $resource) {
+                $rows[] = ['resource_id' => $resource, 'part' => (int) $part, 'block' => $blocks[$part]];
+            }
+        }
+
+        return $rows;
     }
 
     /** @param array<string, mixed> $booking */

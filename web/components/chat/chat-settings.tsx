@@ -14,7 +14,7 @@ import { Avatar } from '@whity/ui/avatar';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Icon } from '@whity/ui/icon';
-import { Input } from '@whity/ui/input';
+import { TimeSelect } from '@/components/time-select';
 import { Switch } from '@whity/ui/switch';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
@@ -26,6 +26,64 @@ import type { ChatBlockedSender, ChatBot, ChatDirectory } from '@/lib/chat-wire'
 import { chatApi, chatErrorText } from './chat-api';
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7];
+
+/** For the whole workspace: who makes channels (WC.3), and link previews (WHIT-1502). Only admins see it, as only they can change it. */
+export function ChatChannelsCard() {
+  const t = useTranslation('chat');
+  const { addToast } = useToast();
+  const api = useMemo(() => chatApi(apiFetch), []);
+  const [chosen, setChosen] = useState<{ admins_only: boolean; link_previews: boolean } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    api.channels('').then(
+      (found) => live && found.can_administer && setChosen({ admins_only: found.admins_only, link_previews: found.link_previews }),
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
+  if (chosen === null) return null;
+  const choose = async (key: 'admins_only' | 'link_previews', next: boolean) => {
+    setChosen((now) => now && { ...now, [key]: next });
+    try {
+      await api.setForWorkspace({ [key]: next });
+      addToast(t('bots.saved', 'Saved'), 'success');
+    } catch (e) {
+      setChosen((now) => now && { ...now, [key]: !next });
+      addToast(chatErrorText(e, t('bots.error', 'That change was not saved.')), 'error');
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('settings.workspace', 'For everyone in the workspace')}</CardTitle>
+        <CardDescription>{t('settings.workspaceDescription', 'Admins choose these for the whole team.')}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <label className="flex items-center justify-between gap-4">
+          <span className="grid gap-0.5">
+            <span className="font-medium">{t('channels.adminsOnly', 'Only admins make channels')}</span>
+            <span className="text-sm text-muted-foreground">{t('channels.adminsOnlyHint', 'When this is off, anyone on your team can make one.')}</span>
+          </span>
+          <Switch checked={chosen.admins_only} onCheckedChange={(next) => void choose('admins_only', next)} />
+        </label>
+        <label className="flex items-center justify-between gap-4">
+          <span className="grid gap-0.5">
+            <span className="font-medium">{t('settings.linkPreviews', 'Show what web links are about')}</span>
+            <span className="text-sm text-muted-foreground">
+              {t('settings.linkPreviewsHint', 'A link shows its page’s title and picture. Whity opens the page once; nobody’s own device does.')}
+            </span>
+          </span>
+          <Switch checked={chosen.link_previews} onCheckedChange={(next) => void choose('link_previews', next)} />
+        </label>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function ChatBotsCard() {
   const t = useTranslation('chat');
@@ -146,8 +204,8 @@ function BotRule({ bot, people, onSave }: { bot: ChatBot; people: ChatDirectory[
             ))}
           </div>
           <div className="flex flex-wrap items-end gap-3">
-            <Input label={t('bots.from', 'Opens')} type="time" value={String(settings.from ?? '09:00')} onChange={(e) => set('from', e.target.value)} className="w-32" />
-            <Input label={t('bots.to', 'Closes')} type="time" value={String(settings.to ?? '18:00')} onChange={(e) => set('to', e.target.value)} className="w-32" />
+            <TimeSelect label={t('bots.from', 'Opens')} value={String(settings.from ?? '09:00')} onChange={(time) => set('from', time)} />
+            <TimeSelect label={t('bots.to', 'Closes')} value={String(settings.to ?? '18:00')} onChange={(time) => set('to', time)} />
             <Button
               type="button"
               variant="ghost"

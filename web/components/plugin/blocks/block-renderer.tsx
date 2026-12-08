@@ -144,7 +144,7 @@ import {
   type FormValue,
 } from '@/components/plugin/blocks/form-context';
 import { resolveContextPath } from '@/components/plugin/blocks/context-path';
-import { submitPluginAction } from '@/lib/plugin-action-submit';
+import { submitErrorText, submitPluginAction } from '@/lib/plugin-action-submit';
 import type { ActionIssue } from '@/lib/plugin-action-submit';
 import { useToast } from '@/lib/toast-context';
 import { usePluginData } from '@/lib/use-plugin-data';
@@ -773,7 +773,12 @@ function ButtonRenderer({ block }: { block: ButtonBlock }) {
   if (isInternal) {
     return (
       <Button asChild variant={variant}>
-        <Link href={block.href}>{block.label}</Link>
+        {/* An API address is a file, not a page: the router would prefetch it. */}
+        {block.href.startsWith('/api/') ? (
+          <a href={block.href}>{block.label}</a>
+        ) : (
+          <Link href={block.href}>{block.label}</Link>
+        )}
       </Button>
     );
   }
@@ -1416,8 +1421,8 @@ function RowActionButton({
         addToast(t('action.toast.completed', 'Completed successfully'), 'success');
         onMutated?.();
       } else {
-        // `result.error` is the server's own message — never keyed.
-        addToast(result.error ?? t('action.toast.requestFailed', 'Request failed'), 'error');
+        // The server's own message — never keyed.
+        addToast(submitErrorText(result) ?? t('action.toast.requestFailed', 'Request failed'), 'error');
       }
     });
   }, [action, row, addToast, onMutated, t]);
@@ -1774,9 +1779,16 @@ function DataRecordRenderer({ block }: { block: DataRecordBlock }) {
     [fetched, block.fields]
   );
 
+  // The facts THIS block last put in the context. The context alone can't say
+  // whether the record there is this one: a modal's content unmounts when it
+  // closes and its record stays published, so the next record opened in it found
+  // the one before (WHIT-1526).
+  const [published, setPublished] = React.useState<Record<string, unknown> | null>(null);
   React.useEffect(() => {
     if (facts === null || publishRecord === undefined) return;
     publishRecord(block.id, facts, block.fields);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- in the same commit as the publish above
+    setPublished(facts);
   }, [facts, publishRecord, block.id, block.fields]);
 
   if (source === null) {
@@ -1842,8 +1854,14 @@ function DataRecordRenderer({ block }: { block: DataRecordBlock }) {
   // AT MOUNT rather than on every render silently gets nothing. A form's
   // `defaultFrom` is exactly that: seeded once, when the input mounts. Holding
   // the loading state for the one extra frame is what makes "a record page is a
-  // form WITH its record" true instead of nearly true.
-  if (md?.rows[block.id] === undefined) {
+  // form WITH its record" true instead of nearly true. Compared by value, so a
+  // re-served declaration doesn't remount a form somebody is filling in.
+  if (
+    md?.rows[block.id] === undefined ||
+    facts === null ||
+    published === null ||
+    !shallowEqualRecords(published, facts)
+  ) {
     return (
       <div className="space-y-2" data-slot="block-record-loading">
         <Skeleton className="h-24 w-full" />
@@ -2429,8 +2447,8 @@ function InboxActionButton({
           addToast(t('action.toast.completed', 'Completed successfully'), 'success');
           onMutated();
         } else {
-          // `result.error` is the server's own message — never keyed.
-          addToast(result.error ?? t('action.toast.requestFailed', 'Request failed'), 'error');
+          // The server's own message — never keyed.
+          addToast(submitErrorText(result) ?? t('action.toast.requestFailed', 'Request failed'), 'error');
         }
       });
     },

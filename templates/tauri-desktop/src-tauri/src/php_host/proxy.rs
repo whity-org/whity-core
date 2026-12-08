@@ -27,9 +27,15 @@ pub fn forward(
     let http_method: reqwest::Method = method
         .parse()
         .map_err(|_| format!("invalid HTTP method: {method}"))?;
+    // #2566: prevent URL authority rewriting on loopback php-host calls.
+    if !path.starts_with('/') || path.starts_with("//") || path.contains('\r') || path.contains('\n') {
+        return Err("invalid php-host path: must start with a single '/'".to_string());
+    }
     let url = format!("http://127.0.0.1:{}{}", php_host.sidecar.port(), path);
 
-    let mut request = client.request(http_method, &url);
+    let mut request = client
+        .request(http_method, &url)
+        .header("X-Whity-Host-Secret", &php_host.bridge.secret);
     if let Some(json_body) = &body {
         request = request.json(json_body);
     }

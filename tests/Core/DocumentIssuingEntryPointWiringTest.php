@@ -71,8 +71,8 @@ final class DocumentIssuingEntryPointWiringTest extends TestCase
     {
         $worker = $this->read('src/Cli/Commands/QueueWorkCommand.php');
         self::assertMatchesRegularExpression('/\$documentRegistries = \\\\?Whity\\\\Core\\\\Document\\\\Issuing\\\\WorkerDocumentServices::register\(/', $worker);
-        // The kill switch (WHIT-1338) may follow the registries.
-        self::assertMatchesRegularExpression('/PluginJobs::register\([^;]*\$documentRegistries(, \$messageChannels)?(, static fn \(string \$name\): bool => \$killList->isKilled\(\$name\))?\);/', $worker);
+        // The kill switch (WHIT-1338), the plugins' settings (WHIT-1526) and the wallet cards (WHIT-1525) may follow the registries.
+        self::assertMatchesRegularExpression('/PluginJobs::register\([^;]*\$documentRegistries(, \$messageChannels)?(, static fn \(string \$name\): bool => \$killList->isKilled\(\$name\)(, \$pluginSettings(, \$walletIssuers)?)?)?\);/', $worker);
         self::assertStringContainsString(
             "\$loader->setDocumentRegistries(\$documentRegistries['slots'], \$documentRegistries['fields']);",
             $this->read('src/Core/Queue/PluginJobs.php'),

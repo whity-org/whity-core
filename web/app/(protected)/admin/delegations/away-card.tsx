@@ -120,7 +120,7 @@ export function AwayCard({ people, onChanged }: { people: AwayPerson[]; onChange
 
   const coverRows: { key: Cover; title: string; hint: string }[] = [
     { key: 'flows', title: t('away.cover.flows', 'Approvals in flows'), hint: t('away.cover.flowsHint', 'Purchases, leave, expense claims') },
-    { key: 'proposals', title: t('away.cover.proposals', "Your agents' proposals"), hint: t('away.cover.proposalsHint', 'What your agents ask you to approve') },
+    { key: 'proposals', title: t('away.cover.proposals', "Your agents' suggestions"), hint: t('away.cover.proposalsHint', 'What your agents ask you to approve') },
     { key: 'documents', title: t('away.cover.documents', 'Documents to sign'), hint: t('away.cover.documentsHint', 'Purchase orders, letters') },
     { key: 'plugins', title: t('away.cover.plugins', 'Approvals in plugins'), hint: t('away.cover.pluginsHint', 'Requests your plugins ask you to approve, such as leave') },
   ];

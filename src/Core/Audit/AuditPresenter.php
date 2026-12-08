@@ -33,6 +33,13 @@ final class AuditPresenter
         'ou' => ['audit.target.unit', 'a unit'],
         'tenant' => ['audit.target.workspace', 'a workspace'],
         'agent' => ['audit.target.agent', 'an agent'],
+        'api_key' => ['audit.target.api_key', 'an API key'],
+        'payment' => ['audit.target.payment', 'a payment'],
+        'webhook' => ['audit.target.webhook', 'a webhook'],
+        'platform' => ['audit.target.platform', 'the platform'],
+        'platform_vendor' => ['audit.target.platform_vendor', 'a vendor'],
+        'platform_plan' => ['audit.target.platform_plan', 'a plan'],
+        'platform_category' => ['audit.target.platform_category', 'a category'],
     ];
 
     public function __construct(
@@ -255,6 +262,7 @@ final class AuditPresenter
 
         return match ($metadata[AuditOrigin::METADATA_KEY] ?? null) {
             AuditOrigin::CHANNEL_CLI => $this->label('audit.how.cli', 'From the command line'),
+            AuditOrigin::CHANNEL_API_KEY => $this->label('audit.how.api_key', 'Through an API key'),
             AuditOrigin::CHANNEL_JOB => $this->label('audit.how.job', 'By a scheduled job'),
             default => null,
         };

@@ -138,34 +138,72 @@ final class DocumentThemeRepository
      * Where a theme is used: drafts that name it, and published versions that
      * printed with it.
      *
+     * When `$viewerProfileId` is provided (for read-only usage queries), private
+     * drafts belonging to other users and permission-restricted sources not
+     * created by the viewer are omitted (#2581).
+     *
      * @return array{drafts: list<array{id: int, title: string, kind: string}>, published: list<array{id: int, title: string, version: int}>}
      */
-    public function usage(int $tenantId, string $ref): array
+    public function usage(int $tenantId, string $ref, ?int $viewerProfileId = null): array
     {
         $drafts = [];
-        $stmt = $this->db->prepare('SELECT id, title, kind, theme FROM document_sources WHERE tenant_id = :tenant_id AND theme IS NOT NULL ORDER BY id');
+        $stmt = $this->db->prepare(
+            'SELECT id, title, kind, theme, scope, created_by, required_permission
+               FROM document_sources
+              WHERE tenant_id = :tenant_id AND theme IS NOT NULL
+              ORDER BY id'
+        );
         $stmt->execute([':tenant_id' => $tenantId]);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if (self::refOf($row['theme']) === $ref) {
-                $drafts[] = ['id' => (int) $row['id'], 'title' => (string) $row['title'], 'kind' => (string) $row['kind']];
+            if (self::refOf($row['theme']) !== $ref) {
+                continue;
             }
+            if ($viewerProfileId !== null && !self::isVisibleInUsage($row, $viewerProfileId)) {
+                continue;
+            }
+            $drafts[] = ['id' => (int) $row['id'], 'title' => (string) $row['title'], 'kind' => (string) $row['kind']];
         }
 
         $published = [];
         $stmt = $this->db->prepare(
-            'SELECT v.source_id, v.version, v.title, v.theme_resolved FROM document_source_versions v
+            'SELECT v.source_id, v.version, v.title, v.theme_resolved, s.scope, s.created_by, s.required_permission
+               FROM document_source_versions v
+               JOIN document_sources s ON s.id = v.source_id AND s.tenant_id = v.tenant_id
               WHERE v.tenant_id = :tenant_id AND v.theme_resolved IS NOT NULL
-                AND v.version = (SELECT s.published_version FROM document_sources s WHERE s.id = v.source_id AND s.tenant_id = :tenant_id2)
+                AND v.version = s.published_version
               ORDER BY v.source_id'
         );
-        $stmt->execute([':tenant_id' => $tenantId, ':tenant_id2' => $tenantId]);
+        $stmt->execute([':tenant_id' => $tenantId]);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if (self::refOf($row['theme_resolved']) === $ref) {
-                $published[] = ['id' => (int) $row['source_id'], 'title' => (string) $row['title'], 'version' => (int) $row['version']];
+            if (self::refOf($row['theme_resolved']) !== $ref) {
+                continue;
             }
+            if ($viewerProfileId !== null && !self::isVisibleInUsage($row, $viewerProfileId)) {
+                continue;
+            }
+            $published[] = ['id' => (int) $row['source_id'], 'title' => (string) $row['title'], 'version' => (int) $row['version']];
         }
 
         return ['drafts' => $drafts, 'published' => $published];
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function isVisibleInUsage(array $row, int $viewerProfileId): bool
+    {
+        $creator = isset($row['created_by']) ? (int) $row['created_by'] : null;
+        if ($creator === $viewerProfileId) {
+            return true;
+        }
+        $scope = (string) ($row['scope'] ?? 'tenant');
+        if ($scope === 'personal') {
+            return false;
+        }
+        $reqPerm = $row['required_permission'] ?? null;
+        if (is_string($reqPerm) && $reqPerm !== '') {
+            return false;
+        }
+
+        return true;
     }
 
     private static function refOf(mixed $json): ?string

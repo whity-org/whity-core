@@ -93,15 +93,30 @@ let browserPromise = null;
 
 function launchBrowser() {
   if (!browserPromise) {
-    browserPromise = launchChromium({
+    const launched = launchChromium({
       executablePath: chromiumExecutablePath(),
       headless: true,
       args: CHROMIUM_LAUNCH_ARGS,
+    }).then((browser) => {
+      // #2674: if Chromium crashes or exits unexpectedly, clear the memoized
+      // promise so the next render relaunches a fresh browser instead of
+      // permanently returning 500s.
+      if (browser && typeof browser.on === 'function') {
+        browser.on('disconnected', () => {
+          if (browserPromise === launched) {
+            browserPromise = null;
+          }
+        });
+      }
+      return browser;
     });
-    browserPromise.catch(() => {
+    browserPromise = launched;
+    launched.catch(() => {
       // A failed launch must not permanently poison every future call — the
       // next render() attempt should try launching again.
-      browserPromise = null;
+      if (browserPromise === launched) {
+        browserPromise = null;
+      }
     });
   }
   return browserPromise;
@@ -114,8 +129,13 @@ function launchBrowser() {
  * the expensive thing in this service and one instance serving every request
  * is the whole reason `launchBrowser` memoises.
  */
-function getBrowser() {
-  return launchBrowser();
+async function getBrowser() {
+  const browser = await launchBrowser();
+  if (browser && browser.connected === false) {
+    browserPromise = null;
+    return launchBrowser();
+  }
+  return browser;
 }
 
 /**

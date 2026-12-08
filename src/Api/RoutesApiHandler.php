@@ -356,7 +356,8 @@ final class RoutesApiHandler
             ? CorePermissions::FORMS_MANAGE
             : CorePermissions::DOCUMENTS_ROUTE;
 
-        return $this->roleChecker->hasPermissionForProfile($callerId, $permission, $tenantId);
+        return $this->roleChecker->hasPermissionForProfile($callerId, $permission, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, false);
     }
 
     /**
@@ -400,15 +401,17 @@ final class RoutesApiHandler
         $routeId = (int) ($params['routeId'] ?? 0);
         $route = $routeId > 0 ? $this->routes->findById($routeId, $tenantId) : null;
         if ($route === null
-            || !$this->canView($tenantId, $callerId, (string) $route['subject_type'], (int) $route['subject_id'])) {
+            || !$this->canView($tenantId, $callerId, (string) $route['subject_type'], (int) $route['subject_id'], $request->user)) {
             return Response::error('Route not found', 404);
         }
 
         return [$tenantId, $callerId, $route];
     }
 
-    private function canView(int $tenantId, int $callerId, string $type, int $subjectId): bool
+    private function canView(int $tenantId, int $callerId, string $type, int $subjectId, mixed $mcpUser = null): bool
     {
+        $effectiveUser = $mcpUser ?? \Whity\Mcp\Auth\McpCallerScope::active();
+
         if ($type === DocumentRouteSubject::TYPE) {
             $document = $this->documents->findById($subjectId, $tenantId);
 
@@ -429,7 +432,8 @@ final class RoutesApiHandler
         }
 
         return $type === FormSubmissionRouteSubject::TYPE
-            && $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::FORMS_READ, $tenantId);
+            && $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::FORMS_READ, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits($effectiveUser, CorePermissions::FORMS_READ, true);
     }
 
     /**

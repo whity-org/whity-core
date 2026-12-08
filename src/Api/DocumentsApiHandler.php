@@ -269,10 +269,32 @@ final class DocumentsApiHandler
                 IssueInput::fromBody(JsonBody::parsed($request)),
             );
         } catch (DocumentIssueRefused $e) {
-            return Response::error($e->clientMessage, $e->status, $e->details);
+            $details = $e->details;
+            if (($details['code'] ?? null) === 'origin_key_conflict' && is_int($details['document_id'] ?? null)) {
+                $conflictDoc = $this->documents->findById((int) $details['document_id'], $tenantId);
+                if ($conflictDoc === null || !$this->visibility->canView($conflictDoc, $callerId, $this->permissionResolver($callerId, $tenantId))) {
+                    unset($details['document_id']);
+                }
+            }
+
+            return Response::error($e->clientMessage, $e->status, $details);
         } catch (\Throwable $e) {
             error_log('[DocumentsApiHandler] raising the document failed: ' . $e->getMessage());
             return Response::error('The document could not be created', 503);
+        }
+
+        // #2576: an origin_key replay must never bypass DocumentVisibilityPolicy.
+        if (
+            $issued['replayed']
+            && !$this->visibility->canView(
+                $issued['document'],
+                $callerId,
+                $this->permissionResolver($callerId, $tenantId)
+            )
+        ) {
+            return Response::error('This origin key already names another document', 409, [
+                'code' => 'origin_key_conflict',
+            ]);
         }
 
         // A replay is the document the origin key already named: 200, not 201.
@@ -334,10 +356,29 @@ final class DocumentsApiHandler
         }
         [$tenantId, $callerId] = $ctx;
 
-        return Response::json($this->templateIssuing()->preflight(
-            new ActingAs($tenantId, $callerId, $this->permissionResolver($callerId, $tenantId)),
+        $hasPermission = $this->permissionResolver($callerId, $tenantId);
+        $result = $this->templateIssuing()->preflight(
+            new ActingAs($tenantId, $callerId, $hasPermission),
             IssueInput::fromBody(JsonBody::parsed($request)),
-        ));
+        );
+
+        // #2576: do not leak replays_document_id when the caller cannot view it.
+        $replaysId = $result['replays_document_id'] ?? null;
+        if (is_int($replaysId)) {
+            $existing = $this->documents->findById($replaysId, $tenantId);
+            if ($existing === null || !$this->visibility->canView($existing, $callerId, $hasPermission)) {
+                $result['replays_document_id'] = null;
+                $result['ok'] = false;
+                $result['checks'][] = [
+                    'code' => 'origin_key',
+                    'label' => 'The origin key can be used',
+                    'ok' => false,
+                    'reason' => 'origin_key_conflict',
+                ];
+            }
+        }
+
+        return Response::json($result);
     }
 
     /**
@@ -656,6 +697,7 @@ final class DocumentsApiHandler
             default => 'The PDF was not made when this document was issued',
         };
         $operator = $tenantId === SettingsService::SYSTEM_TENANT_ID
+            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), CorePermissions::SETTINGS_MANAGE, true)
             && $this->roleChecker->hasPermissionForProfile($callerId, CorePermissions::SETTINGS_MANAGE, $tenantId);
         $fix = null;
         if ($operator) {
@@ -1034,11 +1076,12 @@ final class DocumentsApiHandler
         // same reason rather than by analogy. A caller without it being told
         // "this needs 'documents:render'" would be reading the RBAC catalogue
         // through a denial message.
-        $includeDetail = $this->roleChecker->hasPermissionForProfile(
-            $callerId,
-            CorePermissions::PERMISSIONS_READ,
-            $tenantId
-        );
+        $includeDetail = \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), CorePermissions::PERMISSIONS_READ, true)
+            && $this->roleChecker->hasPermissionForProfile(
+                $callerId,
+                CorePermissions::PERMISSIONS_READ,
+                $tenantId
+            );
 
         $predicates = [
             'document' => $this->documentIsReissuable($tenantId, $callerId, $document),

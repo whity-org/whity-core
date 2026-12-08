@@ -183,6 +183,12 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         $resourceTypeRegistry->registerCoreResourceTypes();
         \Whity\register_service(\Whity\Core\RBAC\ResourceTypeRegistry::class, $resourceTypeRegistry);
 
+        // WHIT-1469: the data feed's datasets, as public/index.php registers them.
+        \Whity\register_service(
+            \Whity\Core\Report\Feed\FeedDatasetRegistry::class,
+            \Whity\Core\Report\Feed\FeedDatasetRegistry::core($db->getPdo())
+        );
+
         // #1074: the narrowing check for plugin resource types, as public/index.php
         // registers it, over the same delegation-aware checker registered above.
         \Whity\register_service(
@@ -409,6 +415,8 @@ abstract class BaseCommand implements CliCommand, CommandHelp
             $documentFieldRegistry->add($inventoryFieldProvider);
         }
         $documentFieldRegistry->add(new \Whity\Core\Sales\Print\QuoteFieldProvider($db->getPdo(), $settingsService));
+        $documentFieldRegistry->add(new \Whity\Core\Accounting\Print\InvoiceFieldProvider($db->getPdo(), $settingsService));
+        $documentFieldRegistry->add(new \Whity\Core\Proposals\Print\ProposalFieldProvider($db->getPdo(), static fn (): \Whity\Core\Proposals\Proposals => \Whity\Core\Proposals\ProposalsFactory::reader($db->getPdo(), $settingsService), $settingsService));
         \Whity\register_service(\Whity\Core\Document\Fields\DocumentFieldRegistry::class, $documentFieldRegistry);
 
         $dataTypeLifecycle = new \Whity\Core\DataType\DataTypeLifecycleService(
@@ -713,11 +721,17 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         \Whity\register_service(\Whity\Core\Messaging\MessageChannelRegistry::class, $messageChannelRegistry);
         $pluginLoader->setInboxSources($inboxSourceRegistry);
         $pluginLoader->setMessageChannels($messageChannelRegistry);
+        $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
+        $walletIssuers->setWorkspaceGate($pluginLoader);
+        \Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);
+        $pluginLoader->setWalletIssuers($walletIssuers);
         // WHIT-1338: a killed plugin's code doesn't run in the CLI either.
         $killList = new \Whity\Core\Plugin\Workspace\CodePluginActivation($db->getPdo());
         $pluginLoader->setKillSwitch(static fn (string $name): bool => $killList->isKilled($name));
         $pluginLoader->setDocumentRegistries($templateSlotRegistry, $documentFieldRegistry, $documentBlockRegistry);
         $pluginLoader->load();
+        // WHIT-1519: `tenant delete` ends what the workspace pays platforms, as the app does.
+        \Whity\Core\Platform\VendorBilling::outsideTheApp($db->getPdo(), $pluginLoader->getPlugins(...))->subscribe($hookManager);
 
 
         // Register API handlers (copied from public/index.php)

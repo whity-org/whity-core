@@ -54,7 +54,7 @@ final class ChatMessagePartsRealEngineTest extends TestCase
         $asked = $this->say(self::AWSS, 'Can someone look at the mixer?');
         $reply = $this->ok($this->handler->post($this->as(self::AMRO, ['body' => 'I will', 'reply_to' => $asked]), $this->id()), 201);
 
-        self::assertSame(['id' => $asked, 'author_name' => 'Awss Haddad', 'body' => 'Can someone look at the mixer?', 'deleted' => false], $reply['reply_to']);
+        self::assertSame(['id' => $asked, 'author_name' => 'Awss Haddad', 'body' => 'Can someone look at the mixer?', 'posted' => null, 'deleted' => false], $reply['reply_to']);
 
         // Only a message in the same chat can be quoted.
         $other = (int) $this->ok($this->handler->create($this->as(self::AMRO, ['type' => 'group', 'title' => 'Payroll', 'people' => []])), 201)['id'];
@@ -153,6 +153,10 @@ final class ChatMessagePartsRealEngineTest extends TestCase
         // Awss does not see themself typing.
         self::assertSame([], $this->ok($this->handler->state($this->as(self::AWSS, [], 'GET', '/x?after=0'), $this->id()))['typing']);
 
+        // The message arrived, so nobody is typing any more.
+        $this->handler->post($this->as(self::AWSS, ['body' => 'Done']), $this->id());
+        self::assertSame([], $this->ok($this->handler->state($this->as(self::AMRO, [], 'GET', '/x?after=0'), $this->id()))['typing']);
+
         $found = $this->ok($this->handler->search($this->as(self::AMRO, [], 'GET', '/x?q=christmas'), $this->id()));
         self::assertCount(2, $found);
         $byAwss = $this->ok($this->handler->search($this->as(self::AMRO, [], 'GET', '/x?q=christmas&from=' . self::AWSS), $this->id()));
@@ -172,10 +176,10 @@ final class ChatMessagePartsRealEngineTest extends TestCase
 
     public function testEachPersonChoosesBubblesOrRows(): void
     {
-        self::assertSame('bubbles', $this->ok($this->handler->preferences($this->as(self::AMRO)))['layout']);
+        self::assertSame('auto', $this->ok($this->handler->preferences($this->as(self::AMRO)))['layout']);
         self::assertSame('rows', $this->ok($this->handler->preferences($this->as(self::AMRO, ['layout' => 'rows'], 'PUT')))['layout']);
         self::assertSame('rows', $this->ok($this->handler->preferences($this->as(self::AMRO)))['layout']);
-        self::assertSame('bubbles', $this->ok($this->handler->preferences($this->as(self::AWSS)))['layout']);
+        self::assertSame('auto', $this->ok($this->handler->preferences($this->as(self::AWSS)))['layout']);
         self::assertSame(422, $this->handler->preferences($this->as(self::AMRO, ['layout' => 'cards'], 'PUT'))->getStatusCode());
     }
 

@@ -24,7 +24,7 @@ import { Textarea } from '@whity/ui/textarea';
 import { AreaError, EmptyFirstTime } from '@whity/ui/page-states';
 import { useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
-import { BlockedSendersCard, ChatBotsCard } from '@/components/chat/chat-settings';
+import { BlockedSendersCard, ChatBotsCard, ChatChannelsCard } from '@/components/chat/chat-settings';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -311,6 +311,7 @@ export default function MessagesSettingsPage() {
       )}
 
       {/* Settings › Chat (design 3.5, UC.4, UC.12): the workspace's bots, and who it blocked. */}
+      <ChatChannelsCard />
       <ChatBotsCard />
       <BlockedSendersCard />
 

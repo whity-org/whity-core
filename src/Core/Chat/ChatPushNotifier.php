@@ -18,6 +18,11 @@ use Whity\Core\Store\SharedStoreInterface;
  * gate: the workspace's push switch, then the person's choice for the kind,
  * `chat.message` or `chat.mention` (on unless turned off).
  *
+ * PER CHAT (WHIT-1499). A person chose All messages, Mentions or Nothing for
+ * the chat ({@see ChatInbox::LEVELS}). Their keywords count as a mention. With
+ * Nothing, a mention is still in their Inbox, without a push. Quiet hours and a
+ * paused status are the push channel's own.
+ *
  * LOOKING AT IT. While a chat is open in a focused window, the web app says so
  * every {@see self::HEARTBEAT} seconds ({@see focus()}); a person counts as
  * looking until a beat is missed. When the window loses focus
@@ -48,6 +53,7 @@ final class ChatPushNotifier
         private readonly SharedStoreInterface $store,
         private readonly ?LoggerInterface $logger = null,
         private readonly ?\Closure $clock = null,
+        private readonly ?ChatPersonal $personal = null,
     ) {
     }
 
@@ -105,6 +111,10 @@ final class ChatPushNotifier
         $group = (string) $chat['type'] !== 'direct';
         $title = trim((string) ($chat['subject'] ?? ''));
         $preview = self::preview($body);
+        $keywords = $this->personal?->keywordsIn($tenantId, $body) ?? [];
+        $levels = $this->chats->quietedLevels($tenantId, $chatId);
+        // Asked once: a channel can hold the whole workspace.
+        $withDevice = array_flip($this->devices->profilesWithDevice($tenantId));
 
         foreach ($members as $member) {
             $profileId = $member['profile_id'] !== null ? (int) $member['profile_id'] : 0;
@@ -112,25 +122,30 @@ final class ChatPushNotifier
                 continue;
             }
             try {
-                $isMention = $everyone || isset($mentioned[$profileId]);
+                $named = $everyone || isset($mentioned[$profileId]);
+                $isMention = $named || isset($keywords[$profileId]);
+                $level = $levels[$profileId] ?? 'all';
+                // N4: a mention is a notice in the Inbox's Mentions tab, with or
+                // without a device; push follows it to any device they have.
+                if (!$isMention && !isset($withDevice[$profileId])) {
+                    continue;
+                }
+                // UC.8: a muted chat pushes nothing, except a mention, which reaches them through mute.
+                if (!$isMention && $level !== 'all') {
+                    continue;
+                }
                 if ($this->isLooking($tenantId, $profileId, $chatId)) {
                     continue;
                 }
-                // N4: a mention is a notice in the Inbox's Mentions tab, with or
-                // without a device; push follows it to any device they have.
-                if (!$isMention && $this->devices->listForProfile($tenantId, $profileId) === []) {
-                    continue;
-                }
-                $mark = max((int) $member['last_read_message_id'], (int) $member['reads_after_message_id']);
+                $mark = ChatRepository::readMark($member);
                 $unread = max(1, $this->chats->unreadLines($tenantId, $chatId, $mark, $profileId));
-                // UC.8: a muted chat pushes nothing, except a mention, which reaches them through mute.
-                if (!$isMention && $this->chats->isMuted($tenantId, $chatId, $profileId)) {
-                    continue;
-                }
-                [$subject, $subjectAr] = self::subject($group, $title, $authorName, $unread, $isMention);
+                [$subject, $subjectAr] = $isMention && !$named
+                    ? self::keywordSubject($group, $title, $authorName, $keywords[$profileId])
+                    : self::subject($group, $title, $authorName, $unread, $isMention);
 
                 $this->dispatcher->dispatch($tenantId, $profileId, $isMention ? self::TYPE_MENTION : self::TYPE_MESSAGE, [
                     'channels' => [$isMention ? 'in_app' : 'push'],
+                    'push'     => $level !== 'nothing',
                     'subject'  => $subject,
                     'body'     => $group ? $authorName . ': ' . $preview : $preview,
                     'data'     => [
@@ -170,6 +185,14 @@ final class ChatPushNotifier
         return $group && $where !== ''
             ? ["New message in {$where}", "رسالة جديدة في {$where}"]
             : ["New message from {$author}", "رسالة جديدة من {$author}"];
+    }
+
+    /** @return array{0: string, 1: string} */
+    private static function keywordSubject(bool $group, string $title, string $author, string $word): array
+    {
+        return $group && $title !== ''
+            ? ["{$author} wrote “{$word}” in #{$title}", "{$author} كتب «{$word}» في #{$title}"]
+            : ["{$author} wrote “{$word}”", "{$author} كتب «{$word}»"];
     }
 
     private static function preview(string $body): string

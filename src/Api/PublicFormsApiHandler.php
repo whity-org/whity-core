@@ -219,7 +219,48 @@ final class PublicFormsApiHandler
         // READINESS TM-20: the instance's bot check, the one booking and chat
         // use. Null (tests, a host that wires none): the trap field only.
         private readonly ?BotCheck $bot = null,
+        // WHIT-1443 (AP.20): a booking's intake link. Null: no intake forms.
+        private readonly ?\Whity\Core\Calendar\IntakeForms $intake = null,
+        // WHIT-1546: the workspace's sign-up rules, so a form that asks people
+        // to sign in can say which email addresses its workspace accepts
+        // before they make an account. Null: the page names none.
+        private readonly ?\Whity\Core\Signup\WorkspaceSignupSettings $signup = null,
     ) {
+    }
+
+    /**
+     * The booking an `intake` token stands for, when it is one for this
+     * form: the customer's own link, from their booking email.
+     *
+     * @param array<string, mixed> $form
+     * @return array{tenant_id: int, booking_id: int, contact_id: ?int, name: string, email: string, phone: string}|null
+     */
+    private function intakeFor(mixed $token, array $form): ?array
+    {
+        if ($this->intake === null || !is_string($token) || $token === '') {
+            return null;
+        }
+
+        return $this->intake->resolve($token, (int) $form['tenant_id'], (int) $form['id']);
+    }
+
+    /**
+     * WHIT-1546: the email domains a person signing in from this form must
+     * use to join its workspace. Empty when the form needs no sign-in, when
+     * the workspace takes no sign-ups, or when it takes every address. The
+     * join page already shows the same list, so nothing new is disclosed.
+     *
+     * @param array<string, mixed> $form
+     * @return list<string>
+     */
+    private function signUpDomains(array $form): array
+    {
+        if ($this->signup === null || ($form['public_requires_sign_in'] ?? false) !== true) {
+            return [];
+        }
+        $settings = $this->signup->get((int) $form['tenant_id']);
+
+        return $settings['mode'] === \Whity\Core\Signup\WorkspaceSignupSettings::MODE_OFF ? [] : $settings['allowed_domains'];
     }
 
     /**
@@ -260,8 +301,17 @@ final class PublicFormsApiHandler
                 $this->fields->listForForm((int) $form['tenant_id'], (int) $form['id'])
             );
 
-            return Response::json(['data' => PublicFormView::form($form, $fields) + [
+            // WHIT-1443 (AP.20): from the customer's own booking link, what they
+            // gave when they booked, for the page to fill in. Nothing else.
+            $query = [];
+            parse_str((string) (parse_url($request->getPath(), PHP_URL_QUERY) ?? ''), $query);
+            $intake = $this->intakeFor($_GET['intake'] ?? $query['intake'] ?? null, $form);
+
+            return Response::json(['data' => PublicFormView::form($form, $fields) + ($intake === null ? [] : [
+                'intake' => ['name' => $intake['name'], 'email' => $intake['email'], 'phone' => $intake['phone']],
+            ]) + [
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
+                'allowed_domains' => $this->signUpDomains($form),
                 // The page shows the check above the send button only when
                 // the submit will ask for its token.
                 'bot_check' => $this->bot !== null && $this->bot->isRequired() && $this->bot->isReady()
@@ -333,6 +383,17 @@ final class PublicFormsApiHandler
 
             if (!self::asksForAFile($fields)) {
                 return Response::error('This form does not ask for a file', 422);
+            }
+
+            // #2682: run honeypot/CAPTCHA check before consuming the per-form upload ceiling.
+            $botPayload = [
+                'website' => is_string($_POST['website'] ?? null) ? $_POST['website'] : '',
+                'bot_token' => $request->getHeader('X-Bot-Token')
+                    ?? (is_string($_POST['bot_token'] ?? null) ? $_POST['bot_token'] : ''),
+            ];
+            $notAPerson = $this->botRefusal($request, $botPayload);
+            if ($notAPerson instanceof Response) {
+                return $notAPerson;
             }
 
             $ceiling = RateLimits::publicFormUploadPerForm()->take($this->store, 'pubform:upload:form:' . $tenantId . ':' . $formId);
@@ -491,6 +552,11 @@ final class PublicFormsApiHandler
             );
 
             $submission = $result['submission'];
+            // WHIT-1443 (AP.20): sent from a booking's link, it belongs to that booking and customer.
+            $intake = $this->intakeFor($body['intake'] ?? null, $form);
+            if ($intake !== null && is_numeric($submission['id'] ?? null)) {
+                $this->intake?->attach($tenantId, (int) $submission['id'], $intake['booking_id'], $intake['contact_id']);
+            }
 
             return Response::json([
                 // NOT the submission row. It carries `id`, `tenant_id`,

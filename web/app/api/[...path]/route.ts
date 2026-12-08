@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { backendUrl } from '@/lib/backend-url';
-import { setClientIpHeaders, stripClientIpHeaders, trustedClientIp, trustedForwardedHost } from '@/lib/trusted-client-ip';
+import { fetchBackend } from '@/lib/fetch-backend';
+import { setClientIpHeaders, stripClientIpHeaders, trustedClientIp, trustedForwardedHost, trustedForwardedProto } from '@/lib/trusted-client-ip';
 
 /**
  * HTTP statuses that, per the Fetch spec, MUST NOT carry a response body.
@@ -81,7 +82,13 @@ async function proxyRequest(request: Request, method: string): Promise<Response>
     // for identity sidesteps the entire compressed-garbage-body class of bug.
     headers.set('Accept-Encoding', 'identity');
 
-    if (cookieHeader) {
+    // A call made with an API key (WHIT-1497) is the key's alone: never the
+    // browser's session beside it. Keys work over HTTPS only, and the backend
+    // only ever sees plain HTTP from here, so say what the client used.
+    if (/^bearer\s+wak_/i.test(request.headers.get('authorization') ?? '')) {
+      headers.delete('cookie');
+      headers.set('X-Forwarded-Proto', trustedForwardedProto(request));
+    } else if (cookieHeader) {
       headers.set('Cookie', cookieHeader);
     }
 
@@ -95,14 +102,12 @@ async function proxyRequest(request: Request, method: string): Promise<Response>
     // 'manual' surfaces the 3xx so its Location + Set-Cookie are forwarded and
     // the browser navigates itself. Scoped to the SSO routes to leave every other
     // proxied call's behaviour unchanged.
-    const isSsoRedirectRoute = /(^|\/)auth\/sso\//.test(pathWithoutApi);
-    // The website's contact form posted with scripts off is answered with a 303
-    // back to whity.dev (section 29); the browser has to follow it, not us.
-    const isWebsiteFormRedirect = /^(v1\/)?public\/contact$/.test(pathWithoutApi);
+    // #2677: always relay upstream 3xx redirects to the browser rather than
+    // following them server-side with forwarded cookies/headers.
     const options: RequestInit & { duplex?: string } = {
       method,
       headers,
-      redirect: isSsoRedirectRoute || isWebsiteFormRedirect ? 'manual' : 'follow',
+      redirect: 'manual',
     };
 
     if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
@@ -126,7 +131,7 @@ async function proxyRequest(request: Request, method: string): Promise<Response>
       }
     }
 
-    const response = await fetch(upstreamUrl, options);
+    const response = await fetchBackend(upstreamUrl, options, request.signal);
 
     const responseHeaders = new Headers(response.headers);
     responseHeaders.delete('transfer-encoding');

@@ -133,23 +133,40 @@ final class SettingsRegistryTest extends TestCase
              'calendar.max_advance_days',
              'calendar.slot_step_minutes',
              'calendar.reminder_hours_before',
+             'calendar.reminders',
              'calendar.payment_hold_minutes',
              'calendar.week_start',
              'calendar.weekend_days',
              'calendar.instant_booking',
              'calendar.multi_service_booking',
              'calendar.walkins_enabled',
+             'calendar.no_show_grace_minutes',
+             'calendar.auto_no_show',
+             'calendar.late_cancel_hours',
+             'calendar.no_show_window_months',
+             'calendar.no_show_flag_after',
+             'calendar.no_show_count_late_cancels',
+             'calendar.deposit_policy',
+             'calendar.deposit_after_no_shows',
+             'calendar.approve_policy',
+             'calendar.approve_after_no_shows',
+             'calendar.embed_origins',
              'app.installable',
             'navigation.hidden_ids',
             'navigation.home_path',
             'navigation.back_to_product_url',
             'navigation.back_to_product_label',
+            'branding.credit_label',
+            'branding.credit_url',
              'website.plans',
              'website.contact_workspace',
              // WHIT-1035: customer sign-up, moved from workspace_signup_settings.
              'signup.mode', 'signup.role_id', 'signup.allowed_domains', 'signup.customer_invites',
              // WHIT-1043.
              'signup.invites_per_customer', 'signup.route_template_id', 'messaging.webchat_enabled', 'messaging.webchat_greeting', 'messaging.inbound_email_address',
+             // WHIT-1496.
+             'chat.channels_admins_only',
+             'chat.link_previews',
              // WHIT-1233: inventory approvals and transfers.
              'inventory.approve_adjustments_above', 'inventory.approve_counts_above', 'inventory.adjustment_route_template_id',
              'inventory.count_route_template_id', 'inventory.transfers_one_step',
@@ -161,8 +178,20 @@ final class SettingsRegistryTest extends TestCase
              'sales.quote_valid_days', 'sales.quote_route_template_id',
              // WHIT-1323: the trading emails' switches.
              'sales.email_quote', 'sales.email_invoice', 'sales.email_receipt', 'sales.email_reminder',
+             // WHIT-1520: the menu page.
+             'catalogue.menu_page_enabled',
+             // WHIT-1451: the sales pipeline.
+             'crm.own_deals_only',
+            'crm.won_route_template_id',
              'accounting.invoice_route_template_id', 'accounting.invoice_payment_terms_days', 'accounting.prices_include_tax',
-             'accounting.bill_route_template_id'],
+             // WHIT-1535: how customers see prices.
+             'accounting.customer_prices',
+             'accounting.bill_route_template_id',
+             'feed.enabled',
+             // WHIT-1416: the customer area.
+             'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar',
+             // WHIT-1438: plugin customer screens turned off.
+             'customer_area.hidden_screens'],
             SettingsRegistry::keys()
         );
     }
@@ -335,7 +364,10 @@ final class SettingsRegistryTest extends TestCase
         // each workspace's own theme (TH.1).
         // 58 since WHIT-1334: calendar.walkins_enabled.
         // 59 since #1730: documents.qr_public_signer_names.
-        self::assertCount(59, SettingsRegistry::tenantTextKeys());
+        // 60 since WHIT-1417: calendar.reminders.
+        // 66 since WHIT-1427: six calendar.* keys for did they come.
+        // 71 since WHIT-1447: Approve their online bookings and its threshold.
+        self::assertCount(71, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -522,7 +554,20 @@ final class SettingsRegistryTest extends TestCase
         // 161 since #2386: navigation.hidden_ids.
         // 164 since #2386: navigation.home_path and the back-to-product link.
         // 165 since WHIT-1363: handles.reserved.
-        self::assertCount(165, $describe);
+        // 166 since WHIT-1417: calendar.reminders.
+        // 173 since WHIT-1416: the customer area's seven keys.
+        // 179 since WHIT-1427: six calendar.* keys for did they come.
+        // 180 since WHIT-1438: customer_area.hidden_screens.
+        // 185 since WHIT-1447: Approve their online bookings and its threshold.
+        // 186 since WHIT-1451: crm.own_deals_only.
+        // 187 since WHIT-1459: crm.won_route_template_id.
+        // 188 since WHIT-1470: feed.enabled.
+        // 189 since WHIT-1496: chat.channels_admins_only.
+        // 190 since WHIT-1502: chat.link_previews.
+        // 192: branding.credit_label and branding.credit_url.
+        // 193 since WHIT-1520: catalogue.menu_page_enabled.
+        // 194 since WHIT-1535: accounting.customer_prices.
+        self::assertCount(194, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

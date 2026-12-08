@@ -135,7 +135,9 @@ final class CoreApiSchemas
             self::brandingRoutes(),
             self::uiPreferenceRoutes(),
             self::themeRoutes(),
+            self::desktopAppUpdateRoutes(),
             self::identityRoutes(),
+            self::desktopPluginRoutes(),
             self::meEmailsRoutes(),
             self::tenantEmailDomainRoutes(),
             self::tenantEntitlementRoutes(),
@@ -182,6 +184,15 @@ final class CoreApiSchemas
             InventoryApiSchemas::routes(),
             ImportApiSchemas::routes(),
             SalesApiSchemas::routes(),
+            CrmApiSchemas::routes(),
+            CatalogueApiSchemas::routes(),
+            PlatformApiSchemas::routes(),
+            LoyaltyApiSchemas::routes(),
+            TimeLogApiSchemas::routes(),
+            WebhooksApiSchemas::routes(),
+            PaymentsApiSchemas::routes(),
+            ProposalsApiSchemas::routes(),
+            CustomerAreaApiSchemas::routes(),
             AccountingApiSchemas::routes(),
             ContactsApiSchemas::customFieldRoutes()
         ));
@@ -389,6 +400,24 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('Session issued for the selected tenant', 'SessionUserResponse'),
                     400 => self::errorResponse('tenant_id missing or not numeric'),
                     401 => self::errorResponse('No pending selection token, expired/invalid token, or invalid tenant'),
+                ],
+            ],
+        ];
+
+        // POST /api/auth/operator-link — OperatorLinkHandler::open() (WHIT-1350)
+        // Opens the one-time link `whity-cli auth operator-link <email>` printed.
+        $operatorLinkRoute = [
+            'method' => 'POST',
+            'path' => '/api/auth/operator-link',
+            'requiredRole' => null,
+            'requiredPermission' => null,
+            'schema' => [
+                'summary' => 'Sign a platform operator in with a one-time link printed on the server',
+                'tags' => ['auth'],
+                'request' => 'OperatorLinkRequest',
+                'responses' => [
+                    200 => self::jsonResponse('Session issued in the system workspace; next is the page to open', 'OperatorLinkResponse'),
+                    410 => self::errorResponse('The link expired, was already used, or is not for a platform operator'),
                 ],
             ],
         ];
@@ -650,6 +679,7 @@ final class CoreApiSchemas
             $loginRoute,
             $login2faRoute,
             $selectTenantRoute,
+            $operatorLinkRoute,
             $pendingSelectionRoute,
             $switchTenantRoute,
             $getMeRoute,
@@ -814,6 +844,17 @@ final class CoreApiSchemas
                     // from the response body.
                     403 => self::errorResponse('Insufficient permissions, or a non-system caller named a target tenant'),
                     404 => self::errorResponse('User, tenant or role not found'),
+                ] + self::authErrors(),
+            ]),
+            self::adminRoute('POST', '/api/users/{id:\d+}/make-staff', [
+                'summary' => 'Make a customer staff, with the role given',
+                'tags' => ['users'],
+                'request' => 'UserMakeStaffRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The person, now staff', 'UserResponse'),
+                    400 => self::errorResponse('No role given'),
+                    404 => self::errorResponse('User or role not found'),
+                    409 => self::errorResponse('Already staff here, or no staff seat left'),
                 ] + self::authErrors(),
             ]),
             self::adminRoute('DELETE', '/api/users/{id:\d+}/memberships/{membershipId:\d+}', [
@@ -1978,6 +2019,7 @@ final class CoreApiSchemas
                         . 'genuine link is told they are early or late rather than that the link is '
                         . 'wrong.',
                     'tags' => ['forms'],
+                    'parameters' => [self::queryParam('intake', 'string', 'WHIT-1443: the token from the form link in a booking email; the answer then carries `intake`, what the customer gave when they booked.')],
                     'responses' => [
                         200 => self::jsonResponse('The form, as a stranger may see it', 'PublicFormResponse'),
                         404 => self::errorResponse('No publicly-open form is served at this address'),
@@ -2951,6 +2993,18 @@ final class CoreApiSchemas
                     ] + self::authErrors(),
                 ],
             ],
+            self::ungatedRoute('GET', '/api/me/quiet-hours', [
+                'summary' => 'When nothing is pushed to your devices, in every workspace',
+                'tags' => ['me'],
+                'responses' => [200 => self::jsonResponse('Your quiet hours', 'QuietHoursResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/me/quiet-hours', [
+                'summary' => 'Choose when nothing is pushed to your devices',
+                'description' => 'Your Inbox and Chat fill as usual, and security notifications always come.',
+                'tags' => ['me'],
+                'request' => 'QuietHours',
+                'responses' => [200 => self::jsonResponse('Your quiet hours', 'QuietHoursResponse'), 422 => self::errorResponse('Not a time, a day or a time zone')] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/delegations', 'delegation:manage', [
                 'summary' => 'List the tenant\'s permission delegations',
                 'tags' => ['delegations'],
@@ -4536,6 +4590,13 @@ final class CoreApiSchemas
                                                     . 'document-verification page, which has its own '
                                                     . 'disclosure control, `documents.qr_public_detail`.',
                                             ],
+                                            'timeZone' => [
+                                                'type' => 'string',
+                                                'nullable' => true,
+                                                'description' =>
+                                                    'The IANA time zone of the workspace (`timezone`), which every '
+                                                    . 'time on a screen is shown in; null when unknown.',
+                                            ],
                                         ],
                                         'required' => ['hideDates'],
                                     ],
@@ -4758,6 +4819,10 @@ final class CoreApiSchemas
                 'requiredDirectly' => self::bool(),
             ], ['enabled', 'required', 'requiredDirectly']),
             'status' => self::str(),
+            // Staff (`member`) or somebody who joined through the join link
+            // (`customer`, WHIT-915). POST /api/users/{id}/make-staff turns one
+            // into the other.
+            'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
             'accountStatus' => ['type' => 'string', 'enum' => ['active', 'inactive']],
             // #917: which authority holds this account's credentials.
             // 'local' = a password this platform stores; 'idp' = an external
@@ -4957,6 +5022,8 @@ final class CoreApiSchemas
             'tenant_name' => self::str(),
             'tenant_name_language' => self::str(),
             'tenant_names' => self::localizedText(),
+            // WHIT-1534: the workspace's @handle; null when it has none.
+            'tenant_slug' => self::str(true),
             // The primary role; `roles` names every role held in the workspace.
             'role' => self::str(),
             'roles' => ['type' => 'array', 'items' => ['type' => 'string']],
@@ -5307,6 +5374,15 @@ final class CoreApiSchemas
                 'user' => $sessionUser,
             ] + $tokenPair, ['user']),
 
+            // POST /api/auth/operator-link — the one-time link's token (WHIT-1350)
+            'OperatorLinkRequest' => self::object([
+                'token' => self::str(),
+            ], ['token']),
+            'OperatorLinkResponse' => self::object([
+                'user' => $sessionUser,
+                'next' => self::str(),
+            ] + $tokenPair, ['user', 'next']),
+
             // POST /api/auth/switch-tenant — request body (WC-f8164c87)
             'SwitchTenantRequest' => self::object([
                 'tenant_id' => self::int(),
@@ -5332,6 +5408,7 @@ final class CoreApiSchemas
                 // WHIT-1246: a new email is added unconfirmed and sent a link;
                 // user.email stays the main address until it is confirmed.
                 'pending_email' => self::str(true) + ['description' => 'The new address waiting for its confirmation link, or null.'],
+                'two_factor_enrollment_deadline' => self::int(true) + ['description' => 'GET only: while the grace period of a two-step rule runs and no authenticator is set up, when it starts being enforced (Unix time); otherwise null.'],
             ] + $tokenPair, ['user']),
 
             // GET and PUT /api/me/phone (WHIT-1181)
@@ -5468,9 +5545,40 @@ final class CoreApiSchemas
             ], ['provider_key', 'display_name']),
             // WHIT-1168: `password_sign_in` false = the server signs people in
             // only through these providers; pages then drop the password form.
+            // WHIT-1420: what a Whity Desktop device reads to reconcile its plugins.
+            'DesktopPluginVersion' => self::object([
+                'version' => self::str(),
+                'sha256' => self::str(),
+                'sizeBytes' => self::int(),
+                'releasedAt' => self::str(),
+                'attestation' => ['type' => 'string', 'nullable' => true, 'description' => "Whity's signed whity.attestation/1 envelope for exactly this package, when core holds one that is not revoked. The device verifies it against the keys pinned in the app."],
+            ], ['version', 'sha256', 'sizeBytes', 'releasedAt', 'attestation']),
+            'DesktopPluginCatalogueEntry' => self::object([
+                'name' => self::str(),
+                'latestVersion' => self::str(),
+                'versions' => ['type' => 'array', 'items' => SchemaBuilder::ref('DesktopPluginVersion')],
+            ], ['name', 'latestVersion', 'versions']),
+            'DesktopPluginCatalogueResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('DesktopPluginCatalogueEntry')],
+            ], ['data']),
+            'DesktopPluginRevocationsResponse' => self::object([
+                'data' => array_merge(self::object([
+                    'sequence' => self::int(),
+                    'issuedAt' => self::int(),
+                    'expiresAt' => self::int(),
+                    'envelope' => ['type' => 'string', 'description' => 'The signed whity.revocations/1 envelope, as accepted.'],
+                ], ['sequence', 'issuedAt', 'expiresAt', 'envelope']), ['nullable' => true]),
+            ], ['data']),
             'SsoProviderListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('SsoProvider')],
                 'password_sign_in' => self::bool(),
+                // What "New here?" on the sign-in page points to: workspace
+                // sign-up when the operator opened it, else the one
+                // workspace's join link when exactly one takes sign-ups.
+                'sign_up' => self::object([
+                    'workspace' => self::bool(),
+                    'join_slug' => self::str(true),
+                ], ['workspace', 'join_slug']),
             ], ['data', 'password_sign_in']),
             // WHIT-994: GET /api/auth/sso/workspace. `suggested_name` only with
             // state=create, `workspaces` only with state=waiting.
@@ -5491,6 +5599,12 @@ final class CoreApiSchemas
                 'locale' => self::str(),
                 'main_color' => self::str(),
             ], ['name']),
+            // WHIT-1406: a native app turns the one-time code from its loopback
+            // listener into a token-mode session.
+            'NativeSignInExchangeRequest' => self::object([
+                'code' => self::str(),
+                'code_verifier' => self::str(),
+            ], ['code', 'code_verifier']),
             // Creating another workspace while signed in (WHIT-1169).
             'WorkspaceCreateRequest' => self::object([
                 'name' => self::str(),
@@ -6367,6 +6481,11 @@ final class CoreApiSchemas
                 'is_per_seat' => self::bool(),
                 'is_per_device' => self::bool(),
                 'is_addon' => self::bool(),
+                // What the plan comes with: -1 is unlimited, true a feature included.
+                'entitlements' => [
+                    'type' => 'object',
+                    'additionalProperties' => ['oneOf' => [['type' => 'boolean'], ['type' => 'integer'], ['type' => 'string']]],
+                ],
             ], ['plan_key', 'name', 'unit_amount', 'currency', 'billing_period', 'is_addon']),
             'PurchasablePlanListResponse' => self::listEnvelope('PurchasablePlan'),
             // A RECEIPT, NOT AN INVOICE THIS DEPLOYMENT ISSUED. A tenant billed
@@ -6431,9 +6550,13 @@ final class CoreApiSchemas
                 'has_access' => self::bool(),
                 'status' => self::str(true),
                 'plan' => self::str(true),
+                'plan_name' => self::str(true),
                 'access_until' => self::str(true),
                 'cancel_at_period_end' => self::bool(),
                 'checkout_status' => self::str(true),
+                // False on a deployment with no billing service: nothing is
+                // sold, so there is nothing to subscribe to (WHIT-1537).
+                'sells_subscriptions' => self::bool(),
             ], ['has_access'])),
 
             'PlanPriceListResponse' => self::listEnvelope('PlanPrice'),
@@ -7511,8 +7634,32 @@ final class CoreApiSchemas
                 'added_by' => ['oneOf' => [SchemaBuilder::ref('ChatPerson'), ['type' => 'null']]],
                 'joined_at' => self::str(true),
             ], ['member_id', 'type', 'name']),
+            'ChatWebhook' => self::object([
+                'id' => self::int(),
+                'name' => self::str() + ['description' => 'The name its messages appear under.'],
+                'prefix' => self::str() + ['description' => 'The start of the secret in its address, to recognise it by.'],
+                'made_by' => ['oneOf' => [SchemaBuilder::ref('ChatPerson'), ['type' => 'null']]],
+                'last_used_at' => self::str(true),
+                'created_at' => self::str(),
+            ], ['id', 'name', 'prefix', 'made_by', 'last_used_at', 'created_at']),
+            'ChatChannelEventsResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
+                'name' => self::str() + ['description' => 'Such as deal.won.'],
+                'group' => ['type' => 'string', 'enum' => ['sales', 'money', 'stock']],
+                'on' => self::bool(),
+            ], ['name', 'group', 'on'])]),
+            'ChatChannelEventsRequest' => self::object(['events' => ['type' => 'array', 'items' => self::str(), 'description' => 'All the events to post; the others are turned off.']], ['events']),
+            'ChatWebhooksResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('ChatWebhook')]),
+            'ChatWebhookRequest' => self::object(['name' => self::str() + ['description' => 'At most 60 characters.']], ['name']),
+            'ChatWebhookMadeResponse' => self::dataEnvelope(self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'address' => self::str() + ['description' => 'Where the program posts. Returned this once; only its hash is kept.'],
+            ], ['id', 'name', 'address'])),
+            'ChatWebhookPost' => self::object([
+                'text' => self::str() + ['description' => 'The message, with the marks Chat knows: *bold*, _italic_, `code`. Slack\'s `attachments` and `blocks` are read for their words.'],
+            ], []),
             'ChatAuthor' => self::object([
-                'type' => ['type' => 'string', 'enum' => ['person', 'agent']],
+                'type' => ['type' => 'string', 'enum' => ['person', 'agent', 'bot'], 'description' => 'bot: another program, through a webhook.'],
                 'profile_id' => self::int(),
                 'agent_id' => self::int(),
                 'name' => self::str(),
@@ -7525,7 +7672,7 @@ final class CoreApiSchemas
                 'body' => self::str(),
                 'author' => ['oneOf' => [SchemaBuilder::ref('ChatAuthor'), ['type' => 'null']]],
                 'mentions' => ['type' => 'array', 'items' => self::object([
-                    'type' => ['type' => 'string', 'enum' => ['person', 'agent', 'everyone']],
+                    'type' => ['type' => 'string', 'enum' => ['person', 'agent', 'everyone', 'channel']],
                     'id' => self::int(),
                     'name' => self::str(),
                 ], ['type', 'id', 'name'])],
@@ -7534,6 +7681,7 @@ final class CoreApiSchemas
                     'id' => self::int(),
                     'author_name' => self::str(),
                     'body' => self::str() + ['description' => 'The first 160 characters; empty when it was deleted.'],
+                    'posted' => self::str(true),
                     'deleted' => self::bool(),
                 ], ['id', 'author_name', 'body', 'deleted']), ['type' => 'null']]],
                 'thread_root_id' => ['oneOf' => [self::int(), ['type' => 'null']], 'description' => 'Set on a reply in a thread: the message it is under.'],
@@ -7551,12 +7699,15 @@ final class CoreApiSchemas
                 ], ['emoji', 'count', 'mine'])],
                 'attachments' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatAttachment'), 'description' => 'Photos (an album when several), videos, files and voice (UC.10).'],
                 'block' => ['oneOf' => [SchemaBuilder::ref('ChatBlock'), ['type' => 'null']], 'description' => 'A poll, or a Whity record with its live status (UC.5).'],
+                'preview' => ['oneOf' => [SchemaBuilder::ref('ChatPreview'), ['type' => 'null']], 'description' => 'What the first link in the message is about.'],
+                'posted' => self::str(true) + ['description' => 'A Whity event the channel asked for, such as deal.won (WHIT-1504); the body is its name in English.'],
                 'forwarded_from' => self::str(true) + ['description' => 'Forwarded from another chat: who wrote it there (UC.9).'],
                 'pinned' => self::bool(),
                 'edited' => self::bool(),
                 'deleted' => self::bool() + ['description' => 'Shown as "This message was deleted"; the body is empty.'],
                 'can_edit' => self::bool(),
                 'can_delete' => self::bool() + ['description' => 'Your own message, sent less than 2 days ago.'],
+                'client_id' => self::str(true) + ['description' => 'On your own messages: the id you sent it with.'],
                 'status' => ['type' => 'string', 'enum' => ['posted', 'held', 'declined'], 'description' => 'held: an agent\'s line waiting for the person it works for.'],
                 'waiting_for' => ['oneOf' => [SchemaBuilder::ref('ChatPerson'), ['type' => 'null']]],
                 'can_decide' => self::bool(),
@@ -7572,10 +7723,68 @@ final class CoreApiSchemas
                 'event' => ['type' => ['object', 'null'], 'additionalProperties' => true],
                 'created_at' => self::str(true),
             ], ['id', 'chat_id', 'kind', 'body', 'status', 'created_at']),
+            'ChatPreview' => self::object([
+                'type' => ['type' => 'string', 'enum' => ['waiting', 'link', 'record'], 'description' => 'waiting: Whity is looking at the page. record: one of this Whity\'s own records, as it is now.'],
+                'can_remove' => self::bool() + ['description' => 'You may take the preview away and keep the link.'],
+                'url' => self::str() + ['description' => 'link: the address.'],
+                'title' => self::str() + ['description' => 'The page\'s title, or the record\'s.'],
+                'site' => self::str() + ['description' => 'link: the name of the site.'],
+                'picture' => self::str(true) + ['description' => 'link: where to read its picture, kept by Whity.'],
+                'record' => ['type' => 'string', 'enum' => \Whity\Core\Chat\ChatRecordLinks::KINDS, 'description' => 'record: what it is.'],
+                'id' => self::int(),
+                'href' => self::str() + ['description' => 'record: its page in the app.'],
+                'seen' => self::bool() + ['description' => 'record: false when it is gone or you may not see it; nothing more is said then.'],
+                'number' => self::str(true),
+                'who' => self::str(true) + ['description' => 'record: the customer, supplier or company.'],
+                'status' => self::str(true),
+                'overdue' => self::bool(),
+                'amount_minor' => ['type' => ['integer', 'null']],
+                'currency' => self::str(true),
+                'at' => self::str(true) + ['description' => 'record: when it is, was issued or is due.'],
+            ], ['type', 'can_remove']),
+            'ChatChannelInfo' => self::object([
+                'topic' => self::str(),
+                'visibility' => ['type' => 'string', 'enum' => ['public', 'private'], 'description' => 'public: any staff member finds, reads and joins it.'],
+                'posting' => ['type' => 'string', 'enum' => ['all', 'managers'], 'description' => 'managers: only the person who made it and the admins start messages; everyone answers in threads.'],
+                'general' => self::bool() + ['description' => 'The channel that holds everyone who works here.'],
+                'default' => self::bool() + ['description' => 'Everyone is added to it, and new people join it by themselves.'],
+                'archived' => self::bool() + ['description' => 'Read only.'],
+                'joined' => self::bool(),
+                'can_post' => self::bool(),
+                'can_manage' => self::bool() + ['description' => 'Rename it, set its topic and who writes, remove people, archive it.'],
+                'can_administer' => self::bool() + ['description' => 'Make it private, and choose whether everyone joins it.'],
+            ], ['topic', 'visibility', 'posting', 'general', 'default', 'archived', 'joined', 'can_post', 'can_manage', 'can_administer']),
+            'ChatChannel' => self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'topic' => self::str(),
+                'visibility' => ['type' => 'string', 'enum' => ['public', 'private']],
+                'general' => self::bool(),
+                'default' => self::bool(),
+                'archived' => self::bool(),
+                'joined' => self::bool(),
+                'people_count' => self::int(),
+            ], ['id', 'name', 'topic', 'visibility', 'general', 'default', 'archived', 'joined', 'people_count']),
+            'ChatChannelListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatChannel')],
+                'can_create' => self::bool() + ['description' => 'Whether you may make a channel.'],
+                'can_administer' => self::bool(),
+                'admins_only' => self::bool() + ['description' => 'Only admins make channels in this workspace.'],
+                'link_previews' => self::bool() + ['description' => 'Links in this workspace\'s chats show what they are about.'],
+            ], ['data', 'can_create', 'can_administer', 'admins_only', 'link_previews']),
+            'ChatChannelSettingsRequest' => self::object([
+                'admins_only' => self::bool() + ['description' => 'True: only admins make channels. False: everyone does.'],
+                'link_previews' => self::bool() + ['description' => 'Whether web links show their page\'s title and picture.'],
+            ], []),
+            'ChatSections' => self::object([
+                'order' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Chat\ChatService::SECTIONS]],
+                'folded' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Chat\ChatService::SECTIONS]],
+            ], ['order', 'folded']),
             'Chat' => self::object([
                 'id' => self::int(),
-                'type' => ['type' => 'string', 'enum' => ['group', 'direct']],
-                'title' => self::str(),
+                'type' => ['type' => 'string', 'enum' => ['group', 'direct', 'channel']],
+                'title' => self::str() + ['description' => 'A channel\'s name, without the #.'],
+                'channel_info' => ['oneOf' => [SchemaBuilder::ref('ChatChannelInfo'), ['type' => 'null']], 'description' => 'Channels only.'],
                 'with' => ['oneOf' => [SchemaBuilder::ref('ChatMember'), ['type' => 'null']]],
                 'people_count' => self::int(),
                 'agents_count' => self::int(),
@@ -7594,7 +7803,7 @@ final class CoreApiSchemas
                         'members' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMember')],
                         'messages' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')],
                         'has_earlier' => self::bool(),
-                        'my_member_id' => self::int(),
+                        'my_member_id' => ['oneOf' => [self::int(), ['type' => 'null']], 'description' => 'Null while reading a public channel you have not joined.'],
                         'last_read_message_id' => self::int(),
                     ], ['members', 'messages']),
                 ],
@@ -7614,9 +7823,11 @@ final class CoreApiSchemas
             ], ['people', 'agents'])),
             'ChatDoneResponse' => self::dataEnvelope(['type' => 'object', 'additionalProperties' => self::bool()]),
             'ChatCreateRequest' => self::object([
-                'type' => ['type' => 'string', 'enum' => ['group', 'direct'], 'description' => 'group (the default) or direct.'],
-                'title' => self::str() + ['description' => 'The group\'s name, at most 120 characters.'],
-                'people' => ['type' => 'array', 'items' => self::int(), 'description' => 'For a group: the people to add (user ids), besides you.'],
+                'type' => ['type' => 'string', 'enum' => ['group', 'direct', 'channel'], 'description' => 'group (the default), direct or channel.'],
+                'title' => self::str() + ['description' => 'The group\'s name, at most 120 characters. A channel\'s: at most 80 letters, numbers, - and _; spaces become -.'],
+                'topic' => self::str() + ['description' => 'For a channel: what it is for, at most 250 characters.'],
+                'visibility' => ['type' => 'string', 'enum' => ['public', 'private'], 'description' => 'For a channel: public (the default) or private.'],
+                'people' => ['type' => 'array', 'items' => self::int(), 'description' => 'For a group or a channel: the people to add (user ids), besides you.'],
                 'profile_id' => self::int() + ['description' => 'For a direct chat with a person: their user id.'],
                 'agent_id' => self::int() + ['description' => 'For a direct chat with one of your agents.'],
                 'link' => SchemaBuilder::ref('ChatLink'),
@@ -7631,14 +7842,19 @@ final class CoreApiSchemas
                         'members' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMember')],
                         'messages' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')],
                         'has_earlier' => self::bool(),
-                        'my_member_id' => self::int(),
+                        'my_member_id' => ['oneOf' => [self::int(), ['type' => 'null']], 'description' => 'Null while reading a public channel you have not joined.'],
                         'last_read_message_id' => self::int(),
                         'created' => self::bool() + ['description' => 'True when this call started the chat.'],
                     ], ['members', 'messages', 'created']),
                 ],
             ]),
             'ChatUpdateRequest' => self::object([
-                'title' => self::str() + ['description' => 'A group\'s new name.'],
+                'title' => self::str() + ['description' => 'A group\'s or a channel\'s new name.'],
+                'topic' => self::str() + ['description' => 'Channels.'],
+                'visibility' => ['type' => 'string', 'enum' => ['public', 'private'], 'description' => 'Channels: admins make a public one private. A private one stays private.'],
+                'posting' => ['type' => 'string', 'enum' => ['all', 'managers'], 'description' => 'Channels: who starts messages.'],
+                'default' => self::bool() + ['description' => 'Channels, admins only: add everyone now, and new people as they come.'],
+                'archived' => self::bool() + ['description' => 'Channels: true makes it read only, false brings it back.'],
                 'link' => ['oneOf' => [SchemaBuilder::ref('ChatLink'), ['type' => 'null']], 'description' => 'What the chat is about, or null to remove the link.'],
             ], []),
             'ChatAddMemberRequest' => self::object([
@@ -7651,15 +7867,16 @@ final class CoreApiSchemas
             'ChatPostRequest' => self::object([
                 'body' => self::str() + ['description' => 'The message, in plain words, at most 4000 characters.'],
                 'mentions' => ['type' => 'array', 'items' => self::object([
-                    'type' => ['type' => 'string', 'enum' => ['person', 'agent', 'everyone']],
+                    'type' => ['type' => 'string', 'enum' => ['person', 'agent', 'everyone', 'channel']],
                     'id' => self::int(),
-                ], ['type', 'id']), 'description' => 'People (user id) and agents (agent id) in the chat this message mentions; everyone in a group.'],
+                ], ['type', 'id']), 'description' => 'People (user id) and agents (agent id) in the chat this message mentions; everyone in a group or a channel; and the channels it links with #.'],
                 'style' => ['type' => 'string', 'enum' => ['message', 'line'], 'description' => 'Agents: line for a short status or hand-off line.'],
                 'reply_to' => self::int() + ['description' => 'A message in this chat that this one answers; it is quoted above it.'],
                 'thread_root' => self::int() + ['description' => 'Reply in the thread under this message.'],
                 'also_to_chat' => self::bool() + ['description' => 'With thread_root: also show the reply in the chat.'],
                 'attachments' => ['type' => 'array', 'items' => self::int(), 'description' => 'Files you uploaded to this chat and have not sent yet; the body may then be empty.'],
                 'block' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A poll ({type: poll, question, options[2-10], multiple, closes_at}) or a record ({type: record, record: booking|document, id}); the body may then be empty.'],
+                'client_id' => self::str() + ['description' => 'Your own id for this message (8 to 64 letters, digits, - or _). Sending the same one again returns the message already there, so a retry never posts twice.'],
             ], ['body']),
             'ChatBlock' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'type poll: question, options [{text, votes, mine, people}], multiple, voters, closes_at, closed. type record: record (booking or document), id, title, status, href, and its times or number; missing when it no longer exists.'],
             'ChatVoteRequest' => self::object([
@@ -7695,13 +7912,173 @@ final class CoreApiSchemas
                 'pinned' => self::bool() + ['description' => 'False unpins; true by default.'],
             ], []),
             'ChatPreferencesRequest' => self::object([
-                'layout' => ['type' => 'string', 'enum' => ['bubbles', 'rows']],
-            ], ['layout']),
+                'layout' => ['type' => 'string', 'enum' => ['auto', 'bubbles', 'rows'], 'description' => 'auto: rows in channels, bubbles elsewhere.'],
+                'sections' => SchemaBuilder::ref('ChatSections'),
+                'show_active' => self::bool() + ['description' => 'Whether your team sees when you have Whity open.'],
+            ], []),
+            'ChatActiveResponse' => self::dataEnvelope(self::object([
+                'active' => ['type' => 'array', 'items' => self::int(), 'description' => 'User ids of the people who have Whity open now and show it.'],
+                'statuses' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatStatus')],
+            ], ['active', 'statuses'])),
+            'ChatStatus' => self::object([
+                'profile_id' => self::int(),
+                'emoji' => self::str(true),
+                'text' => self::str(true),
+                'until' => self::str(true) + ['description' => 'When it ends (ISO 8601, UTC); null until cleared.'],
+                'paused' => self::bool() + ['description' => 'Nothing is pushed to their devices while it lasts.'],
+                'away' => ['oneOf' => [self::object([
+                    'back_on' => self::str(),
+                    'message' => self::str(true),
+                ], ['back_on', 'message']), ['type' => 'null']], 'description' => 'While "I\'m away" is in force.'],
+            ], ['profile_id', 'emoji', 'text', 'until', 'paused', 'away']),
+            'ChatStatusRequest' => self::object([
+                'emoji' => self::str() + ['description' => 'One emoji. An emoji, words, or both.'],
+                'text' => self::str() + ['description' => 'Up to 100 letters.'],
+                'until' => self::str(true) + ['description' => 'When it ends (ISO 8601); until you clear it when left out.'],
+                'paused' => self::bool() + ['description' => 'Push nothing to your devices while it lasts; false by default.'],
+            ], []),
+            'ChatStatusesResponse' => self::dataEnvelope(self::object([
+                'statuses' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatStatus')],
+            ], ['statuses'])),
+            'ChatKeywords' => self::object([
+                'keywords' => ['type' => 'array', 'items' => self::str(), 'description' => 'Up to 20 words or phrases.'],
+            ], ['keywords']),
+            'ChatKeywordsResponse' => self::dataEnvelope(SchemaBuilder::ref('ChatKeywords')),
+            'ChatNotifyRequest' => self::object([
+                'level' => ['type' => 'string', 'enum' => ['all', 'mentions', 'nothing']],
+            ], ['level']),
+            'QuietHours' => self::object([
+                'on' => self::bool(),
+                'from' => self::str() + ['description' => 'HH:MM, in the time zone.'],
+                'to' => self::str() + ['description' => 'HH:MM; earlier than from goes over midnight.'],
+                'days_off' => ['type' => 'array', 'items' => self::int(), 'description' => 'Quiet all day; 0 is Sunday, 6 is Saturday.'],
+                'time_zone' => self::str(true) + ['description' => 'Such as Asia/Amman. Needed to turn them on.'],
+            ], ['on', 'from', 'to', 'days_off', 'time_zone']),
+            'QuietHoursResponse' => self::dataEnvelope(SchemaBuilder::ref('QuietHours')),
+            'ChatLiveResponse' => self::dataEnvelope(self::object([
+                'token' => self::str() + ['description' => 'Opens the Mercure hub at /.well-known/mercure, as a Bearer token.'],
+                'topics' => ['type' => 'array', 'items' => self::str(), 'description' => 'Pass each as `match`.'],
+                'expires_in' => self::int() + ['description' => 'Seconds.'],
+            ], ['token', 'topics', 'expires_in'])),
             'ChatMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')]),
             'ChatThreadResponse' => self::dataEnvelope(self::object([
                 'root' => SchemaBuilder::ref('ChatMessage'),
                 'replies' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')],
-            ], ['root', 'replies'])),
+                'following' => self::bool() + ['description' => 'Whether it is in your Threads.'],
+            ], ['root', 'replies', 'following'])),
+            'ChatLaterSummary' => self::object([
+                'due' => self::int() + ['description' => 'Reminders that came and are not done.'],
+                'not_sent' => self::int() + ['description' => 'Messages to send later that could not be sent.'],
+                'saved' => ['type' => 'array', 'items' => self::object([
+                    'message_id' => self::int(),
+                    'remind_at' => self::str(true),
+                ], ['message_id', 'remind_at'])],
+                'drafts' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatDraft')],
+            ], ['due', 'not_sent', 'saved', 'drafts']),
+            'ChatDraft' => self::object([
+                'chat_id' => self::int(),
+                'thread_root' => ['oneOf' => [self::int(), ['type' => 'null']], 'description' => 'Written in the thread under this message; null in the chat itself.'],
+                'body' => self::str(),
+                'mentions' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatNamed')],
+                'updated_at' => self::str(),
+                'chat' => SchemaBuilder::ref('ChatPlaceName'),
+            ], ['chat_id', 'thread_root', 'body', 'mentions', 'updated_at']),
+            'ChatNamed' => self::object([
+                'type' => ['type' => 'string', 'enum' => ['person', 'agent', 'everyone', 'channel']],
+                'id' => self::int(),
+                'name' => self::str(),
+            ], ['type', 'id', 'name']),
+            'ChatPlaceName' => self::object(['id' => self::int(), 'type' => self::str(), 'title' => self::str()], ['id', 'type', 'title']),
+            'ChatReminderRequest' => self::object([
+                'chat_id' => self::int() + ['description' => 'The chat it was written in.'],
+                'body' => self::str() + ['description' => 'What to be reminded of, at most 500 characters.'],
+                'at' => self::str() + ['description' => 'When (ISO 8601), within a year.'],
+            ], ['chat_id', 'body', 'at']),
+            'ChatReminderMoveRequest' => self::object(['at' => self::str() + ['description' => 'When (ISO 8601), within a year.']], ['at']),
+            'ChatCommandWords' => self::object(['en' => self::str(), 'ar' => self::str()], ['en', 'ar']),
+            'ChatCommandsResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
+                'name' => self::str() + ['description' => 'What is typed after the slash.'],
+                'plugin' => SchemaBuilder::ref('ChatCommandWords'),
+                'description' => SchemaBuilder::ref('ChatCommandWords'),
+                'hint' => ['oneOf' => [SchemaBuilder::ref('ChatCommandWords'), ['type' => 'null']], 'description' => 'What to write after it; null when it runs by itself.'],
+                'route' => self::str() + ['description' => "The plugin's own POST route, called with text, chat_id and thread_root."],
+            ], ['name', 'plugin', 'description', 'hint', 'route'])]),
+            'ChatLaterResponse' => self::dataEnvelope(self::object([
+                'reminders' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'body' => self::str(),
+                    'chat' => ['oneOf' => [SchemaBuilder::ref('ChatPlaceName'), ['type' => 'null']], 'description' => 'Where it was written; null when the person is no longer in that chat.'],
+                    'remind_at' => self::str(true) + ['description' => 'When it comes (ISO 8601, UTC).'],
+                    'reminded_at' => self::str(true) + ['description' => 'When it came.'],
+                ], ['id', 'body', 'chat', 'remind_at', 'reminded_at'])],
+                'saved' => ['type' => 'array', 'items' => self::object([
+                    'message' => SchemaBuilder::ref('ChatMessage'),
+                    'chat' => SchemaBuilder::ref('ChatPlaceName'),
+                    'remind_at' => self::str(true) + ['description' => 'When the reminder comes (ISO 8601, UTC).'],
+                    'reminded_at' => self::str(true) + ['description' => 'When it came.'],
+                    'saved_at' => self::str(),
+                ], ['message', 'chat', 'remind_at', 'reminded_at', 'saved_at'])],
+                'scheduled' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'chat_id' => self::int(),
+                    'thread_root' => ['oneOf' => [self::int(), ['type' => 'null']]],
+                    'body' => self::str(),
+                    'files' => self::int() + ['description' => 'How many files go with it.'],
+                    'send_at' => self::str(),
+                    'not_sent' => self::str(true) + ['description' => 'Why it could not be sent, in plain words; null while it waits.'],
+                    'chat' => SchemaBuilder::ref('ChatPlaceName'),
+                ], ['id', 'chat_id', 'thread_root', 'body', 'files', 'send_at', 'not_sent', 'chat'])],
+                'drafts' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatDraft')],
+            ], ['reminders', 'saved', 'scheduled', 'drafts'])),
+            'ChatSaveRequest' => self::object([
+                'remind_at' => self::str(true) + ['description' => 'When to be reminded (ISO 8601), within a year. Without it, the message is only kept.'],
+            ], []),
+            'ChatScheduleRequest' => self::object([
+                'body' => self::str() + ['description' => 'The message, at most 4000 characters.'],
+                'at' => self::str() + ['description' => 'When it goes out (ISO 8601), within a year.'],
+                'mentions' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatNamed')],
+                'thread_root' => self::int(),
+                'also_to_chat' => self::bool(),
+                'attachments' => ['type' => 'array', 'items' => self::int(), 'description' => 'Files you uploaded to this chat and have not sent yet.'],
+            ], ['body', 'at']),
+            'ChatRescheduleRequest' => self::object([
+                'body' => self::str(),
+                'at' => self::str(),
+            ], []),
+            'ChatDraftRequest' => self::object([
+                'body' => self::str() + ['description' => 'Empty removes the draft.'],
+                'mentions' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatNamed')],
+                'thread_root' => self::int(),
+            ], ['body']),
+            'ChatFollowRequest' => self::object(['following' => self::bool()], ['following']),
+            'ChatThreadListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => self::object([
+                    'root' => SchemaBuilder::ref('ChatMessage'),
+                    'latest' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage'), 'description' => 'The last two replies.'],
+                    'unread' => self::int() + ['description' => 'Replies from others you have not read.'],
+                    'cursor' => self::int(),
+                    'chat' => self::object(['id' => self::int(), 'type' => self::str(), 'title' => self::str()], ['id', 'type', 'title']),
+                ], ['root', 'latest', 'unread', 'cursor', 'chat'])],
+                'more' => self::bool(),
+            ], ['data', 'more']),
+            'ChatSearchResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'thread_root_id' => ['oneOf' => [self::int(), ['type' => 'null']]],
+                    'chat' => self::object([
+                        'id' => self::int(),
+                        'kind' => ['type' => 'string', 'enum' => ['team', 'customer']],
+                        'type' => self::str(true),
+                        'title' => self::str(),
+                    ], ['id', 'kind', 'title']),
+                    'author' => self::object(['name' => self::str(), 'agent' => self::bool()], ['name', 'agent']),
+                    'body' => self::str(),
+                    'files' => ['type' => 'array', 'items' => self::object(['kind' => self::str(), 'text' => self::str()], ['kind', 'text']), 'description' => 'text: the file\'s name, or what a voice message says.'],
+                    'created_at' => self::str(),
+                ], ['id', 'chat', 'author', 'body', 'files', 'created_at'])],
+                'words' => ['type' => 'array', 'items' => self::str(), 'description' => 'The words that were looked for, without from:, in: and the rest.'],
+                'more' => self::bool(),
+            ], ['data', 'words', 'more']),
             'ChatStateResponse' => self::dataEnvelope(self::object([
                 'messages' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage'), 'description' => 'New lines after `after`.'],
                 'changed' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage'), 'description' => 'Lines edited, deleted, reacted to, pinned or replied to since `since`.'],
@@ -7716,8 +8093,10 @@ final class CoreApiSchemas
                 'now' => self::str(true) + ['description' => 'Pass back as `since` on the next poll.'],
             ], ['messages', 'changed', 'read_marks', 'typing', 'pinned'])),
             'ChatPreferencesResponse' => self::dataEnvelope(self::object([
-                'layout' => ['type' => 'string', 'enum' => ['bubbles', 'rows']],
-            ], ['layout'])),
+                'layout' => ['type' => 'string', 'enum' => ['auto', 'bubbles', 'rows']],
+                'show_active' => self::bool(),
+                'sections' => SchemaBuilder::ref('ChatSections'),
+            ], ['layout', 'show_active', 'sections'])),
             'ChatShareProposalRequest' => self::object([
                 'proposal_id' => self::int() + ['description' => 'One of your waiting proposals (from an Ask-first call).'],
                 'body' => self::str() + ['description' => 'What to say with it; the proposal\'s summary when empty.'],
@@ -7729,7 +8108,8 @@ final class CoreApiSchemas
             'ChatInboxItem' => self::object([
                 'id' => self::int() + ['description' => 'The conversation id; /chat?c=<id> opens it whatever its kind.'],
                 'kind' => ['type' => 'string', 'enum' => ['team', 'customer']],
-                'type' => ['type' => 'string', 'enum' => ['group', 'direct', 'customer']],
+                'type' => ['type' => 'string', 'enum' => ['group', 'direct', 'channel', 'customer']],
+                'channel_info' => ['oneOf' => [SchemaBuilder::ref('ChatChannelInfo'), ['type' => 'null']], 'description' => 'Team channels only.'],
                 'title' => self::str(true),
                 'pinned' => self::bool(),
                 'unread' => self::int(),
@@ -7751,7 +8131,9 @@ final class CoreApiSchemas
             'ChatInboxResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatInboxItem')],
                 'customers' => self::bool() + ['description' => 'Whether the list includes customer conversations (messages.read).'],
-            ], ['data', 'customers']),
+                'threads' => self::object(['unread' => self::int() + ['description' => 'Threads you follow with new replies.']], ['unread']),
+                'later' => SchemaBuilder::ref('ChatLaterSummary'),
+            ], ['data', 'customers', 'threads', 'later']),
             'ChatForwardRequest' => self::object([
                 'chat_id' => self::int() + ['description' => 'The chat to forward to; you must be in it.'],
             ], ['chat_id']),
@@ -9440,6 +9822,10 @@ final class CoreApiSchemas
             'User' => $user,
             'UserListResponse' => self::paginatedListEnvelope('User'),
             'UserResponse' => self::dataEnvelope(SchemaBuilder::ref('User')),
+            'UserMakeStaffRequest' => self::object([
+                'role_id' => self::int() + ['description' => 'The staff role, by id. A role of the workspace or a global one, holding nothing the caller does not.'],
+                'role' => self::str() + ['description' => 'The staff role by name, instead of role_id.'],
+            ], []),
             'UsersBulkTarget' => self::object([
                 'profile_id' => self::int(),
                 'tenant_id' => self::int() + ['description' => 'Which workspace. Required for a system-tenant caller, since one person can be in several; anyone else\'s targets are in their own workspace.'],
@@ -10324,6 +10710,7 @@ final class CoreApiSchemas
                 // which is why this is `additionalProperties: true` rather than a
                 // narrower map: one schema cannot express "shaped by another row".
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Answers keyed by field key, each typed by its field: text, number, boolean, or a list for multiselect.'],
+                'intake' => self::str() + ['description' => 'The public page only (WHIT-1443): the `intake` token from a booking\'s form link, so the submission records that booking and customer. Ignored when it is not one for this form.'],
             ], ['data']),
             // ---- the public link (migration 132) ----
             // Both boundaries optional and either nullable: null means "no
@@ -10376,6 +10763,14 @@ final class CoreApiSchemas
                 'form_id' => self::int(true) + ['description' => 'Given only when sign-in is required: the form to fill in once signed in.'],
                 // WHIT-932: false when the workspace's plan removes the credit.
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
+                // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
+                'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
+                // WHIT-1443 (AP.20): from the customer's own booking link only.
+                'intake' => ['type' => 'object', 'nullable' => true, 'description' => 'With `?intake=` from a booking\'s form link: what the customer gave when they booked, to fill in. Left out otherwise.', 'properties' => [
+                    'name' => self::str(),
+                    'email' => self::str(),
+                    'phone' => self::str(),
+                ]],
             ], ['slug', 'name', 'fields', 'sections', 'accepts_submissions'])),
             // A field, reduced to what drawing it requires. `id`, `tenant_id` and
             // `form_id` are internal identifiers a stranger has no use for and
@@ -11097,6 +11492,7 @@ final class CoreApiSchemas
                     'week_start' => self::str(),
                     'weekend_days' => ['type' => 'array', 'items' => self::str()],
                     'multi_service_booking' => self::bool() + ['description' => 'The customer may book several services back to back as one booking (WHIT-1173).'],
+                    'late_cancel_hours' => self::int() + ['description' => 'Free to cancel or move until this many hours before the start (WHIT-1445, AP.25).'],
                 ], ['time_zone', 'min_notice_minutes', 'max_advance_days', 'week_start', 'weekend_days']),
                 'services' => ['type' => 'array', 'items' => self::object([
                     'id' => self::int(),
@@ -11104,11 +11500,26 @@ final class CoreApiSchemas
                     'description' => SchemaBuilder::ref('LocalizedLabel'),
                     'duration_minutes' => self::int(),
                     'price_minor' => self::int(true),
+                    'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                    'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
                     'currency' => self::str(),
                     'staff_profile_ids' => ['type' => 'array', 'items' => self::int()],
-                    'sends_request' => self::bool() + ['description' => 'Booking it sends a request the business accepts first.'],
+                    'staff' => ['type' => 'array', 'description' => 'Each person\'s own length and price (WHIT-1440): theirs, or the service\'s.', 'items' => self::object([
+                        'profile_id' => self::int(),
+                        'duration_minutes' => self::int(),
+                        'price_minor' => self::int(true),
+                        'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                        'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
+                        'deposit_minor' => self::int(true) + ['description' => 'The deposit with this person, in minor units, from their price; null for none (WHIT-1445).'],
+                    ], ['profile_id', 'duration_minutes', 'price_minor'])],
+                    'deposit' => SchemaBuilder::ref('CalendarServiceDeposit'),
+                    'sends_request' => self::bool() + ['description' => 'Booking it sends a request the business accepts first; also when it has a deposit and no payment provider takes it.'],
                 ], ['id', 'name', 'duration_minutes', 'price_minor', 'currency', 'staff_profile_ids'])],
-                'staff' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'display_name' => self::str()], ['profile_id', 'display_name'])],
+                'staff' => ['type' => 'array', 'items' => self::object([
+                    'profile_id' => self::int(),
+                    'display_name' => self::str(),
+                    'time_zone' => self::str(true) + ['description' => 'The zone of their branch (WHIT-1440); null is the workspace\'s, `settings.time_zone`.'],
+                ], ['profile_id', 'display_name'])],
                 'bot_check' => ['type' => 'object', 'nullable' => true, 'properties' => ['provider' => self::str(), 'site_key' => self::str()]],
                 'bot_check_ready' => self::bool() + ['description' => 'False when booking is refused until the bot check is set up (WHIT-1298).'],
                 'brand' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PublicWorkspaceBrand')], 'description' => 'The brand of the workspace, for the page (WHIT-1014).'],
@@ -11130,6 +11541,7 @@ final class CoreApiSchemas
                     ],
                     'required' => ['light', 'dark'],
                 ],
+                'built_on_whity' => self::bool() + ['description' => 'False when the plan of the workspace removes "Built on Whity" (brand.remove_badge).'],
             ], ['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme']),
             'PublicBookingRequest' => self::object([
                 'service_id' => self::int() + ['description' => 'The service. Leave out when sending `services`.'],
@@ -11144,6 +11556,7 @@ final class CoreApiSchemas
                 'website' => self::str() + ['description' => 'Leave empty. A hidden field people never fill.'],
                 'elapsed_ms' => self::int() + ['description' => 'Milliseconds the page was open before sending.'],
                 'bot_token' => self::str() + ['description' => 'The bot-check token, when the page shows one.'],
+                'idempotency_key' => self::str() + ['minLength' => 8, 'maxLength' => 64, 'pattern' => '^[A-Za-z0-9_-]{8,64}$', 'description' => 'One new key for each press of Book. The same key again within 10 minutes is refused with 409 `already_sent` instead of booking twice (AP.17).'],
             ], ['starts_at', 'name', 'email', 'elapsed_ms']),
             'PublicBookingMoveRequest' => self::object([
                 'starts_at' => self::str() + ['description' => 'A free time, ISO 8601 with an offset.'],
@@ -11152,11 +11565,14 @@ final class CoreApiSchemas
                 'id' => self::int(),
                 'status' => self::str() + ['enum' => ['pending_payment', 'requested', 'confirmed', 'cancelled', 'expired'], 'description' => '`requested`: the customer asked for this time and staff accept it first.'],
                 'suggested' => self::bool() + ['description' => 'The business suggested this time for the request; the customer can take it.'],
+                'coming' => self::bool() + ['description' => 'The customer already said they are coming (WHIT-1417).'],
                 'starts_at' => self::str(),
                 'ends_at' => self::str(),
                 'service' => self::object(['id' => self::int(true), 'name' => SchemaBuilder::ref('LocalizedLabel'), 'duration_minutes' => self::int(true)], ['id', 'name']),
                 'staff_name' => self::str(),
                 'price_minor' => self::int(true),
+                'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
                 'currency' => self::str(),
                 'customer' => self::object(['name' => self::str(), 'email' => self::str()], ['name', 'email']),
                 'manage_token' => self::str(true) + ['description' => 'Only after booking or moving: the token of the new manage link.'],
@@ -11177,8 +11593,41 @@ final class CoreApiSchemas
                     'ends_at' => self::str(),
                     'duration_minutes' => self::int(),
                     'price_minor' => self::int(true),
+                    'price_shown_minor' => self::int(true) + ['description' => 'The price as the workspace shows it to customers (WHIT-1535): before tax, or with its tax in. Display only.'],
+                    'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
                 ], ['name', 'staff_name', 'starts_at', 'ends_at', 'duration_minutes', 'price_minor'])],
+                'deposit' => ['type' => 'object', 'nullable' => true, 'description' => 'The deposit and what happened to it (WHIT-1445); null for none.', 'properties' => [
+                    'amount_minor' => self::int(),
+                    'currency' => self::str(),
+                    'state' => SchemaBuilder::ref('CalendarDepositState'),
+                    'held' => self::bool() + ['description' => 'Reserved, not taken yet (WHIT-1518).'],
+                ], 'required' => ['amount_minor', 'currency', 'state']],
+                'policy' => ['type' => 'object', 'description' => 'Only on the manage link (WHIT-1445, AP.25): free to cancel or move until `free_until`; after it a cancel is late and the deposit is kept, and a move is allowed once online.', 'properties' => [
+                    'free_until' => self::str(true),
+                    'late_cancel_hours' => self::int(),
+                    'can_move_online' => self::bool() + ['description' => 'False after the one move inside the window: a second needs the business.'],
+                ], 'required' => ['free_until', 'late_cancel_hours', 'can_move_online']],
             ], ['id', 'status', 'starts_at', 'ends_at', 'service', 'staff_name', 'price_minor', 'currency', 'customer']),
+            'CalendarDepositState' => self::str() + ['enum' => ['due', 'paid', 'kept', 'to_refund', 'refunded', 'applied', 'not_paid'], 'description' => 'Worked out from the booking (WHIT-1445, AP.26): `due` waits for payment; `paid` the visit is to come; `kept` a late cancel or didn\'t come; `to_refund` an early cancel or we cancelled, waiting for someone to press Refund; `refunded`; `applied` they came, so it counts toward the bill; `not_paid` it was never paid.'],
+            'CalendarServiceDeposit' => self::object([
+                'kind' => self::str() + ['enum' => ['none', 'fixed', 'percent']],
+                'amount_minor' => self::int(true) + ['description' => 'A fixed deposit in minor units (JOD 5.000 is 5000), never more than the price.'],
+                'percent' => self::int(true) + ['description' => 'A percentage of the person\'s price, 1 to 100.'],
+            ], ['kind']),
+            'CalendarBookingDeposit' => ['type' => 'object', 'nullable' => true, 'description' => 'The deposit and what happened to it (WHIT-1445); null for none.', 'properties' => [
+                'amount_minor' => self::int(),
+                'currency' => self::str(),
+                'state' => SchemaBuilder::ref('CalendarDepositState'),
+                'paid_at' => self::str(true),
+                'refunded_at' => self::str(true),
+                'refunded_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']],
+                'refund_ref' => self::str(true) + ['description' => 'The provider\'s reference, or `outside` when it was refunded in the provider\'s own dashboard.'],
+                'payment_id' => self::int(true) + ['description' => 'Its payment in `/api/payments/intents` (WHIT-1518); null when a plugin took it.'],
+                'held' => self::bool() + ['description' => 'Reserved, not taken yet.'],
+            ], 'required' => ['amount_minor', 'currency', 'state']],
+            'CalendarDepositRefundRequest' => self::object([
+                'outside' => self::bool() + ['description' => 'True: it was refunded in the payment provider\'s own dashboard; only record it. Default false: refund it through the provider.'],
+            ], []),
             'CalendarSettings' => self::object([
                 'booking_page_url' => self::str(true) + ['description' => 'The public booking page to share with customers, such as https://app.example.com/book/example-bakery. Null when it cannot be formed. Read-only.'],
                 'time_zone' => self::str() + ['description' => 'The workspace time zone (IANA).'],
@@ -11186,7 +11635,8 @@ final class CoreApiSchemas
                 'min_notice_minutes' => self::int(),
                 'max_advance_days' => self::int(),
                 'slot_step_minutes' => self::int(),
-                'reminder_hours_before' => self::int() + ['description' => '0 means no reminder.'],
+                'reminder_hours_before' => self::int() + ['description' => 'The first reminder\'s hours before; 0 means none. Kept for older clients: `reminders` lists them all.'],
+                'reminders' => ['type' => 'array', 'items' => self::int(), 'description' => 'Every reminder, as hours before the start, largest first; empty means none (WHIT-1417).'],
                 'payment_hold_minutes' => self::int(),
                 'week_start' => self::str(),
                 'weekend_days' => ['type' => 'array', 'items' => self::str()],
@@ -11194,19 +11644,46 @@ final class CoreApiSchemas
                 'instant_booking' => self::bool() + ['description' => 'Off: every booking from the booking page is a request.'],
                 'multi_service_booking' => self::bool() + ['description' => 'On: one booking may hold several services back to back (WHIT-1173). Default off.'],
                 'walkins_enabled' => self::bool() + ['description' => 'On: the walk-in queue at the front desk (WHIT-1334). Default off.'],
+                'no_show_grace_minutes' => self::int() + ['description' => 'Minutes after the start before a booking joins Did they come? (WHIT-1427).'],
+                'auto_no_show' => self::bool() + ['description' => 'On: at the end of the day, bookings nobody marked become Didn\'t come. Default off.'],
+                'late_cancel_hours' => self::int() + ['description' => 'A cancel by or for the customer within this many hours of the start is late.'],
+                'no_show_window_months' => self::int() + ['description' => 'The customer flag counts misses over this many months.'],
+                'no_show_flag_after' => self::int() + ['description' => 'The flag shows from this many misses; 0 shows none.'],
+                'no_show_count_late_cancels' => self::bool() + ['description' => 'Late cancels count as misses for the flag.'],
+                'deposit_policy' => self::bool() + ['description' => 'Ask for a deposit of a customer who missed often (WHIT-1445).'],
+                'deposit_after_no_shows' => self::int() + ['description' => 'From this many misses over the window.'],
+                'approve_policy' => self::bool() + ['description' => 'Approve the online bookings of a customer who missed often (WHIT-1447).'],
+                'approve_after_no_shows' => self::int() + ['description' => 'From this many misses over the window.'],
+                'embed_origins' => ['type' => 'array', 'items' => self::str(), 'description' => 'Your website: the https sites that may show the booking page in their own pages (WHIT-1445).'],
+                'embed_script' => self::str(true) + ['description' => 'The script tag to paste into the website.'],
+                'deposits_connected' => self::bool() + ['description' => 'A payment provider takes deposits; without one, a booking with a deposit is a request.'],
+                'refunds_connected' => self::bool() + ['description' => 'The provider can also refund a deposit from Whity.'],
+                'bot_check_ready' => self::bool() + ['description' => 'False while the public booking page refuses bookings because this Whity has no bot check set up. Read-only.'],
             ], ['time_zone', 'booking_page_enabled', 'min_notice_minutes', 'max_advance_days', 'slot_step_minutes', 'reminder_hours_before', 'payment_hold_minutes', 'week_start', 'weekend_days', 'currency']),
             'CalendarSettingsRequest' => self::object([
                 'booking_page_enabled' => self::bool() + ['description' => 'Turn the public booking page on or off.'],
                 'min_notice_minutes' => self::int() + ['minimum' => 0, 'maximum' => 43200, 'description' => 'Least time between booking and start, in minutes.'],
                 'max_advance_days' => self::int() + ['minimum' => 1, 'maximum' => 730, 'description' => 'How many days ahead a booking may be made.'],
                 'slot_step_minutes' => self::int() + ['minimum' => 5, 'maximum' => 240, 'description' => 'Free times are offered every this many minutes.'],
-                'reminder_hours_before' => self::int() + ['minimum' => 0, 'maximum' => 168, 'description' => 'Send one reminder this many hours before; 0 sends none.'],
+                'reminder_hours_before' => self::int() + ['minimum' => 0, 'maximum' => 168, 'description' => 'Older clients: one reminder this many hours before; 0 sends none. Replaces `reminders`.'],
+                'reminders' => ['type' => 'array', 'maxItems' => 3, 'items' => self::int() + ['minimum' => 1, 'maximum' => 168], 'description' => 'Up to three reminders, as hours before the start, all different; empty sends none (WHIT-1417).'],
                 'payment_hold_minutes' => self::int() + ['minimum' => 1, 'maximum' => 1440, 'description' => 'How long a payment step holds a slot.'],
                 'week_start' => self::str() + ['enum' => ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'], 'description' => 'The first day of the week in calendar views.'],
                 'weekend_days' => ['type' => 'array', 'items' => self::str() + ['enum' => ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']], 'description' => 'Days shown as the weekend.'],
                 'instant_booking' => self::bool() + ['description' => 'Off turns every booking from the booking page into a request staff accept.'],
                 'multi_service_booking' => self::bool() + ['description' => 'On lets one booking hold several services back to back, on the booking page and at the desk (WHIT-1173). Default off.'],
                 'walkins_enabled' => self::bool() + ['description' => 'Turn the walk-in queue at the front desk on or off (WHIT-1334). Default off.'],
+                'no_show_grace_minutes' => self::int() + ['minimum' => 0, 'maximum' => 240, 'description' => 'Minutes after the start before a booking joins Did they come? (WHIT-1427). Default 15.'],
+                'auto_no_show' => self::bool() + ['description' => 'At the end of the day, bookings nobody marked become Didn\'t come. Default off.'],
+                'late_cancel_hours' => self::int() + ['minimum' => 0, 'maximum' => 168, 'description' => 'A cancel by or for the customer within this many hours of the start is late. Default 24.'],
+                'no_show_window_months' => self::int() + ['minimum' => 1, 'maximum' => 36, 'description' => 'The customer flag counts misses over this many months. Default 12.'],
+                'no_show_flag_after' => self::int() + ['minimum' => 0, 'maximum' => 20, 'description' => 'The flag shows from this many misses; 0 shows none. Default 2.'],
+                'no_show_count_late_cancels' => self::bool() + ['description' => 'Late cancels count as misses for the flag. Default on.'],
+                'deposit_policy' => self::bool() + ['description' => 'Ask for a deposit of a customer who missed often: their online bookings pay the service\'s deposit, or are requests when it has none (WHIT-1445). Default off.'],
+                'deposit_after_no_shows' => self::int() + ['minimum' => 1, 'maximum' => 20, 'description' => 'From this many misses over the window. Default 2.'],
+                'approve_policy' => self::bool() + ['description' => 'Approve their online bookings: a customer who missed often books online as a request the business confirms. Comes before Ask for a deposit. Off by default (WHIT-1447, AP.10).'],
+                'approve_after_no_shows' => self::int() + ['minimum' => 1, 'maximum' => 20, 'description' => 'From this many misses over the window. Default 2.'],
+                'embed_origins' => ['type' => 'array', 'maxItems' => 10, 'items' => self::str(), 'description' => 'Your website: up to 10 https origins such as https://example-bakery.com, no wildcards and nothing after the name. The list replaces what is there; empty frames nowhere (WHIT-1445).'],
             ], []),
             'CalendarWalkin' => self::object([
                 'id' => self::int(),
@@ -11286,19 +11763,43 @@ final class CoreApiSchemas
                 'sort_order' => self::int(),
                 'feed_enabled' => self::bool(),
                 'unit_id' => self::int(true) + ['description' => 'The branch (organisational unit) they work in.'],
+                'time_zone' => self::str(true) + ['description' => 'Their branch\'s time zone (WHIT-1440); null is the workspace\'s.'],
             ], ['profile_id', 'display_name', 'bookable', 'sort_order', 'feed_enabled']),
+            'CalendarBranch' => self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'time_zone' => self::str(true) + ['description' => 'Its own IANA zone; null uses the workspace\'s.'],
+                'in_use' => self::bool() + ['description' => 'Staff or rooms are in it.'],
+            ], ['id', 'name', 'time_zone', 'in_use']),
+            'CalendarBranchList' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarBranch')],
+                'workspace_time_zone' => self::str() + ['description' => 'The zone a branch without its own uses.'],
+            ], ['data', 'workspace_time_zone']),
+            'CalendarBranchRequest' => self::object([
+                'time_zone' => self::str(true) + ['description' => 'An IANA zone such as Asia/Amman, or null to use the workspace\'s.'],
+            ], ['time_zone']),
+            'CalendarBusyCheck' => self::object([
+                'profile_id' => self::int(),
+                'name' => self::str() + ['description' => 'The person whose calendar could not be read.'],
+                'source' => self::str() + ['description' => 'The calendar, such as the Google Calendar plugin\'s name; `external` when unnamed.'],
+                'failed_at' => self::str() + ['description' => 'The latest failure.'],
+            ], ['profile_id', 'name', 'source', 'failed_at']),
             'CalendarRoom' => self::object([
                 'id' => self::int(),
                 'name' => SchemaBuilder::ref('LocalizedLabel'),
                 'unit_id' => self::int(true) + ['description' => 'The branch (organisational unit) it is in.'],
                 'active' => self::bool(),
                 'sort_order' => self::int(),
-            ], ['id', 'name', 'unit_id', 'active', 'sort_order']),
+                'kind' => self::str() + ['enum' => ['room', 'chair', 'equipment', 'other'], 'description' => 'What it is (WHIT-1439).'],
+                'group_key' => self::str() + ['description' => 'The group it belongs to, such as "Chairs"; empty for none. A service can need any one from a group.'],
+            ], ['id', 'name', 'unit_id', 'active', 'sort_order', 'kind', 'group_key']),
             'CalendarRoomRequest' => self::object([
                 'name' => ['oneOf' => [self::str(), SchemaBuilder::ref('LocalizedLabel')], 'description' => 'Text, or a `{ar, en}` map.'],
                 'unit_id' => self::int(true) + ['description' => 'The branch it is in; null for none.'],
                 'active' => self::bool() + ['description' => 'Inactive rooms are not shown as columns.'],
                 'sort_order' => self::int() + ['minimum' => 0, 'description' => 'Position in lists; lower comes first.'],
+                'kind' => self::str() + ['enum' => ['room', 'chair', 'equipment', 'other'], 'description' => 'What it is. Default: room.'],
+                'group_key' => self::str() + ['maxLength' => 80, 'description' => 'The group it belongs to, such as "Chairs"; empty for none.'],
             ], []),
             'CalendarToday' => self::object([
                 'date' => self::str() + ['description' => 'The local day, `YYYY-MM-DD`.'],
@@ -11352,10 +11853,19 @@ final class CoreApiSchemas
                 'active' => self::bool(),
                 'sort_order' => self::int(),
                 'staff_profile_ids' => ['type' => 'array', 'items' => self::int()],
-                'room_id' => self::int(true) + ['description' => 'The room it needs; booked with the person.'],
+                'staff' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarServicePerson'), 'description' => 'Who provides it, each with their own length, buffer after and price (WHIT-1440); null is the service\'s.'],
+                'room_id' => self::int(true) + ['description' => 'The first specific room it needs; booked with the person. `resources` lists every need.'],
+                'resources' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarServiceNeed'), 'description' => 'What it needs, in order: specific rooms and equipment, or any one from a group (WHIT-1439).'],
                 'needs_approval' => self::bool() + ['description' => 'A customer\'s booking is a request staff accept first.'],
                 'item_id' => self::int(true) + ['description' => 'The inventory service item that holds its name and price (WHIT-1334).'],
+                'deposit' => SchemaBuilder::ref('CalendarServiceDeposit'),
             ], ['id', 'name', 'duration_minutes', 'buffer_before_minutes', 'buffer_after_minutes', 'price_minor', 'currency', 'bookable_online', 'active', 'sort_order', 'staff_profile_ids']),
+            'CalendarServicePerson' => self::object([
+                'profile_id' => self::int() + ['description' => 'The member of staff.'],
+                'duration_minutes' => self::int(true) + ['minimum' => 5, 'maximum' => 1440, 'description' => 'Their own length; null is the service\'s.'],
+                'buffer_after_minutes' => self::int(true) + ['minimum' => 0, 'maximum' => 240, 'description' => 'Their own time kept free after; null is the service\'s.'],
+                'price_minor' => self::int(true) + ['minimum' => 0, 'description' => 'Their own price in minor units; null is the service\'s.'],
+            ], ['profile_id']),
             'CalendarServiceRequest' => self::object([
                 'name' => ['oneOf' => [self::str(), SchemaBuilder::ref('LocalizedLabel')], 'description' => 'Text, or a `{ar, en}` map.'],
                 'description' => ['oneOf' => [self::str(), SchemaBuilder::ref('LocalizedLabel')], 'description' => 'Text, or a `{ar, en}` map.'],
@@ -11367,9 +11877,12 @@ final class CoreApiSchemas
                 'bookable_online' => self::bool() + ['description' => 'Offer it on the public booking page.'],
                 'active' => self::bool() + ['description' => 'Inactive services cannot be booked.'],
                 'sort_order' => self::int() + ['minimum' => 0, 'description' => 'Position in lists; lower comes first.'],
-                'staff_profile_ids' => ['type' => 'array', 'maxItems' => 200, 'items' => self::int(), 'description' => 'The staff who provide it; the list replaces what is there.'],
-                'room_id' => self::int(true) + ['description' => 'The room it needs; null for none.'],
+                'staff_profile_ids' => ['type' => 'array', 'maxItems' => 200, 'items' => self::int(), 'description' => 'The staff who provide it; the list replaces what is there. Each keeps their own values.'],
+                'staff' => ['type' => 'array', 'maxItems' => 200, 'items' => SchemaBuilder::ref('CalendarServicePerson'), 'description' => 'The staff who provide it, each with their own length, buffer after and price (null is the service\'s). Replaces `staff_profile_ids` when sent (WHIT-1440).'],
+                'room_id' => self::int(true) + ['description' => 'Older clients: the one room it needs; null for none. Left out when `resources` is sent.'],
+                'resources' => ['type' => 'array', 'maxItems' => 8, 'items' => SchemaBuilder::ref('CalendarServiceNeed'), 'description' => 'What it needs, in order: each a `resource_id`, or a `group_key` for any free one from that group (WHIT-1439).'],
                 'needs_approval' => self::bool() + ['description' => 'Customers send a request instead of booking.'],
+                'deposit' => ['allOf' => [SchemaBuilder::ref('CalendarServiceDeposit')], 'description' => 'What online bookings pay first: none, a fixed amount, or a percentage of the price (WHIT-1445).'],
             ], []),
             'CalendarSlot' => self::object([
                 'starts_at' => self::str(),
@@ -11407,6 +11920,16 @@ final class CoreApiSchemas
                 'phone' => self::str() + ['maxLength' => 40],
                 'note' => self::str() + ['maxLength' => 1000],
             ], []),
+            'CalendarBookingInvoice' => ['type' => 'object', 'nullable' => true, 'description' => 'The invoice made from this booking (WHIT-1449), only on a single booking and only for someone with invoices:read; null when none was made.', 'properties' => [
+                'id' => self::int(),
+                'number' => self::str(true) + ['description' => 'Null while it is a draft.'],
+                'status' => self::str(),
+            ], 'required' => ['id', 'number', 'status']],
+            'CalendarBookingInvoiceMade' => self::object([
+                'invoice' => SchemaBuilder::ref('CalendarBookingInvoice'),
+                'repeated' => self::bool() + ['description' => 'True when the booking already had this invoice.'],
+                'deposit' => self::str() + ['enum' => ['on_invoice', 'when_issued', 'credit', 'not_yet', 'none'], 'description' => '`on_invoice`: the deposit is a payment that settles the invoice; `when_issued`: recorded, and it settles the invoice when the invoice is issued; `credit`: recorded, more than the invoice owes, the rest is the customer\'s credit; `not_yet`: the visit is still to come, or the deposit is reserved and not taken yet; `none`: no deposit to apply (none, kept or refunded).'],
+            ], ['invoice', 'repeated', 'deposit']),
             'CalendarBooking' => self::object([
                 'id' => self::int(),
                 'service_id' => self::int(),
@@ -11429,10 +11952,39 @@ final class CoreApiSchemas
                 'room_id' => self::int(true) + ['description' => 'The room it holds.'],
                 'checked_in_at' => self::str(true) + ['description' => 'When the customer arrived.'],
                 'suggested_at' => self::str(true) + ['description' => 'When staff suggested this time for a request.'],
-                'reminder_sent_at' => self::str(true),
+                'reminder_sent_at' => self::str(true) + ['description' => 'When the last reminder went.'],
+                'confirmed_by_customer_at' => self::str(true) + ['description' => 'When the customer pressed I\'m coming (WHIT-1417).'],
+                'reminders' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarBookingReminder'), 'description' => 'Only on one booking: every reminder sent, oldest first, one row per channel (WHIT-1417, AP.14).'],
+                'contact_id' => self::int(true) + ['description' => 'The customer\'s contact.'],
+                'attendance' => self::str(true) + ['enum' => ['attended', 'no_show', null], 'description' => 'Did they come (WHIT-1427, AP.3): `attended`, `no_show`, or null while nobody has said.'],
+                'attendance_at' => self::str(true),
+                'attendance_by_profile_id' => self::int(true) + ['description' => 'Who marked it; null with `attendance_auto` when Whity marked it at the end of the day.'],
+                'attendance_auto' => self::bool(),
+                'cancel_kind' => self::str(true) + ['enum' => ['early', 'late', 'business', null], 'description' => 'A cancelled booking (AP.5): early or late by the customer or for them, business when the workspace cancelled.'],
+                'time_zone' => self::str(true) + ['description' => 'The zone of the person\'s branch (WHIT-1440); null is the workspace\'s.'],
+                'started_at' => self::str(true) + ['description' => 'With staff since (WHIT-1441).'],
+                'finished_at' => self::str(true) + ['description' => 'Done at (WHIT-1441).'],
+                'late_minutes' => self::int(true) + ['description' => 'The customer said they are running late by this many minutes (WHIT-1441).'],
+                'late_marked_at' => self::str(true),
+                'updated_at' => self::str(true),
+                'desk_status' => self::str() + ['description' => '`expected`, `arrived`, `with_staff`, `done` or `no_show` for a confirmed booking; otherwise its status (WHIT-1441).'],
+                'deposit' => SchemaBuilder::ref('CalendarBookingDeposit'),
+                'invoice' => SchemaBuilder::ref('CalendarBookingInvoice'),
+                'late_moved_at' => self::str(true) + ['description' => 'The customer moved it inside the cancellation window, which they may do once online (WHIT-1445).'],
+                'intake' => SchemaBuilder::ref('CalendarIntakeStatus'),
+                'customer_flag' => SchemaBuilder::ref('CalendarCustomerFlag'),
+                'resources' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarBookingResource'), 'description' => 'Only on one booking: every room and piece of equipment it holds (WHIT-1439). `room_id` is the first.'],
                 'room_name' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => self::str(), 'description' => 'In lists: the room\'s name, language code => text.'],
+                'service_name' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'In lists: the service\'s name, language code => text.'],
+                'staff_name' => self::str() + ['description' => 'In lists: who the booking is with.'],
                 'items' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarBookingItem'), 'description' => 'A booking of several services (WHIT-1173): each, in order, with who does it and when. Empty for one service. `service_id`, `profile_id` and `room_id` are then the first service\'s, the times span them all and `price_minor` is the total.'],
             ], ['id', 'service_id', 'profile_id', 'customer', 'starts_at', 'ends_at', 'status', 'source']),
+            'CalendarBookingReminder' => self::object([
+                'hours_before' => self::int() + ['description' => 'Which reminder: this many hours before the start.'],
+                'channel' => self::str() + ['description' => '`email`, or the text channel\'s key (such as `whatsapp`).'],
+                'outcome' => self::str() + ['enum' => ['sent', 'failed', 'no_address'], 'description' => '`no_address`: the booking has no email, or no phone for a text channel.'],
+                'sent_at' => self::str(true),
+            ], ['hours_before', 'channel', 'outcome', 'sent_at']),
             'CalendarBookingCreateRequest' => self::object([
                 'service_id' => self::int() + ['description' => 'The service to book. Leave out when sending `services`.'],
                 'services' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 8, 'items' => SchemaBuilder::ref('CalendarBookingServiceChoice'), 'description' => 'Several services back to back, in order, as one booking, when the calendar setting `multi_service_booking` is on (WHIT-1173). Each may name its own person.'],
@@ -11472,6 +12024,348 @@ final class CoreApiSchemas
             ], []),
             'CalendarBookingCancelRequest' => self::object([
                 'reason' => self::str() + ['maxLength' => 500, 'description' => 'Why, in a few words; shown to the customer.'],
+                'cancelled_for' => self::str() + ['enum' => ['customer', 'business'], 'description' => 'Staff only (WHIT-1427, AP.5): `customer` (the customer asked) counts as an early or late cancel by the window; `business` (we cancelled) never counts. Left out, no kind is recorded.'],
+            ], []),
+            'CalendarBookingResourcesRequest' => self::object([
+                'resource_ids' => ['type' => 'array', 'items' => self::int(), 'description' => 'One resource for each thing the service needs, in the order of its `resources`.'],
+            ], ['resource_ids']),
+            'CalendarServiceNeed' => self::object([
+                'resource_id' => self::int(true) + ['description' => 'A specific room or piece of equipment.'],
+                'group_key' => self::str(true) + ['description' => 'Or any free one from this group, such as "Chairs".'],
+            ], ['resource_id', 'group_key']),
+            'CalendarBookingResource' => self::object([
+                'part' => self::int() + ['description' => 'The service\'s position in a booking of several; 0 for one.'],
+                'resource_id' => self::int(),
+            ], ['part', 'resource_id']),
+            'CalendarDeskDay' => self::object([
+                'date' => self::str() + ['description' => 'The local day, Y-m-d.'],
+                'time_zone' => self::str() + ['description' => 'The workspace zone the day is read in.'],
+                'now' => self::str() + ['description' => 'Send it back as `since` on the next check.'],
+                'full' => self::bool() + ['description' => 'True for the whole day; false when only the bookings changed since `since` are listed.'],
+                'bookings' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarBooking'), 'description' => 'With `since`, cancelled and expired ones too, so they can be dropped.'],
+                'waitlist_count' => self::int() + ['description' => 'How many are on the waitlist (WHIT-1442).'],
+            ], ['date', 'time_zone', 'now', 'full', 'bookings', 'waitlist_count']),
+            'CalendarIntakeStatus' => self::object([
+                'status' => self::str() + ['enum' => ['done', 'not_done', 'not_needed'], 'description' => 'Every required form sent, one missing, or none asked for (WHIT-1443). A missing form never blocks check-in.'],
+                'forms' => ['type' => 'array', 'items' => self::object([
+                    'form_id' => self::int(),
+                    'name' => self::str(),
+                    'names' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'Its name in each language.'],
+                    'required' => self::bool(),
+                    'fill_when' => self::str() + ['enum' => ['on_booking', 'before_visit']],
+                    'done' => self::bool(),
+                    'submission_id' => self::int(true),
+                    'submitted_at' => self::str(true),
+                ], ['form_id', 'name', 'required', 'done'])],
+            ], ['status', 'forms']),
+            'CalendarServiceForm' => self::object([
+                'form_id' => self::int(),
+                'name' => self::str(),
+                'names' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'Its name in each language.'],
+                'fill_when' => self::str() + ['enum' => ['on_booking', 'before_visit']],
+                'who' => self::str() + ['enum' => ['new', 'every'], 'description' => '`new`: only a customer\'s first visit.'],
+                'required' => self::bool(),
+                'public' => self::bool() + ['description' => 'The form has a public link, so customers can fill it in.'],
+            ], ['form_id', 'name', 'fill_when', 'who', 'required']),
+            'CalendarServiceFormsRequest' => self::object([
+                'forms' => ['type' => 'array', 'maxItems' => 8, 'description' => 'The forms, in order; the list replaces what is there.', 'items' => self::object([
+                    'form_id' => self::int() + ['description' => 'A form of this workspace.'],
+                    'fill_when' => self::str() + ['enum' => ['on_booking', 'before_visit'], 'description' => 'Default before_visit.'],
+                    'who' => self::str() + ['enum' => ['new', 'every'], 'description' => 'Default every.'],
+                    'required' => self::bool() + ['description' => 'Default true.'],
+                ], ['form_id'])],
+            ], ['forms']),
+            'CalendarIntakeLinkRequest' => self::object([
+                'send' => self::bool() + ['description' => 'True: email the customer the link (Send again). False: return a link to fill it in at the desk.'],
+            ], []),
+            'CalendarIntakeLink' => self::object([
+                'url' => self::str() + ['description' => 'Fill in at the desk: the form page in kiosk mode.'],
+                'sent' => self::str(true) + ['description' => 'Send again: sent, failed or no_address.'],
+            ], []),
+            'CalendarVisitPerson' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']],
+            'CalendarVisitRecord' => self::object([
+                'booking_id' => self::int(),
+                'notes' => ['type' => 'object', 'nullable' => true, 'properties' => [
+                    'body' => self::str(),
+                    'author' => SchemaBuilder::ref('CalendarVisitPerson'),
+                    'created_at' => self::str(),
+                    'updated_at' => self::str(),
+                    'finished_at' => self::str(true),
+                    'finished_by' => SchemaBuilder::ref('CalendarVisitPerson'),
+                ]],
+                'finished' => self::bool() + ['description' => 'Finish visit was pressed: the notes never change; corrections are added.'],
+                'corrections' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'body' => self::str(), 'author' => SchemaBuilder::ref('CalendarVisitPerson'), 'created_at' => self::str()], ['id', 'body', 'created_at'])],
+                'files' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarVisitFile')],
+                'forms' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'form_id' => self::int(),
+                    'name' => self::str(),
+                    'names' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'Its name in each language.'],
+                    'submitted_at' => self::str(),
+                    'printout_path' => self::str() + ['description' => 'The form\'s printout (FP.1).'],
+                ], ['id', 'form_id', 'name', 'submitted_at', 'printout_path'])],
+            ], ['booking_id', 'finished', 'corrections', 'files', 'forms']),
+            'CalendarVisitFile' => self::object([
+                'id' => self::int(),
+                'filename' => self::str(),
+                'content_type' => self::str(),
+                'byte_size' => self::int(),
+                'added_by' => SchemaBuilder::ref('CalendarVisitPerson'),
+                'created_at' => self::str(),
+            ], ['id', 'filename', 'content_type', 'byte_size', 'created_at']),
+            'CalendarVisitNotesRequest' => self::object([
+                'body' => self::str() + ['maxLength' => 20000, 'description' => 'The notes, as text. Refused once the visit is finished.'],
+            ], ['body']),
+            'CalendarVisitCorrectionRequest' => self::object([
+                'body' => self::str() + ['maxLength' => 20000, 'description' => 'What is added to a finished visit, dated and signed.'],
+            ], ['body']),
+            'CalendarPlanStepInput' => self::object([
+                'service_id' => self::int(),
+                'gap_min_days' => self::int() + ['minimum' => 0, 'maximum' => 365, 'description' => 'The least days after the step before (for the first, after today). Default 0.'],
+                'gap_max_days' => self::int() + ['minimum' => 0, 'maximum' => 365, 'description' => 'The most days after the step before. Default the least.'],
+            ], ['service_id']),
+            'CalendarPlanStep' => self::object([
+                'id' => self::int(),
+                'position' => self::int(),
+                'service_id' => self::int(),
+                'service_name' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'Language code => text.'],
+                'gap_min_days' => self::int(),
+                'gap_max_days' => self::int(),
+                'state' => self::str() + ['enum' => ['to_book', 'booked', 'done', 'missed'], 'description' => 'Read from its booking: attended or finished is done, didn\'t come is missed, cancelled is to book again.'],
+                'booking' => ['type' => 'object', 'nullable' => true, 'properties' => ['id' => self::int(), 'starts_at' => self::str(), 'status' => self::str()], 'required' => ['id', 'starts_at', 'status']],
+            ], ['id', 'position', 'service_id', 'service_name', 'gap_min_days', 'gap_max_days', 'state', 'booking']),
+            'CalendarPlan' => self::object([
+                'id' => self::int(),
+                'title' => self::str(),
+                'status' => self::str() + ['enum' => ['active', 'done', 'stopped']],
+                'customer' => self::object([
+                    'contact_id' => self::int(),
+                    'name' => self::str(),
+                    'email' => self::str(),
+                    'phone' => self::str(),
+                ], ['contact_id', 'name', 'email', 'phone']) + ['description' => 'Read from the contact each time, never kept on the plan.'],
+                'staff' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
+                'steps' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarPlanStep')],
+                'progress' => self::object(['done' => self::int(), 'missed' => self::int(), 'total' => self::int()], ['done', 'missed', 'total']),
+                'created_at' => self::str(),
+            ], ['id', 'title', 'status', 'customer', 'staff', 'steps', 'progress', 'created_at']),
+            'CalendarPlanRequest' => self::object([
+                'contact_id' => self::int() + ['description' => 'The customer.'],
+                'profile_id' => self::int() + ['description' => 'The staff member who treats them; every step is booked with them.'],
+                'template_id' => self::int() + ['description' => 'Make it from this template; then title and steps are the template\'s.'],
+                'title' => self::str() + ['maxLength' => 200, 'description' => 'The name of the plan, such as "Laser, 6 sessions". Needed without a template_id.'],
+                'steps' => ['type' => 'array', 'maxItems' => 30, 'items' => SchemaBuilder::ref('CalendarPlanStepInput'), 'description' => 'The visits in order. Needed without a template_id.'],
+            ], ['contact_id', 'profile_id']),
+            'CalendarPlanStatusRequest' => self::object([
+                'status' => self::str() + ['enum' => ['active', 'done', 'stopped'], 'description' => 'done: finished; stopped: no more visits; active: carry on.'],
+            ], ['status']),
+            'CalendarPlanBookRequest' => self::object([
+                'starts_at' => self::str() + ['description' => 'ISO 8601. Left out: the first free time in the step\'s gap.'],
+            ], []),
+            'CalendarPlanNext' => self::object([
+                'step_id' => self::int(true) + ['description' => 'Null when every step is booked.'],
+                'starts_at' => self::str(true) + ['description' => 'The first free time, or null when the gap has none.'],
+                'window' => ['type' => 'object', 'nullable' => true, 'properties' => ['from' => self::str(), 'to' => self::str()], 'required' => ['from', 'to']],
+            ], ['step_id', 'starts_at', 'window']),
+            'CalendarPlanBookAll' => self::object([
+                'plan' => SchemaBuilder::ref('CalendarPlan'),
+                'steps' => ['type' => 'array', 'items' => self::object([
+                    'step_id' => self::int(),
+                    'booked' => self::bool(),
+                    'starts_at' => self::str(true),
+                ], ['step_id', 'booked', 'starts_at'])],
+            ], ['plan', 'steps']),
+            'CalendarBookingPlan' => ['type' => 'object', 'nullable' => true, 'properties' => [
+                'plan_id' => self::int(),
+                'title' => self::str(),
+                'step' => self::int(),
+                'total' => self::int(),
+                'done' => self::int(),
+                'status' => self::str(),
+                'next_to_book' => self::bool(),
+            ], 'required' => ['plan_id', 'title', 'step', 'total', 'done', 'status', 'next_to_book']],
+            'CalendarPlanTemplate' => self::object([
+                'id' => self::int(),
+                'title' => self::str(),
+                'steps' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarPlanStepInput')],
+            ], ['id', 'title', 'steps']),
+            'CalendarPlanTemplatesRequest' => self::object([
+                'templates' => ['type' => 'array', 'maxItems' => 10, 'description' => 'The ready-made plans; the list replaces what is there. Plans already made keep their visits.', 'items' => self::object([
+                    'title' => self::str() + ['maxLength' => 200],
+                    'steps' => ['type' => 'array', 'maxItems' => 30, 'items' => SchemaBuilder::ref('CalendarPlanStepInput')],
+                ], ['title', 'steps'])],
+            ], ['templates']),
+            'CalendarWaitlistEntry' => self::object([
+                'id' => self::int(),
+                'contact_id' => self::int(true),
+                'customer' => self::object(['name' => self::str(), 'email' => self::str(), 'phone' => self::str()], ['name', 'email', 'phone']),
+                'service_id' => self::int(),
+                'service_name' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'Language code => text.'],
+                'profile_id' => self::int(true) + ['description' => 'The person they want; null for anyone.'],
+                'staff_name' => self::str(true),
+                'date_from' => self::str() + ['description' => 'Y-m-d.'],
+                'date_to' => self::str() + ['description' => 'Y-m-d.'],
+                'times' => ['type' => 'array', 'items' => self::str() + ['enum' => ['morning', 'afternoon', 'evening']], 'description' => 'Empty for any time of day.'],
+                'note' => self::str(),
+                'language' => self::str() + ['description' => '`en`, `ar`, or empty for the workspace\'s.'],
+                'source' => self::str() + ['enum' => ['staff', 'public']],
+                'status' => self::str() + ['enum' => ['waiting', 'offered', 'booked', 'removed']],
+                'booking_id' => self::int(true),
+                'created_at' => self::str(),
+            ], ['id', 'customer', 'service_id', 'date_from', 'date_to', 'times', 'status']),
+            'CalendarWaitlistList' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarWaitlistEntry')],
+                'count' => self::int() + ['description' => 'Still waiting or with an offer open.'],
+            ], ['data', 'count']),
+            'CalendarWaitlistRequest' => self::object([
+                'service_id' => self::int() + ['description' => 'The service they want.'],
+                'profile_id' => self::int(true) + ['description' => 'The person they want; null or left out for anyone.'],
+                'name' => self::str() + ['maxLength' => 200, 'description' => 'Their name.'],
+                'email' => self::str() + ['description' => 'Where the offer goes; email or phone is required.'],
+                'phone' => self::str() + ['description' => 'For WhatsApp or SMS when connected.'],
+                'date_from' => self::str() + ['description' => 'First day, Y-m-d; default today.'],
+                'date_to' => self::str() + ['description' => 'Last day, Y-m-d, within a year; default the first.'],
+                'times' => ['type' => 'array', 'items' => self::str() + ['enum' => ['morning', 'afternoon', 'evening']], 'description' => 'Times of day; left out or empty for any.'],
+                'note' => self::str() + ['maxLength' => 500, 'description' => 'Anything the desk should know.'],
+                'language' => self::str() + ['enum' => ['en', 'ar'], 'description' => 'The language of their messages; default the workspace\'s.'],
+            ], ['service_id', 'name']),
+            'CalendarWaitlistOfferRequest' => self::object([
+                'profile_id' => self::int() + ['description' => 'Who the time is with.'],
+                'starts_at' => self::str() + ['description' => 'The time to offer, with an offset or Z; it must be free.'],
+            ], ['profile_id', 'starts_at']),
+            'CalendarWaitlistOffer' => self::object([
+                'id' => self::int(),
+                'waitlist_id' => self::int(),
+                'profile_id' => self::int(),
+                'starts_at' => self::str(),
+                'expires_at' => self::str() + ['description' => 'The start minus the minimum notice.'],
+            ], ['id', 'waitlist_id', 'profile_id', 'starts_at', 'expires_at']),
+            'PublicWaitlistRequest' => self::object([
+                'service_id' => self::int() + ['description' => 'The service they want.'],
+                'profile_id' => self::int(true) + ['description' => 'The person; null for anyone.'],
+                'name' => self::str() + ['maxLength' => 200, 'description' => 'Their name.'],
+                'email' => self::str() + ['description' => 'Where the offer goes.'],
+                'phone' => self::str() + ['description' => 'Optional.'],
+                'date_from' => self::str() + ['description' => 'First day, Y-m-d.'],
+                'date_to' => self::str() + ['description' => 'Last day, Y-m-d.'],
+                'times' => ['type' => 'array', 'items' => self::str() + ['enum' => ['morning', 'afternoon', 'evening']], 'description' => 'Times of day; empty for any.'],
+                'note' => self::str() + ['maxLength' => 500, 'description' => 'Optional.'],
+                'language' => self::str() + ['enum' => ['en', 'ar'], 'description' => 'The page\'s language.'],
+                'elapsed_ms' => self::int() + ['description' => 'Time on the page, as for booking.'],
+                'website' => self::str() + ['description' => 'Hidden; must be empty.'],
+                'bot_token' => self::str() + ['description' => 'The bot check\'s answer, when set up.'],
+            ], ['service_id', 'name', 'email', 'elapsed_ms']),
+            'PublicWaitlistJoined' => self::object([
+                'id' => self::int(),
+                'date_from' => self::str(),
+                'date_to' => self::str(),
+                'times' => ['type' => 'array', 'items' => self::str()],
+            ], ['id', 'date_from', 'date_to', 'times']),
+            'PublicWaitlistOffer' => self::object([
+                'state' => self::str() + ['enum' => ['open', 'booked', 'taken', 'expired', 'closed'], 'description' => '`taken`: someone took it first.'],
+                'starts_at' => self::str(),
+                'ends_at' => self::str(),
+                'expires_at' => self::str(),
+                'service' => self::object(['name' => SchemaBuilder::ref('LocalizedLabel'), 'duration_minutes' => self::int()], ['name', 'duration_minutes']),
+                'staff_name' => self::str(),
+                'customer_name' => self::str(),
+                'time_zone' => self::str(true) + ['description' => 'The zone of the person\'s branch.'],
+                'booking_id' => self::int(true),
+                'workspace' => self::object(['name' => self::str()], ['name']),
+                'brand' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PublicWorkspaceBrand')]],
+                'workspace_time_zone' => self::str(),
+            ], ['state', 'starts_at', 'ends_at', 'expires_at', 'service', 'staff_name', 'workspace']),
+            'CalendarDeskStatusRequest' => self::object([
+                'status' => self::str() + ['enum' => ['expected', 'arrived', 'with_staff', 'done'], 'description' => 'Where the visit is: a later step fills in the ones it skipped, an earlier one clears the later ones. Didn\'t come is the attendance route.'],
+            ], ['status']),
+            'CalendarLateRequest' => self::object([
+                'minutes' => self::int(true) + ['minimum' => 1, 'maximum' => 240, 'description' => 'How late the customer will be; null clears it. Nothing moves.'],
+            ], ['minutes']),
+            'CalendarLatePlanStep' => self::object([
+                'booking' => SchemaBuilder::ref('CalendarBooking'),
+                'to' => self::str(true) + ['description' => 'The new start when pushed; null when it can\'t move.'],
+                'reason' => self::str(true) + ['enum' => ['person_busy', 'closed', 'room_taken', null], 'description' => 'Why it can\'t move: it would run into something, outside their hours, or a room or piece of equipment is taken.'],
+            ], ['booking', 'to', 'reason']),
+            'CalendarStaffLateRequest' => self::object([
+                'minutes' => self::int() + ['minimum' => 1, 'maximum' => 240, 'description' => 'How far behind they are.'],
+                'booking_ids' => ['type' => 'array', 'maxItems' => 200, 'items' => self::int(), 'description' => 'The bookings to push, from the plan; each customer is told the new time.'],
+            ], ['minutes', 'booking_ids']),
+            'CalendarLateResult' => self::object([
+                'id' => self::int(),
+                'moved' => self::bool(),
+                'to' => self::str(true),
+                'reason' => self::str(true) + ['description' => 'Why it was left where it was.'],
+            ], ['id', 'moved', 'to', 'reason']),
+            'CalendarAttendanceRequest' => self::object([
+                'attendance' => self::str(true) + ['enum' => ['attended', 'no_show', null], 'description' => '`attended` (came), `no_show` (didn\'t come), or null to clear the mark.'],
+            ], ['attendance']),
+            'CalendarCustomerFlag' => ['type' => 'object', 'nullable' => true, 'description' => 'Shown as "Missed {misses} of the last {of}" when the policy applies; null otherwise (WHIT-1427, AP.8, AP.10).', 'properties' => [
+                'misses' => self::int(),
+                'of' => self::int(),
+            ], 'required' => ['misses', 'of']],
+            'CalendarAttendanceRates' => self::object([
+                'from' => self::str(),
+                'to' => self::str(),
+                'came' => self::int(),
+                'no_show' => self::int(),
+                'late_cancels' => self::int(),
+                'early_cancels' => self::int() + ['description' => 'Not counted in any rate.'],
+                'unmarked' => self::int() + ['description' => 'Past their start plus the grace minutes, confirmed, and not marked: left out of every rate.'],
+                'due' => self::int() + ['description' => 'came + no_show + late_cancels.'],
+                'no_show_rate' => ['type' => 'number', 'nullable' => true, 'description' => 'no_show / due, 0 to 1; null when nothing is due.'],
+                'late_cancel_rate' => ['type' => 'number', 'nullable' => true],
+                'missed_rate' => ['type' => 'number', 'nullable' => true, 'description' => '(no_show + late_cancels) / due.'],
+                'unmarked_share' => ['type' => 'number', 'nullable' => true, 'description' => 'unmarked / (due + unmarked). Above 0.1, show "Not all bookings are marked".'],
+            ], ['from', 'to', 'came', 'no_show', 'late_cancels', 'early_cancels', 'unmarked', 'due', 'no_show_rate', 'late_cancel_rate', 'missed_rate', 'unmarked_share']),
+            'CalendarAttendanceReportRow' => self::object([
+                'key' => self::str() + ['description' => 'The staff member\'s or service\'s id, the customer\'s key, the source, `1-09` (ISO weekday and hour, in the workspace\'s zone), `confirmed`/`reminded`/`not_reminded`, or `new`/`returning`.'],
+                'label' => ['description' => 'A name to show: a string, or for a service its name by language code.', 'oneOf' => [self::str(), ['type' => 'object', 'additionalProperties' => self::str()]]],
+                'came' => self::int(),
+                'no_show' => self::int(),
+                'late_cancels' => self::int(),
+                'early_cancels' => self::int(),
+                'unmarked' => self::int(),
+                'due' => self::int(),
+                'no_show_rate' => ['type' => 'number', 'nullable' => true],
+                'late_cancel_rate' => ['type' => 'number', 'nullable' => true],
+                'missed_rate' => ['type' => 'number', 'nullable' => true],
+                'unmarked_share' => ['type' => 'number', 'nullable' => true],
+            ], ['key', 'label', 'came', 'no_show', 'late_cancels', 'early_cancels', 'unmarked', 'due', 'no_show_rate', 'late_cancel_rate', 'missed_rate', 'unmarked_share']),
+            'CalendarAttendanceReportTotals' => self::object([
+                'came' => self::int(),
+                'no_show' => self::int(),
+                'late_cancels' => self::int(),
+                'early_cancels' => self::int(),
+                'unmarked' => self::int(),
+                'due' => self::int(),
+                'no_show_rate' => ['type' => 'number', 'nullable' => true],
+                'late_cancel_rate' => ['type' => 'number', 'nullable' => true],
+                'missed_rate' => ['type' => 'number', 'nullable' => true],
+                'unmarked_share' => ['type' => 'number', 'nullable' => true],
+            ], ['came', 'no_show', 'late_cancels', 'early_cancels', 'unmarked', 'due', 'no_show_rate', 'late_cancel_rate', 'missed_rate', 'unmarked_share']),
+            'CalendarAttendanceReport' => self::object([
+                'from' => self::str(),
+                'to' => self::str(),
+                'previous_from' => self::str() + ['description' => 'The period before runs from here to `from`.'],
+                'by' => self::str(),
+                'totals' => SchemaBuilder::ref('CalendarAttendanceReportTotals'),
+                'previous' => SchemaBuilder::ref('CalendarAttendanceReportTotals'),
+                'rows' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarAttendanceReportRow')],
+                'truncated' => self::bool() + ['description' => 'More than 50,000 bookings: the rest are left out.'],
+                'own' => self::bool() + ['description' => 'Only the caller\'s own bookings (no calendar:reports).'],
+                'time_zone' => self::str(),
+            ], ['from', 'to', 'previous_from', 'by', 'totals', 'previous', 'rows', 'truncated', 'own', 'time_zone']),
+            'CalendarCustomerAttendance' => self::object([
+                'came' => self::int(),
+                'no_show' => self::int(),
+                'late_cancels' => self::int(),
+                'since' => self::str(true) + ['description' => 'When they first booked.'],
+                'flag' => SchemaBuilder::ref('CalendarCustomerFlag'),
+                'window_months' => self::int(),
+            ], ['came', 'no_show', 'late_cancels', 'since', 'flag', 'window_months']),
+            'CalendarCustomerAttendanceResetRequest' => self::object([
+                'contact_id' => self::int() + ['description' => 'The customer\'s contact; or give `email` for a booking without one.'],
+                'email' => self::str() + ['description' => 'The customer\'s email, for bookings made without a contact.'],
             ], []),
             'CalendarEvent' => self::object([
                 'id' => self::int(),
@@ -11542,6 +12436,10 @@ final class CoreApiSchemas
                 'room_id' => self::int(true) + ['description' => 'The room it is held in, which it blocks.'],
                 'location' => self::str() + ['maxLength' => 255, 'description' => 'Where, in words: a place or a video link.'],
             ], []),
+            'CalendarTimeOffCreated' => self::object([
+                'data' => SchemaBuilder::ref('CalendarTimeOff'),
+                'covered_bookings' => ['type' => 'array', 'items' => SchemaBuilder::ref('CalendarBooking'), 'description' => 'Time off only: the bookings it covers, to move (each asks the customer first) or keep (WHIT-1440).'],
+            ], ['data', 'covered_bookings']),
             'CalendarEventResponse' => self::object([
                 'data' => SchemaBuilder::ref('CalendarEvent'),
                 'overlapping_bookings' => ['type' => 'array', 'items' => self::int()],
@@ -12497,6 +13395,14 @@ final class CoreApiSchemas
                     'properties' => ['url' => self::str(), 'label' => self::str()],
                     'required' => ['url', 'label'],
                 ],
+                // The operator's credit beside "Built on Whity".
+                'credit' => [
+                    'type' => 'object',
+                    'nullable' => true,
+                    'description' => 'The operator credit shown beside "Built on Whity" on public pages, such as "Enabled by Example Partner" (branding.credit_label and branding.credit_url, else WHITY_CREDIT_LABEL and WHITY_CREDIT_URL), or null for none. url is an https address, or null for plain text.',
+                    'properties' => ['label' => self::str(), 'url' => self::str(true)],
+                    'required' => ['label', 'url'],
+                ],
             ], ['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable']),
             // GET /api/branding — the standard data envelope around Branding.
             'BrandingResponse' => self::dataEnvelope(SchemaBuilder::ref('Branding')),
@@ -12776,6 +13682,9 @@ final class CoreApiSchemas
                 'password_sign_in' => self::bool(),
                 'inviter_name' => self::str(true),
                 'role_name' => self::str(true),
+                // WHIT-1428: an invitation to a customer's account, and its Home.
+                'customer_account' => self::bool(),
+                'customer_area_path' => self::str(true),
             ], ['email', 'tenant_name', 'requires_password', 'password_sign_in', 'inviter_name', 'role_name'])),
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an
@@ -13280,7 +14189,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + AccountingApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -13440,6 +14349,49 @@ final class CoreApiSchemas
                     ] + $recordErrors,
                 ],
             ],
+        ];
+    }
+
+    /**
+     * What a Whity Desktop device reads to reconcile the plugins it runs
+     * (WC-desktop-plugins, WHIT-1420): the catalogue of packaged releases with
+     * Whity's attestation per package, the package bytes, and the signed
+     * revocation list this instance accepted. All under `desktop-plugins:read`
+     * with the device's bearer token.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function desktopPluginRoutes(): array
+    {
+        return [
+            self::permissionRoute('GET', '/api/desktop-plugins', 'desktop-plugins:read', [
+                'summary' => 'The desktop plugin releases, with attestations',
+                'tags' => ['desktop'],
+                // A device's routes, not an agent's: the app reads them with its own token.
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('Every catalogued release, grouped by plugin, newest first', 'DesktopPluginCatalogueResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/desktop-plugins/revocations', 'desktop-plugins:read', [
+                'summary' => 'The signed plugin revocation list this instance accepted',
+                'tags' => ['desktop'],
+                // A device's routes, not an agent's: the app reads them with its own token.
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The accepted list as its signed envelope, or data null when none was accepted yet', 'DesktopPluginRevocationsResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/desktop-plugins/{name}/versions/{version}/download', 'desktop-plugins:read', [
+                'summary' => 'One release\'s package',
+                'tags' => ['desktop'],
+                // A device's routes, not an agent's: the app reads them with its own token.
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => ['description' => 'The package zip; its SHA-256 is the catalogue\'s', 'content' => ['application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    404 => self::errorResponse('No such release'),
+                ] + self::authErrors(),
+            ]),
         ];
     }
 
@@ -13704,7 +14656,31 @@ final class CoreApiSchemas
             ]),
         ];
 
+        // WHIT-1406: Whity Desktop's sign-in return. The browser signed the
+        // person in through `/start?mode=native`; core sent a one-time code to
+        // the app's loopback listener; the app exchanges it here, token mode
+        // only, with the PKCE verifier. The code is spent on the first attempt.
+        $nativeExchange = [
+            'method' => 'POST',
+            'path' => '/api/auth/sso/native/exchange',
+            'requiredRole' => null,
+            'requiredPermission' => null,
+            'schema' => [
+                'summary' => 'Exchange a native sign-in code for a token-mode session',
+                'description' => 'Send `X-Auth-Mode: token`. Answers like `POST /api/login` in token mode: tokens, or `requires_tenant_selection` with the memberships and a `selection_token` for `POST /api/auth/select-tenant`. An unknown, expired or replayed code, or a wrong verifier, is a generic 401; the code is spent either way.',
+                'tags' => ['sso'],
+                'request' => 'NativeSignInExchangeRequest',
+                'responses' => [
+                    200 => self::jsonResponse('Session issued, or a workspace to choose', 'LoginResponse'),
+                    400 => self::errorResponse('Not token mode, or code and code_verifier missing or malformed'),
+                    401 => self::errorResponse('Invalid or expired code'),
+                    429 => self::errorResponse('Too many attempts from this address'),
+                ],
+            ],
+        ];
+
         return [
+            $nativeExchange,
             $ssoWorkspaceShow,
             $ssoWorkspaceCreate,
             $workspaceCreateState,
@@ -14240,13 +15216,244 @@ final class CoreApiSchemas
             ]),
             self::ungatedRoute('POST', '/api/chat/chats', [
                 'mcp' => $personOnly,
-                'summary' => 'Start a group chat, or open a direct chat with a person or one of your agents',
+                'summary' => 'Make a channel, start a group chat, or open a direct chat with a person or one of your agents',
                 'tags' => ['chat'],
                 'request' => 'ChatCreateRequest',
                 'responses' => [
                     201 => self::jsonResponse('The chat', 'ChatDetailResponse'),
+                    403 => self::errorResponse('Only admins make channels in this workspace'),
+                    409 => self::errorResponse('There is already a channel with that name'),
                     422 => self::errorResponse('No name, someone who is not in this workspace, or an agent that does not work for you'),
                 ] + self::authErrors(),
+            ]),
+            // Keeping up (design section 47 §6, WHIT-1498).
+            self::ungatedRoute('GET', '/api/chat/search', [
+                'mcp' => $personOnly,
+                'summary' => 'Search the messages of every chat you can read',
+                'description' => 'Words match in the message, its file names and voice transcripts; Arabic matches with or without vowel marks. '
+                    . 'q also takes from:, in:, before:, after: and has:file, and "exact words" in quotes.',
+                'tags' => ['chat'],
+                'parameters' => [
+                    self::queryParam('q', 'string', 'Words to find'),
+                    self::queryParam('from', 'integer', 'Only messages this person wrote'),
+                    self::queryParam('in', 'integer', 'Only this chat'),
+                    self::queryParam('before', 'string', 'Before this day (YYYY-MM-DD)'),
+                    self::queryParam('after', 'string', 'From this day on (YYYY-MM-DD)'),
+                    self::queryParam('has', 'string', 'file: only messages with a photo, video, file or voice message'),
+                    self::queryParam('tz', 'string', 'The time zone the days are in, like Asia/Amman. UTC without it'),
+                    self::queryParam('cursor', 'integer', 'The last message id you have, for the next ones'),
+                ],
+                'responses' => [200 => self::jsonResponse('Matching messages, newest first', 'ChatSearchResponse'), 422 => self::errorResponse('A date that can\'t be read')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/threads', [
+                'mcp' => $personOnly,
+                'summary' => 'The threads you follow, in all your chats',
+                'description' => 'You follow a thread you wrote in, one under your message and one you were mentioned in, until you stop.',
+                'tags' => ['chat'],
+                'parameters' => [
+                    self::queryParam('unread', 'string', '1 for those with new replies only'),
+                    self::queryParam('cursor', 'integer', 'The cursor of the last thread you have, for the next ones'),
+                ],
+                'responses' => [200 => self::jsonResponse('Threads, latest reply first', 'ChatThreadListResponse')] + self::authErrors(),
+            ]),
+            // For later (WHIT-1500).
+            self::ungatedRoute('GET', '/api/chat/later', [
+                'mcp' => $personOnly,
+                'summary' => 'What you put off: saved messages, messages to send later and drafts',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Reminders that came first, then the newest saved', 'ChatLaterResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/reminders', [
+                'mcp' => $personOnly,
+                'summary' => 'Be reminded of something in your own words, in your Inbox',
+                'tags' => ['chat'],
+                'request' => 'ChatReminderRequest',
+                'responses' => [201 => self::jsonResponse('Its id', 'ChatDoneResponse'), 422 => self::errorResponse('Empty, too long, not a later time, or too many')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PATCH', '/api/chat/reminders/{id:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Move a reminder to another time',
+                'tags' => ['chat'],
+                'request' => 'ChatReminderMoveRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse'), 422 => self::errorResponse('Not a later time')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/reminders/{id:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Done with a reminder',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/commands', [
+                'mcp' => $personOnly,
+                'summary' => 'The commands plugins add to Chat that you can use',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('In the order the plugins load', 'ChatCommandsResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/messages/{id:\d+}/saved', [
+                'mcp' => $personOnly,
+                'summary' => 'Keep a message for later, with a reminder in your Inbox if you want one',
+                'tags' => ['chat'],
+                'request' => 'ChatSaveRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse'), 422 => self::errorResponse('Not a later time, or too many kept')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/messages/{id:\d+}/saved', [
+                'mcp' => $personOnly,
+                'summary' => 'Done with a message you kept',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/chats/{id:\d+}/scheduled', [
+                'mcp' => $personOnly,
+                'summary' => 'Send a message later',
+                'tags' => ['chat'],
+                'request' => 'ChatScheduleRequest',
+                'responses' => [
+                    201 => self::jsonResponse('Its id', 'ChatDoneResponse'),
+                    403 => self::errorResponse('You can\'t write there'),
+                    422 => self::errorResponse('Empty, too long, or not a later time'),
+                ] + $notFound + self::authErrors(),
+            ]),
+            // Whity events in a channel (WHIT-1504).
+            self::ungatedRoute('GET', '/api/chat/chats/{id:\d+}/events', [
+                'mcp' => $personOnly,
+                'summary' => 'The Whity events a channel you look after can post',
+                'description' => 'Those about records you may see yourself, and any others that are on.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('The events, and which are on', 'ChatChannelEventsResponse'), 403 => self::errorResponse('You don\'t look after it')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/chats/{id:\d+}/events', [
+                'mcp' => $personOnly,
+                'summary' => 'Choose which Whity events a channel posts',
+                'description' => 'Each post says only what happened; the card under it shows each reader what they may see of the record.',
+                'tags' => ['chat'],
+                'request' => 'ChatChannelEventsRequest',
+                'responses' => [200 => self::jsonResponse('The events, and which are on', 'ChatChannelEventsResponse'), 403 => self::errorResponse('You don\'t look after it, or may not see what an event is about'), 409 => self::errorResponse('The channel is archived'), 422 => self::errorResponse('Not one of the events')] + $notFound + self::authErrors(),
+            ]),
+            // Incoming webhooks (WHIT-1501).
+            self::ungatedRoute('GET', '/api/chat/chats/{id:\d+}/webhooks', [
+                'mcp' => $personOnly,
+                'summary' => 'The programs that can post to a channel you look after',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Oldest first', 'ChatWebhooksResponse'), 403 => self::errorResponse('You don\'t look after it')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/chats/{id:\d+}/webhooks', [
+                'mcp' => $personOnly,
+                'summary' => 'Let a program post to a channel',
+                'tags' => ['chat'],
+                'request' => 'ChatWebhookRequest',
+                'responses' => [201 => self::jsonResponse('Its address, shown once', 'ChatWebhookMadeResponse'), 403 => self::errorResponse('You don\'t look after it'), 422 => self::errorResponse('No name, or too many')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/chats/{id:\d+}/webhooks/{webhook:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Stop a program posting to a channel',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Its address no longer works', 'ChatDoneResponse'), 403 => self::errorResponse('You don\'t look after it')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/public/chat-webhooks/{secret}', [
+                'mcp' => $personOnly,
+                'summary' => 'Post to a channel from another program',
+                'description' => 'No sign-in: the address is the secret. It takes the body programs send to a Slack incoming webhook and answers in plain text, "ok" when it was posted.',
+                'tags' => ['chat'],
+                'request' => 'ChatWebhookPost',
+                'responses' => [
+                    200 => ['description' => 'Posted', 'content' => ['text/plain' => ['schema' => self::str()]]],
+                    400 => ['description' => 'There were no words in it', 'content' => ['text/plain' => ['schema' => self::str()]]],
+                    404 => ['description' => 'This address does not work, or was deleted', 'content' => ['text/plain' => ['schema' => self::str()]]],
+                    410 => ['description' => 'The channel is archived', 'content' => ['text/plain' => ['schema' => self::str()]]],
+                    429 => self::errorResponse('More than 60 messages in a minute'),
+                ],
+            ]),
+            self::ungatedRoute('PATCH', '/api/chat/scheduled/{id:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Change the words or the time of a message to send later',
+                'tags' => ['chat'],
+                'request' => 'ChatRescheduleRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse'), 422 => self::errorResponse('Empty, too long, or not a later time')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/scheduled/{id:\d+}', [
+                'mcp' => $personOnly,
+                'summary' => 'Delete a message to send later',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/scheduled/{id:\d+}/send', [
+                'mcp' => $personOnly,
+                'summary' => 'Send it now',
+                'tags' => ['chat'],
+                'responses' => [201 => self::jsonResponse('The message', 'ChatMessageResponse'), 403 => self::errorResponse('You can\'t write there')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/chats/{id:\d+}/draft', [
+                'mcp' => $personOnly,
+                'summary' => 'Keep what you are writing, for your other devices',
+                'tags' => ['chat'],
+                'request' => 'ChatDraftRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/messages/{id:\d+}/follow', [
+                'mcp' => $personOnly,
+                'summary' => 'Follow a message\'s thread, or stop following it',
+                'tags' => ['chat'],
+                'request' => 'ChatFollowRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/messages/{id:\d+}/thread-read', [
+                'mcp' => $personOnly,
+                'summary' => 'Say how far you have read a thread you follow',
+                'tags' => ['chat'],
+                'request' => 'ChatReadRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/messages/{id:\d+}/unread', [
+                'mcp' => $personOnly,
+                'summary' => 'Mark a chat unread from this message on, for yourself',
+                'description' => 'Others still see the messages as seen. Reading the chat again clears it.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            // Link previews (WHIT-1502).
+            self::ungatedRoute('DELETE', '/api/chat/messages/{id:\d+}/preview', [
+                'mcp' => $personOnly,
+                'summary' => 'Take away what shows under a message for its link',
+                'description' => 'Your own message, or one a program posted to a channel you look after. The link stays.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('The message', 'ChatMessageResponse'), 403 => self::errorResponse('Not your message')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/link-pictures/{hash:[0-9a-f]{64}}', [
+                'mcp' => $personOnly,
+                'summary' => 'The picture of a page somebody linked to',
+                'tags' => ['chat'],
+                'responses' => [200 => ['description' => 'The picture\'s bytes, with its type']] + $notFound + self::authErrors(),
+            ]),
+            // Channels (design section 47 §5, WHIT-1496).
+            self::ungatedRoute('GET', '/api/chat/channels', [
+                'mcp' => $personOnly,
+                'summary' => 'Find channels: the public ones, and the private ones you are in',
+                'tags' => ['chat'],
+                'parameters' => [
+                    self::queryParam('q', 'string', 'Words in the name or the topic'),
+                    self::queryParam('archived', 'string', '1 for the archived ones'),
+                ],
+                'responses' => [200 => self::jsonResponse('Channels, by name', 'ChatChannelListResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/channels/settings', [
+                'mcp' => $personOnly,
+                'summary' => 'Choose who makes channels, and whether links show previews (admins)',
+                'tags' => ['chat'],
+                'request' => 'ChatChannelSettingsRequest',
+                'responses' => [
+                    200 => self::jsonResponse('Done', 'ChatDoneResponse'),
+                    403 => self::errorResponse('Only admins change this'),
+                    422 => self::errorResponse('Each is true or false'),
+                ] + self::authErrors(),
+            ]),
+            self::ungatedRoute('POST', '/api/chat/chats/{id:\d+}/join', [
+                'mcp' => $personOnly,
+                'summary' => 'Join a public channel',
+                'tags' => ['chat'],
+                'responses' => [
+                    200 => self::jsonResponse('The channel', 'ChatDetailResponse'),
+                    409 => self::errorResponse('The channel is archived'),
+                ] + $notFound + self::authErrors(),
             ]),
             self::ungatedRoute('POST', '/api/chat/chats/discuss', [
                 'mcp' => $personOnly,
@@ -14269,11 +15476,13 @@ final class CoreApiSchemas
             ]),
             self::ungatedRoute('PATCH', '/api/chat/chats/{id:\d+}', [
                 'mcp' => $personOnly,
-                'summary' => 'Rename a group chat or link the chat to a board, a meeting or a record',
+                'summary' => 'Rename a group chat, link a chat to a board, a meeting or a record, or change a channel',
                 'tags' => ['chat'],
                 'request' => 'ChatUpdateRequest',
                 'responses' => [
                     200 => self::jsonResponse('The chat', 'ChatDetailResponse'),
+                    403 => self::errorResponse('Not a channel you look after, or only admins do that'),
+                    409 => self::errorResponse('The name is taken, or the channel is archived'),
                     422 => self::errorResponse('The name or the link is not valid'),
                 ] + $notFound + self::authErrors(),
             ]),
@@ -14489,16 +15698,31 @@ final class CoreApiSchemas
             ]),
             self::ungatedRoute('GET', '/api/chat/preferences', [
                 'mcp' => $personOnly,
-                'summary' => 'Your chat layout: bubbles or compact rows',
+                'summary' => 'Your chat layout, the sections of your list, and whether your team sees when you are active',
                 'tags' => ['chat'],
                 'responses' => [200 => self::jsonResponse('Your preference', 'ChatPreferencesResponse')] + self::authErrors(),
             ]),
             self::ungatedRoute('PUT', '/api/chat/preferences', [
                 'mcp' => $personOnly,
-                'summary' => 'Choose bubbles or compact rows for your chats',
+                'summary' => 'Choose your chat layout, the sections of your list, and whether your team sees when you are active',
                 'tags' => ['chat'],
                 'request' => 'ChatPreferencesRequest',
                 'responses' => [200 => self::jsonResponse('Your preference', 'ChatPreferencesResponse')] + self::authErrors(),
+            ]),
+            // Live chat (design section 47 §4, WHIT-1495).
+            self::ungatedRoute('POST', '/api/chat/active', [
+                'mcp' => $personOnly,
+                'summary' => 'Say you have Whity open, and see who else does',
+                'description' => 'Call it each minute while the app is on screen. You show as active for 2 and a half minutes after the last call, unless you turned that off.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Who is active', 'ChatActiveResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/live', [
+                'mcp' => $personOnly,
+                'summary' => 'A short-lived token to hear when your chats change',
+                'description' => 'What arrives is the chat\'s id and the kind of change (message, typing or read), never the words: read the chat for those. Where there is no hub, poll instead.',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('The token and its topics', 'ChatLiveResponse')] + self::authErrors(),
             ]),
             // Forward and customer blocks (UC.5, UC.9, UC.10; WHIT-1106).
             self::ungatedRoute('POST', '/api/chat/messages/{id:\d+}/forward', [
@@ -14528,6 +15752,39 @@ final class CoreApiSchemas
                 'tags' => ['chat'],
                 'request' => 'ChatMuteRequest',
                 'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/inbox/{id:\d+}/notify', [
+                'mcp' => $personOnly,
+                'summary' => 'Choose what you hear from a chat: all messages, only mentions and your keywords, or nothing',
+                'tags' => ['chat'],
+                'request' => 'ChatNotifyRequest',
+                'responses' => [200 => self::jsonResponse('Done', 'ChatDoneResponse')] + $notFound + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/status', [
+                'mcp' => $personOnly,
+                'summary' => 'Set your status: an emoji, words and when it ends',
+                'tags' => ['chat'],
+                'request' => 'ChatStatusRequest',
+                'responses' => [200 => self::jsonResponse('Everyone\'s status', 'ChatStatusesResponse'), 422 => self::errorResponse('Says nothing, or ends in the past')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('DELETE', '/api/chat/status', [
+                'mcp' => $personOnly,
+                'summary' => 'Clear your status',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Everyone\'s status', 'ChatStatusesResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/chat/keywords', [
+                'mcp' => $personOnly,
+                'summary' => 'The words that notify you like a mention, in the chats you are in',
+                'tags' => ['chat'],
+                'responses' => [200 => self::jsonResponse('Your keywords', 'ChatKeywordsResponse')] + self::authErrors(),
+            ]),
+            self::ungatedRoute('PUT', '/api/chat/keywords', [
+                'mcp' => $personOnly,
+                'summary' => 'Choose the words that notify you like a mention',
+                'tags' => ['chat'],
+                'request' => 'ChatKeywords',
+                'responses' => [200 => self::jsonResponse('Your keywords', 'ChatKeywordsResponse'), 422 => self::errorResponse('Too many, or one too long')] + self::authErrors(),
             ]),
             self::ungatedRoute('GET', '/api/chat/inbox/{id:\d+}/block', [
                 'mcp' => $personOnly,
@@ -15819,10 +17076,13 @@ final class CoreApiSchemas
                     . '`checkout_status` in the reply is read server-to-server for WORDING only — '
                     . 'so "your card was declined" can be shown instead of a silent redirect — and '
                     . 'is null when the billing service could not be asked. Access is decided by '
-                    . '`has_access` alone.',
+                    . '`has_access` alone. On a deployment that sells no subscriptions, a request '
+                    . 'without `checkout` answers 200 with `sells_subscriptions: false`; one with '
+                    . '`checkout` answers 404.',
                 'tags' => ['billing'],
                 'responses' => [
                     200 => self::jsonResponse('What the billing service says about this tenant', 'BillingAccessResponse'),
+                    404 => self::errorResponse('A checkout came back to a deployment that sells no subscriptions'),
                     502 => self::errorResponse('The billing service refused the request'),
                     503 => self::errorResponse('The billing service is temporarily unreachable'),
                 ] + self::authErrors(),
@@ -18067,8 +19327,9 @@ final class CoreApiSchemas
                                 'label' => ['type' => 'string'],
                                 'origin' => ['type' => 'string'],
                                 'required_permission' => ['type' => 'string'],
+                                'query' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['from', 'to', 'as_of', 'ou_id', 'basis']]],
                             ],
-                            ['key', 'label', 'origin', 'required_permission']
+                            ['key', 'label', 'origin', 'required_permission', 'query']
                         )]],
                         ['data']
                     )),
@@ -18076,6 +19337,15 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/reports/{source:[a-z][a-z0-9_]*}/document', 'documents:render', [
                 'summary' => 'Run a report and issue it as a document',
+                'request' => ['required' => false, 'content' => ['application/json' => ['schema' => self::object([
+                    'query' => self::object([
+                        'from' => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
+                        'to' => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
+                        'as_of' => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
+                        'ou_id' => ['type' => 'string', 'description' => 'A branch id'],
+                        'basis' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']],
+                    ], []),
+                ], [])]]],
                 'description' => 'Runs the named source and renders its rows as a flowing, paginated '
                     . 'document — a real `documents` record with an immutable artifact, so routing, '
                     . 'verification and the organizer all apply to it. Bounded by '
@@ -18102,6 +19372,64 @@ final class CoreApiSchemas
                     404 => self::errorResponse('No such report, or the caller may not read its data'),
                     422 => self::errorResponse('The document was refused (a tenant ceiling, or a tree the renderer would not accept)'),
                     503 => self::errorResponse('The report could not be run, or rendering is unavailable'),
+                ] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet', [
+                'summary' => 'Run a report as an Excel workbook',
+                'description' => 'The same table the report document prints, as one .xlsx sheet: amounts are numbers '
+                    . 'in the currency\'s own decimals, a heading row, right to left in Arabic. Gated on the '
+                    . 'source\'s own permission (WHIT-1461), not documents:render: a workbook spends no render '
+                    . 'and stores nothing. A source that takes choices reads them from the query string '
+                    . '(`from`, `to`, `as_of`, `ou_id`, `basis`, as its catalogue entry lists). Bounded by '
+                    . '`documents.flow_max_table_rows`; a cut workbook says so in its last row.',
+                'tags' => ['reports'],
+                'parameters' => [
+                    ['name' => 'from', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'to', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'as_of', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'ou_id', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer']],
+                    ['name' => 'basis', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']]],
+                ],
+                'responses' => [
+                    200 => ['description' => 'The workbook', 'content' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    404 => self::errorResponse('No such report, or the caller may not read its data'),
+                    422 => self::errorResponse('A choice the report cannot use (a date, a branch, a basis)'),
+                    503 => self::errorResponse('The report could not be run'),
+                ] + self::authErrors(),
+            ]),
+            self::ungatedRoute('GET', '/api/reports/{source:[a-z][a-z0-9_]*}/rows', [
+                'summary' => 'Run a report and answer its rows',
+                'description' => 'The table the workbook holds, for a screen (WHIT-1524): the columns with their headings '
+                    . 'in the reader\'s language, and the rows keyed by them. Dates are YYYY-MM-DD, and an amount is a '
+                    . 'decimal string in its currency\'s own decimals. Gated on the source\'s own permission and bounded by '
+                    . '`documents.flow_max_table_rows`; `truncated` says when there were more.',
+                'tags' => ['reports'],
+                'parameters' => [
+                    ['name' => 'from', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'to', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'as_of', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string']],
+                    ['name' => 'ou_id', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer']],
+                    ['name' => 'basis', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']]],
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The report', self::dataEnvelope(self::object(
+                        [
+                            'key' => ['type' => 'string'],
+                            'title' => ['type' => 'string'],
+                            'columns' => ['type' => 'array', 'items' => self::object([
+                                'key' => ['type' => 'string'],
+                                'label' => ['type' => 'string'],
+                                'type' => ['type' => 'string', 'enum' => ['text', 'number', 'amount', 'date', 'datetime', 'boolean']],
+                            ], ['key', 'label', 'type'])],
+                            'rows' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+                            'total_rows' => ['type' => 'integer'],
+                            'truncated' => ['type' => 'boolean'],
+                        ],
+                        ['key', 'title', 'columns', 'rows', 'total_rows', 'truncated']
+                    ))),
+                    404 => self::errorResponse('No such report, or the caller may not read its data'),
+                    422 => self::errorResponse('A choice the report cannot use (a date, a branch, a basis)'),
+                    503 => self::errorResponse('The report could not be run'),
                 ] + self::authErrors(),
             ]),
         ];
@@ -19952,6 +21280,14 @@ final class CoreApiSchemas
                     422 => self::errorResponse('A missing or unreadable range'),
                 ] + $limits,
             ]),
+            $route('GET', '/api/public/booking/{workspace}/embed', [
+                'summary' => 'The sites that may show the booking page in their own pages, as `frame-ancestors` (public, WHIT-1445)',
+                'description' => 'Asked by the web app for `/book/{workspace}/embed`. `\'none\'` for an unknown workspace, one whose page is off, or one that listed no website.',
+                'parameters' => [$workspace],
+                'responses' => [
+                    200 => self::jsonResponse('The policy', self::dataEnvelope(self::object(['frame_ancestors' => self::str()], ['frame_ancestors']))),
+                ] + $limits,
+            ]),
             $route('GET', '/api/public/booking/{workspace}/me', [
                 'summary' => 'The name and email of the signed-in visitor, to fill the booking form (public)',
                 'description' => 'Reads only the session and profile of the visitor, never the contacts of this workspace or the data of another. `data` is null when nobody is signed in. Sent `Cache-Control: private, no-store`.',
@@ -19969,9 +21305,38 @@ final class CoreApiSchemas
                 'responses' => [
                     201 => self::jsonResponse('Booked', self::dataEnvelope(SchemaBuilder::ref('PublicBooking'))),
                     404 => self::errorResponse('This booking page is not available'),
-                    409 => self::errorResponse('That time was just taken'),
+                    409 => self::errorResponse('That time was just taken, or this booking was already sent (`already_sent`)'),
                     422 => self::errorResponse('Missing details, outside the booking window, or refused as spam'),
                     503 => self::errorResponse('The bot check could not be reached'),
+                ] + $limits,
+            ]),
+            $route('POST', '/api/public/booking/{workspace}/waitlist', [
+                'summary' => 'Join the waitlist on the public page (public, WHIT-1442)',
+                'description' => 'The same protection as booking: per-IP limits, a hidden field, a minimum time on the page and the bot check. When a time that matches frees up, the customer is emailed a link to take it.',
+                'parameters' => [$workspace],
+                'request' => 'PublicWaitlistRequest',
+                'responses' => [
+                    201 => self::jsonResponse('Joined', self::dataEnvelope(SchemaBuilder::ref('PublicWaitlistJoined'))),
+                    404 => self::errorResponse('This booking page or service is not available'),
+                    422 => self::errorResponse('Missing details, days in the wrong order, or refused as spam'),
+                    503 => self::errorResponse('The bot check could not be reached'),
+                ] + $limits,
+            ]),
+            $route('GET', '/api/public/waitlist-offers/{token:[a-f0-9]{64}}', [
+                'summary' => 'An offered time, by the link in the offer (public, WHIT-1442)',
+                'parameters' => [$token],
+                'responses' => [
+                    200 => self::jsonResponse('The offer', self::dataEnvelope(SchemaBuilder::ref('PublicWaitlistOffer'))),
+                    404 => self::errorResponse('This link is invalid'),
+                ] + $limits,
+            ]),
+            $route('POST', '/api/public/waitlist-offers/{token:[a-f0-9]{64}}/accept', [
+                'summary' => 'Take the offered time (public, WHIT-1442): the first booking the database accepts wins',
+                'parameters' => [$token],
+                'responses' => [
+                    201 => self::jsonResponse('Booked; `manage_token` opens the booking', self::dataEnvelope(SchemaBuilder::ref('PublicBooking'))),
+                    404 => self::errorResponse('This link is invalid'),
+                    409 => self::errorResponse('`taken_first`: someone took this time first; `expired`; or `closed`. They stay on the waitlist.'),
                 ] + $limits,
             ]),
             $route('GET', '/api/public/bookings/{token:[a-f0-9]{64}}', [
@@ -20017,6 +21382,15 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('Booked', self::dataEnvelope(SchemaBuilder::ref('PublicBooking'))),
                     404 => self::errorResponse('This link is invalid or has expired'),
                     422 => self::errorResponse('No suggested time to take'),
+                ] + $limits,
+            ]),
+            $route('POST', '/api/public/bookings/{token:[a-f0-9]{64}}/coming', [
+                'summary' => 'The customer says they are coming (public, WHIT-1417); pressing it again changes nothing',
+                'parameters' => [$token],
+                'responses' => [
+                    200 => self::jsonResponse('Noted', self::dataEnvelope(SchemaBuilder::ref('PublicBooking'))),
+                    404 => self::errorResponse('This link is invalid or has expired'),
+                    409 => self::errorResponse('The booking is not confirmed'),
                 ] + $limits,
             ]),
             $route('GET', '/api/public/bookings/{token:[a-f0-9]{64}}/ics', [
@@ -20270,7 +21644,7 @@ final class CoreApiSchemas
                 'tags' => ['calendar'],
                 'request' => 'CalendarTimeOffRequest',
                 'responses' => [
-                    201 => self::jsonResponse('The exception', self::dataEnvelope(SchemaBuilder::ref('CalendarTimeOff'))),
+                    201 => self::jsonResponse('The exception, and the bookings time off covers', SchemaBuilder::ref('CalendarTimeOffCreated')),
                     403 => self::errorResponse('Not staff, extra hours without calendar:write, or another person\'s calendar without calendar:write and calendar:manage'),
                 ] + self::authErrors(),
             ]),
@@ -20586,6 +21960,380 @@ final class CoreApiSchemas
                     422 => self::errorResponse('Not a confirmed booking'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/attendance', 'calendar:write', [
+                'summary' => 'Mark whether the customer came, or clear the mark (WHIT-1427); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarAttendanceRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The booking', self::dataEnvelope(SchemaBuilder::ref('CalendarBooking'))),
+                    404 => self::errorResponse('Not found'),
+                    422 => self::errorResponse('Not a confirmed booking, or it has not started'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/services/{id:\d+}/forms', 'calendar:read', [
+                'summary' => 'The forms a service asks customers to fill in (WHIT-1443)',
+                'tags' => ['calendar'],
+                'responses' => [200 => self::jsonResponse('The forms', self::listEnvelope('CalendarServiceForm'))] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/calendar/services/{id:\d+}/forms', 'calendar:manage', [
+                'summary' => 'Set the forms a service asks for: on booking or before the visit, for new customers or every visit, required or not (WHIT-1443)',
+                'tags' => ['calendar'],
+                'request' => 'CalendarServiceFormsRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The forms', self::listEnvelope('CalendarServiceForm')),
+                    404 => self::errorResponse('No such service or form'),
+                    422 => self::errorResponse('A bad value, or more than 8 forms'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/intake/{formId:\d+}', 'calendar:write', [
+                'summary' => 'Send a booking\'s intake form again, or get a link to fill it in at the desk (WHIT-1443)',
+                'tags' => ['calendar'],
+                'request' => 'CalendarIntakeLinkRequest',
+                'responses' => [
+                    201 => self::jsonResponse('Sent, or the link', self::dataEnvelope(SchemaBuilder::ref('CalendarIntakeLink'))),
+                    404 => self::errorResponse('Not found'),
+                    422 => self::errorResponse('Not a form this booking asks for, the form has no public link, or the customer has no email'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/bookings/{id:\d+}/visit', 'calendar:read', [
+                'summary' => 'A booking\'s visit record: notes, corrections, forms and files. Only with calendar:visit_notes or as the person treating the customer; an agent needs the permission. Every read is audited (WHIT-1443)',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The record', self::dataEnvelope(SchemaBuilder::ref('CalendarVisitRecord'))),
+                    403 => self::errorResponse('Not the treating person, and no calendar:visit_notes'),
+                    404 => self::errorResponse('Not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/calendar/bookings/{id:\d+}/visit', 'calendar:read', [
+                'summary' => 'Write the visit notes; refused once the visit is finished (WHIT-1443); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarVisitNotesRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The record', self::dataEnvelope(SchemaBuilder::ref('CalendarVisitRecord'))),
+                    403 => self::errorResponse('Not the treating person, and no calendar:visit_notes'),
+                    409 => self::errorResponse('The visit is finished: add a correction'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/visit/finish', 'calendar:read', [
+                'summary' => 'Finish visit: the notes are signed and never change again (WHIT-1443); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The record', self::dataEnvelope(SchemaBuilder::ref('CalendarVisitRecord'))),
+                    403 => self::errorResponse('Not the treating person, and no calendar:visit_notes'),
+                    409 => self::errorResponse('Already finished'),
+                    422 => self::errorResponse('No notes yet'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/visit/corrections', 'calendar:read', [
+                'summary' => 'Add a dated correction to a finished visit (WHIT-1443); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarVisitCorrectionRequest',
+                'responses' => [
+                    201 => self::jsonResponse('The record', self::dataEnvelope(SchemaBuilder::ref('CalendarVisitRecord'))),
+                    403 => self::errorResponse('Not the treating person, and no calendar:visit_notes'),
+                    422 => self::errorResponse('The visit is not finished yet, or nothing written'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/visit/files', 'calendar:read', [
+                'summary' => 'Keep a file on a visit: a PDF, a photo or a text file up to 20 MB, in the tenant\'s own storage (WHIT-1443); an agent\'s call is a proposal',
+                'description' => 'multipart/form-data with the file in `file`. The type is read from the file itself.',
+                'tags' => ['calendar'],
+                'responses' => [
+                    201 => self::jsonResponse('The file', self::dataEnvelope(SchemaBuilder::ref('CalendarVisitFile'))),
+                    403 => self::errorResponse('Not the treating person, and no calendar:visit_notes'),
+                    422 => self::errorResponse('Empty, too large or not a type kept on visits'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/visit-files/{id:\d+}', 'calendar:read', [
+                'summary' => 'A visit file\'s bytes, for someone allowed to see the visit. Audited (WHIT-1443)',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => ['description' => 'The file\'s bytes, with its type'],
+                    403 => self::errorResponse('Not the treating person, and no calendar:visit_notes'),
+                    404 => self::errorResponse('Not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/deposit/refund', 'calendar:manage', [
+                'summary' => 'Refund the deposit: a person\'s click, never automatic and never an agent; audited (WHIT-1445)',
+                'description' => 'Only a paid deposit that is to refund (an early cancel, or we cancelled) or kept (a late cancel or didn\'t come). Through the payment provider when it can refund; `outside: true` records a refund made in its own dashboard.',
+                'tags' => ['calendar'],
+                'request' => 'CalendarDepositRefundRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The booking', self::dataEnvelope(SchemaBuilder::ref('CalendarBooking'))),
+                    403 => self::errorResponse('Not a person with calendar:manage'),
+                    404 => self::errorResponse('Not found'),
+                    409 => self::errorResponse('The provider can\'t refund from here (`refund_outside`), or it was just refunded'),
+                    422 => self::errorResponse('Nothing to refund: not paid, already refunded, applied, or the visit is still to come'),
+                    502 => self::errorResponse('The provider refused the refund; nothing was refunded'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/invoice', 'invoices:write', [
+                'summary' => 'Make invoice: a draft invoice for the booking\'s services, made once; an applied deposit is its payment (WHIT-1449)',
+                'description' => 'A person\'s action; an agent is refused. One line for each service at the price the booking kept, for the booking\'s customer, in the books\' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider\'s reference, and settles the invoice once the invoice is issued. A booking in another currency than the books\' is refused (`other_currency`); nothing is converted.',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The invoice it already had', self::dataEnvelope(SchemaBuilder::ref('CalendarBookingInvoiceMade'))),
+                    201 => self::jsonResponse('The invoice, made now', self::dataEnvelope(SchemaBuilder::ref('CalendarBookingInvoiceMade'))),
+                    403 => self::errorResponse('Not a person with invoices:write'),
+                    404 => self::errorResponse('Not found'),
+                    409 => self::errorResponse('Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), or its invoice was cancelled (`invoice_cancelled`)'),
+                    422 => self::errorResponse('No customer linked (`no_customer`), a service without a price (`no_price`), or the contact is not a customer'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/plans', 'calendar:read', [
+                'summary' => 'A customer\'s treatment plans, newest first, each with its steps and progress (WHIT-1444)',
+                'tags' => ['calendar'],
+                'parameters' => [self::queryParam('contact_id', 'integer', 'The customer\'s contact.')],
+                'responses' => [
+                    200 => self::jsonResponse('The plans', self::listEnvelope('CalendarPlan')),
+                    422 => self::errorResponse('No contact_id'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/plans', 'calendar:write', [
+                'summary' => 'Make a treatment plan, by hand or from a service\'s template (WHIT-1444); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarPlanRequest',
+                'responses' => [
+                    201 => self::jsonResponse('The plan', self::dataEnvelope(SchemaBuilder::ref('CalendarPlan'))),
+                    404 => self::errorResponse('No such customer, staff member, service or template'),
+                    422 => self::errorResponse('No title, no steps, a gap out of range, or the person does not offer a service'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/plans/{id:\d+}', 'calendar:read', [
+                'summary' => 'A treatment plan, its customer (read from their contact), steps and progress (WHIT-1444)',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The plan', self::dataEnvelope(SchemaBuilder::ref('CalendarPlan'))),
+                    404 => self::errorResponse('Not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/calendar/plans/{id:\d+}', 'calendar:write', [
+                'summary' => 'Mark a treatment plan done or stopped, or active again (WHIT-1444); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarPlanStatusRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The plan', self::dataEnvelope(SchemaBuilder::ref('CalendarPlan'))),
+                    404 => self::errorResponse('Not found'),
+                    422 => self::errorResponse('Not active, done or stopped'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/plans/{id:\d+}/next', 'calendar:read', [
+                'summary' => 'Book the next visit: the first free time in the next step\'s gap with the same person; nothing is booked (WHIT-1444)',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The suggestion', self::dataEnvelope(SchemaBuilder::ref('CalendarPlanNext'))),
+                    404 => self::errorResponse('Not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/plans/{id:\d+}/book-next', 'calendar:write', [
+                'summary' => 'Book the plan\'s next step as an ordinary booking with the same person, at `starts_at` or the first free time in its gap (WHIT-1444); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarPlanBookRequest',
+                'responses' => [
+                    201 => self::jsonResponse('The plan', self::dataEnvelope(SchemaBuilder::ref('CalendarPlan'))),
+                    404 => self::errorResponse('Not found'),
+                    409 => self::errorResponse('That time is taken, or no free time in the gap'),
+                    422 => self::errorResponse('The plan is not active, or every step is booked'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/plans/{id:\d+}/book-all', 'calendar:write', [
+                'summary' => 'Book all: every step still to book, each checked like any booking; the ones that can\'t be placed are left and listed (WHIT-1444); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The plan, and what was booked', self::dataEnvelope(SchemaBuilder::ref('CalendarPlanBookAll'))),
+                    404 => self::errorResponse('Not found'),
+                    422 => self::errorResponse('The plan is not active'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/bookings/{id:\d+}/plan', 'calendar:read', [
+                'summary' => 'The treatment plan a booking is a step of ("step 3 of 6"), or null (WHIT-1444)',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The plan, or null', self::dataEnvelope(SchemaBuilder::ref('CalendarBookingPlan'))),
+                    404 => self::errorResponse('Not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/services/{id:\d+}/plan-templates', 'calendar:read', [
+                'summary' => 'A service\'s ready-made treatment plans (WHIT-1444)',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The templates', self::listEnvelope('CalendarPlanTemplate')),
+                    404 => self::errorResponse('No such service'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/calendar/services/{id:\d+}/plan-templates', 'calendar:manage', [
+                'summary' => 'Replace a service\'s ready-made treatment plans (WHIT-1444); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarPlanTemplatesRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The templates', self::listEnvelope('CalendarPlanTemplate')),
+                    404 => self::errorResponse('No such service'),
+                    422 => self::errorResponse('More than 10, no title, no steps, or a gap out of range'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/waitlist', 'calendar:read', [
+                'summary' => 'The waitlist, oldest first, and how many are on it (WHIT-1442)',
+                'tags' => ['calendar'],
+                'parameters' => [self::queryParam('status', 'string', 'Comma-separated: waiting, offered, booked, removed. Default: waiting,offered.')],
+                'responses' => [200 => self::jsonResponse('The waitlist', SchemaBuilder::ref('CalendarWaitlistList'))] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/waitlist', 'calendar:write', [
+                'summary' => 'Add someone to the waitlist (WHIT-1442)',
+                'tags' => ['calendar'],
+                'request' => 'CalendarWaitlistRequest',
+                'responses' => [
+                    201 => self::jsonResponse('The entry', self::dataEnvelope(SchemaBuilder::ref('CalendarWaitlistEntry'))),
+                    404 => self::errorResponse('No such service'),
+                    422 => self::errorResponse('Missing name, email or phone, or days in the wrong order'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/waitlist/{id:\d+}/remove', 'calendar:write', [
+                'summary' => 'Take someone off the waitlist; their open offers close (WHIT-1442)',
+                'tags' => ['calendar'],
+                'responses' => [
+                    200 => self::jsonResponse('The entry', self::dataEnvelope(SchemaBuilder::ref('CalendarWaitlistEntry'))),
+                    404 => self::errorResponse('Not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/waitlist/{id:\d+}/offer', 'calendar:write', [
+                'summary' => 'Offer a free time to someone on the waitlist; they are sent a link to take it (WHIT-1442); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarWaitlistOfferRequest',
+                'responses' => [
+                    201 => self::jsonResponse('The offer', self::dataEnvelope(SchemaBuilder::ref('CalendarWaitlistOffer'))),
+                    404 => self::errorResponse('Not found'),
+                    409 => self::errorResponse('That time is taken, or was already offered to them'),
+                    422 => self::errorResponse('Too soon, or they are no longer on the waitlist'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/desk', 'calendar:front_desk', [
+                'summary' => 'The front desk\'s day in one read: bookings with their desk status and customer flag (WHIT-1441)',
+                'tags' => ['calendar'],
+                'parameters' => [
+                    self::queryParam('date', 'string', 'The local day, Y-m-d; default today.'),
+                    self::queryParam('unit_id', 'integer', 'Only this branch.'),
+                    self::queryParam('since', 'string', 'The last answer\'s `now`: only the bookings changed since then.'),
+                ],
+                'responses' => [200 => self::jsonResponse('The day', self::dataEnvelope(SchemaBuilder::ref('CalendarDeskDay')))] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/desk-status', 'calendar:front_desk', [
+                'summary' => 'Check in, start or finish a visit, or go back a step (WHIT-1441); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarDeskStatusRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The booking', self::dataEnvelope(SchemaBuilder::ref('CalendarBooking'))),
+                    404 => self::errorResponse('Not found'),
+                    422 => self::errorResponse('Not a confirmed booking'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/late', 'calendar:front_desk', [
+                'summary' => 'Mark the customer as running late, or clear it; nothing moves (WHIT-1441)',
+                'tags' => ['calendar'],
+                'request' => 'CalendarLateRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The booking', self::dataEnvelope(SchemaBuilder::ref('CalendarBooking'))),
+                    404 => self::errorResponse('Not found'),
+                    422 => self::errorResponse('Not a booking that is still on, or minutes out of range'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/staff/{profileId:\d+}/late', 'calendar:front_desk', [
+                'summary' => 'A staff member is behind: the rest of their day pushed by `minutes`, and what can\'t move; nothing moves (WHIT-1441)',
+                'tags' => ['calendar'],
+                'parameters' => [self::queryParam('minutes', 'integer', 'How far behind they are, 1 to 240.')],
+                'responses' => [
+                    200 => self::jsonResponse('The plan', self::listEnvelope('CalendarLatePlanStep')),
+                    404 => self::errorResponse('Not on the calendar'),
+                    422 => self::errorResponse('minutes out of range'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/staff/{profileId:\d+}/late', 'calendar:front_desk', [
+                'summary' => 'Move and tell them: push the named bookings and tell each customer the new time (WHIT-1441); an agent\'s call is a proposal',
+                'tags' => ['calendar'],
+                'request' => 'CalendarStaffLateRequest',
+                'responses' => [
+                    200 => self::jsonResponse('What moved', self::listEnvelope('CalendarLateResult')),
+                    404 => self::errorResponse('Not on the calendar'),
+                    422 => self::errorResponse('minutes or booking_ids missing'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/resources', 'calendar:write', [
+                'summary' => 'Change the room or equipment a booking holds: one for each thing its service needs (WHIT-1439)',
+                'tags' => ['calendar'],
+                'request' => 'CalendarBookingResourcesRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The booking', self::dataEnvelope(SchemaBuilder::ref('CalendarBooking'))),
+                    404 => self::errorResponse('Not found'),
+                    409 => self::errorResponse('That room or equipment is taken then'),
+                    422 => self::errorResponse('Not one for each need, not one the service can use, or a booking of several services'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/attendance/unmarked', 'calendar:read', [
+                'summary' => 'Did they come? Today\'s bookings past their start (plus the grace minutes) that nobody marked',
+                'tags' => ['calendar'],
+                'parameters' => [
+                    self::queryParam('date', 'string', 'A local day, `YYYY-MM-DD`. Default: today.'),
+                    self::queryParam('unit_id', 'integer', 'Only this branch.'),
+                ],
+                'responses' => [200 => self::jsonResponse('Bookings', self::listEnvelope('CalendarBooking'))] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/attendance', 'calendar:read', [
+                'summary' => 'No-show and late-cancel rates for a period (WHIT-1427, AP.6). Needs calendar:reports, except for your own profile_id',
+                'tags' => ['calendar'],
+                'parameters' => [
+                    self::queryParam('from', 'string', 'Start, ISO 8601 with an offset.'),
+                    self::queryParam('to', 'string', 'End (not included), up to 13 months after from.'),
+                    self::queryParam('profile_id', 'integer', 'One staff member.'),
+                    self::queryParam('service_id', 'integer', 'One service.'),
+                    self::queryParam('contact_id', 'integer', 'One customer.'),
+                    self::queryParam('email', 'string', 'One customer without a contact.'),
+                    self::queryParam('source', 'string', '`staff`, `public`, `agent` or `walkin`.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('Rates', self::dataEnvelope(SchemaBuilder::ref('CalendarAttendanceRates'))),
+                    422 => self::errorResponse('A period is needed'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/attendance/report', 'calendar:read', [
+                'summary' => 'Appointment report: no-show and late-cancel rates broken down one way, with the period before (WHIT-1437). Needs calendar:reports; without it, only your own bookings',
+                'tags' => ['calendar'],
+                'parameters' => [
+                    self::queryParam('period', 'string', '`this_week`, `this_month` (default), `last_month`, `last_3_months`, `last_6_months` or `last_12_months`, in the workspace\'s time zone. Or give `from` and `to`.'),
+                    self::queryParam('from', 'string', 'Start, ISO 8601 with an offset, instead of `period`.'),
+                    self::queryParam('to', 'string', 'End (not included), up to 13 months after from.'),
+                    self::queryParam('by', 'string', '`staff` (default), `service`, `customer`, `source`, `weekday_hour`, `reminder` or `returning`.'),
+                    self::queryParam('profile_id', 'integer', 'One staff member.'),
+                    self::queryParam('service_id', 'integer', 'One service.'),
+                    self::queryParam('source', 'string', '`staff`, `public`, `agent` or `walkin`.'),
+                    self::queryParam('format', 'string', '`csv` to download the rows as a spreadsheet.'),
+                    self::queryParam('lang', 'string', 'The CSV\'s language: `en` (default) or `ar`.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The report', self::dataEnvelope(SchemaBuilder::ref('CalendarAttendanceReport'))),
+                    403 => self::errorResponse('Someone else\'s rates without calendar:reports'),
+                    422 => self::errorResponse('An unknown period or breakdown'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/customers/attendance', 'calendar:read', [
+                'summary' => 'One customer\'s line and flag: came, didn\'t come, late cancels, since when',
+                'tags' => ['calendar'],
+                'parameters' => [
+                    self::queryParam('contact_id', 'integer', 'The customer\'s contact.'),
+                    self::queryParam('email', 'string', 'Or their email, for bookings without a contact.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The customer', self::dataEnvelope(SchemaBuilder::ref('CalendarCustomerAttendance'))),
+                    422 => self::errorResponse('No customer given'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/calendar/customers/attendance/reset', 'calendar:manage', [
+                'summary' => 'Start a customer\'s count again from today (AP.10); recorded',
+                'tags' => ['calendar'],
+                'request' => 'CalendarCustomerAttendanceResetRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The customer', self::dataEnvelope(SchemaBuilder::ref('CalendarCustomerAttendance'))),
+                    422 => self::errorResponse('No customer given'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/calendar/today', 'calendar:read', [
                 'summary' => 'Today at a glance: booked, checked in, open requests and reminders sent',
                 'tags' => ['calendar'],
@@ -20594,6 +22342,26 @@ final class CoreApiSchemas
                     self::queryParam('unit_id', 'integer', 'Only this branch.'),
                 ],
                 'responses' => [200 => self::jsonResponse('Today', self::dataEnvelope(SchemaBuilder::ref('CalendarToday')))] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/branches', 'calendar:read', [
+                'summary' => 'List branches with their time zones, the ones staff or rooms are in first',
+                'tags' => ['calendar'],
+                'responses' => [200 => self::jsonResponse('Branches', SchemaBuilder::ref('CalendarBranchList'))] + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/calendar/branches/{id:\d+}', 'calendar:manage', [
+                'summary' => 'Set or clear a branch\'s time zone; its staff\'s hours are read in it from then on',
+                'tags' => ['calendar'],
+                'request' => 'CalendarBranchRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The branch', self::dataEnvelope(SchemaBuilder::ref('CalendarBranch'))),
+                    404 => self::errorResponse('No such branch'),
+                    422 => self::errorResponse('Not a time zone Whity knows'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/calendar/busy-checks', 'calendar:read', [
+                'summary' => 'External calendars that could not be read in the last day; everyone\'s with calendar:manage, otherwise your own',
+                'tags' => ['calendar'],
+                'responses' => [200 => self::jsonResponse('Failed checks', self::listEnvelope('CalendarBusyCheck'))] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/calendar/rooms', 'calendar:read', [
                 'summary' => 'List rooms',
@@ -21039,6 +22807,28 @@ final class CoreApiSchemas
                     404 => self::errorResponse('There is no such template'),
                 ] + self::authErrors(),
             ]),
+            // WHIT-1409 (SDK 1.169).
+            self::permissionRoute('POST', '/api/workspace/templates/{key:[a-z][a-z0-9-]*}/preview', 'settings:write', [
+                'summary' => 'Preview what applying a workspace template would do',
+                'description' => 'Runs the same engine as apply with the same body, as the caller, but changes nothing and audits nothing: reads go to the workspace, writes are only listed. Each item says add, keep (already there), done (an earlier run made it, so it is not made again), left (not ticked) or skip and why.',
+                'tags' => ['platform-ops'],
+                'parameters' => [['name' => 'key', 'in' => 'path', 'required' => true, 'description' => 'The template\'s key (bakery)', 'schema' => ['type' => 'string']]],
+                'request' => 'ApplyWorkspaceTemplateRequest',
+                'responses' => [
+                    200 => self::jsonResponse('What applying would make, keep and skip', 'PreviewWorkspaceTemplateResponse'),
+                    404 => self::errorResponse('There is no such template'),
+                ] + self::authErrors(),
+            ]),
+            // WHIT-1413 (SDK 1.170).
+            self::permissionRoute('POST', '/api/workspace/templates/{key:[a-z][a-z0-9-]*}/items/{part:services|roles|forms|documents|pipelines}/{item:[a-z][a-z0-9-]*}/adopt', 'settings:write', [
+                'summary' => 'Use the template\'s version of one item',
+                'description' => 'For an item an earlier run of this template made and the template has changed since (preview action changed): changes only what the template sets on it, as the caller, and deletes nothing. A service takes its names, duration and price; a form gets the template\'s labels and its missing questions; a role gets the template\'s missing permissions the caller holds; a document gets a new copy beside the workspace\'s; a pipeline (SDK 1.172) gets a new review route, and its form moves to it only while the form still uses the route the template made.',
+                'tags' => ['platform-ops'],
+                'responses' => [
+                    200 => self::jsonResponse('add when it was changed, keep when it already matched, skip with why', 'AdoptWorkspaceTemplateItemResponse'),
+                    404 => self::errorResponse('There is no such template'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('DELETE', '/api/workspace/templates/examples', 'settings:write', [
                 'summary' => 'Remove the example contacts and bookings a template added',
                 'description' => 'Cancels the example bookings and archives the example contacts still in the workspace, as the caller. Nothing else is touched.',
@@ -21127,6 +22917,55 @@ final class CoreApiSchemas
                     422 => self::errorResponse('access must be all, choose or operator'),
                 ] + self::authErrors(),
             ]),
+        ];
+    }
+
+    /**
+     * The desktop app's own update check (WC-app-self-update; whity-desktop
+     * ADR 0001, decisions 2b and 6): an enrolled device asks with its token
+     * whether a newer build of the app exists for its platform and channel.
+     * The server decides, in Tauri's dynamic-update shape: 204 when the device
+     * is current or the request is not understood, else the manifest. A
+     * device's route, not an agent's, so it stays off the MCP surface.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function desktopAppUpdateRoutes(): array
+    {
+        return [
+            self::permissionRoute('GET', '/api/desktop-app-updates/latest', 'desktop-app-updates:read', [
+                'summary' => 'Whether a newer build of the desktop app exists for this device',
+                'description' => 'The server decides. 204 when the device is current, when its target is unknown, or when '
+                    . 'the request is malformed (an unparseable request never resolves to "update"). `channel` is `stable` '
+                    . '(the default) or `beta`; a beta device is also offered stable releases.',
+                'tags' => ['desktop'],
+                'mcp' => ['expose' => false],
+                'parameters' => [
+                    ['name' => 'target', 'in' => 'query', 'required' => true, 'description' => 'The platform key tauri-plugin-updater reports, such as `windows-x86_64`.', 'schema' => ['type' => 'string']],
+                    ['name' => 'current_version', 'in' => 'query', 'required' => true, 'description' => 'The version the device runs, bare semver.', 'schema' => ['type' => 'string']],
+                    ['name' => 'channel', 'in' => 'query', 'required' => false, 'description' => 'The release channel the device follows.', 'schema' => ['type' => 'string', 'enum' => ['stable', 'beta'], 'default' => 'stable']],
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('A newer release, in the shape tauri-plugin-updater expects', 'DesktopAppUpdateManifest'),
+                    204 => ['description' => 'The device is current, or the request was not understood'],
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function desktopAppUpdateComponents(): array
+    {
+        return [
+            'DesktopAppUpdateManifest' => self::object([
+                'version' => self::str() + ['description' => 'The newer version, bare semver'],
+                'notes' => self::str() + ['description' => 'Release notes, possibly empty'],
+                'pub_date' => self::str() + ['description' => 'When it was published'],
+                'url' => self::str() + ['description' => 'Where the signed installer is'],
+                'signature' => self::str() + ['description' => 'The minisign signature over the installer, checked against the key built into the app'],
+            ], ['version', 'notes', 'pub_date', 'url', 'signature']),
         ];
     }
 
@@ -21229,6 +23068,7 @@ final class CoreApiSchemas
             'WorkspaceTemplateCard' => self::object([
                 'key' => self::str(),
                 'plugin' => ['type' => 'string', 'nullable' => true, 'description' => 'The plugin that offers it; null for core\'s Blank'],
+                'pluginOn' => self::bool() + ['description' => 'Whether that plugin is on in this workspace (WHIT-1433). A template plugin is on only where it is used; choosing a template of one that is off turns it on, which needs plugins:enable'],
                 'version' => self::int(),
                 'name' => self::str(),
                 'summary' => self::str(),
@@ -21239,6 +23079,7 @@ final class CoreApiSchemas
                 'offer' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('WorkspaceTemplateOffer')]],
                 'theme' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('WorkspaceTemplateTheme')], 'description' => 'The theme the template suggests, when this workspace has it (SDK 1.131)'],
                 'chosen' => self::bool(),
+                'update' => array_merge(SchemaBuilder::ref('WorkspaceTemplateUpdate'), ['nullable' => true, 'description' => 'What is new since this workspace applied it (SDK 1.170); null when nothing is or it was never applied']),
             ], ['key', 'version', 'name', 'summary', 'setsUp', 'hasExamples', 'hasSetup', 'chosen']),
             'WorkspaceTemplateListResponse' => self::object([
                 'data' => self::object([
@@ -21257,7 +23098,44 @@ final class CoreApiSchemas
                     'template' => self::str(),
                     'made' => ['type' => 'object', 'additionalProperties' => self::int(), 'description' => 'How many of each part were made'],
                     'skipped' => ['type' => 'array', 'items' => self::object(['part' => self::str(), 'key' => self::str(), 'reason' => self::str()], ['part', 'key', 'reason'])],
+                    'items' => ['type' => 'array', 'items' => SchemaBuilder::ref('WorkspaceTemplateItem'), 'description' => 'Each item of the template and what happened to it (SDK 1.169)'],
                 ], ['template', 'made', 'skipped']),
+            ], ['data']),
+            'AdoptWorkspaceTemplateItemResponse' => self::object([
+                'data' => self::object([
+                    'template' => self::str(),
+                    'part' => self::str(),
+                    'key' => self::str(),
+                    'action' => self::str() + ['enum' => ['add', 'keep', 'skip']],
+                    'reason' => self::str(),
+                ], ['template', 'part', 'key', 'action']),
+            ], ['data']),
+            'WorkspaceTemplateUpdate' => self::object([
+                'from' => self::int() + ['description' => 'The template\'s version this workspace applied last'],
+                'to' => self::int() + ['description' => 'The version on offer'],
+                'parts' => ['type' => 'array', 'items' => self::object([
+                    'key' => self::str() + ['description' => 'template:{key}, extends:{key} or extension:{plugin}.{key}'],
+                    'from' => self::int() + ['nullable' => true, 'description' => 'Null for a part this workspace never applied, such as a new extension'],
+                    'to' => self::int(),
+                ], ['key', 'from', 'to'])],
+                'changes' => ['type' => 'array', 'items' => self::object(['version' => self::int(), 'summary' => self::str() + ['nullable' => true]], ['version', 'summary'])],
+            ], ['from', 'to', 'parts', 'changes']),
+            'WorkspaceTemplateItem' => self::object([
+                'part' => self::str() + ['description' => 'settings, theme, calendar, services, roles, forms, documents, pipelines or examples'],
+                'key' => self::str() + ['description' => 'The template\'s key for the item'],
+                'label' => self::str() + ['description' => 'The item\'s name in the reader\'s language, as the template writes it, when it has one (WHIT-1429); settings, the theme and the calendar have none'],
+                'action' => self::str() + ['enum' => ['add', 'keep', 'done', 'changed', 'left', 'skip'], 'description' => 'add: made; keep: already in the workspace, left as it is; done: an earlier run made it, not made again; changed: an earlier run made it and the template has changed it since, left as it is (offer Use the template\'s version, SDK 1.170); left: not ticked; skip: not done, see reason'],
+                'reason' => self::str(),
+            ], ['part', 'key', 'action']),
+            'PreviewWorkspaceTemplateResponse' => self::object([
+                'data' => self::object([
+                    'template' => self::str(),
+                    'version' => self::int() + ['description' => 'The version on offer'],
+                    'appliedVersion' => self::int() + ['nullable' => true, 'description' => 'The version this workspace applied last, or null when it never applied it'],
+                    'made' => ['type' => 'object', 'additionalProperties' => self::int(), 'description' => 'How many of each part would be made'],
+                    'skipped' => ['type' => 'array', 'items' => self::object(['part' => self::str(), 'key' => self::str(), 'reason' => self::str()], ['part', 'key', 'reason'])],
+                    'items' => ['type' => 'array', 'items' => SchemaBuilder::ref('WorkspaceTemplateItem')],
+                ], ['template', 'version', 'appliedVersion', 'made', 'skipped', 'items']),
             ], ['data']),
             'WorkspaceTemplateSetupStatusResponse' => self::object([
                 'data' => self::object([

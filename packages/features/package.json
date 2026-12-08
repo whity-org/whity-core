@@ -1,6 +1,6 @@
 {
   "name": "@whity/features",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Client-safe, data-source-agnostic feature UI extracted from web/ — reusable by non-Next clients (Tauri/Vite SPA, Flutter). Formalizes the app-shell nav contract and the adapter-injection pattern feature pages follow.",
   "license": "MIT",
   "repository": {
@@ -38,15 +38,15 @@
     "zod": ">=4"
   },
   "dependencies": {
-    "@whity/ui": "^1.0.0",
-    "@tabler/icons-react": "^3.52.0"
+    "@whity/ui": "^1.0.2",
+    "@tabler/icons-react": "^3.55.0"
   },
   "devDependencies": {
-    "@hookform/resolvers": "^7.0.7",
+    "@hookform/resolvers": "^7.0.10",
     "@types/katex": "^0.16.8",
     "katex": "^0.19.1",
     "radix-ui": "^1.8.1",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

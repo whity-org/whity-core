@@ -73,6 +73,7 @@ final class ScheduleRunCommand implements CliCommand
     /**
      * @param \Closure(int): void|null $sleeper Idle sleeper (seconds); default sleep(), a no-op in tests.
      * @param (\Closure(): void)|null $syncPluginSchedules Reconciles plugins' declared schedules (WHIT-1031).
+     * @param (\Closure(): bool)|null $chatLaterDue Whether a chat reminder or scheduled message is due (WHIT-1500).
      * @param SchedulerHeartbeat|null $heartbeat Where each completed tick is recorded (WHIT-1013).
      */
     public function __construct(
@@ -85,13 +86,15 @@ final class ScheduleRunCommand implements CliCommand
         private ?\Whity\Core\Plugin\PluginRecords $pluginRecords = null,
         ?\Closure $syncPluginSchedules = null,
         ?SchedulerHeartbeat $heartbeat = null,
-        ?GlobalSettingsRepository $globals = null
+        ?GlobalSettingsRepository $globals = null,
+        private ?\Closure $chatLaterDue = null
     ) {
         $this->logger = $logger ?? new NullLogger();
         if ($schedules === null || $queue === null || $store === null || $jobs === null) {
             $database = Database::connect();
             $pdo = $database->getPdo();
             $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
+            $this->chatLaterDue ??= static fn (): bool => \Whity\Core\Chat\ChatLater::anythingDue($pdo);
             $this->pluginRecords ??= new \Whity\Core\Plugin\PluginRecords($pdo);
             $schedules ??= new ScheduledJobRepository($pdo);
             $syncPluginSchedules ??= $this->pluginScheduleSync($schedules);
@@ -272,12 +275,65 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1522: loyalty stamps and points past their last day, once an hour:
+        // a day ends at another hour in another time zone.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Loyalty\LoyaltyExpiryJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'loyalty-expiry-' . $bucket,
+            ]);
+        }
+
         // EM.1: the agents' daily summary, once an hour; the job sends only
         // where it is 18:00, and at most once a day per person.
         if ((int) $now->format('i') === 0) {
             $this->queue->dispatch(\Whity\Core\Notification\Jobs\AgentDailySummaryJob::NAME, [], [
                 'tenant_id' => 0,
                 'idempotency_key' => 'agents-daily-summary-' . $bucket,
+            ]);
+        }
+
+        // WHIT-1427 (AP.4): end-of-day marking, once an hour; each workspace
+        // that turned it on marks only its own ended days.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Calendar\AttendanceAutoMarkJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'calendar-attendance-auto-' . $bucket,
+            ]);
+        }
+
+        // WHIT-1440 (AP.17): external-calendar failures older than a week
+        // are deleted once a day, so that log never grows.
+        if ($now->format('H:i') === '03:20') {
+            $this->queue->dispatch(\Whity\Core\Calendar\BusyCheckPruneJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'calendar-busy-check-prune-' . $now->format('Ymd'),
+            ]);
+        }
+
+        // WHIT-1505: what webhooks were sent more than 30 days ago, once a day.
+        if ($now->format('H:i') === '03:30') {
+            $this->queue->dispatch(\Whity\Core\Webhooks\WebhooksPruneJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'webhooks-prune-' . $now->format('Ymd'),
+            ]);
+        }
+
+        // WHIT-1417 (AP.14): booking reminders the queue lost, every five
+        // minutes; each reminder is claimed when sent, so it goes out once.
+        if ((int) $now->format('i') % 5 === 0) {
+            $this->queue->dispatch(\Whity\Core\Calendar\BookingReminderSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'calendar-reminder-sweep-' . $bucket,
+            ]);
+        }
+
+        // WHIT-1518: customers' payments that ran out, reservations to take or let
+        // go, and refunds nobody answered about, every five minutes.
+        if ((int) $now->format('i') % 5 === 0) {
+            $this->queue->dispatch(\Whity\Core\Payments\PaymentSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'payments-sweep-' . $bucket,
             ]);
         }
 
@@ -312,6 +368,51 @@ final class ScheduleRunCommand implements CliCommand
                 'tenant_id' => 0,
                 'idempotency_key' => 'sales-quote-expiry-' . $bucket,
             ]);
+        }
+
+        // WHIT-1486: accepted proposals and their tasks in Taskaat, once an hour.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Proposals\ProposalProjectsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'proposals-projects-' . $bucket,
+            ]);
+        }
+
+        // WHIT-1459: deals gone quiet, told to their owners once a day at 06:00 UTC.
+        if ((int) $now->format('G') === 6 && (int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Crm\DealsQuietJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'crm-deals-quiet-' . $now->format('Ymd'),
+            ]);
+        }
+
+        // WHIT-1519: what vendors pay their platforms, asked again once a day at 03:00 UTC.
+        if ((int) $now->format('G') === 3 && (int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Platform\VendorPaymentsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'platform-vendor-payments-' . $now->format('Ymd'),
+            ]);
+        }
+
+        // WHIT-1484: the hourly rate and the usual hours of proposals, on the fifth at 05:00 UTC.
+        if ($now->format('j G') === '5 5' && (int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Proposals\ProposalsMonthlyJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'proposals-monthly-' . $now->format('Ym'),
+            ]);
+        }
+
+        // WHIT-1500: chat reminders and messages to send later, in the minute they
+        // are due; most minutes have none.
+        try {
+            if ($this->chatLaterDue !== null && ($this->chatLaterDue)()) {
+                $this->queue->dispatch(\Whity\Core\Chat\ChatLaterJob::NAME, [], [
+                    'tenant_id' => 0,
+                    'idempotency_key' => 'chat-later-' . $bucket,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('[schedule:run] could not look for chat messages put off', ['error' => $e->getMessage()]);
         }
 
         // WHIT-1013: proof of life, due or not. A failed write must not fail the tick.

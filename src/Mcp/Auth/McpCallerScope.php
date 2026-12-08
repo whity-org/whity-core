@@ -20,6 +20,39 @@ namespace Whity\Mcp\Auth;
  */
 final class McpCallerScope
 {
+    private static mixed $activeUser = null;
+
+    /**
+     * Run `$fn` with `$user` recorded as the active MCP caller so internal
+     * sub-dispatches (such as {@see \Whity\Core\Plugin\Workspace\HostWorkspaceSetup})
+     * still enforce the caller's MCP scope (#2573).
+     *
+     * @template T
+     * @param callable(): T $fn
+     * @return T
+     */
+    public static function runAs(mixed $user, callable $fn): mixed
+    {
+        $previous = self::$activeUser;
+        self::$activeUser = $user;
+        try {
+            return $fn();
+        } finally {
+            self::$activeUser = $previous;
+        }
+    }
+
+    /** The active MCP caller user object when inside an MCP dispatch, or null. */
+    public static function active(): mixed
+    {
+        return self::$activeUser;
+    }
+
+    public static function reset(): void
+    {
+        self::$activeUser = null;
+    }
+
     /**
      * @param mixed $user     `$request->user` (the claims tools/call stamps)
      * @param bool  $readOnly a read: an agent needs Allowed. A write: anything

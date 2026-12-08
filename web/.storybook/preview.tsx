@@ -67,10 +67,10 @@ const preview: Preview = {
     msw: { handlers: defaultHandlers },
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
   },
+  initialGlobals: { theme: "light" },
   globalTypes: {
     theme: {
       description: "Light / dark token set",
-      defaultValue: "light",
       toolbar: {
         title: "Theme",
         icon: "contrast",

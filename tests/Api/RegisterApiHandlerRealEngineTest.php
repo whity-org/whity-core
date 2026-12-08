@@ -212,7 +212,8 @@ final class RegisterApiHandlerRealEngineTest extends TestCase
         )->fetch(PDO::FETCH_ASSOC);
         self::assertIsArray($emailRow);
         self::assertSame('owner@acme.test', $emailRow['email']);
-        self::assertContains((string) $emailRow['verified'], ['1', 't', 'true']);
+        // #2658: self-registered emails start unverified by default outside dev/testing.
+        self::assertContains((string) $emailRow['verified'], ['0', 'f', 'false', '']);
         self::assertContains((string) $emailRow['is_primary'], ['1', 't', 'true']);
 
         // ACTIVE owner membership in the new tenant, carrying the admin role.
@@ -387,6 +388,7 @@ final class RegisterApiHandlerRealEngineTest extends TestCase
     public function testVerificationDisabledByDefaultMarksEmailVerifiedAndSendsNothing(): void
     {
         // Inline anon spy so PHPStan sees the concrete type (and its $calls).
+        $_ENV[EmailVerificationPolicy::ENV_FLAG] = '0';
         $spy = new class implements EmailVerificationProvider {
             /** @var list<array{profileId: int, email: string}> */
             public array $calls = [];
@@ -407,7 +409,7 @@ final class RegisterApiHandlerRealEngineTest extends TestCase
         self::assertContains(
             (string) $this->pdo->query("SELECT verified FROM profile_emails WHERE email = 'mvp@acme.test'")->fetchColumn(),
             ['1', 't', 'true'],
-            'MVP default: the owner email is self-attested verified'
+            'When explicitly disabled, the owner email is self-attested verified'
         );
         self::assertSame([], $spy->calls, 'no verification is dispatched when the flag is off');
     }

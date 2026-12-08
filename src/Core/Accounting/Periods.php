@@ -80,6 +80,23 @@ final class Periods
         return $period;
     }
 
+    /**
+     * The month a year's closing entry dated `$date` goes into (A5): open or
+     * closed, never locked and never on or before the lock date.
+     *
+     * @return array{id: int, starts_on: string, ends_on: string, status: string, fiscal_year_id: int}
+     */
+    public function closable(int $tenantId, string $date): array
+    {
+        $period = $this->periodFor($tenantId, $date);
+        $lock = $this->workspace->books($tenantId)['lock_date'];
+        if (($lock !== null && $date <= $lock) || $period['status'] === 'locked') {
+            throw AccountingRejectedException::coded('period_closed', 'The books are locked on ' . $date . '; the year can no longer be closed there.', 409, 'date');
+        }
+
+        return $period;
+    }
+
     /** Whether a posting dated `$date` would be accepted. */
     public function isOpen(int $tenantId, string $date): bool
     {

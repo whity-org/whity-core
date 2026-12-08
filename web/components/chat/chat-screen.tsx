@@ -9,12 +9,13 @@
  * here, and a blue edge on their messages. An agent's held line or proposal is
  * a dashed card ("not happened yet") that only the deciding person can approve.
  *
- * The chat polls rather than holding a connection: the open chat every 5
- * seconds and the list every 15, and nothing while the tab is hidden.
+ * Live updates say when a chat changed (`lib/live-updates.ts`), and it is then
+ * asked for; a slow poll is the safety net. Without them the open chat polls
+ * every 5 seconds and the list every 15, and nothing while the tab is hidden.
  */
 
 import { apiFetch } from '@/lib/api/client';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Avatar } from '@whity/ui/avatar';
 import { Badge } from '@whity/ui/badge';
@@ -24,47 +25,92 @@ import { Icon, type IconName } from '@whity/ui/icon';
 import { IconButton } from '@whity/ui/icon-button';
 import { Skeleton } from '@whity/ui/skeleton';
 import { Textarea } from '@whity/ui/textarea';
+import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { SearchField } from '@whity/ui/search-field';
 import { AreaError } from '@whity/ui/page-states';
 import { useLanguageDirection, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
-import type { ChatAttachment, ChatAgentMember, ChatDetail, ChatInboxItem, ChatLayout, ChatMember, ChatMention, ChatMessage, ChatMode, ChatReadMark, ChatSummary } from '@/lib/chat-wire';
+import type { ChatAttachment, ChatAgentMember, ChatAuthor, ChatCommandAnswer, ChatDetail, ChatInbox, ChatInboxItem, ChatLaterSummary, ChatLayout, ChatLayoutChoice, ChatMember, ChatMention, ChatMessage, ChatMode, ChatNotify, ChatReadMark, ChatSections, ChatSummary } from '@/lib/chat-wire';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { PollDialog, RecordDialog } from './blocks';
 import { LinkedRecord } from './discuss-in-chat';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { PendingFiles, VoiceRecorder, attachmentsLine, fileSize, type PendingFile } from './attachments';
-import { ComposerBanner, MessageBody, MessageItem, NewLine, PinnedBar, TypingLine, type MessageActions } from './message-parts';
+import { chatDraftKey, flushChatDrafts, mergeChatDrafts, onDraftFromElsewhere, readChatDraft, saveChatDraft, setDraftSend } from '@/lib/chat-drafts';
+import { channelLabel, plainChatText } from '@/lib/chat-format';
+import { useIsActive, useLivePoll, useStatusOf } from '@/lib/live-updates';
+import { onDelivered, outboxMessage, removeFromOutbox, resumeOutbox, retryFromOutbox, sendFromOutbox, useOutbox, type OutboxItem, type OutboxSend } from '@/lib/chat-outbox';
+import { ComposerBanner, DayLine, MessageBody, MessageItem, NewLine, PinnedBar, TypingLine, type MessageActions } from './message-parts';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } from './customer-chat';
-import { chatApi, chatErrorText, uploadToChat, type ChatApi } from './chat-api';
+import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi, type SearchAsked } from './chat-api';
+import { ChannelNewsDialog, messageWords } from './channel-news';
+import { ChannelProgramsDialog } from './channel-programs';
+import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
+import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './keeping-up';
+import { LaterView, RemindDialog, SendLaterDialog } from './later';
+import { CommandAnswer, CommandDialog, commandQuery, readCommand, useChatCommands, type ChatCommand } from './commands';
+import { ChatSectionList, isAgentChat } from './chat-sections';
+import { MyStatus, StatusMark, StatusNotice, statusEmoji, useStatusLine } from './chat-status';
 import { AddMemberDialog } from './add-member-dialog';
-import { NewChatDialog } from './new-chat-dialog';
+import { NewChatDialog, type NewChatKind } from './new-chat-dialog';
 import { useNewIntent } from '@/lib/commands/new-intent';
 import { useActionPermission } from '@/hooks/useActionPermission';
 import { useToast } from '@/lib/toast-context';
 import { NewTaskDialog } from '@/components/tasks/new-task-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 
+/** How far back opening a message looks for it. */
+const GO_BACK = 3000;
 const THREAD_MS = 5000;
 const LIST_MS = 15000;
+/** The safety net while live updates are on: agents in a worker can't send one. */
+const LIVE_MS = 30000;
 
-/** Polls `fn` every `ms` while the tab is visible. */
-function usePoll(fn: () => void, ms: number, active: boolean) {
-  const saved = useRef(fn);
-  useEffect(() => {
-    saved.current = fn;
-  }, [fn]);
-  useEffect(() => {
-    if (!active) return undefined;
-    const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') saved.current();
-    }, ms);
-    return () => window.clearInterval(id);
-  }, [ms, active]);
+const awaitsPreview = (m: ChatMessage): boolean => m.preview?.type === 'waiting';
+
+/** How the outbox delivers a message: the same post as ever, with its own id. */
+function outboxSend(api: ChatApi): OutboxSend {
+  return (item) =>
+    api.post(
+      item.chatId,
+      item.text,
+      item.mentions.map(({ type, id }) => ({ type, id })),
+      {
+        client_id: item.id,
+        ...(item.replyTo ? { reply_to: item.replyTo.id } : {}),
+        ...(item.threadRoot ? { thread_root: item.threadRoot, also_to_chat: item.alsoToChat } : {}),
+        ...(item.attachments.length > 0 ? { attachments: item.attachments.map((a) => a.id) } : {}),
+      }
+    );
 }
+
+/**
+ * The lines on their way to this chat or thread, and how to draw each one. One
+ * the server already has (its answer was lost, or came after the chat's own
+ * update) is dropped, so it never shows twice.
+ */
+function usePendingLines(api: ChatApi, myId: number, myName: string, chatId: number, threadRoot: number | null, here: ChatMessage[]) {
+  const items = useOutbox(myId, chatId, threadRoot);
+  const pending = items.filter((i) => !here.some((m) => m.client_id === i.id));
+  useEffect(() => {
+    items.filter((i) => here.some((m) => m.client_id === i.id)).forEach((i) => removeFromOutbox(i.id));
+  }, [items, here]);
+  return pending.map((item) => ({
+    message: outboxMessage(item, myName),
+    onItsWay: {
+      failed: item.status === 'failed',
+      error: item.error,
+      onRetry: () => retryFromOutbox(item.id, outboxSend(api)),
+      onRemove: () => removeFromOutbox(item.id),
+    },
+  }));
+}
+
+type PendingLine = ReturnType<typeof usePendingLines>[number];
 
 /** Seconds between "I'm looking at this chat" beats; the server's ChatPushNotifier::HEARTBEAT. */
 export const FOCUS_BEAT_MS = 20_000;
@@ -128,6 +174,12 @@ export function ChatScreen() {
   const selected = Number(params.get('c') ?? '') || null;
   // A customer conversation opened by address that isn't in the list (closed long ago).
   const kindHint = params.get('k') === 'customer' ? 'customer' : null;
+  // Threads and the search in every chat take the open chat's place (WHIT-1498).
+  const asView = params.get('view');
+  const view = selected === null && (asView === 'threads' || asView === 'search' || asView === 'later') ? asView : null;
+  const asPart = params.get('show');
+  const toMessage = Number(params.get('m') ?? '') || null;
+  const toThread = Number(params.get('t') ?? '') || null;
   const myId = Number((user as { profile_id?: number; id?: number } | null)?.profile_id ?? (user as { id?: number } | null)?.id ?? 0);
   const api = useMemo(() => chatApi(apiFetch), []);
 
@@ -136,15 +188,26 @@ export function ChatScreen() {
   const [listError, setListError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
-  const [newOpen, setNewOpen] = useState(false);
+  const [threadsUnread, setThreadsUnread] = useState(0);
+  const [later, setLater] = useState<ChatLaterSummary>(NOTHING_LATER);
+  const [asked, setAsked] = useState<SearchAsked>(NOTHING_ASKED);
+  // Opened from Threads or the search: Back leads there, and the words found are marked.
+  const [cameFrom, setCameFrom] = useState<{ view: ListView; chatId: number; words: string[] } | null>(null);
+  const [starting, setStarting] = useState<NewChatKind | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   // The chat screen renders only in the browser (useSearchParams under Suspense), so the preference is read at once.
   const [detailsOpen, setDetailsOpen] = useState(readDetailsPref);
-  // UC.7: bubbles or compact rows, the person's own choice (My settings › Language and display).
-  const [layout, setLayout] = useState<ChatLayout>('bubbles');
+  // UC.7, WC.4: bubbles, compact rows or each where it fits, the person's own choice (My settings › Language and display).
+  const [layout, setLayout] = useState<ChatLayoutChoice>('auto');
+  const [sections, setSections] = useState<ChatSections>({ order: [], folded: [] });
   useEffect(() => {
     let live = true;
     api.layout().then(
-      (pref) => live && setLayout(pref.layout),
+      (pref) => {
+        if (!live) return;
+        setLayout(pref.layout);
+        if (pref.sections) setSections(pref.sections);
+      },
       () => undefined
     );
     return () => {
@@ -158,42 +221,64 @@ export function ChatScreen() {
     });
   }, []);
   // ⌘K `/new message` (WHIT-1069) opens New chat.
-  useNewIntent('message', () => setNewOpen(true));
+  useNewIntent('message', () => setStarting('direct'));
   // ⌘K `/ask` (WHIT-1070): the direct chat with that agent, the words in the
   // message box and not sent. The agent answers here, proposing; you approve.
   const [askDraft, setAskDraft] = useState<{ chatId: number; text: string } | null>(null);
 
-  const loadList = useCallback(async () => {
-    try {
-      const inbox = await api.inbox();
+  const applyInbox = useCallback(
+    (inbox: ChatInbox, askedAt: number) => {
       setItems(inbox.data);
       setCustomersOn(inbox.customers);
+      setThreadsUnread(inbox.threads?.unread ?? 0);
+      if (!inbox.later) return;
+      setLater(inbox.later);
+      if (myId > 0) mergeChatDrafts(myId, inbox.later.drafts, new Set(inbox.data.map((i) => i.id)), askedAt);
+    },
+    [myId]
+  );
+  const loadList = useCallback(async () => {
+    try {
+      const askedAt = Date.now();
+      applyInbox(await api.inbox(), askedAt);
       setListError(null);
     } catch (e) {
       setListError(chatErrorText(e, ''));
     }
-  }, [api]);
+  }, [api, applyInbox]);
 
+  // Drafts reach the server, and so this person's other devices, while Chat is open.
+  useEffect(() => {
+    setDraftSend(api.draft);
+    const leaving = () => document.visibilityState === 'hidden' && flushChatDrafts();
+    document.addEventListener('visibilitychange', leaving);
+    return () => {
+      document.removeEventListener('visibilitychange', leaving);
+      setDraftSend(null);
+    };
+  }, [api]);
   useEffect(() => {
     let live = true;
+    const askedAt = Date.now();
     api.inbox().then(
-      (inbox) => {
-        if (!live) return;
-        setItems(inbox.data);
-        setCustomersOn(inbox.customers);
-      },
+      (inbox) => live && applyInbox(inbox, askedAt),
       (e: unknown) => live && setListError(chatErrorText(e, ''))
     );
     return () => {
       live = false;
     };
-  }, [api]);
-  usePoll(loadList, LIST_MS, true);
+  }, [api, applyInbox]);
+  useLivePoll(() => void loadList(), { every: LIST_MS, everyLive: LIVE_MS, gap: 2000, wants: (n) => n.kind !== 'typing' });
+  // What was on its way when the page was closed or reloaded carries on.
+  useEffect(() => {
+    if (myId > 0) resumeOutbox(myId, outboxSend(api));
+  }, [api, myId]);
 
   const current = items?.find((i) => i.id === selected) ?? null;
   const currentKind: 'team' | 'customer' | null =
     selected === null ? null : current ? current.kind : items === null ? null : (kindHint ?? 'team');
-  useChatFocus(currentKind === 'team' ? selected : null, api.focus);
+  // Not for a channel being read without joining: it sends nothing to this person's devices.
+  useChatFocus(current?.kind === 'team' ? selected : null, api.focus);
 
   // The unread count when a chat opened, for its "n new" line; it stays put while the chat is open.
   const [unreadAtOpen, setUnreadAtOpen] = useState<{ id: number; n: number } | null>(null);
@@ -210,6 +295,39 @@ export function ChatScreen() {
     [router]
   );
 
+  const show = useCallback(
+    (next: ListView) => {
+      setCameFrom(null);
+      router.replace(`/chat?view=${next}`, { scroll: false });
+    },
+    [router]
+  );
+  const openPlace = useCallback(
+    (place: ChatPlace) => {
+      if (view !== null) setCameFrom({ view, chatId: place.chatId, words: place.words ?? [] });
+      const where = new URLSearchParams({ c: String(place.chatId) });
+      if (place.customer) where.set('k', 'customer');
+      if (place.message !== undefined) where.set('m', String(place.message));
+      if (place.thread !== undefined) where.set('t', String(place.thread));
+      // Pushed, so the browser's Back returns to the list it came from.
+      router.push(`/chat?${where.toString()}`, { scroll: false });
+    },
+    [router, view]
+  );
+  const searchFor = useCallback(
+    (q: string) => {
+      setAsked({ ...NOTHING_ASKED, q });
+      // The words moved to the search; the list shows every chat again.
+      setQuery('');
+      show('search');
+    },
+    [show]
+  );
+  const back = () => {
+    if (cameFrom !== null && cameFrom.chatId === selected) show(cameFrom.view);
+    else open(null);
+  };
+
   useNewIntent('ask', ({ text, target }) => {
     if (target === undefined) return;
     void (async () => {
@@ -225,6 +343,33 @@ export function ChatScreen() {
     })();
   });
 
+  // ⌘K picked a person: open the direct chat with them, or start it.
+  const withPerson = Number(params.get('with') ?? '') || null;
+  useEffect(() => {
+    if (withPerson === null) return;
+    let live = true;
+    api.direct({ profile_id: withPerson }).then(
+      (started) => {
+        if (!live) return;
+        void loadList();
+        open(started.id);
+      },
+      (e: unknown) => live && setListError(chatErrorText(e, ''))
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, withPerson, loadList, open]);
+
+  const saveSections = useCallback(
+    (next: ChatSections) => {
+      setSections(next);
+      // The list already shows it; a choice that wasn't saved is made again next time.
+      void api.setSections(next).catch(() => undefined);
+    },
+    [api]
+  );
+
   const pin = useCallback(
     async (id: number, pinned: boolean) => {
       setItems((prev) => prev?.map((i) => (i.id === id ? { ...i, pinned } : i)) ?? prev);
@@ -238,12 +383,12 @@ export function ChatScreen() {
     [api, loadList]
   );
 
-  // UC.8: mute a chat for yourself; mentions still reach you.
-  const mute = useCallback(
-    async (id: number, muted: boolean) => {
-      setItems((prev) => prev?.map((i) => (i.id === id ? { ...i, muted } : i)) ?? prev);
+  // UC.8, WHIT-1499: what you hear from a chat. Muting a customer chat is 'mentions'.
+  const notify = useCallback(
+    async (id: number, level: ChatNotify) => {
+      setItems((prev) => prev?.map((i) => (i.id === id ? { ...i, notify: level, muted: level !== 'all' } : i)) ?? prev);
       try {
-        await api.mute(id, muted);
+        await api.notify(id, level);
       } catch (e) {
         setListError(chatErrorText(e, ''));
         void loadList();
@@ -265,6 +410,7 @@ export function ChatScreen() {
     [api]
   );
 
+  const saved = useMemo(() => new Set(later.saved.map((s) => s.message_id)), [later.saved]);
   const counts = useMemo(() => {
     const all = items ?? [];
     return {
@@ -296,6 +442,8 @@ export function ChatScreen() {
     <div className="relative flex h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-card border border-border bg-card max-sm:min-h-0 max-sm:rounded-none max-sm:border-0">
       <ChatList
         t={t}
+        api={api}
+        myId={myId}
         items={items}
         visible={visible}
         selected={selected}
@@ -306,11 +454,34 @@ export function ChatScreen() {
         onTab={setTab}
         onQuery={setQuery}
         onOpen={open}
-        onNew={() => setNewOpen(true)}
-        hidden={selected !== null}
+        onNew={() => setStarting('direct')}
+        sections={sections}
+        onSections={saveSections}
+        onBrowse={() => setBrowsing(true)}
+        view={view}
+        threadsUnread={threadsUnread}
+        onThreads={() => show('threads')}
+        later={later}
+        onLater={() => show('later')}
+        onSearch={searchFor}
+        hidden={selected !== null || view !== null}
       />
-      <div className={cn('relative min-w-0 flex-1', selected === null ? 'hidden md:flex' : 'flex')}>
-        {selected !== null && currentKind === 'customer' ? (
+      <div className={cn('relative min-w-0 flex-1', selected === null && view === null ? 'hidden md:flex' : 'flex')}>
+        {view === 'threads' ? (
+          <ThreadsView api={api} onOpen={openPlace} onBack={() => open(null)} />
+        ) : view === 'later' ? (
+          <LaterView
+            key={asPart}
+            api={api}
+            myId={myId}
+            part={asPart === 'scheduled' || asPart === 'drafts' ? asPart : 'saved'}
+            onOpen={openPlace}
+            onBack={() => open(null)}
+            onChanged={() => void loadList()}
+          />
+        ) : view === 'search' ? (
+          <SearchEverywhere api={api} chats={items ?? []} asked={asked} onAsk={setAsked} onOpen={openPlace} onBack={() => open(null)} />
+        ) : selected !== null && currentKind === 'customer' ? (
           <CustomerChat
             key={selected}
             id={selected}
@@ -321,9 +492,9 @@ export function ChatScreen() {
             pinned={current?.pinned ?? false}
             onPin={(pinned) => void pin(selected, pinned)}
             muted={current?.muted ?? false}
-            onMute={(muted) => void mute(selected, muted)}
+            onMute={(muted) => void notify(selected, muted ? 'mentions' : 'all')}
             onToggleDetails={toggleDetails}
-            onBack={() => open(null)}
+            onBack={back}
             onChanged={() => void loadList()}
             onRead={(messageId) => readCustomer(selected, messageId)}
           />
@@ -338,12 +509,16 @@ export function ChatScreen() {
             unreadAtOpen={unreadAtOpen?.id === selected ? unreadAtOpen.n : 0}
             pinned={current?.pinned ?? false}
             onPin={(pinned) => void pin(selected, pinned)}
-            muted={current?.muted ?? false}
-            onMute={(muted) => void mute(selected, muted)}
+            level={current?.notify ?? 'all'}
+            onNotify={(level) => void notify(selected, level)}
+            saved={saved}
             detailsOpen={detailsOpen}
             onToggleDetails={toggleDetails}
             initialDraft={askDraft?.chatId === selected ? askDraft.text : undefined}
-            onBack={() => open(null)}
+            toMessage={toMessage}
+            toThread={toThread}
+            found={cameFrom?.chatId === selected ? cameFrom.words : NO_WORDS}
+            onBack={back}
             onChanged={() => void loadList()}
           />
         ) : selected !== null ? (
@@ -362,7 +537,7 @@ export function ChatScreen() {
                   : t('empty.description', 'Chats with people and agents appear on the left. Start one to talk to your team.')
               }
               action={
-                <Button variant="outline" icon="plus" onClick={() => setNewOpen(true)}>
+                <Button variant="outline" icon="plus" onClick={() => setStarting('direct')}>
                   {t('new.action', 'New chat')}
                 </Button>
               }
@@ -370,15 +545,31 @@ export function ChatScreen() {
           </div>
         )}
       </div>
-      {newOpen && (
+      {browsing && (
+        <ChannelBrowser
+          api={api}
+          onOpen={(id) => {
+            setBrowsing(false);
+            open(id);
+          }}
+          onJoined={() => void loadList()}
+          onNew={() => {
+            setBrowsing(false);
+            setStarting('channel');
+          }}
+          onClose={() => setBrowsing(false)}
+        />
+      )}
+      {starting !== null && (
         <NewChatDialog
-          open={newOpen}
-          onOpenChange={setNewOpen}
+          open
+          initialKind={starting}
+          onOpenChange={(o) => !o && setStarting(null)}
           api={api}
           myId={myId}
           customers={customersOn && has('messages:reply')}
           onStarted={(id) => {
-            setNewOpen(false);
+            setStarting(null);
             void loadList();
             open(id);
           }}
@@ -391,11 +582,10 @@ export function ChatScreen() {
 // ── The list ─────────────────────────────────────────────────────────────────
 
 /** The list's tabs (UC.1). Customers shows only to people who may read customer conversations. */
+/** What takes the open chat's place. */
+type ListView = 'threads' | 'later' | 'search';
+const NOTHING_LATER: ChatLaterSummary = { due: 0, not_sent: 0, saved: [], drafts: [] };
 type Tab = 'all' | 'unread' | 'customers' | 'team' | 'groups' | 'agents';
-
-function isAgentChat(i: ChatInboxItem): boolean {
-  return i.kind === 'team' && i.type === 'direct' && i.with?.type === 'agent';
-}
 
 function inTab(i: ChatInboxItem, tab: Tab): boolean {
   switch (tab) {
@@ -427,8 +617,16 @@ function itemPreview(i: ChatInboxItem, t: TranslateFn): string {
   return t('list.teamWrote', '{name}: {text}', { name: m.author?.name.split(' ')[0] ?? t('list.team', 'Team'), text: m.body });
 }
 
+const NO_WORDS: string[] = [];
+
+/** A row of the chat list that isn't a chat. */
+const LIST_LINK =
+  'flex h-11 w-full items-center gap-2.5 border-s-[3px] border-transparent px-3.5 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-sm:h-12 max-sm:text-base';
+
 function ChatList({
   t,
+  api,
+  myId,
   items,
   visible,
   selected,
@@ -440,9 +638,20 @@ function ChatList({
   onQuery,
   onOpen,
   onNew,
+  sections,
+  onSections,
+  onBrowse,
+  view,
+  threadsUnread,
+  onThreads,
+  later,
+  onLater,
+  onSearch,
   hidden,
 }: {
   t: TranslateFn;
+  api: ChatApi;
+  myId: number;
   items: ChatInboxItem[] | null;
   visible: ChatInboxItem[];
   selected: number | null;
@@ -454,10 +663,22 @@ function ChatList({
   onQuery: (q: string) => void;
   onOpen: (id: number) => void;
   onNew: () => void;
+  sections: ChatSections;
+  onSections: (next: ChatSections) => void;
+  onBrowse: () => void;
+  view: ListView | null;
+  threadsUnread: number;
+  onThreads: () => void;
+  later: ChatLaterSummary;
+  onLater: () => void;
+  /** Search the messages of every chat for these words. */
+  onSearch: (q: string) => void;
   hidden: boolean;
 }) {
-  const pinned = visible.filter((i) => i.pinned);
-  const rest = visible.filter((i) => !i.pinned);
+  // Looking for something, or at one kind of chat: one list, so nothing hides in a folded section.
+  const inSections = tab === 'all' && query.trim() === '';
+  const drafts = new Map(later.drafts.filter((d) => d.thread_root === null).map((d) => [d.chat_id, d.body]));
+  const row = (i: ChatInboxItem) => <ListRow item={i} active={i.id === selected} draft={i.id === selected ? undefined : drafts.get(i.id)} onOpen={() => onOpen(i.id)} t={t} />;
   const tabs: { value: Tab; label: string; count?: number }[] = [
     { value: 'all', label: t('tab.all', 'All') },
     { value: 'unread', label: t('tab.unread', 'Unread'), count: counts.unread },
@@ -477,10 +698,11 @@ function ChatList({
           <h1 className="flex-1 text-xl font-semibold">{t('title', 'Chat')}</h1>
           <IconButton tooltip="bottom" icon="edit" label={t('new.action', 'New chat')} onClick={onNew} />
         </div>
+        <MyStatus api={api} myId={myId} />
         <SearchField
           value={query}
           onValueChange={onQuery}
-          onSearch={onQuery}
+          onSearch={onSearch}
           label={t('list.search', 'Search chats')}
           clearLabel={t('list.clear', 'Clear search')}
           placeholder={t('list.search', 'Search chats')}
@@ -505,51 +727,60 @@ function ChatList({
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        {query.trim() !== '' ? (
+          <button type="button" onClick={() => onSearch(query)} className={LIST_LINK}>
+            <Icon name="search" size={16} />
+            <span className="min-w-0 truncate">{t('find.for', 'Search messages for “{words}”', { words: query.trim() })}</span>
+          </button>
+        ) : (
+          tab === 'all' && (
+            <>
+              <ViewLink icon="comment" label={t('threads.title', 'Threads')} on={view === 'threads'} count={threadsUnread} countLabel={t('list.unread', '{count} unread', { count: String(threadsUnread) })} onOpen={onThreads} />
+              <ViewLink
+                icon="clock"
+                label={t('later.title', 'Later')}
+                on={view === 'later'}
+                count={later.due + later.not_sent}
+                countLabel={t('later.waiting', '{count} waiting for you', { count: String(later.due + later.not_sent) })}
+                onOpen={onLater}
+              />
+            </>
+          )
+        )}
         {items === null ? (
           <div className="grid gap-2 p-3" aria-busy="true">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-12 w-full" />
             ))}
           </div>
+        ) : inSections ? (
+          <ChatSectionList items={visible} selected={selected} sections={sections} onSections={onSections} onBrowse={onBrowse} row={row} />
         ) : visible.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">
-            {items.length === 0 ? t('list.none', 'No chats yet. Start one with New chat.') : t('list.noMatch', 'No chats match.')}
-          </p>
+          <p className="p-4 text-sm text-muted-foreground">{t('list.noMatch', 'No chats match.')}</p>
         ) : (
-          <>
-            {pinned.length > 0 && <ListSection title={t('list.pinned', 'Pinned')} items={pinned} selected={selected} onOpen={onOpen} t={t} />}
-            {rest.length > 0 && <ListSection title={pinned.length > 0 ? t('list.all', 'All') : null} items={rest} selected={selected} onOpen={onOpen} t={t} />}
-          </>
+          <ul>
+            {[...visible.filter((i) => i.pinned), ...visible.filter((i) => !i.pinned)].map((i) => (
+              <li key={i.id}>{row(i)}</li>
+            ))}
+          </ul>
         )}
       </div>
     </nav>
   );
 }
 
-function ListSection({
-  title,
-  items,
-  selected,
-  onOpen,
-  t,
-}: {
-  title: string | null;
-  items: ChatInboxItem[];
-  selected: number | null;
-  onOpen: (id: number) => void;
-  t: TranslateFn;
-}) {
+/** Threads and Later, above the chats. */
+function ViewLink({ icon, label, on, count, countLabel, onOpen }: { icon: IconName; label: string; on: boolean; count: number; countLabel: string; onOpen: () => void }) {
   return (
-    <section>
-      {title !== null && <h2 className="px-4 pt-3 pb-1 text-sm font-medium text-muted-foreground">{title}</h2>}
-      <ul>
-        {items.map((i) => (
-          <li key={i.id}>
-            <ListRow item={i} active={i.id === selected} onOpen={() => onOpen(i.id)} t={t} />
-          </li>
-        ))}
-      </ul>
-    </section>
+    <button type="button" onClick={onOpen} aria-current={on ? 'true' : undefined} className={cn(LIST_LINK, on && 'border-primary bg-primary-tint hover:bg-primary-tint')}>
+      <Icon name={icon} size={16} />
+      <span className={cn('flex-1', count > 0 && 'font-semibold')}>{label}</span>
+      {count > 0 && (
+        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs font-normal text-primary-foreground" aria-label={countLabel}>
+          {count}
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -562,12 +793,13 @@ function waitingFor(since: string, t: TranslateFn): string {
   return t('list.waitingDays', 'Waiting {n} d', { n: String(Math.round(hours / 24)) });
 }
 
-function ListRow({ item, active, onOpen, t }: { item: ChatInboxItem; active: boolean; onOpen: () => void; t: TranslateFn }) {
+function ListRow({ item, active, draft, onOpen, t }: { item: ChatInboxItem; active: boolean; draft?: string; onOpen: () => void; t: TranslateFn }) {
   const when = useListTime()(item.last_message_at);
   const ta = useTranslation('admin');
   const title = itemTitle(item, t);
   const line = itemPreview(item, t);
   const agent = isAgentChat(item);
+  const activeNow = useIsActive()(otherPerson(item));
 
   return (
     <button
@@ -587,6 +819,8 @@ function ListRow({ item, active, onOpen, t }: { item: ChatInboxItem; active: boo
       <span className="min-w-0">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className={cn('truncate', item.unread > 0 ? 'font-semibold' : 'font-medium')}>{title}</span>
+          {activeNow && <span className="sr-only">{t('active.now', 'Active now')}</span>}
+          <StatusMark profileId={otherPerson(item)} />
           {agent && <AgentTag t={t} />}
           {item.kind === 'customer' && item.waiting_since && (
             <Badge variant="warning" className="shrink-0">
@@ -600,7 +834,13 @@ function ListRow({ item, active, onOpen, t }: { item: ChatInboxItem; active: boo
           )}
         </span>
         <span dir="auto" className="block truncate text-start text-sm text-muted-foreground">
-          {line}
+          {draft !== undefined && item.unread === 0 ? (
+            <>
+              <span className="font-medium text-foreground">{t('list.draft', 'Draft:')}</span> {plainChatText(draft)}
+            </>
+          ) : (
+            line
+          )}
         </span>
       </span>
       <span className="grid justify-items-end gap-1 self-start pt-0.5">
@@ -631,30 +871,43 @@ function ListRow({ item, active, onOpen, t }: { item: ChatInboxItem; active: boo
   );
 }
 
+/** A person's first name; a program's whole name. */
+function shortName(a: ChatAuthor): string {
+  return a.type === 'bot' ? a.name : a.name.split(' ')[0];
+}
+
 function preview(c: ChatSummary, t: TranslateFn): string {
   const m = c.last_message;
   if (!m) return '';
   if (m.body === '' && m.block) {
     const line = m.block.type === 'poll' ? t('poll.line', 'Poll: {question}', { question: m.block.question }) : m.block.title;
-    return !m.author || c.type === 'direct' ? line : `${m.author.name.split(' ')[0]}: ${line}`;
+    return !m.author || c.type === 'direct' ? line : `${shortName(m.author)}: ${line}`;
   }
   if (m.body === '' && (m.attachments?.length ?? 0) > 0) {
     const line = attachmentsLine(t, m.attachments);
-    return !m.author || c.type === 'direct' ? line : `${m.author.name.split(' ')[0]}: ${line}`;
+    return !m.author || c.type === 'direct' ? line : `${shortName(m.author)}: ${line}`;
   }
   if (m.kind === 'line') return `${m.author?.name ?? ''} ${m.body}`.trim();
   if (m.kind === 'system') return systemText(m, t);
-  if (!m.author || c.type === 'direct') return m.body;
-  return `${m.author.name.split(' ')[0]}: ${m.body}`;
+  const words = plainChatText(messageWords(m, t));
+  if (!m.author || c.type === 'direct') return words;
+  return `${shortName(m.author)}: ${words}`;
 }
 
 function linkIcon(type: string | undefined): IconName {
   return type === 'board' ? 'kanban' : type === 'meeting' ? 'meeting' : type === 'record' ? 'document' : 'users';
 }
 
-function ChatIcon({ chat, size }: { chat: Pick<ChatSummary, 'type' | 'with' | 'link' | 'title'>; size: number }) {
+/** The other person in a direct chat between two people. */
+function otherPerson(chat: { type?: string; with?: ChatMember | null }): number | null {
+  return chat.type === 'direct' && chat.with?.type === 'person' ? chat.with.profile_id : null;
+}
+
+function ChatIcon({ chat, size }: { chat: Pick<ChatSummary, 'type' | 'with' | 'link' | 'title' | 'channel_info'>; size: number }) {
+  const isActive = useIsActive();
+  if (chat.type === 'channel') return <ChannelGlyph visibility={chat.channel_info?.visibility ?? 'public'} size={size} />;
   if (chat.type === 'direct' && chat.with) {
-    return <Avatar name={chat.with.name} kind={chat.with.type === 'agent' ? 'agent' : 'person'} size={size} />;
+    return <Avatar name={chat.with.name} kind={chat.with.type === 'agent' ? 'agent' : 'person'} size={size} status={isActive(otherPerson(chat)) ? 'online' : undefined} />;
   }
   return (
     <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full bg-muted text-foreground" style={{ width: size, height: size }}>
@@ -665,6 +918,17 @@ function ChatIcon({ chat, size }: { chat: Pick<ChatSummary, 'type' | 'with' | 'l
 
 // ── The open chat ────────────────────────────────────────────────────────────
 
+/** Whether the reader writes in this chat; always, outside channels. */
+function canPostIn(chat: ChatDetail): boolean {
+  return chat.channel_info?.can_post ?? true;
+}
+
+/** In a channel for announcements others still reply in threads; nobody writes in an archived one. */
+function canReplyIn(chat: ChatDetail): boolean {
+  const info = chat.channel_info ?? null;
+  return info === null || (info.joined && !info.archived);
+}
+
 /** What the right pane shows for a team chat (UC.2): its people and agents, a thread, or search. */
 type Side = { kind: 'details' } | { kind: 'thread'; rootId: number } | { kind: 'search' } | null;
 
@@ -673,15 +937,19 @@ function OpenChat({
   api,
   chatId,
   myId,
-  layout,
+  layout: chosenLayout,
   unreadAtOpen,
   pinned,
   onPin,
-  muted,
-  onMute,
+  level,
+  onNotify,
+  saved,
   detailsOpen,
   onToggleDetails,
   initialDraft,
+  toMessage,
+  toThread,
+  found,
   onBack,
   onChanged,
 }: {
@@ -689,9 +957,11 @@ function OpenChat({
   api: ChatApi;
   chatId: number;
   myId: number;
-  muted: boolean;
-  onMute: (muted: boolean) => void;
-  layout: ChatLayout;
+  level: ChatNotify;
+  onNotify: (level: ChatNotify) => void;
+  /** The messages kept for later. */
+  saved: ReadonlySet<number>;
+  layout: ChatLayoutChoice;
   /** Unread lines when the chat opened: the "n new" line goes above them. */
   unreadAtOpen: number;
   pinned: boolean;
@@ -700,6 +970,11 @@ function OpenChat({
   onToggleDetails: () => void;
   /** Words to start the message box with (⌘K `/ask`). */
   initialDraft?: string;
+  /** Open at this message, or with this thread beside the chat (WHIT-1498). */
+  toMessage: number | null;
+  toThread: number | null;
+  /** Words to mark in that message. */
+  found: string[];
   onBack: () => void;
   onChanged: () => void;
 }) {
@@ -708,23 +983,36 @@ function OpenChat({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [adding, setAdding] = useState<'person' | 'agent' | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [programs, setPrograms] = useState(false);
+  const [news, setNews] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [focusAgent, setFocusAgent] = useState<number | null>(null);
   const [readMarks, setReadMarks] = useState<ChatReadMark[]>([]);
   const [typing, setTyping] = useState<string[]>([]);
   const [pins, setPins] = useState<ChatMessage[]>([]);
-  const [side, setSide] = useState<Side>(detailsOpen ? { kind: 'details' } : null);
+  const [side, setSide] = useState<Side>(toThread !== null ? { kind: 'thread', rootId: toThread } : detailsOpen ? { kind: 'details' } : null);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
-  const [highlight, setHighlight] = useState<{ id: number; words: string } | null>(null);
+  const [highlight, setHighlight] = useState<{ id: number; words: string[] } | null>(null);
   // UC.9: Forward to another chat, and Turn into a task through Taskaat.
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
   const [tasking, setTasking] = useState<ChatMessage | null>(null);
-  const canTask = useActionPermission('tasks:write');
+  const [reminding, setReminding] = useState<ChatMessage | null>(null);
+  const canTask = useActionPermission('tasks:write').allowed;
   const { addToast } = useToast();
   // The first unread line when the chat opened; it stays put while the chat is open.
   const [newFrom, setNewFrom] = useState<number | null>(null);
+  // Older messages load as the reader scrolls up.
+  const [earlier, setEarlier] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const isActive = useIsActive();
+  const statusOf = useStatusOf();
+  const statusLine = useStatusLine();
   const lastId = useRef(0);
   const readMark = useRef(0);
+  // Marked unread: what is on screen isn't read again until the chat is opened again.
+  const keptUnread = useRef(false);
   const since = useRef<string | null>(null);
 
   const merge = useCallback((incoming: ChatMessage[]) => {
@@ -741,6 +1029,7 @@ function OpenChat({
   const apply = useCallback((detail: ChatDetail) => {
     setChat(detail);
     setMessages(detail.messages);
+    setEarlier(detail.has_earlier);
     lastId.current = detail.messages.reduce((max, m) => Math.max(max, m.id), 0);
   }, []);
 
@@ -770,6 +1059,21 @@ function OpenChat({
     setNewFrom(first ? first.id : 0);
   }
 
+  const refreshMembers = useCallback(async () => {
+    try {
+      const detail = await api.show(chatId);
+      setChat(detail);
+      merge(detail.messages);
+    } catch (e) {
+      setNotice(chatErrorText(e, ''));
+    }
+  }, [api, chatId, merge]);
+
+  const known = useRef(new Set<number>());
+  useEffect(() => {
+    known.current = new Set(chat?.members.flatMap((m) => (m.type === 'person' ? [m.profile_id] : [])));
+  }, [chat]);
+
   // One poll brings new lines, changed ones (edits, deletes, reactions, pins,
   // thread replies), read marks for Seen, who is typing and the pins.
   const poll = useCallback(async () => {
@@ -783,61 +1087,112 @@ function OpenChat({
       setTyping(state.typing);
       setPins(state.pinned);
       since.current = state.now;
-    } catch {
-      // A missed poll is retried by the next one.
+      // Someone changed the chat, or someone new wrote in it: who is in it and what may be done here changed too.
+      if (state.messages.some((m) => m.kind === 'system' || (m.author?.profile_id !== undefined && !known.current.has(m.author.profile_id)))) {
+        void refreshMembers();
+      }
+    } catch (e) {
+      // No longer in this chat: what is on screen isn't theirs to read on.
+      if (e instanceof ChatError && e.status === 404) setError(e.message);
+      // Any other missed poll is retried by the next one.
     }
-  }, [api, chatId, merge]);
+  }, [api, chatId, merge, refreshMembers]);
   useEffect(() => {
     if (chat !== null) void poll();
   }, [chat, poll]);
-  usePoll(poll, THREAD_MS, chat !== null);
+  // Someone typing shows for a few seconds, and a link is looked at in as many, so then it is asked about as often as without live updates.
+  useLivePoll(() => void poll(), { every: THREAD_MS, everyLive: typing.length > 0 || messages.some(awaitsPreview) ? THREAD_MS : LIVE_MS, gap: 300, wants: (n) => n.chat === chatId, on: chat !== null && error === null });
+
+  // Delivered from the outbox: the real line takes the place of the one drawn here.
+  useEffect(
+    () =>
+      onDelivered((m, item) => {
+        if (item.chatId !== chatId) return;
+        if (m.in_chat) merge([m]);
+        onChanged();
+      }),
+    [chatId, merge, onChanged]
+  );
+  const myName = chat?.members.find((m) => m.type === 'person' && m.profile_id === myId)?.name ?? '';
+  const pending = usePendingLines(api, myId, myName, chatId, null, messages);
 
   // Mark what is on screen as read.
   useEffect(() => {
-    if (lastId.current > readMark.current && chat) {
+    if (lastId.current > readMark.current && chat && chat.my_member_id !== null && !keptUnread.current) {
       readMark.current = lastId.current;
       void api.read(chatId, lastId.current).then(onChanged, () => undefined);
     }
   }, [messages, chat, api, chatId, onChanged]);
-
-  const refreshMembers = useCallback(async () => {
-    try {
-      const detail = await api.show(chatId);
-      setChat(detail);
-      merge(detail.messages);
-    } catch (e) {
-      setNotice(chatErrorText(e, ''));
-    }
-  }, [api, chatId, merge]);
 
   const replace = useCallback((m: ChatMessage) => {
     setMessages((prev) => prev.map((x) => (x.id === m.id ? m : x)));
     setPins((prev) => (m.pinned ? [m, ...prev.filter((p) => p.id !== m.id)] : prev.filter((p) => p.id !== m.id)));
   }, []);
 
+  const oldest = messages[0]?.id;
+  const loadEarlier = useCallback(async () => {
+    if (oldest === undefined) return;
+    setLoadingEarlier(true);
+    try {
+      const page = await api.before(chatId, oldest);
+      setEarlier(page.length > 0);
+      merge(page);
+    } catch (e) {
+      // The button above the messages stays, to try again.
+      setNotice(chatErrorText(e, ''));
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }, [api, chatId, merge, oldest]);
+
   // Scroll to a message in place (a quote, a pin, a search result), loading earlier pages when it is further back.
   const goTo = useCallback(
-    async (id: number, words = '') => {
+    async (id: number, words: string[] = NO_WORDS) => {
       setHighlight({ id, words });
-      let have = messages;
-      for (let i = 0; i < 10 && !have.some((m) => m.id === id) && have.length > 0; i++) {
+      let first = messages[0]?.id;
+      const older: ChatMessage[] = [];
+      while (first !== undefined && first > id && older.length < GO_BACK) {
         try {
-          const earlier = await api.before(chatId, have[0].id);
-          if (earlier.length === 0) break;
-          have = [...earlier, ...have];
-          merge(earlier);
+          const page = await api.before(chatId, first, 100);
+          if (page.length === 0) {
+            setEarlier(false);
+            break;
+          }
+          older.unshift(...page);
+          first = page[0].id;
         } catch {
           break;
         }
       }
-      window.requestAnimationFrame(() => document.getElementById(`chat-msg-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+      // The thread scrolls to it once it is drawn.
+      merge(older);
     },
     [api, chatId, merge, messages]
   );
 
+  // Opened at a message: once the chat is here.
+  const went = useRef(false);
+  const ready = chat !== null;
+  useEffect(() => {
+    if (!ready || went.current || toMessage === null || toThread !== null) return;
+    went.current = true;
+    void goTo(toMessage, found);
+  }, [ready, toMessage, toThread, found, goTo]);
+
+  const info = chat?.channel_info ?? null;
+  const canPost = chat === null || canPostIn(chat);
+  const canReply = chat === null || canReplyIn(chat);
+  const joined = chat !== null && chat.my_member_id !== null;
+  const layout: ChatLayout = chosenLayout === 'auto' ? (info !== null ? 'rows' : 'bubbles') : chosenLayout;
+
   const actions: MessageActions = useMemo(
     () => ({
+      readOnly: !canReply,
       onReply: (m) => {
+        if (!canPost) {
+          setSide({ kind: 'thread', rootId: m.thread_root_id ?? m.id });
+          return;
+        }
         setEditing(null);
         setReplyTo(m);
       },
@@ -849,7 +1204,7 @@ function OpenChat({
         api.pinMessage(m.id, on).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
       },
       onCopy: (m) => {
-        void navigator.clipboard?.writeText(m.body).catch(() => undefined);
+        void navigator.clipboard?.writeText(messageWords(m, t)).catch(() => undefined);
       },
       onEdit: (m) => {
         setReplyTo(null);
@@ -858,14 +1213,40 @@ function OpenChat({
       onDelete: (m) => {
         api.deleteMessage(m.id).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
       },
-      onVote: (m, choices) => {
-        api.vote(m.id, choices).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
+      onRemovePreview: (m) => {
+        api.removePreview(m.id).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
       },
+      onVote: canReply
+        ? (m, choices) => {
+            api.vote(m.id, choices).then(replace, (e: unknown) => setNotice(chatErrorText(e, '')));
+          }
+        : undefined,
       onQuote: (id) => void goTo(id),
       onForward: (m) => setForwarding(m),
+      onUnread: joined
+        ? (m) => {
+            keptUnread.current = true;
+            setNewFrom(m.id);
+            api.markUnread(m.id).then(onChanged, (e: unknown) => {
+              keptUnread.current = false;
+              setNotice(chatErrorText(e, ''));
+            });
+          }
+        : undefined,
       onTask: canTask ? (m) => setTasking(m) : undefined,
+      saved,
+      onSave: (m, keep) => {
+        (keep ? api.save(m.id, null) : api.unsave(m.id)).then(
+          () => {
+            addToast(keep ? t('later.kept', 'Saved. Find it in Later.') : t('later.removed', 'Removed from Later.'), 'success');
+            onChanged();
+          },
+          (e: unknown) => setNotice(chatErrorText(e, ''))
+        );
+      },
+      onRemind: (m) => setReminding(m),
     }),
-    [api, replace, goTo, canTask]
+    [api, t, addToast, replace, goTo, canTask, canPost, canReply, joined, onChanged, saved]
   );
 
   if (error !== null) {
@@ -890,6 +1271,26 @@ function OpenChat({
 
   const agents = chat.members.filter((m): m is ChatAgentMember => m.type === 'agent');
   const people = chat.members.filter((m) => m.type === 'person');
+  const changed = (detail: ChatDetail) => {
+    setChat(detail);
+    merge(detail.messages);
+    onChanged();
+  };
+  const removeMember = async (memberId: number) => {
+    try {
+      await api.remove(chat.id, memberId);
+      onChanged();
+      // Only a public channel can still be read after leaving it.
+      if (memberId === chat.my_member_id && info?.visibility !== 'public') onBack();
+      else await refreshMembers();
+    } catch (e) {
+      setNotice(chatErrorText(e, ''));
+    }
+  };
+  const otherStatus = statusOf(otherPerson(chat));
+  const leave = () => {
+    if (chat.my_member_id !== null) void removeMember(chat.my_member_id);
+  };
   const toggleSide = (kind: 'details' | 'search') => {
     if (kind === 'details') onToggleDetails();
     setSide((s) => (s?.kind === kind ? null : { kind }));
@@ -897,26 +1298,34 @@ function OpenChat({
 
   return (
     <>
-      <section aria-label={chat.title} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <section aria-label={chatTitle(chat)} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-2.5 border-b border-border px-4 py-2.5">
           <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden rtl:rotate-180" onClick={onBack} />
           <ChatIcon chat={chat} size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold">{chat.title}</h1>
-            <p className="truncate text-sm text-muted-foreground">{subtitle(chat, t)}</p>
+            <p dir={chat.type === 'channel' || otherStatus ? 'auto' : undefined} className="truncate text-start text-sm text-muted-foreground">
+              {otherStatus && !chat.link
+                ? `${statusEmoji(otherStatus)} ${statusLine(otherStatus)}`.trim()
+                : isActive(otherPerson(chat)) && !chat.link
+                  ? t('active.now', 'Active now')
+                  : subtitle(chat, t)}
+            </p>
           </div>
           {/* On a phone the header keeps Back, the chat and its details (UC.13); search and pin stay on the computer. */}
           <IconButton tooltip="bottom" icon="search" label={t('search.open', 'Search in this chat')} className="max-sm:hidden" pressed={side?.kind === 'search'} onClick={() => toggleSide('search')} />
+          {chat.my_member_id !== null && (
+            <IconButton
+              tooltip="bottom-end"
+              className="max-sm:hidden"
+              icon="star"
+              label={pinned ? t('pin.off', 'Remove the star') : t('pin.on', 'Star this chat to keep it on top')}
+              pressed={pinned}
+              onClick={() => onPin(!pinned)}
+            />
+          )}
           <IconButton
-            tooltip="bottom"
-            className="max-sm:hidden"
-            icon="star"
-            label={pinned ? t('pin.off', 'Unpin this chat') : t('pin.on', 'Pin this chat to the top')}
-            pressed={pinned}
-            onClick={() => onPin(!pinned)}
-          />
-          <IconButton
-            tooltip="bottom"
+            tooltip="bottom-end"
             icon="users"
             label={side?.kind === 'details' ? t('details.hide', 'Hide details') : t('details.show', 'Show details')}
             pressed={side?.kind === 'details'}
@@ -928,6 +1337,7 @@ function OpenChat({
           t={t}
           chat={chat}
           messages={messages}
+          pending={pending}
           myId={myId}
           layout={layout}
           readMarks={readMarks}
@@ -935,6 +1345,9 @@ function OpenChat({
           newFrom={newFrom}
           highlight={highlight}
           actions={actions}
+          earlier={earlier}
+          loadingEarlier={loadingEarlier}
+          onEarlier={() => void loadEarlier()}
           onMessage={(m) => merge([m])}
           onNotice={setNotice}
           api={api}
@@ -944,32 +1357,43 @@ function OpenChat({
             {notice || t('error.generic', 'Something went wrong with Chat. Please try again.')}
           </p>
         )}
-        <Composer
-          t={t}
-          api={api}
-          chat={chat}
-          initialDraft={initialDraft}
-          replyTo={replyTo}
-          editing={editing}
-          onCancelReply={() => setReplyTo(null)}
-          onCancelEdit={() => setEditing(null)}
-          onSent={(m) => {
-            merge([m]);
-            setReplyTo(null);
-          }}
-          onEdited={(m) => {
-            replace(m);
-            setEditing(null);
-          }}
-          onError={setNotice}
-        />
+        {info !== null && !canPost && <ChannelNotice chat={chat} info={info} api={api} onChanged={changed} />}
+        {canPost && chat.type === 'direct' && <StatusNotice profileId={otherPerson(chat)} name={chat.title} />}
+        {canPost && (
+          <Composer
+            t={t}
+            api={api}
+            chat={chat}
+            myId={myId}
+            draftKey={chatDraftKey(myId, chat.id)}
+            initialDraft={initialDraft}
+            onEditLast={() => {
+              const last = [...messages].reverse().find((m) => m.can_edit && m.author?.type === 'person' && m.author.profile_id === myId);
+              if (last) actions.onEdit(last);
+            }}
+            replyTo={replyTo}
+            editing={editing}
+            onCancelReply={() => setReplyTo(null)}
+            onCancelEdit={() => setEditing(null)}
+            onSent={(m) => {
+              merge([m]);
+              setReplyTo(null);
+            }}
+            onEdited={(m) => {
+              replace(m);
+              setEditing(null);
+            }}
+            onError={setNotice}
+            onScheduled={onChanged}
+          />
+        )}
       </section>
       {side?.kind === 'details' && (
         <SidePanel
           t={t}
           api={api}
-          muted={muted}
-          onMute={onMute}
+          level={level}
+          onNotify={onNotify}
           onClose={() => toggleSide('details')}
           chat={chat}
           people={people}
@@ -978,17 +1402,40 @@ function OpenChat({
           focusAgent={focusAgent}
           onFocusAgent={setFocusAgent}
           onAdd={(kind) => setAdding(kind)}
-          onRemove={async (memberId) => {
-            try {
-              await api.remove(chat.id, memberId);
-              await refreshMembers();
-              onChanged();
-            } catch (e) {
-              setNotice(chatErrorText(e, ''));
-            }
-          }}
+          onManage={() => setManaging(true)}
+          onNews={() => setNews(true)}
+          onPrograms={() => setPrograms(true)}
+          onRemove={removeMember}
+          onLeave={() => (info?.visibility === 'private' ? setLeaving(true) : leave())}
         />
       )}
+      {news && <ChannelNewsDialog chat={chat} api={api} onClose={() => setNews(false)} />}
+      {programs && <ChannelProgramsDialog chat={chat} api={api} onClose={() => setPrograms(false)} />}
+      {managing && info !== null && (
+        <ChannelSettingsDialog
+          chat={chat}
+          info={info}
+          api={api}
+          onSaved={(detail) => {
+            setManaging(false);
+            changed(detail);
+          }}
+          onClose={() => setManaging(false)}
+        />
+      )}
+      <ConfirmAction
+        open={leaving}
+        onOpenChange={setLeaving}
+        title={t('channel.leaveTitle', 'Leave {name}?', { name: chatTitle(chat) })}
+        description={t('channel.leaveBody', 'It is private, so you won’t see it any more. Someone in it can add you again.')}
+        confirmLabel={t('channel.leave', 'Leave this channel')}
+        cancelLabel={t('action.cancel', 'Cancel')}
+        variant="default"
+        onConfirm={() => {
+          setLeaving(false);
+          leave();
+        }}
+      />
       {side?.kind === 'thread' && (
         <ThreadPane
           key={side.rootId}
@@ -996,6 +1443,9 @@ function OpenChat({
           api={api}
           chat={chat}
           rootId={side.rootId}
+          toReply={side.rootId === toThread ? toMessage : null}
+          found={found}
+          onRead={onChanged}
           myId={myId}
           layout={layout}
           readMarks={readMarks}
@@ -1007,7 +1457,7 @@ function OpenChat({
         />
       )}
       {side?.kind === 'search' && (
-        <SearchPane t={t} api={api} chat={chat} people={people} onOpen={(id, words) => void goTo(id, words)} onClose={() => setSide(null)} />
+        <SearchPane t={t} api={api} chat={chat} people={people} onOpen={(id, words) => void goTo(id, words.split(/\s+/))} onClose={() => setSide(null)} />
       )}
       {forwarding !== null && (
         <ForwardDialog
@@ -1028,14 +1478,24 @@ function OpenChat({
           }}
         />
       )}
+      {reminding !== null && (
+        <RemindDialog
+          onPick={async (at) => {
+            await api.save(reminding.id, at);
+            addToast(t('later.reminderSet', 'Reminder set. It comes to your Inbox.'), 'success');
+            onChanged();
+          }}
+          onClose={() => setReminding(null)}
+        />
+      )}
       {tasking !== null && (
         <NewTaskDialog
-          initialTitle={taskTitle(tasking.body || (tasking.block?.type === 'poll' ? tasking.block.question : tasking.block?.type === 'record' ? tasking.block.title : ''))}
+          initialTitle={taskTitle(messageWords(tasking, t) || (tasking.block?.type === 'poll' ? tasking.block.question : tasking.block?.type === 'record' ? tasking.block.title : ''))}
           initialDetail={t('task.detail', '{text}\n\nFrom {name} in {chat}: {link}', {
-            text: tasking.body,
+            text: messageWords(tasking, t),
             name: tasking.author?.name ?? '',
             chat: chat.title,
-            link: `${window.location.origin}/chat?c=${chat.id}`,
+            link: `${window.location.origin}/chat?c=${chat.id}&m=${tasking.id}${tasking.thread_root_id !== null && !tasking.in_chat ? `&t=${tasking.thread_root_id}` : ''}`,
           })}
           onClose={() => setTasking(null)}
           onCreated={() => {
@@ -1090,7 +1550,7 @@ function ForwardDialog({
   useEffect(() => {
     let live = true;
     api.inbox().then(
-      (inbox) => live && setChats(inbox.data.filter((i): i is Extract<ChatInboxItem, { kind: 'team' }> => i.kind === 'team' && i.id !== fromChatId)),
+      (inbox) => live && setChats(inbox.data.filter((i): i is Extract<ChatInboxItem, { kind: 'team' }> => i.kind === 'team' && i.id !== fromChatId && i.channel_info?.can_post !== false)),
       () => live && setChats([])
     );
     return () => {
@@ -1134,7 +1594,14 @@ function ForwardDialog({
   );
 }
 
+/** "1 person" / "{n} people": the count of people in a chat's header. */
+function peopleCount(people: number, t: TranslateFn): string {
+  return people === 1 ? t('head.onePerson', '1 person') : t('head.people', '{people} people', { people: String(people) });
+}
+
 function subtitle(chat: ChatDetail, t: TranslateFn): string {
+  const topic = chat.channel_info?.topic ?? '';
+  if (topic !== '') return topic;
   const agents = chat.members.filter((m) => m.type === 'agent').length;
   const people = chat.members.length - agents;
   const who =
@@ -1143,11 +1610,11 @@ function subtitle(chat: ChatDetail, t: TranslateFn): string {
           name: chat.with.works_for.name,
         })
       : agents > 0
-        ? t('head.mixed', '{people} people and {agents} agents', {
-            people: String(people),
-            agents: String(agents),
+        ? t('head.mixed', '{people} and {agents}', {
+            people: peopleCount(people, t),
+            agents: agents === 1 ? t('head.oneAgent', '1 agent') : t('head.agents', '{agents} agents', { agents: String(agents) }),
           })
-        : t('head.people', '{people} people', { people: String(people) });
+        : peopleCount(people, t);
   if (!chat.link) return who;
   const kind = {
     board: t('link.board', 'board'),
@@ -1159,11 +1626,23 @@ function subtitle(chat: ChatDetail, t: TranslateFn): string {
 
 // ── Messages ─────────────────────────────────────────────────────────────────
 
+/** Lines by one writer this close together sit under one name. */
+const GROUP_MS = 5 * 60 * 1000;
+
+/** Whether a line carries on from the one above it: same writer, a few minutes apart. */
+function carriesOn(above: ChatMessage | undefined, m: ChatMessage): boolean {
+  if (!above || above.kind !== 'message' || m.kind !== 'message' || !above.author || !m.author) return false;
+  const who = (a: ChatAuthor) => `${a.type}:${a.profile_id ?? ''}:${a.agent_id ?? ''}:${a.works_for?.id ?? ''}:${a.type === 'bot' ? a.name : ''}`;
+  const apart = Date.parse(m.created_at ?? '') - Date.parse(above.created_at ?? '');
+  return who(above.author) === who(m.author) && apart >= 0 && apart <= GROUP_MS;
+}
+
 function Thread({
   t,
   api,
   chat,
   messages,
+  pending,
   myId,
   layout,
   readMarks,
@@ -1171,6 +1650,9 @@ function Thread({
   newFrom,
   highlight,
   actions,
+  earlier,
+  loadingEarlier,
+  onEarlier,
   onMessage,
   onNotice,
 }: {
@@ -1178,21 +1660,78 @@ function Thread({
   api: ChatApi;
   chat: ChatDetail;
   messages: ChatMessage[];
+  /** Your own, on their way: below everything that has arrived. */
+  pending: PendingLine[];
   myId: number;
   layout: ChatLayout;
   readMarks: ChatReadMark[];
   typing: string[];
   newFrom: number | null;
-  highlight: { id: number; words: string } | null;
+  highlight: { id: number; words: string[] } | null;
   actions: MessageActions;
+  /** There are older messages to load. */
+  earlier: boolean;
+  loadingEarlier: boolean;
+  onEarlier: () => void;
   onMessage: (m: ChatMessage) => void;
   onNotice: (s: string | null) => void;
 }) {
+  const { date } = useDateDisplay();
   const scroller = useRef<HTMLDivElement>(null);
-  const bottom = useRef<HTMLDivElement>(null);
   // Stays at the newest line while the reader is there; reading further up, nothing jumps.
   const atBottom = useRef(true);
-  const newCount = newFrom ? messages.filter((m) => m.id >= newFrom && m.kind === 'message' && !(m.author?.type === 'person' && m.author.profile_id === myId)).length : 0;
+  // The newest line when the reader left the bottom: what came after it is new to them.
+  const [leftAt, setLeftAt] = useState<number | null>(null);
+  const isMine = (m: ChatMessage) => m.author?.type === 'person' && m.author.profile_id === myId;
+  const newCount = newFrom ? messages.filter((m) => m.id >= newFrom && m.kind === 'message' && !isMine(m)).length : 0;
+  const missed = leftAt === null ? 0 : messages.filter((m) => m.id > leftAt && m.kind === 'message' && !isMine(m)).length;
+  const firstId = messages[0]?.id ?? 0;
+  const newest = messages[messages.length - 1];
+  const newestId = newest?.id ?? 0;
+  const newestMine = newest !== undefined && isMine(newest);
+
+  // Older messages arrive above: the line being read stays where it is, the
+  // same distance from the bottom.
+  const fromBottom = useRef(0);
+  const shownFirst = useRef(firstId);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (firstId < shownFirst.current && !atBottom.current) el.scrollTop = el.scrollHeight - fromBottom.current;
+    shownFirst.current = firstId;
+    fromBottom.current = el.scrollHeight - el.scrollTop;
+  });
+
+  // Taken to a message: from here on this is where the reader is, not at the newest line.
+  const shownHighlight = useRef<typeof highlight>(null);
+  useEffect(() => {
+    if (highlight === null || shownHighlight.current === highlight) return;
+    const line = document.getElementById(`chat-msg-${highlight.id}`);
+    if (line === null) return;
+    shownHighlight.current = highlight;
+    atBottom.current = false;
+    line.scrollIntoView({ block: 'center' });
+  }, [highlight, messages]);
+
+  const toLatest = useCallback(() => {
+    atBottom.current = true;
+    setLeftAt(null);
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
+
+  // What you send, you see, wherever you were reading: once, when it is drawn.
+  const shownNewest = useRef(newestId);
+  const shownPending = useRef<string | undefined>(undefined);
+  const newestPending = pending[pending.length - 1]?.message.client_id ?? undefined;
+  const newestClient = newest?.client_id ?? undefined;
+  useEffect(() => {
+    if (newestPending !== undefined && newestPending !== shownPending.current) toLatest();
+    else if (newestId > shownNewest.current && newestMine && newestClient === undefined) toLatest();
+    if (newestPending !== undefined) shownPending.current = newestPending;
+    shownNewest.current = newestId;
+  }, [newestId, newestMine, newestClient, newestPending, toLatest]);
+
   useEffect(() => {
     const el = scroller.current;
     if (!el) return undefined;
@@ -1206,46 +1745,91 @@ function Thread({
     observer.observe(el.firstElementChild);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [messages, typing.length]);
+  }, [messages, typing.length, pending.length]);
+
+  const loadOlder = () => {
+    if (earlier && !loadingEarlier) onEarlier();
+  };
+
+  const now = new Date();
+  const today = date(now.toISOString());
+  const yesterday = date(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12).toISOString());
+  const dayName = (day: string) => (day === today ? t('thread.today', 'Today') : day === yesterday ? t('thread.yesterday', 'Yesterday') : day);
+
+  // Where each line sits among its neighbours: a new day, the "n new" line, or carrying on from the one above.
+  const all = [...messages, ...pending.map((p) => p.message)];
+  const lines = all.map((m, i) => {
+    const day = date(m.created_at);
+    const newDay = day !== null && day !== date(all[i - 1]?.created_at ?? null);
+    const isNew = newFrom !== null && newFrom > 0 && m.id === newFrom && newCount > 0;
+    const onItsWay = pending[i - messages.length]?.onItsWay;
+    return { m, day: newDay ? day : null, isNew, onItsWay, continued: !newDay && !isNew && carriesOn(all[i - 1], m) };
+  });
 
   return (
-    <div
-      ref={scroller}
-      className="min-h-0 flex-1 overflow-y-auto bg-muted/40 px-4 py-3.5"
-      aria-live="polite"
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-      }}
-    >
-      <div className={cn('flex min-h-full flex-col justify-end', layout === 'bubbles' ? 'gap-3' : 'gap-1.5')}>
-        {chat.link && <LinkedRecord link={chat.link} className="mb-1" />}
-        {messages.length === 0 && <p className="self-center text-sm text-muted-foreground">{t('thread.empty', 'No messages yet. Say hello.')}</p>}
-        {messages.map((m) => (
-          <Fragment key={m.id}>
-            {newFrom !== null && newFrom > 0 && m.id === newFrom && newCount > 0 && <NewLine t={t} count={newCount} />}
-            {m.kind === 'system' || m.kind === 'line' ? (
-              <SystemLine t={t} message={m} />
-            ) : (
-              <MessageRow
-                t={t}
-                api={api}
-                message={m}
-                chat={chat}
-                myId={myId}
-                layout={layout}
-                readMarks={readMarks}
-                actions={actions}
-                highlight={highlight?.id === m.id ? highlight.words : undefined}
-                onMessage={onMessage}
-                onNotice={onNotice}
-              />
-            )}
-          </Fragment>
-        ))}
-        <TypingLine t={t} names={typing} />
-        <div ref={bottom} />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scroller}
+        className="min-h-0 flex-1 overflow-y-auto bg-muted/40 px-4 py-3.5"
+        aria-live="polite"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          fromBottom.current = el.scrollHeight - el.scrollTop;
+          atBottom.current = fromBottom.current - el.clientHeight < 80;
+          setLeftAt((was) => (atBottom.current ? null : (was ?? newestId)));
+          if (el.scrollTop < 240) loadOlder();
+        }}
+      >
+        <div className={cn('flex min-h-full flex-col justify-end', layout === 'bubbles' ? 'gap-3' : 'gap-1.5')}>
+          {earlier && (
+            <Button variant="ghost" size="sm" className="self-center" loading={loadingEarlier} onClick={loadOlder}>
+              {t('thread.older', 'Show older messages')}
+            </Button>
+          )}
+          {chat.link && <LinkedRecord link={chat.link} className="mb-1" />}
+          {all.length === 0 && <p className="self-center text-sm text-muted-foreground">{t('thread.empty', 'No messages yet. Say hello.')}</p>}
+          {lines.map(({ m, day, isNew, onItsWay, continued }, i) => (
+            // A line sent from here keeps its place on screen when the server's copy arrives.
+            <Fragment key={m.client_id ?? m.id}>
+              {day !== null && <DayLine label={dayName(day)} />}
+              {isNew && <NewLine t={t} count={newCount} />}
+              {m.kind === 'system' || m.kind === 'line' ? (
+                <SystemLine t={t} message={m} />
+              ) : (
+                <MessageRow
+                  t={t}
+                  api={api}
+                  message={m}
+                  chat={chat}
+                  myId={myId}
+                  layout={layout}
+                  readMarks={readMarks}
+                  actions={actions}
+                  highlight={highlight?.id === m.id ? highlight.words : undefined}
+                  continued={continued}
+                  continues={lines[i + 1]?.continued ?? false}
+                  onItsWay={onItsWay}
+                  onMessage={onMessage}
+                  onNotice={onNotice}
+                />
+              )}
+            </Fragment>
+          ))}
+          <TypingLine t={t} names={typing} />
+        </div>
       </div>
+      {leftAt !== null && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+          <Button variant="outline" size="sm" className="pointer-events-auto bg-card shadow-md" onClick={toLatest}>
+            <Icon name="chevron-down" size={16} />
+            {missed === 0
+              ? t('thread.latest', 'Jump to latest')
+              : missed === 1
+                ? t('thread.missedOne', '1 new message')
+                : t('thread.missed', '{count} new messages', { count: String(missed) })}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -1254,7 +1838,7 @@ function SystemLine({ t, message }: { t: TranslateFn; message: ChatMessage }) {
   const text = message.kind === 'line' ? `${message.author?.name ?? ''} ${message.body}`.trim() : systemText(message, t);
   return (
     <div className="flex max-w-[90%] items-center gap-1.5 self-center rounded-full bg-muted px-3 py-1 text-center text-xs text-muted-foreground">
-      <Icon name={message.kind === 'line' ? 'transfer' : message.event?.event?.startsWith('agent') ? 'robot' : 'users'} size={12} />
+      <Icon name={message.kind === 'line' ? 'transfer' : message.event?.event === 'webhook_added' ? 'trigger' : message.event?.event === 'news_changed' ? 'activity' : message.event?.event?.startsWith('agent') ? 'robot' : 'users'} size={12} />
       <span>{text}</span>
     </div>
   );
@@ -1267,11 +1851,25 @@ function systemText(m: ChatMessage, t: TranslateFn): string {
   const by = e.by?.name ?? '';
   switch (e.event) {
     case 'created':
+      if (e.channel) return t('sys.channelCreated', '{by} made this channel.', { by });
       return t('sys.created', '{by} started {title}.', {
         by,
         title: e.title ?? '',
       });
+    case 'topic':
+      return e.topic ? t('sys.topic', '{by} set the topic: {topic}', { by, topic: e.topic }) : t('sys.topicRemoved', '{by} removed the topic.', { by });
+    case 'made_private':
+      return t('sys.madePrivate', '{by} made this channel private.', { by });
+    case 'posting':
+      return e.posting === 'managers'
+        ? t('sys.postingManagers', '{by} limited writing here to the people who look after this channel.', { by })
+        : t('sys.postingAll', '{by} let everyone write here.', { by });
+    case 'archived':
+      return t('sys.archived', '{by} archived this channel.', { by });
+    case 'unarchived':
+      return t('sys.unarchived', '{by} brought this channel back.', { by });
     case 'renamed':
+      if (e.channel) return t('sys.channelRenamed', '{by} named the channel {title}.', { by, title: channelLabel(e.title ?? '') });
       return t('sys.renamed', '{by} named the chat {title}.', {
         by,
         title: e.title ?? '',
@@ -1295,6 +1893,10 @@ function systemText(m: ChatMessage, t: TranslateFn): string {
       });
     case 'left':
       return t('sys.left', '{by} left.', { by });
+    case 'news_changed':
+      return t('sys.newsChanged', '{by} changed what Whity posts here.', { by });
+    case 'webhook_added':
+      return t('sys.webhookAdded', '{by} let {title} post here.', { by, title: e.title ?? '' });
     case 'joined':
       return t('sys.joined', '{by} joined.', { by });
     case 'agent_removed':
@@ -1340,6 +1942,9 @@ function MessageRow({
   actions,
   inThread = false,
   highlight,
+  continued = false,
+  continues = false,
+  onItsWay,
   onMessage,
   onNotice,
 }: {
@@ -1352,7 +1957,10 @@ function MessageRow({
   readMarks: ChatReadMark[];
   actions: MessageActions;
   inThread?: boolean;
-  highlight?: string;
+  highlight?: string[];
+  continued?: boolean;
+  continues?: boolean;
+  onItsWay?: PendingLine['onItsWay'];
   onMessage: (m: ChatMessage) => void;
   onNotice: (s: string | null) => void;
 }) {
@@ -1454,7 +2062,10 @@ function MessageRow({
       actions={actions}
       inThread={inThread}
       highlight={highlight}
-      agentTag={isAgent ? <AgentTag t={t} /> : undefined}
+      continued={continued}
+      continues={continues}
+      onItsWay={onItsWay}
+      agentTag={isAgent ? <AgentTag t={t} /> : author?.type === 'bot' ? <BotTag t={t} /> : undefined}
       forLine={
         isAgent && author?.works_for
           ? author.works_for.id === myId
@@ -1492,16 +2103,34 @@ function AgentTag({ t }: { t: TranslateFn }) {
   );
 }
 
+/** Another program, posting through the channel's webhook (WHIT-1501). */
+function BotTag({ t }: { t: TranslateFn }) {
+  return (
+    <span className="inline-flex h-[1.125rem] items-center gap-0.5 rounded-control-sm bg-muted px-1.5 text-xs font-semibold text-muted-foreground">
+      <Icon name="trigger" size={10} />
+      {t('bot.tag', 'Bot')}
+    </span>
+  );
+}
+
 // ── Writing ──────────────────────────────────────────────────────────────────
 
 /** Seconds between "I'm typing" beats while the person types; the server keeps each for 6. */
 const TYPING_BEAT_MS = 3000;
 
+/** A mention as it stands in the text: @ for people and agents, # for a channel. */
+function mentionText(m: ChatMention): string {
+  return `${m.type === 'channel' ? '#' : '@'}${m.name}`;
+}
+
 function Composer({
   t,
   api,
   chat,
+  myId,
+  draftKey,
   initialDraft,
+  onEditLast,
   replyTo = null,
   editing = null,
   threadRoot,
@@ -1512,11 +2141,17 @@ function Composer({
   onSent,
   onEdited,
   onError,
+  onScheduled,
 }: {
   t: TranslateFn;
   api: ChatApi;
   chat: ChatDetail;
+  myId: number;
+  /** Where what is being written is kept until it is sent. */
+  draftKey: string;
   initialDraft?: string;
+  /** Up in an empty box: edit your last message. */
+  onEditLast?: () => void;
   replyTo?: ChatMessage | null;
   editing?: ChatMessage | null;
   /** In the thread pane: replies go under this message. */
@@ -1529,11 +2164,20 @@ function Composer({
   onSent: (m: ChatMessage) => void;
   onEdited?: (m: ChatMessage) => void;
   onError: (s: string | null) => void;
+  /** A message waits to go out later. */
+  onScheduled?: () => void;
 }) {
-  const [draft, setDraft] = useState(initialDraft ?? '');
+  const { addToast } = useToast();
+  const { dateTime } = useDateDisplay();
+  const [timing, setTiming] = useState(false);
+  const [draft, setDraft] = useState(() => initialDraft ?? readChatDraft(draftKey).text);
   const [sending, setSending] = useState(false);
-  const [picked, setPicked] = useState<ChatMention[]>([]);
-  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [picked, setPicked] = useState<ChatMention[]>(() => readChatDraft(draftKey).mentions);
+  // What is being looked up: @ finds people and agents here, # finds channels.
+  const [mention, setMention] = useState<{ mark: '@' | '#'; query: string } | null>(null);
+  const [channels, setChannels] = useState<ChatMention[] | null>(null);
+  const [mentionAt, setMentionAt] = useState(0);
+  const listId = useId();
   const [alsoToChat, setAlsoToChat] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const lastBeat = useRef(0);
@@ -1543,6 +2187,13 @@ function Composer({
   const [recording, setRecording] = useState(false);
   // UC.5: a poll or a Whity record to send.
   const [blockDialog, setBlockDialog] = useState<'poll' | 'record' | null>(null);
+  // WHIT-1503: commands, what one opened, and what a plugin answered.
+  const { commands, load: loadCommands } = useChatCommands(api);
+  const [slash, setSlash] = useState<string | null>(null);
+  const [running, setRunning] = useState<{ command: 'task' | 'remind' | 'away' | 'meet'; words: string } | null>(null);
+  const [pollWords, setPollWords] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [answer, setAnswer] = useState<{ name: string; plugin: string; answer: ChatCommandAnswer } | null>(null);
   const sendBlock = async (block: Record<string, unknown>) => {
     try {
       onSent(
@@ -1553,6 +2204,7 @@ function Composer({
         })
       );
       setBlockDialog(null);
+      if (block.type === 'poll') commandDone();
     } catch (e) {
       onError(chatErrorText(e, ''));
     }
@@ -1644,25 +2296,52 @@ function Composer({
     }
   };
 
-  // Editing puts the message's words in the box; leaving edit clears it.
+  // Editing puts the message's words in the box; leaving edit brings back what was being written.
   if ((editing?.id ?? null) !== editingId) {
+    const kept = editing ? { text: editing.body, mentions: [] } : readChatDraft(draftKey);
     setEditingId(editing?.id ?? null);
-    setDraft(editing ? editing.body : '');
+    setDraft(kept.text);
+    setPicked(kept.mentions);
   }
+  useEffect(() => {
+    if (!editing) saveChatDraft(draftKey, { text: draft, mentions: picked });
+  }, [draftKey, draft, picked, editing]);
+  // Written or finished on another device.
+  useEffect(
+    () =>
+      onDraftFromElsewhere((key) => {
+        if (key !== draftKey || editing) return;
+        const there = readChatDraft(key);
+        setDraft(there.text);
+        setPicked(there.mentions);
+      }),
+    [draftKey, editing]
+  );
   useEffect(() => {
     if (editing || replyTo) box.current?.focus();
   }, [editing, replyTo]);
 
   const candidates = useMemo(() => {
-    if (mentionQuery === null) return [];
-    const q = mentionQuery.toLowerCase();
+    if (mention === null) return [];
+    const q = mention.query.toLowerCase();
+    if (mention.mark === '#') return (channels ?? []).filter((c) => c.name.includes(q)).slice(0, 8);
     const members = chat.members.map(
       (m): ChatMention => (m.type === 'agent' ? { type: 'agent', id: m.agent_id, name: m.name } : { type: 'person', id: m.profile_id, name: m.name })
     );
-    // UC.10: @everyone in a group tells every person in it.
-    const everyone: ChatMention[] = chat.type === 'group' ? [{ type: 'everyone', id: 0, name: 'everyone' }] : [];
+    // UC.10: @everyone in a group or a channel tells every person in it.
+    const everyone: ChatMention[] = chat.type !== 'direct' ? [{ type: 'everyone', id: 0, name: 'everyone' }] : [];
     return [...members, ...everyone].filter((m) => m.name.toLowerCase().includes(q)).slice(0, 8);
-  }, [chat.members, chat.type, mentionQuery]);
+  }, [chat.members, chat.type, channels, mention]);
+
+  const lookUpChannels = () => {
+    if (channels !== null) return;
+    setChannels([]);
+    api.channels('').then(
+      (found) => setChannels(found.data.map((c) => ({ type: 'channel', id: c.id, name: c.name }))),
+      // The next # asks again.
+      () => setChannels(null)
+    );
+  };
 
   const beat = () => {
     const now = Date.now();
@@ -1676,44 +2355,134 @@ function Composer({
     if (value !== '' && !editing) beat();
     const caret = box.current?.selectionStart ?? value.length;
     const before = value.slice(0, caret);
-    const at = /(^|\s)@([^\s@]{0,30})$/.exec(before);
-    setMentionQuery(at ? at[2] : null);
+    const at = /(^|\s)([@#])([^\s@#]{0,80})$/.exec(before);
+    setMention(at ? { mark: at[2] as '@' | '#', query: at[3] } : null);
+    if (at?.[2] === '#') lookUpChannels();
+    setMentionAt(0);
+    const typed = editing ? null : commandQuery(value);
+    setSlash(typed);
+    // Not there yet: sending waits for them, and says so when they can't be asked.
+    if (typed !== null) void loadCommands().catch(() => undefined);
+  };
+
+  const offered = useMemo(() => (slash === null ? [] : commands.filter((c) => c.name.startsWith(slash))), [commands, slash]);
+  const typed = editing || slash !== null ? null : readCommand(draft);
+  const command = typed === null ? null : (commands.find((c) => c.name === typed.name) ?? null);
+
+  /** It is done, so what was typed for it goes; words written since then stay. */
+  const commandDone = () => {
+    setSlash(null);
+    setDraft((now) => (now.startsWith('/') ? '' : now));
+  };
+
+  const run = async (c: ChatCommand, words: string) => {
+    setSlash(null);
+    onError(null);
+    if (c.route === null) {
+      if (c.name === 'poll') {
+        setPollWords(words);
+        setBlockDialog('poll');
+      } else setRunning({ command: c.name as 'task' | 'remind' | 'away' | 'meet', words });
+      return;
+    }
+    if (c.hint !== null && words === '') {
+      setDraft(`/${c.name} `);
+      box.current?.focus();
+      return;
+    }
+    setAsking(true);
+    try {
+      const said = await api.runCommand(c.route, { text: words, chat_id: chat.id, thread_root: threadRoot ?? null });
+      setAnswer({ name: c.name, plugin: c.plugin ?? '', answer: said });
+      commandDone();
+    } catch (e) {
+      onError(chatErrorText(e, t('command.error', '/{name} did not work. Please try again.', { name: c.name })));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const sendAnswer = async () => {
+    if (answer === null) return;
+    setAsking(true);
+    try {
+      onSent(await api.post(chat.id, answer.answer.text, [], threadRoot ? { thread_root: threadRoot, also_to_chat: alsoToChat } : {}));
+      setAnswer(null);
+    } catch (e) {
+      onError(chatErrorText(e, ''));
+    } finally {
+      setAsking(false);
+    }
   };
 
   const pick = (m: ChatMention) => {
     const caret = box.current?.selectionStart ?? draft.length;
-    const before = draft.slice(0, caret).replace(/@([^\s@]{0,30})$/, `@${m.name} `);
+    const before = draft.slice(0, caret).replace(/[@#][^\s@#]{0,80}$/, `${mentionText(m)} `);
     const next = before + draft.slice(caret);
     setDraft(next);
     setPicked((prev) => (prev.some((p) => p.type === m.type && p.id === m.id) ? prev : [...prev, m]));
-    setMentionQuery(null);
+    setMention(null);
     box.current?.focus();
   };
 
   const ready = pending.filter((f) => f.status === 'ready' && f.attachment);
   const uploading = pending.some((f) => f.status === 'uploading');
-  const canSend = !sending && !uploading && (draft.trim() !== '' || (ready.length > 0 && !editing));
+  // Only an edit waits for the server; a new message goes to the outbox.
+  const canSend = !sending && !asking && !uploading && (draft.trim() !== '' || (ready.length > 0 && !editing));
+
+  const sendLater = async (at: string) => {
+    const text = draft.trim();
+    await api.schedule(chat.id, {
+      body: text,
+      at,
+      mentions: picked.filter((m) => text.includes(mentionText(m))),
+      attachments: ready.map((f) => f.attachment!.id),
+      ...(threadRoot ? { thread_root: threadRoot, also_to_chat: alsoToChat } : {}),
+    });
+    ready.forEach((f) => removePending(f.key));
+    setDraft('');
+    setPicked([]);
+    addToast(t('later.scheduledFor', 'It goes out {time}. Until then it is in Later.', { time: dateTime(at) ?? '' }), 'success');
+    onScheduled?.();
+  };
 
   const send = async () => {
     const text = draft.trim();
     if (!canSend) return;
-    setSending(true);
     onError(null);
+    const asked = editing ? null : readCommand(text);
+    if (asked !== null) {
+      // Words meant for a command are never sent to everyone because the list had not come yet.
+      setAsking(true);
+      const all = await loadCommands().catch(() => null);
+      setAsking(false);
+      const found = (all ?? commands).find((c) => c.name === asked.name);
+      if (found) return run(found, asked.words);
+      if (all === null) return onError(t('command.unknownYet', 'The commands could not be read just now. Please try again.'));
+    }
+    if (!editing) {
+      // It shows in the chat at once, and stays there with Try again if it can't be sent.
+      const item: Omit<OutboxItem, 'id' | 'at' | 'status' | 'error'> = {
+        from: myId,
+        chatId: chat.id,
+        threadRoot: threadRoot ?? null,
+        alsoToChat,
+        text,
+        mentions: picked.filter((m) => text.includes(mentionText(m))),
+        replyTo: replyTo ? { id: replyTo.id, author_name: replyTo.author?.name ?? '', body: replyTo.body.slice(0, 160), posted: replyTo.posted, deleted: replyTo.deleted } : null,
+        attachments: ready.map((f) => f.attachment!),
+      };
+      ready.forEach((f) => removePending(f.key));
+      setDraft('');
+      setPicked([]);
+      if (replyTo) onCancelReply?.();
+      sendFromOutbox(item, outboxSend(api));
+      return;
+    }
+    setSending(true);
     try {
-      if (editing) {
-        onEdited?.(await api.edit(editing.id, text));
-      } else {
-        const mentions = picked.filter((m) => text.includes(`@${m.name}`)).map(({ type, id }) => ({ type, id }));
-        onSent(
-          await api.post(chat.id, text, mentions, {
-            ...(replyTo ? { reply_to: replyTo.id } : {}),
-            ...(threadRoot ? { thread_root: threadRoot, also_to_chat: alsoToChat } : {}),
-            ...(ready.length > 0 ? { attachments: ready.map((f) => f.attachment!.id) } : {}),
-          })
-        );
-        ready.forEach((f) => removePending(f.key));
-      }
-      // Sent: the box empties. Not sent: the words stay, so nothing is lost.
+      onEdited?.(await api.edit(editing.id, text));
+      // Saved: the box empties. Not saved: the words stay, so nothing is lost.
       setDraft('');
       setPicked([]);
     } catch (e) {
@@ -1724,12 +2493,12 @@ function Composer({
   };
 
   return (
-    <div className="grid gap-2 px-4 pb-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pb-4">
       {replyTo && (
         <ComposerBanner
           tone="reply"
           title={t('compose.replyingTo', 'Replying to {name}', { name: replyTo.author?.name ?? '' })}
-          text={replyTo.body}
+          text={messageWords(replyTo, t)}
           closeLabel={t('compose.cancelReply', 'Stop replying')}
           onClose={() => onCancelReply?.()}
         />
@@ -1742,6 +2511,20 @@ function Composer({
           closeLabel={t('compose.cancelEdit', 'Stop editing')}
           onClose={() => onCancelEdit?.()}
         />
+      )}
+      {answer !== null && (
+        <CommandAnswer name={answer.name} plugin={answer.plugin} answer={answer.answer} busy={asking} onSend={() => void sendAnswer()} onClose={() => setAnswer(null)} />
+      )}
+      {command !== null && typed !== null && (
+        <p className="text-sm text-muted-foreground" role="status">
+          <bdi className="font-medium text-foreground">/{command.name}</bdi> · {command.about}
+          {typed.words === '' && command.hint !== null && (
+            <>
+              {' · '}
+              <bdi>{command.hint}</bdi>
+            </>
+          )}
+        </p>
       )}
       <PendingFiles
         t={t}
@@ -1784,7 +2567,16 @@ function Composer({
                   <Icon name="plus" size={18} />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="top">
+              <DropdownMenuContent
+                align="start"
+                side="top"
+                onCloseAutoFocus={(e) => {
+                  // Commands: go on writing in the box, not back to the button.
+                  if (slash === null) return;
+                  e.preventDefault();
+                  box.current?.focus();
+                }}
+              >
                 <DropdownMenuItem onSelect={() => photoInput.current?.click()}>
                   <Icon name="image" size={16} />
                   {t('attach.photos', 'Photos and videos')}
@@ -1800,31 +2592,99 @@ function Composer({
                     <small className="text-xs text-muted-foreground">{t('attach.recordHint', 'Booking or document')}</small>
                   </span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setBlockDialog('poll')}>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setPollWords('');
+                    setBlockDialog('poll');
+                  }}
+                >
                   <Icon name="list-bullet" size={16} />
                   {t('attach.poll', 'Poll')}
                 </DropdownMenuItem>
+                {draft === '' && (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      onChange('/');
+                    }}
+                  >
+                    <Icon name="trigger" size={16} />
+                    <span className="grid">
+                      {t('command.menu', 'Commands')}
+                      <small className="text-xs text-muted-foreground">{t('command.menuHint', 'Or type / in the box')}</small>
+                    </span>
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </>
         )}
+        {offered.length > 0 && (
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label={t('command.menu', 'Commands')}
+            className="absolute bottom-full start-0 mb-1 max-h-80 w-96 max-w-full overflow-y-auto rounded-card border border-border bg-popover py-1 shadow-md"
+          >
+            {offered.map((c, i) => (
+              <li key={c.key}>
+                <button
+                  type="button"
+                  role="option"
+                  id={`${listId}-${i}`}
+                  aria-selected={i === mentionAt}
+                  tabIndex={-1}
+                  ref={
+                    i === mentionAt
+                      ? (el) => {
+                          el?.scrollIntoView?.({ block: 'nearest' });
+                        }
+                      : undefined
+                  }
+                  className={cn('grid w-full gap-0.5 px-3 py-2 text-start text-sm hover:bg-muted max-sm:min-h-12 max-sm:text-base', i === mentionAt && 'bg-muted')}
+                  onClick={() => void run(c, '')}
+                >
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <bdi className="font-medium">/{c.name}</bdi>
+                    {c.hint !== null && <span className="truncate text-muted-foreground">{c.hint}</span>}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {c.about}
+                    {c.plugin !== null && (
+                      <>
+                        {' · '}
+                        <bdi>{c.plugin}</bdi>
+                      </>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {candidates.length > 0 && (
           <ul
+            id={listId}
             role="listbox"
-            aria-label={t('compose.mentionList', 'People and agents in this chat')}
+            aria-label={mention?.mark === '#' ? t('channels.title', 'Channels') : t('compose.mentionList', 'People and agents in this chat')}
             className="absolute bottom-full start-0 mb-1 w-72 overflow-hidden rounded-card border border-border bg-popover py-1 shadow-md"
           >
-            <li className="px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground">{t('compose.inThisChat', 'In this chat')}</li>
-            {candidates.map((c) => (
+            <li className="px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground">{mention?.mark === '#' ? t('channels.title', 'Channels') : t('compose.inThisChat', 'In this chat')}</li>
+            {candidates.map((c, i) => (
               <li key={`${c.type}${c.id}`}>
                 <button
                   type="button"
                   role="option"
-                  aria-selected="false"
-                  className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted"
+                  id={`${listId}-${i}`}
+                  aria-selected={i === mentionAt}
+                  tabIndex={-1}
+                  className={cn('flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted', i === mentionAt && 'bg-muted')}
                   onClick={() => pick(c)}
                 >
-                  {c.type === 'everyone' ? (
+                  {c.type === 'channel' ? (
+                    <span aria-hidden="true" className="grid size-6 place-items-center rounded-control-sm bg-muted">
+                      #
+                    </span>
+                  ) : c.type === 'everyone' ? (
                     <span className="grid size-6 place-items-center rounded-full bg-muted">
                       <Icon name="users" size={14} />
                     </span>
@@ -1866,39 +2726,97 @@ function Composer({
             }
           }}
           onKeyDown={(e) => {
+            // A key that finishes a word in an input method is not for us.
+            if (e.nativeEvent.isComposing) return;
+            if (offered.length > 0) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                setMentionAt((mentionAt + (e.key === 'ArrowDown' ? 1 : offered.length - 1)) % offered.length);
+                return;
+              }
+              if (e.key === 'Tab' && !e.shiftKey) {
+                // Finishes the name, to write something after it.
+                e.preventDefault();
+                onChange(`/${offered[mentionAt].name} `);
+                return;
+              }
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void run(offered[mentionAt], '');
+                return;
+              }
+            }
+            if (candidates.length > 0) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                setMentionAt((mentionAt + (e.key === 'ArrowDown' ? 1 : candidates.length - 1)) % candidates.length);
+                return;
+              }
+              if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+                e.preventDefault();
+                pick(candidates[mentionAt]);
+                return;
+              }
+            }
+            if (e.key === 'ArrowUp' && draft === '' && !editing && onEditLast) {
+              e.preventDefault();
+              onEditLast();
+              return;
+            }
             if (e.key === 'Enter' && !e.shiftKey && candidates.length === 0) {
               e.preventDefault();
               void send();
             }
             if (e.key === 'Escape') {
-              if (mentionQuery !== null) setMentionQuery(null);
+              if (slash !== null) setSlash(null);
+              else if (mention !== null) setMention(null);
               else if (editing) onCancelEdit?.();
               else if (replyTo) onCancelReply?.();
             }
           }}
           aria-label={t('compose.label', 'Message')}
-          placeholder={placeholder ?? t('compose.placeholderShort', 'Message {name}', { name: chat.title })}
-          className="max-h-36 min-h-10 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-2 text-base shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none max-sm:text-lg md:text-base"
+          aria-autocomplete="list"
+          aria-controls={candidates.length + offered.length > 0 ? listId : undefined}
+          aria-activedescendant={candidates.length + offered.length > 0 ? `${listId}-${mentionAt}` : undefined}
+          placeholder={placeholder ?? t('compose.placeholderShort', 'Message {name}', { name: chatTitle(chat) })}
+          className="max-h-36 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-2 text-base shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none max-sm:text-lg md:text-base"
         />
         {!editing && draft.trim() === '' && ready.length === 0 && (
           <Button type="button" variant="ghost" size="icon" aria-label={t('voice.record', 'Record a voice message')} onClick={() => setRecording(true)}>
             <Icon name="microphone" size={18} />
           </Button>
         )}
+        {!editing && !replyTo && canSend && command === null && slash === null && <IconButton icon="clock" label={t('later.sendTitle', 'Send later')} onClick={() => setTiming(true)} />}
         <Button
           type="button"
           size="icon-sm"
           className="mb-1 rtl:[&_svg]:-scale-x-100"
           disabled={!canSend}
           onClick={() => void send()}
-          aria-label={editing ? t('compose.save', 'Save') : t('compose.send', 'Send')}
-          title={editing ? t('compose.save', 'Save') : t('compose.send', 'Send')}
+          aria-label={editing ? t('compose.save', 'Save') : command ? t('command.run', 'Run /{name}', { name: command.name }) : t('compose.send', 'Send')}
+          title={editing ? t('compose.save', 'Save') : command ? t('command.run', 'Run /{name}', { name: command.name }) : t('compose.send', 'Send')}
         >
           <Icon name={editing ? 'check' : 'send'} size={16} />
         </Button>
       </div>
       )}
-      <PollDialog t={t} open={blockDialog === 'poll'} onOpenChange={(o) => setBlockDialog(o ? 'poll' : null)} onSend={(block) => sendBlock(block)} />
+      {timing && <SendLaterDialog onPick={sendLater} onClose={() => setTiming(false)} />}
+      {running !== null && (
+        <CommandDialog
+          api={api}
+          chat={chat}
+          myId={myId}
+          threadRoot={threadRoot}
+          command={running.command}
+          words={running.words}
+          onDone={() => {
+            commandDone();
+            onScheduled?.();
+          }}
+          onClose={() => setRunning(null)}
+        />
+      )}
+      <PollDialog key={`${blockDialog === 'poll'}${pollWords}`} t={t} initialQuestion={pollWords} open={blockDialog === 'poll'} onOpenChange={(o) => setBlockDialog(o ? 'poll' : null)} onSend={(block) => sendBlock(block)} />
       {blockDialog === 'record' && (
         <RecordDialog t={t} api={api} open onOpenChange={(o) => setBlockDialog(o ? 'record' : null)} onPick={(block) => sendBlock(block)} />
       )}
@@ -1912,6 +2830,9 @@ function Composer({
   );
 }
 
+/** People listed at once in a pane. */
+const PEOPLE_SHOWN = 20;
+
 // ── Threads and search (UC.6, UC.8) ──────────────────────────────────────────
 
 function ThreadPane({
@@ -1919,6 +2840,9 @@ function ThreadPane({
   api,
   chat,
   rootId,
+  toReply,
+  found,
+  onRead,
   myId,
   layout,
   readMarks,
@@ -1930,6 +2854,11 @@ function ThreadPane({
   api: ChatApi;
   chat: ChatDetail;
   rootId: number;
+  /** Open at this reply, with the words found in it marked. */
+  toReply: number | null;
+  found: string[];
+  /** A followed thread was read: the list's count changed. */
+  onRead: () => void;
   myId: number;
   layout: ChatLayout;
   readMarks: ChatReadMark[];
@@ -1940,12 +2869,14 @@ function ThreadPane({
   const [root, setRoot] = useState<ChatMessage | null>(null);
   const [replies, setReplies] = useState<ChatMessage[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [following, setFollowing] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const thread = await api.thread(rootId);
       setRoot(thread.root);
       setReplies(thread.replies);
+      setFollowing(thread.following ?? false);
     } catch (e) {
       setNotice(chatErrorText(e, ''));
     }
@@ -1957,6 +2888,7 @@ function ThreadPane({
         if (!live) return;
         setRoot(thread.root);
         setReplies(thread.replies);
+        setFollowing(thread.following ?? false);
       },
       (e: unknown) => live && setNotice(chatErrorText(e, ''))
     );
@@ -1964,7 +2896,40 @@ function ThreadPane({
       live = false;
     };
   }, [api, rootId]);
-  usePoll(load, THREAD_MS, root !== null);
+  useLivePoll(() => void load(), { every: THREAD_MS, everyLive: replies.some(awaitsPreview) ? THREAD_MS : LIVE_MS, gap: 500, wants: (n) => n.chat === chat.id && n.kind === 'message', on: root !== null });
+  useEffect(
+    () =>
+      onDelivered((m, item) => {
+        if (item.threadRoot === rootId) setReplies((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+      }),
+    [rootId]
+  );
+  const myName = chat.members.find((m) => m.type === 'person' && m.profile_id === myId)?.name ?? '';
+  const pending = usePendingLines(api, myId, myName, chat.id, rootId, replies);
+
+  // A followed thread is read as far as it is on screen.
+  const newestReply = replies[replies.length - 1]?.id ?? 0;
+  const readTo = useRef(0);
+  useEffect(() => {
+    if (!following || newestReply <= readTo.current) return;
+    readTo.current = newestReply;
+    void api.readThread(rootId, newestReply).then(onRead, () => undefined);
+  }, [api, rootId, following, newestReply, onRead]);
+
+  const went = useRef(false);
+  useEffect(() => {
+    if (toReply === null || went.current || root === null) return;
+    went.current = true;
+    document.getElementById(`chat-reply-${toReply}`)?.scrollIntoView({ block: 'center' });
+  }, [toReply, root]);
+
+  const follow = (next: boolean) => {
+    setFollowing(next);
+    api.followThread(rootId, next).then(onRead, (e: unknown) => {
+      setFollowing(!next);
+      setNotice(chatErrorText(e, ''));
+    });
+  };
 
   // In the thread, reactions and the rest change this pane's copy too.
   const local: MessageActions = {
@@ -1982,12 +2947,15 @@ function ThreadPane({
   };
 
   return (
-    <ChatSidePane title={t('thread.title', 'Thread')} subtitle={chat.title} onClose={onClose} closeLabel={t('thread.close', 'Close the thread')}>
+    <ChatSidePane title={t('thread.title', 'Thread')} subtitle={chatTitle(chat)} onClose={onClose} closeLabel={t('thread.close', 'Close the thread')}>
       {root === null ? (
         <Skeleton className="h-24 w-full" />
       ) : (
         <div className="-mx-4 -mt-4 -mb-4 flex flex-1 flex-col">
           <div className="grid gap-3 px-4 pt-4">
+            <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-12" onClick={() => follow(!following)}>
+              {following ? t('thread.unfollow', 'Stop following') : t('thread.follow', 'Follow this thread')}
+            </Button>
             <MessageRow t={t} api={api} message={root} chat={chat} myId={myId} layout={layout} readMarks={readMarks} actions={local} inThread onMessage={setRoot} onNotice={setNotice} />
             <div className="flex items-center gap-3 text-sm text-muted-foreground" role="separator">
               <span className="h-px flex-1 bg-border" />
@@ -1995,18 +2963,37 @@ function ThreadPane({
               <span className="h-px flex-1 bg-border" />
             </div>
             {replies.map((m) => (
+              <div key={m.id} id={`chat-reply-${m.id}`}>
+                <MessageRow
+                  highlight={m.id === toReply ? found : undefined}
+                  t={t}
+                  api={api}
+                  message={m}
+                  chat={chat}
+                  myId={myId}
+                  layout={layout}
+                  readMarks={readMarks}
+                  actions={local}
+                  inThread
+                  onMessage={(x) => setReplies((prev) => prev.map((y) => (y.id === x.id ? x : y)))}
+                  onNotice={setNotice}
+                />
+              </div>
+            ))}
+            {pending.map((p) => (
               <MessageRow
-                key={m.id}
+                key={p.message.client_id}
                 t={t}
                 api={api}
-                message={m}
+                message={p.message}
                 chat={chat}
                 myId={myId}
                 layout={layout}
                 readMarks={readMarks}
                 actions={local}
                 inThread
-                onMessage={(x) => setReplies((prev) => prev.map((y) => (y.id === x.id ? x : y)))}
+                onItsWay={p.onItsWay}
+                onMessage={() => undefined}
                 onNotice={setNotice}
               />
             ))}
@@ -2016,21 +3003,25 @@ function ThreadPane({
               {notice || t('error.generic', 'Something went wrong with Chat. Please try again.')}
             </p>
           )}
-          <div className="sticky bottom-0 mt-auto bg-card pt-3">
-            <Composer
-              t={t}
-              api={api}
-              chat={chat}
-              threadRoot={root.id}
-              placeholder={t('thread.placeholder', 'Reply in thread')}
-              alsoLabel={t('thread.also', 'Also send to {chat}', { chat: chat.title })}
-              onSent={(m) => {
-                setReplies((prev) => [...prev, m]);
-                onPosted(m);
-              }}
-              onError={setNotice}
-            />
-          </div>
+          {canReplyIn(chat) && (
+            <div className="sticky bottom-0 mt-auto bg-card pt-3">
+              <Composer
+                t={t}
+                api={api}
+                chat={chat}
+                myId={myId}
+                draftKey={chatDraftKey(myId, chat.id, root.id)}
+                threadRoot={root.id}
+                placeholder={t('thread.placeholder', 'Reply in thread')}
+                alsoLabel={canPostIn(chat) ? t('thread.also', 'Also send to {chat}', { chat: chatTitle(chat) }) : undefined}
+                onSent={(m) => {
+                  setReplies((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+                  onPosted(m);
+                }}
+                onError={setNotice}
+              />
+            </div>
+          )}
         </div>
       )}
     </ChatSidePane>
@@ -2071,9 +3062,12 @@ function SearchPane({
   }, [api, chat.id, words, from]);
 
   const shown = words === '' && from === null ? null : results;
+  // A channel can hold hundreds: the people whose name is being typed, then the first few.
+  const typed = query.trim().toLowerCase();
+  const likely = [...people].sort((a, b) => Number(b.name.toLowerCase().includes(typed)) - Number(a.name.toLowerCase().includes(typed))).slice(0, PEOPLE_SHOWN);
 
   return (
-    <ChatSidePane title={t('search.title', 'Search in this chat')} subtitle={chat.title} onClose={onClose} closeLabel={t('search.close', 'Close search')}>
+    <ChatSidePane title={t('search.title', 'Search in this chat')} subtitle={chatTitle(chat)} onClose={onClose} closeLabel={t('search.close', 'Close search')}>
       <SearchField
         value={query}
         onValueChange={(v) => {
@@ -2086,7 +3080,7 @@ function SearchPane({
         placeholder={t('search.placeholder', 'Find words in this chat')}
       />
       <div role="group" aria-label={t('search.from', 'From')} className="flex flex-wrap gap-1.5">
-        {people.map((p) =>
+        {likely.map((p) =>
           p.type === 'person' ? (
             <button
               key={p.member_id}
@@ -2121,7 +3115,7 @@ function SearchPane({
                   <span className="font-medium text-foreground">{m.author?.name}</span>
                   {dateTime(m.created_at)}
                 </span>
-                <MessageBody text={m.body} mentions={m.mentions} highlight={words} />
+                <MessageBody text={messageWords(m, t)} mentions={m.mentions} highlight={words.split(/\s+/)} />
               </button>
             </li>
           ))}
@@ -2136,8 +3130,8 @@ function SearchPane({
 function SidePanel({
   t,
   api,
-  muted,
-  onMute,
+  level,
+  onNotify,
   onClose,
   chat,
   people,
@@ -2146,12 +3140,16 @@ function SidePanel({
   focusAgent,
   onFocusAgent,
   onAdd,
+  onManage,
+  onNews,
+  onPrograms,
   onRemove,
+  onLeave,
 }: {
   t: TranslateFn;
   api: ChatApi;
-  muted: boolean;
-  onMute: (muted: boolean) => void;
+  level: ChatNotify;
+  onNotify: (level: ChatNotify) => void;
   onClose: () => void;
   chat: ChatDetail;
   people: ChatMember[];
@@ -2160,39 +3158,63 @@ function SidePanel({
   focusAgent: number | null;
   onFocusAgent: (id: number | null) => void;
   onAdd: (kind: 'person' | 'agent') => void;
+  onManage: () => void;
+  onNews: () => void;
+  onPrograms: () => void;
   onRemove: (memberId: number) => Promise<void>;
+  onLeave: () => void;
 }) {
+  const [everyone, setEveryone] = useState(false);
+  const info = chat.channel_info ?? null;
+  const inIt = chat.my_member_id !== null;
   const dir = useLanguageDirection();
+  const isActive = useIsActive();
   const shown = agents.find((a) => a.member_id === focusAgent) ?? agents[0] ?? null;
   const agentName = (a: ChatAgentMember) => (dir === 'rtl' && a.name_ar ? a.name_ar : a.name);
 
   return (
     <ChatSidePane
-      title={chat.title}
+      title={chatTitle(chat)}
       subtitle={t('side.label', 'People and agents in this chat')}
       onClose={onClose}
       closeLabel={t('details.close', 'Close details')}
     >
+      {info !== null && <ChannelAbout info={info} onEdit={onManage} onNews={onNews} onPrograms={onPrograms} />}
       <h2 className="text-xs font-semibold text-muted-foreground">{t('side.people', 'People · {count}', { count: String(people.length) })}</h2>
       <ul className="grid gap-3">
-        {people.map((p) =>
+        {(everyone ? people : people.slice(0, PEOPLE_SHOWN)).map((p) =>
           p.type === 'person' ? (
-            <Member
-              key={p.member_id}
-              name={p.name}
-              sub={
-                p.profile_id === myId
-                  ? t('side.you', 'You')
-                  : p.added_by
-                    ? t('side.addedBy', 'Added by {name}', {
-                        name: p.added_by.name,
-                      })
-                    : t('side.started', 'Started the chat')
-              }
-            />
+            <li key={p.member_id} className="flex items-center gap-1">
+              <div className="min-w-0 flex-1">
+                <Member
+                  name={p.name}
+                  active={isActive(p.profile_id) ? t('active.now', 'Active now') : undefined}
+                  tag={<StatusMark profileId={p.profile_id} />}
+                  sub={
+                    p.profile_id === myId
+                      ? t('side.you', 'You')
+                      : p.added_by
+                        ? t('side.addedBy', 'Added by {name}', {
+                            name: p.added_by.name,
+                          })
+                        : info !== null
+                          ? t('side.joined', 'Joined')
+                          : t('side.started', 'Started the chat')
+                  }
+                />
+              </div>
+              {info?.can_manage && !info.general && !info.archived && p.profile_id !== myId && (
+                <IconButton tooltip="bottom-end" icon="close" label={t('side.removePerson', 'Remove {name}', { name: p.name })} onClick={() => void onRemove(p.member_id)} />
+              )}
+            </li>
           ) : null
         )}
       </ul>
+      {!everyone && people.length > PEOPLE_SHOWN && (
+        <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setEveryone(true)}>
+          {t('side.everyone', 'Show all {count} people', { count: String(people.length) })}
+        </Button>
+      )}
       {agents.length > 0 && (
         <>
           <h2 className="text-xs font-semibold text-muted-foreground">
@@ -2231,28 +3253,50 @@ function SidePanel({
         </>
       )}
       {shown && <MayDo t={t} agent={shown} name={agentName(shown)} onRemove={() => void onRemove(shown.member_id)} />}
+      {inIt && <NotifyChoice t={t} level={level} onNotify={onNotify} />}
       <PhotosAndFiles t={t} api={api} chatId={chat.id} />
       <div className="grid gap-2">
-        <Button variant="outline" size="sm" icon="plus" onClick={() => onAdd('agent')}>
-          {t('side.add', 'Add a person or an agent')}
-        </Button>
-        <Button variant="ghost" size="sm" icon="notification" aria-pressed={muted} onClick={() => onMute(!muted)}>
-          {muted ? t('mute.off', 'Unmute') : t('mute.on', 'Mute')}
-        </Button>
-        {chat.type === 'group' && people.length > 1 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              const mine = people.find((p) => p.type === 'person' && p.profile_id === myId);
-              if (mine) void onRemove(mine.member_id);
-            }}
-          >
-            {t('side.leave', 'Leave this chat')}
+        {inIt && info?.archived !== true && (
+          <Button variant="outline" size="sm" icon="plus" onClick={() => onAdd(info !== null ? 'person' : 'agent')}>
+            {t('side.add', 'Add a person or an agent')}
+          </Button>
+        )}
+        {inIt && (chat.type === 'group' ? people.length > 1 : info !== null && !info.general) && (
+          <Button variant="ghost" size="sm" onClick={onLeave}>
+            {info !== null ? t('channel.leave', 'Leave this channel') : t('side.leave', 'Leave this chat')}
           </Button>
         )}
       </div>
     </ChatSidePane>
+  );
+}
+
+/** What the reader hears from this chat (WHIT-1499). */
+function NotifyChoice({ t, level, onNotify }: { t: TranslateFn; level: ChatNotify; onNotify: (level: ChatNotify) => void }) {
+  const id = useId();
+  const dir = useLanguageDirection();
+  const choices: { value: ChatNotify; label: string; hint: string }[] = [
+    { value: 'all', label: t('notify.all', 'All messages'), hint: '' },
+    { value: 'mentions', label: t('notify.mentions', 'Mentions'), hint: t('notify.mentionsHint', 'And the words you chose in your settings') },
+    { value: 'nothing', label: t('notify.nothing', 'Nothing'), hint: t('notify.nothingHint', 'Mentions still go to your Inbox') },
+  ];
+  return (
+    <div className="grid gap-2">
+      <h2 id={id} className="text-xs font-semibold text-muted-foreground">
+        {t('notify.title', 'Notify me about')}
+      </h2>
+      <RadioGroup dir={dir} aria-labelledby={id} value={level} onValueChange={(v) => onNotify(v as ChatNotify)} className="gap-0">
+        {choices.map(({ value, label, hint }) => (
+          <label key={value} className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm max-sm:min-h-12 max-sm:text-base">
+            <RadioGroupItem value={value} aria-label={label} />
+            <span className="min-w-0">
+              {label}
+              {hint !== '' && <span className="block text-xs text-muted-foreground">{hint}</span>}
+            </span>
+          </label>
+        ))}
+      </RadioGroup>
+    </div>
   );
 }
 
@@ -2298,13 +3342,14 @@ function PhotosAndFiles({ t, api, chatId }: { t: TranslateFn; api: ChatApi; chat
   );
 }
 
-function Member({ name, sub, agent, tag }: { name: string; sub: string; agent?: boolean; tag?: ReactNode }) {
+function Member({ name, sub, agent, tag, active }: { name: string; sub: string; agent?: boolean; tag?: ReactNode; active?: string }) {
   return (
     <span className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-2.5 text-sm">
-      <Avatar name={name} kind={agent ? 'agent' : 'person'} size={32} />
+      <Avatar name={name} kind={agent ? 'agent' : 'person'} size={32} status={active ? 'online' : undefined} />
       <span className="min-w-0">
         <span className="flex items-center gap-1.5">
           <b className="truncate font-medium">{name}</b>
+          {active && <span className="sr-only">{active}</span>}
           {tag}
         </span>
         <small className="block truncate text-xs text-muted-foreground">{sub}</small>

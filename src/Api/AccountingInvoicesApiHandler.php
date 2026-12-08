@@ -41,6 +41,8 @@ final class AccountingInvoicesApiHandler
         'invoice_route_template_id' => SettingsRegistry::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID,
         'invoice_payment_terms_days' => SettingsRegistry::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS,
         'prices_include_tax' => SettingsRegistry::ACCOUNTING_PRICES_INCLUDE_TAX,
+        // WHIT-1535: how prices show to customers; display only.
+        'customer_prices' => SettingsRegistry::ACCOUNTING_CUSTOMER_PRICES,
     ];
 
     public function __construct(
@@ -89,8 +91,15 @@ final class AccountingInvoicesApiHandler
     {
         return $this->run($request, 'invoices', function (int $tenantId) use ($request): Response {
             $q = self::query($request);
+            // #2550: `/api/accounting/invoices` is gated on `invoices:read`, not `bills:read`,
+            // so mirror `AccountingBillsApiHandler::list()` and restrict it to sales documents.
+            $kind = $q['kind'] ?? null;
+            if ($kind !== null && $kind !== '' && !in_array($kind, Invoices::SALE_KINDS, true)) {
+                throw AccountingRejectedException::field('kind', 'kind is sale or sale_credit');
+            }
             $filter = array_filter([
-                'kind' => $q['kind'] ?? null,
+                'side' => 'sale',
+                'kind' => $kind,
                 'status' => $q['status'] ?? null,
                 'contact_id' => isset($q['contact_id']) && ctype_digit($q['contact_id']) ? (int) $q['contact_id'] : null,
                 'q' => $q['q'] ?? null,
@@ -185,8 +194,13 @@ final class AccountingInvoicesApiHandler
                 $text = match (true) {
                     $field === 'prices_include_tax' && is_bool($value) => $value ? 'true' : 'false',
                     $field === 'invoice_route_template_id' && $value === null => '0',
-                    $field !== 'prices_include_tax' && is_int($value) => (string) $value,
-                    default => throw AccountingRejectedException::field($field, $field === 'prices_include_tax' ? $field . ' is true or false' : $field . ' is a whole number'),
+                    $field === 'customer_prices' && is_string($value) => $value,
+                    $field !== 'prices_include_tax' && $field !== 'customer_prices' && is_int($value) => (string) $value,
+                    default => throw AccountingRejectedException::field($field, match ($field) {
+                        'prices_include_tax' => $field . ' is true or false',
+                        'customer_prices' => $field . ' is plus_tax or include_tax',
+                        default => $field . ' is a whole number',
+                    }),
                 };
                 $problem = SettingsRegistry::validate($key, $text);
                 if ($problem !== null) {
@@ -213,7 +227,7 @@ final class AccountingInvoicesApiHandler
         return $doc;
     }
 
-    /** @return array{invoice_route_template_id: ?int, invoice_payment_terms_days: int, prices_include_tax: bool} */
+    /** @return array{invoice_route_template_id: ?int, invoice_payment_terms_days: int, prices_include_tax: bool, customer_prices: string} */
     private function settingsFor(int $tenantId): array
     {
         $effective = $this->settings->effective($tenantId);
@@ -223,6 +237,7 @@ final class AccountingInvoicesApiHandler
             'invoice_route_template_id' => $route === 0 ? null : $route,
             'invoice_payment_terms_days' => (int) ($effective[SettingsRegistry::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS] ?? 0),
             'prices_include_tax' => (string) ($effective[SettingsRegistry::ACCOUNTING_PRICES_INCLUDE_TAX] ?? 'false') === 'true',
+            'customer_prices' => (string) ($effective[SettingsRegistry::ACCOUNTING_CUSTOMER_PRICES] ?? 'plus_tax') === 'include_tax' ? 'include_tax' : 'plus_tax',
         ];
     }
 

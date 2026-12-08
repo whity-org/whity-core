@@ -6,6 +6,7 @@ namespace Whity\Core\Chat;
 
 use PDO;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Text\SearchText;
 
 /**
  * Storage for team chats (migration 253): `conversations` and `messages` rows
@@ -20,16 +21,17 @@ final class ChatRepository
     public const CHANNEL = 'team';
 
     private const CHAT_COLUMNS = 'c.id, c.tenant_id, c.subject, c.last_message_at, c.created_at,
-        h.type, h.direct_key, h.link_type, h.link_id, h.link_label, h.created_by_profile_id';
+        h.type, h.direct_key, h.link_type, h.link_id, h.link_label, h.created_by_profile_id,
+        h.topic, h.visibility, h.posting, h.is_general, h.is_default, h.archived_at';
 
     private const MEMBER_COLUMNS = 'm.id, m.conversation_id, m.profile_id, m.agent_id, m.works_for_profile_id, m.reads,
-        m.reads_after_message_id, m.actions, m.added_by_profile_id, m.last_read_message_id, m.joined_at, m.removed_at,
+        m.reads_after_message_id, m.actions, m.added_by_profile_id, m.last_read_message_id, m.unread_from_id, m.joined_at, m.removed_at,
         p.display_name AS person_name, a.name AS agent_name, a.name_ar AS agent_name_ar, a.role AS agent_role,
         a.role_ar AS agent_role_ar, w.display_name AS works_for_name, ab.display_name AS added_by_name';
 
     private const MESSAGE_COLUMNS = 'x.id, x.conversation_id, x.author_profile_id, x.by_agent, x.source, x.body_text,
         x.status, x.chat_meta, x.created_at, p.display_name AS author_name,
-        x.reply_to_message_id, x.thread_root_id, x.in_chat, x.edited_at, x.deleted_at, x.pinned_at, x.pinned_by_profile_id, x.changed_at';
+        x.reply_to_message_id, x.thread_root_id, x.in_chat, x.edited_at, x.deleted_at, x.pinned_at, x.pinned_by_profile_id, x.changed_at, x.client_id';
 
     /** Lines in the chat itself: everything but thread replies that were not also sent to the chat (UC.6). */
     private const IN_CHAT = '(x.thread_root_id IS NULL OR x.in_chat = TRUE)';
@@ -41,7 +43,7 @@ final class ChatRepository
     // ── Chats ────────────────────────────────────────────────────────────────
 
     /** @param array{type: string, id: string, label: string}|null $link */
-    public function createChat(int $tenantId, string $type, string $title, ?string $directKey, ?array $link, int $createdBy): int
+    public function createChat(int $tenantId, string $type, string $title, ?string $directKey, ?array $link, ?int $createdBy): int
     {
         $stmt = $this->db->prepare(
             "INSERT INTO conversations (tenant_id, channel, subject, status, contact_address, kind, last_message_at, created_at, updated_at)
@@ -130,11 +132,11 @@ final class ChatRepository
      */
     public function chatsForPerson(int $tenantId, int $profileId, int $limit = 200): array
     {
-        $stmt = $this->db->prepare('SELECT ' . self::CHAT_COLUMNS . ', m.id AS member_id, m.last_read_message_id, m.reads_after_message_id
+        $stmt = $this->db->prepare('SELECT ' . self::CHAT_COLUMNS . ', m.id AS member_id, m.last_read_message_id, m.unread_from_id, m.reads_after_message_id
               FROM chat_members m
               JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id
               JOIN chats h ON h.conversation_id = c.id AND h.tenant_id = c.tenant_id
-             WHERE m.tenant_id = :tid AND m.profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\'
+             WHERE m.tenant_id = :tid AND m.profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\' AND h.archived_at IS NULL
              ORDER BY c.last_message_at DESC, c.id DESC LIMIT :limit');
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':pid', $profileId, PDO::PARAM_INT);
@@ -151,11 +153,11 @@ final class ChatRepository
      */
     public function chatsForAgent(int $tenantId, int $agentId, int $worksFor, int $limit = 200): array
     {
-        $stmt = $this->db->prepare('SELECT ' . self::CHAT_COLUMNS . ', m.id AS member_id, m.last_read_message_id, m.reads_after_message_id
+        $stmt = $this->db->prepare('SELECT ' . self::CHAT_COLUMNS . ', m.id AS member_id, m.last_read_message_id, m.unread_from_id, m.reads_after_message_id
               FROM chat_members m
               JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id
               JOIN chats h ON h.conversation_id = c.id AND h.tenant_id = c.tenant_id
-             WHERE m.tenant_id = :tid AND m.agent_id = :aid AND m.works_for_profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\'
+             WHERE m.tenant_id = :tid AND m.agent_id = :aid AND m.works_for_profile_id = :pid AND m.removed_at IS NULL AND c.kind = \'team\' AND h.archived_at IS NULL
              ORDER BY c.last_message_at DESC, c.id DESC LIMIT :limit');
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':aid', $agentId, PDO::PARAM_INT);
@@ -244,6 +246,24 @@ final class ChatRepository
         return (int) $stmt->fetchColumn();
     }
 
+    /**
+     * Highest `reads_after_message_id` recorded for any person (active or
+     * removed) in this chat (#2531). Non-zero only when a 1:1 DM was promoted
+     * to a group under TM-18; subsequent 4th+ or re-added members inherit at
+     * least this floor so pre-promotion 1:1 history is never exposed.
+     */
+    public function personHistoryFloor(int $tenantId, int $chatId): int
+    {
+        $stmt = $this->db->prepare(
+            'SELECT COALESCE(MAX(reads_after_message_id), 0)
+               FROM chat_members
+              WHERE tenant_id = :tid AND conversation_id = :cid AND profile_id IS NOT NULL'
+        );
+        $stmt->execute([':tid' => $tenantId, ':cid' => $chatId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     /** @param array<string, string> $actions */
     public function addAgent(int $tenantId, int $chatId, int $agentId, int $worksFor, string $reads, int $readsAfter, array $actions, int $addedBy): int
     {
@@ -299,9 +319,97 @@ final class ChatRepository
     /** Moves the member's read mark forward, never back. */
     public function markRead(int $tenantId, int $memberId, int $messageId): void
     {
-        $this->db->prepare('UPDATE chat_members SET last_read_message_id = :mid
-             WHERE tenant_id = :tid AND id = :id AND last_read_message_id < :mid2')
-            ->execute([':tid' => $tenantId, ':id' => $memberId, ':mid' => $messageId, ':mid2' => $messageId]);
+        $this->db->prepare('UPDATE chat_members
+                SET last_read_message_id = CASE WHEN last_read_message_id < :mid THEN :mid2 ELSE last_read_message_id END, unread_from_id = NULL
+              WHERE tenant_id = :tid AND id = :id AND (last_read_message_id < :mid3 OR unread_from_id IS NOT NULL)')
+            ->execute([':tid' => $tenantId, ':id' => $memberId, ':mid' => $messageId, ':mid2' => $messageId, ':mid3' => $messageId]);
+    }
+
+    /** The chat is unread for this member from this message on. What others see as Seen stays. */
+    public function markUnread(int $tenantId, int $memberId, int $messageId): void
+    {
+        $this->db->prepare('UPDATE chat_members SET unread_from_id = :mid WHERE tenant_id = :tid AND id = :id')
+            ->execute([':tid' => $tenantId, ':id' => $memberId, ':mid' => $messageId]);
+    }
+
+    /**
+     * Everything up to here is read, for a member row: how far they read, or
+     * where they marked the chat unread from, and never below where they may read.
+     *
+     * @param array<string, mixed> $member
+     */
+    public static function readMark(array $member): int
+    {
+        $mark = (int) $member['last_read_message_id'];
+        if (($member['unread_from_id'] ?? null) !== null) {
+            $mark = min($mark, (int) $member['unread_from_id'] - 1);
+        }
+
+        return max($mark, (int) $member['reads_after_message_id']);
+    }
+
+    // ── Threads a person follows (WHIT-1498) ─────────────────────────────────
+
+    /**
+     * A reply was written: whoever wrote it follows the thread, as do the
+     * people it concerns, unless they stopped following it.
+     *
+     * @param list<int> $concerned the person whose message it is under, and those mentioned
+     */
+    public function threadReplied(int $tenantId, int $rootId, int $replyId, ?int $authorId, array $concerned): void
+    {
+        if ($authorId !== null) {
+            $this->followThread($tenantId, $rootId, $authorId, true, $replyId);
+        }
+        $stmt = $this->db->prepare('INSERT INTO chat_thread_follows (tenant_id, root_message_id, profile_id, following, last_read_message_id, created_at)
+             VALUES (:tid, :root, :pid, TRUE, :before, NOW()) ON CONFLICT (root_message_id, profile_id) DO NOTHING');
+        foreach (array_unique($concerned) as $profileId) {
+            if ($profileId > 0 && $profileId !== $authorId) {
+                $stmt->execute([':tid' => $tenantId, ':root' => $rootId, ':pid' => $profileId, ':before' => $replyId - 1]);
+            }
+        }
+    }
+
+    public function followThread(int $tenantId, int $rootId, int $profileId, bool $following, int $readTo): void
+    {
+        $stmt = $this->db->prepare('INSERT INTO chat_thread_follows (tenant_id, root_message_id, profile_id, following, last_read_message_id, created_at)
+             VALUES (:tid, :root, :pid, :following, :read, NOW())
+             ON CONFLICT (root_message_id, profile_id) DO UPDATE SET following = excluded.following,
+                last_read_message_id = CASE WHEN chat_thread_follows.last_read_message_id < excluded.last_read_message_id
+                                            THEN excluded.last_read_message_id ELSE chat_thread_follows.last_read_message_id END');
+        $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
+        $stmt->bindValue(':root', $rootId, PDO::PARAM_INT);
+        $stmt->bindValue(':pid', $profileId, PDO::PARAM_INT);
+        $stmt->bindValue(':following', $following, PDO::PARAM_BOOL);
+        $stmt->bindValue(':read', $readTo, PDO::PARAM_INT);
+        $stmt->execute();
+    }
+
+    /** Whether anything changed: a thread they don't follow keeps no mark. */
+    public function readThread(int $tenantId, int $rootId, int $profileId, int $readTo): bool
+    {
+        $stmt = $this->db->prepare('UPDATE chat_thread_follows SET last_read_message_id = :read
+              WHERE tenant_id = :tid AND root_message_id = :root AND profile_id = :pid AND last_read_message_id < :read2');
+        $stmt->execute([':tid' => $tenantId, ':root' => $rootId, ':pid' => $profileId, ':read' => $readTo, ':read2' => $readTo]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    public function followsThread(int $tenantId, int $rootId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM chat_thread_follows WHERE tenant_id = :tid AND root_message_id = :root AND profile_id = :pid AND following = TRUE');
+        $stmt->execute([':tid' => $tenantId, ':root' => $rootId, ':pid' => $profileId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** The newest reply in a thread, or 0. */
+    public function lastReply(int $tenantId, int $rootId): int
+    {
+        $stmt = $this->db->prepare('SELECT COALESCE(MAX(id), 0) FROM messages WHERE tenant_id = :tid AND thread_root_id = :root');
+        $stmt->execute([':tid' => $tenantId, ':root' => $rootId]);
+
+        return (int) $stmt->fetchColumn();
     }
 
     // ── Messages ─────────────────────────────────────────────────────────────
@@ -319,13 +427,16 @@ final class ChatRepository
         ?int $replyTo = null,
         ?int $threadRoot = null,
         bool $inChat = true,
-    ): int {
+        ?string $clientId = null,
+    ): ?int {
         $stmt = $this->db->prepare(
             "INSERT INTO messages (tenant_id, conversation_id, kind, author_profile_id, by_agent, source, body_text, status, chat_meta,
-                                   reply_to_message_id, thread_root_id, in_chat, created_at)
-             VALUES (:tid, :cid, 'note', :author, :by_agent, :source, :body, :status, :meta, :reply_to, :root, :in_chat, NOW())
+                                   reply_to_message_id, thread_root_id, in_chat, client_id, created_at)
+             VALUES (:tid, :cid, 'note', :author, :by_agent, :source, :body, :status, :meta, :reply_to, :root, :in_chat, :client, NOW())
+             ON CONFLICT DO NOTHING
              RETURNING id"
         );
+        $stmt->bindValue(':client', $clientId, $clientId === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
         $stmt->bindValue(':reply_to', $replyTo, $replyTo === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
         $stmt->bindValue(':root', $threadRoot, $threadRoot === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
         $stmt->bindValue(':in_chat', $threadRoot === null || $inChat, PDO::PARAM_BOOL);
@@ -338,12 +449,28 @@ final class ChatRepository
         $stmt->bindValue(':status', $status);
         $stmt->bindValue(':meta', self::encode($meta === [] ? new \stdClass() : $meta));
         $stmt->execute();
-        $id = (int) $stmt->fetchColumn();
+        $id = $stmt->fetchColumn();
+        if ($id === false) {
+            return null;
+        }
 
         $this->db->prepare('UPDATE conversations SET last_message_at = NOW(), updated_at = NOW() WHERE tenant_id = :tid AND id = :id')
             ->execute([':tid' => $tenantId, ':id' => $chatId]);
 
-        return $id;
+        return (int) $id;
+    }
+
+    /** The message this person already sent here under their own id for it (WHIT-1495). */
+    public function sentBefore(int $tenantId, int $chatId, int $profileId, string $clientId): ?int
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id FROM messages
+              WHERE tenant_id = :tid AND conversation_id = :cid AND author_profile_id = :pid AND client_id = :client'
+        );
+        $stmt->execute([':tid' => $tenantId, ':cid' => $chatId, ':pid' => $profileId, ':client' => $clientId]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
     }
 
     /**
@@ -397,8 +524,59 @@ final class ChatRepository
     /** @param array<string, mixed> $meta */
     public function updateMessage(int $tenantId, int $id, array $meta, string $status): void
     {
-        $this->db->prepare('UPDATE messages SET chat_meta = :meta, status = :status WHERE tenant_id = :tid AND id = :id')
+        $this->db->prepare('UPDATE messages SET chat_meta = :meta, status = :status, changed_at = NOW() WHERE tenant_id = :tid AND id = :id')
             ->execute([':tid' => $tenantId, ':id' => $id, ':meta' => self::encode($meta), ':status' => $status]);
+    }
+
+    /**
+     * Atomically lock and decide a held message so concurrent approve/decline
+     * calls cannot both fire or overwrite each other (#2538).
+     *
+     * @param callable(array<string, mixed>): array{0: array<string, mixed>, 1: string} $transition
+     * @return array<string, mixed>|null Updated meta on success, or null if no longer held.
+     */
+    public function decideHeldMessage(int $tenantId, int $id, callable $transition): ?array
+    {
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $sql = 'SELECT id, status, chat_meta FROM messages WHERE tenant_id = :tid AND id = :id';
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $sql .= ' FOR UPDATE';
+            }
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([':tid' => $tenantId, ':id' => $id]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row) || (string) $row['status'] !== 'noted') {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+            $meta = is_string($row['chat_meta'] ?? null) ? json_decode($row['chat_meta'], true) : $row['chat_meta'];
+            if (!is_array($meta) || !is_array($meta['held'] ?? null)) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+            [$newMeta, $newStatus] = $transition($meta);
+            $this->updateMessage($tenantId, $id, $newMeta, $newStatus);
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $newMeta;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -441,7 +619,7 @@ final class ChatRepository
     }
 
     /**
-     * How many lines people and agents wrote above `$readMark` that the person
+     * How many lines people, agents and programs wrote above `$readMark` that the person
      * has not written themselves, leaving out system lines ("Amro added Ahmad")
      * and declined agent lines: what a push counts as new
      * messages (WHIT-1077).
@@ -450,7 +628,7 @@ final class ChatRepository
     {
         $stmt = $this->db->prepare("SELECT COUNT(*) FROM messages x
             WHERE x.tenant_id = :tid AND x.conversation_id = :cid AND x.id > :mark
-              AND x.source IN ('chat.person', 'chat.agent') AND x.status = 'noted'
+              AND x.source IN ('chat.person', 'chat.agent', 'chat.webhook') AND x.status = 'noted'
               AND (x.author_profile_id IS NULL OR x.author_profile_id <> :pid OR x.by_agent = :agent)");
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':cid', $chatId, PDO::PARAM_INT);
@@ -503,6 +681,28 @@ final class ChatRepository
     }
 
     /**
+     * The latest replies of each thread, oldest of them first.
+     *
+     * @param list<int> $rootIds
+     * @return array<int, list<array<string, mixed>>>
+     */
+    public function latestReplies(int $tenantId, array $rootIds, int $each): array
+    {
+        $out = [];
+        $stmt = $this->db->prepare('SELECT ' . self::MESSAGE_COLUMNS . " FROM messages x LEFT JOIN profiles p ON p.id = x.author_profile_id
+            WHERE x.tenant_id = :tid AND x.thread_root_id = :root AND x.deleted_at IS NULL AND x.status = 'noted' ORDER BY x.id DESC LIMIT :each");
+        foreach ($rootIds as $rootId) {
+            $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
+            $stmt->bindValue(':root', $rootId, PDO::PARAM_INT);
+            $stmt->bindValue(':each', $each, PDO::PARAM_INT);
+            $stmt->execute();
+            $out[$rootId] = array_reverse(array_values(array_map(self::shapeMessage(...), $stmt->fetchAll(PDO::FETCH_ASSOC))));
+        }
+
+        return $out;
+    }
+
+    /**
      * How many replies each message's thread has, when the latest came, and who wrote in it.
      *
      * @param list<int> $rootIds
@@ -523,7 +723,7 @@ final class ChatRepository
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $root = (int) $r['thread_root_id'];
             $meta = self::decode($r['chat_meta']);
-            $name = DbBool::of($r['by_agent']) ? (string) ($meta['agent']['name'] ?? '') : (string) ($r['author_name'] ?? '');
+            $name = DbBool::of($r['by_agent']) ? (string) ($meta['agent']['name'] ?? '') : (string) ($r['author_name'] ?? $meta['webhook']['name'] ?? '');
             $entry = $out[$root] ?? ['count' => 0, 'last_at' => '', 'people' => []];
             $entry['count']++;
             $entry['last_at'] = (string) $r['created_at'];
@@ -645,7 +845,7 @@ final class ChatRepository
     }
 
     /**
-     * People's and agents' messages containing `$q` (any case), newest first,
+     * Messages of people, agents and programs containing `$q` (any case), newest first,
      * optionally only those one person wrote.
      *
      * @return list<array<string, mixed>>
@@ -654,11 +854,11 @@ final class ChatRepository
     {
         $sql = 'SELECT ' . self::MESSAGE_COLUMNS . " FROM messages x LEFT JOIN profiles p ON p.id = x.author_profile_id
             WHERE x.tenant_id = :tid AND x.conversation_id = :cid AND x.id > :floor AND x.deleted_at IS NULL
-              AND x.source IN ('chat.person', 'chat.agent')";
+              AND x.source IN ('chat.person', 'chat.agent', 'chat.webhook')";
         $params = [':tid' => $tenantId, ':cid' => $chatId, ':floor' => $floorId];
-        if ($q !== '') {
-            $sql .= " AND LOWER(x.body_text) LIKE :q ESCAPE '!'";
-            $params[':q'] = '%' . strtr(mb_strtolower($q), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        foreach (array_slice(array_filter(explode(' ', SearchText::fold($q)), static fn (string $w): bool => $w !== ''), 0, 8) as $i => $word) {
+            $sql .= ' AND ' . SearchText::sqlFold('x.body_text') . " LIKE :q{$i} ESCAPE '\\'";
+            $params[":q{$i}"] = SearchText::containsPattern($word);
         }
         if ($authorProfileId !== null) {
             $sql .= ' AND x.author_profile_id = :author AND x.by_agent = FALSE';
@@ -718,28 +918,91 @@ final class ChatRepository
         return $out;
     }
 
-    /** Whether this person muted this chat (UC.8). */
-    public function isMuted(int $tenantId, int $chatId, int $profileId): bool
+    /**
+     * The people who want fewer notifications from this chat than all (UC.8,
+     * WHIT-1499): 'mentions' or 'nothing', by profile id.
+     *
+     * @return array<int, 'mentions'|'nothing'>
+     */
+    public function quietedLevels(int $tenantId, int $chatId): array
     {
-        $stmt = $this->db->prepare('SELECT 1 FROM chat_person_state WHERE tenant_id = :tid AND conversation_id = :cid AND profile_id = :pid AND muted = TRUE');
-        $stmt->execute([':tid' => $tenantId, ':cid' => $chatId, ':pid' => $profileId]);
+        $stmt = $this->db->prepare('SELECT profile_id, silent FROM chat_person_state WHERE tenant_id = :tid AND conversation_id = :cid AND muted = TRUE');
+        $stmt->execute([':tid' => $tenantId, ':cid' => $chatId]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[(int) $row['profile_id']] = DbBool::of($row['silent']) ? 'nothing' : 'mentions';
+        }
 
-        return $stmt->fetchColumn() !== false;
+        return $out;
     }
 
-    /** Bubbles (the default) or compact rows, the person's own choice (UC.7). */
-    public function chatLayout(int $profileId): string
+    /**
+     * What a person chose for their chat (UC.7, WHIT-1496): the layout, the
+     * order of the list's sections and which are folded. Empty for no choice.
+     *
+     * @return array<string, mixed>
+     */
+    public function prefs(int $profileId): array
     {
-        $stmt = $this->db->prepare('SELECT chat_layout FROM profiles WHERE id = :id');
+        $stmt = $this->db->prepare('SELECT chat_prefs FROM profiles WHERE id = :id');
         $stmt->execute([':id' => $profileId]);
 
-        return $stmt->fetchColumn() === 'rows' ? 'rows' : 'bubbles';
+        return self::decode($stmt->fetchColumn());
     }
 
-    public function setChatLayout(int $profileId, string $layout): void
+    /** @param array<string, mixed> $prefs */
+    public function setPrefs(int $profileId, array $prefs): void
     {
-        $this->db->prepare('UPDATE profiles SET chat_layout = :layout WHERE id = :id')
-            ->execute([':layout' => $layout === 'rows' ? 'rows' : 'bubbles', ':id' => $profileId]);
+        $this->db->prepare('UPDATE profiles SET chat_prefs = :prefs WHERE id = :id')
+            ->execute([':prefs' => self::encode($prefs === [] ? new \stdClass() : $prefs), ':id' => $profileId]);
+    }
+
+    // ── Who is active (section 47 §4, WHIT-1495) ─────────────────────────────
+
+    public function showsActive(int $profileId): bool
+    {
+        $stmt = $this->db->prepare('SELECT chat_show_active FROM profiles WHERE id = :id');
+        $stmt->execute([':id' => $profileId]);
+
+        return DbBool::of($stmt->fetchColumn());
+    }
+
+    /** Off takes the person's dot away at once, in every workspace. */
+    public function setShowsActive(int $profileId, bool $shows): void
+    {
+        $stmt = $this->db->prepare('UPDATE profiles SET chat_show_active = :shows WHERE id = :id');
+        $stmt->bindValue(':shows', $shows, PDO::PARAM_BOOL);
+        $stmt->bindValue(':id', $profileId, PDO::PARAM_INT);
+        $stmt->execute();
+        if (!$shows) {
+            // @tenant-guard-ignore: the person's own rows, in every workspace they work in.
+            $this->db->prepare('DELETE FROM chat_presence WHERE profile_id = :id')->execute([':id' => $profileId]);
+        }
+    }
+
+    /** This person is here until `$until`, unless they chose not to show it. */
+    public function markActive(int $tenantId, int $profileId, string $until): void
+    {
+        $this->db->prepare(
+            'INSERT INTO chat_presence (tenant_id, profile_id, active_until)
+             VALUES (:tid, :pid, :until)
+             ON CONFLICT (tenant_id, profile_id) DO UPDATE SET active_until = excluded.active_until'
+        )->execute([':tid' => $tenantId, ':pid' => $profileId, ':until' => $until]);
+    }
+
+    /** @return list<int> the people active in this workspace */
+    public function activePeople(int $tenantId, string $now): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT c.profile_id FROM chat_presence c
+              WHERE c.tenant_id = :tid AND c.active_until > :now
+                AND EXISTS (SELECT 1 FROM memberships m
+                             WHERE m.tenant_id = c.tenant_id AND m.profile_id = c.profile_id AND m.kind = 'member' AND m.status = 'active')
+              ORDER BY c.profile_id LIMIT 2000"
+        );
+        $stmt->execute([':tid' => $tenantId, ':now' => $now]);
+
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     // ── People, agents, proposals ────────────────────────────────────────────
@@ -879,6 +1142,10 @@ final class ChatRepository
     {
         $row['by_agent'] = DbBool::of($row['by_agent']);
         $row['chat_meta'] = self::decode($row['chat_meta']);
+        if (($row['source'] ?? null) === 'chat.webhook') {
+            // No person wrote it; it goes by the name its webhook had then.
+            $row['author_name'] = (string) ($row['chat_meta']['webhook']['name'] ?? '');
+        }
         if (array_key_exists('in_chat', $row)) {
             $row['in_chat'] = DbBool::of($row['in_chat']);
         }

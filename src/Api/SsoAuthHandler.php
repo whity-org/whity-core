@@ -129,7 +129,98 @@ final class SsoAuthHandler
          * being offered a workspace of their own. Null refuses `form`.
          */
         private readonly ?\Whity\Core\Form\FormRepository $forms = null,
+        /**
+         * WHIT-1350: records linking an identity to a signed-in account
+         * (`/start?link=1`). Null records nothing.
+         */
+        private readonly ?\Whity\Core\Audit\AuditLoggerInterface $audit = null,
+        /**
+         * WHIT-1406: a native app's sign-in return (`/start?mode=native`). The
+         * one-time code between the callback and `exchange()`. Null refuses
+         * `mode=native` and the exchange.
+         */
+        private readonly ?\Whity\Auth\NativeSignInCodes $nativeCodes = null,
+        /** Slows a guessing client at `exchange()`; null means no throttle (tests). */
+        private readonly ?\Whity\Auth\LoginThrottleService $throttle = null,
+        /**
+         * WHIT-1547: the other proved addresses Whity ID sends in
+         * `whity_emails`, kept on the person's profile so a workspace that
+         * accepts only some email domains can take them. Null ignores the claim.
+         */
+        private readonly ?\Whity\Core\Identity\WhityIdEmails $whityIdEmails = null,
     ) {
+    }
+
+    /**
+     * The signed-in person asking to link the operator's identity provider to
+     * their own account (WHIT-1350), or null when there is no session, the
+     * feature is not wired, or the session is confined to one workspace by a
+     * workspace's own provider (that sign-in must never reach the person's
+     * global account).
+     */
+    private function linkTarget(): ?int
+    {
+        if ($this->sessions === null || $this->identities === null) {
+            return null;
+        }
+        $claims = $this->sessions->validateAccessToken();
+        $profileId = $claims['profile_id'] ?? null;
+        if (!is_int($profileId) || $profileId <= 0 || isset($claims[\Whity\Auth\TenantConfinement::CLAIM])) {
+            return null;
+        }
+
+        return $profileId;
+    }
+
+    /** Back to Settings › Security with what happened. */
+    private function linkOutcome(string $outcome): Response
+    {
+        $base = rtrim(($this->frontendUrls ?? new \Whity\Core\Http\FrontendUrls(['APP_URL' => $this->appUrl]))->base(), '/');
+
+        return new Response(302, '', ['Location' => $base . '/settings/security?identity_link=' . rawurlencode($outcome)]);
+    }
+
+    /**
+     * Finish linking (WHIT-1350). The account is the one the session at
+     * `/start` named, carried in the signed flow cookie, and the same session
+     * must still be here. The provider's answer proves who the person is
+     * there, so the addresses need not match: that is the point, since a
+     * first sign-in links only by a matching verified address. No session is
+     * minted or changed.
+     */
+    private function completeLink(int $profileId, string $providerKey, int $tenantId, \Whity\Sdk\Auth\ExternalIdentity $identity): Response
+    {
+        if ($tenantId !== 0 || $this->identities === null || $this->linkTarget() !== $profileId) {
+            return $this->linkOutcome('failed');
+        }
+
+        $existing = $this->identities->findGlobalByIssuerSubject($identity->issuer, $identity->subject);
+        if ($existing !== null) {
+            return $this->linkOutcome((int) $existing['profile_id'] === $profileId ? 'linked' : 'taken');
+        }
+        foreach ($this->identities->findByProfileId($profileId) as $row) {
+            if ($row['provider_id'] === null && (string) $row['provider_key'] === $providerKey) {
+                // One account at this provider per person: unlink the old one first.
+                return $this->linkOutcome('already_linked');
+            }
+        }
+
+        try {
+            $id = $this->identities->link($profileId, $providerKey, $identity->issuer, $identity->subject, $identity->normalizedEmail());
+        } catch (\PDOException) {
+            // Somebody linked the same account a moment ago (unique index).
+            return $this->linkOutcome('taken');
+        }
+
+        $this->audit?->record('auth.identity.linked', [
+            'tenant_id' => 0,
+            'actor_user_id' => $profileId,
+            'target_type' => 'external_identity',
+            'target_id' => $id,
+            'metadata' => ['provider_key' => $providerKey, 'via' => 'settings'],
+        ]);
+
+        return $this->linkOutcome('linked');
     }
 
     /**
@@ -214,6 +305,12 @@ final class SsoAuthHandler
 
         if ($this->identities === null || $this->signingChallenges === null || $signingTenantId < 0 || ($routeId <= 0 && $purpose === null)) {
             return $back('sign_in_failed', 'not_wired');
+        }
+
+        // #2660: a workspace-scoped IdP (tenantId > 0) may only re-authenticate
+        // actions for its own workspace, never another workspace or system tenant 0.
+        if ($tenantId !== 0 && $tenantId !== $signingTenantId) {
+            return $back('sign_in_mismatch', 'cross_tenant_provider');
         }
 
         $link = $tenantId === 0
@@ -344,7 +441,18 @@ final class SsoAuthHandler
             ]);
         }
 
-        $joinSlug = $reauth === null ? strtolower(trim((string) ($this->query('join') ?? ''))) : '';
+        // WHIT-1350: linking the operator's provider to the signed-in account
+        // from Settings › Security. Who is asking travels only in the signed
+        // flow cookie, and the same session is checked again at the callback.
+        $linkProfileId = null;
+        if ($reauth === null && $this->query('link') === '1') {
+            $linkProfileId = $this->linkTarget();
+            if ($linkProfileId === null) {
+                return $this->linkOutcome('sign_in_first');
+            }
+        }
+
+        $joinSlug = $reauth === null && $linkProfileId === null ? strtolower(trim((string) ($this->query('join') ?? ''))) : '';
         $joinTenantId = null;
         if ($joinSlug !== '') {
             $joinTenantId = $this->joinTenant($request, $joinSlug);
@@ -356,7 +464,7 @@ final class SsoAuthHandler
         // #2355: sign-in started from a form's public link. The form names its
         // workspace; both travel only inside the signed flow cookie.
         $form = null;
-        $formSlug = $reauth === null && $joinTenantId === null
+        $formSlug = $reauth === null && $linkProfileId === null && $joinTenantId === null
             ? strtolower(trim((string) ($this->query('form') ?? '')))
             : '';
         if ($formSlug !== '') {
@@ -369,17 +477,39 @@ final class SsoAuthHandler
         // WHIT-1168: an invitation accepted by signing in. The token rides in
         // the signed flow cookie and is checked at the callback, where the
         // invited address must belong to the person who signed in.
-        $inviteToken = $reauth === null && $joinTenantId === null && $form === null
+        $inviteToken = $reauth === null && $linkProfileId === null && $joinTenantId === null && $form === null
             ? trim((string) ($this->query('invite') ?? ''))
             : '';
         if ($inviteToken !== '' && ($this->invitations === null || strlen($inviteToken) > 256)) {
             $inviteToken = '';
         }
 
+        // WHIT-1406: a native app (Whity Desktop) asks for its sign-in result
+        // on its loopback listener instead of a browser session. Where to
+        // return, and the PKCE challenge the exchange must answer, travel only
+        // inside the signed flow cookie. A plain sign-in only: never with a
+        // reauth, a link, a join, a form or an invitation.
+        $native = null;
+        if ($this->query('mode') === 'native') {
+            if ($this->nativeCodes === null || $reauth !== null || $linkProfileId !== null
+                || $joinTenantId !== null || $form !== null || $inviteToken !== ''
+            ) {
+                return $this->fail('native_unavailable');
+            }
+            $native = self::nativeTarget($this->query('port'), $this->query('code_challenge'), $this->query('state'));
+            if ($native === null) {
+                return $this->fail('native_invalid');
+            }
+        }
+
         // Joining (from a sign-up page or a form) uses the operator's
         // global-trust providers only.
-        $tenantId = $joinTenantId !== null || $form !== null ? 0 : $this->resolveTenantId($request);
+        // Linking uses them too: only they speak for the person's own account.
+        $tenantId = $joinTenantId !== null || $form !== null || $linkProfileId !== null ? 0 : $this->resolveTenantId($request);
         $config = $this->providers->findEnabledByProviderKey($tenantId, $providerKey);
+        if ($config === null && $linkProfileId !== null) {
+            return $this->linkOutcome('provider_unavailable');
+        }
         if ($config === null) {
             // Not configured for this tenant → generic bounce (no enumeration).
             return $this->startRefused($joinTenantId, $joinSlug, $form, 'provider_unavailable');
@@ -397,7 +527,7 @@ final class SsoAuthHandler
             return $this->startRefused($joinTenantId, $joinSlug, $form, 'provider_unavailable');
         }
 
-        $provider = $this->providerFor($config);
+        $provider = $this->providerFor($config, $tenantId === 0 ? $discovery : null);
         $state = $this->engine->randomToken();
         $nonce = $this->engine->randomToken();
         $pkce  = $this->engine->generatePkce();
@@ -425,6 +555,10 @@ final class SsoAuthHandler
             'reauth_return_to'  => $reauth['return_to'] ?? null,
             'reauth_route_id'   => $reauth['route_id'] ?? null,
             'reauth_purpose'    => $reauth['purpose'] ?? null,
+            'link_profile_id'   => $linkProfileId,
+            'native_port'       => $native['port'] ?? null,
+            'native_challenge'  => $native['challenge'] ?? null,
+            'native_state'      => $native['state'] ?? null,
         ], self::FLOW_TTL, 'oidc_flow');
         CookieManager::setSsoFlowToken($flowToken, self::FLOW_TTL);
 
@@ -438,7 +572,17 @@ final class SsoAuthHandler
             $pkce['challenge'],
             // A fresh sign-in: the provider asks again even when it remembers
             // the person, and reports when they signed in.
-            $reauth !== null ? ['prompt' => 'login', 'max_age' => '0'] : [],
+            // Linking asks too, so the person picks the account they mean.
+            $reauth !== null ? ['prompt' => 'login', 'max_age' => '0'] : ($linkProfileId !== null ? ['prompt' => 'login'] : (
+                // WHIT-1546: trying again after a form or sign-up page refused
+                // the account (its address is not on the workspace's list)
+                // asks the provider which account to use. Without it the
+                // provider signs the same account straight back in, and the
+                // person sees the same refusal with no way to pick another.
+                ($form !== null || $joinTenantId !== null) && $this->query('choose') === '1'
+                    ? ['prompt' => 'select_account']
+                    : []
+            )),
         );
 
         return new Response(302, '', ['Location' => $authorizeUrl]);
@@ -450,10 +594,12 @@ final class SsoAuthHandler
     public function callback(Request $request, array $params): Response
     {
         $this->reauthCallback = null;
+        $this->nativeCallback = null;
         try {
             return $this->handleCallback($request, $params);
         } finally {
             $this->reauthCallback = null;
+            $this->nativeCallback = null;
         }
     }
 
@@ -483,6 +629,9 @@ final class SsoAuthHandler
         }
         if (is_int($flow['reauth_profile_id'] ?? null)) {
             $this->reauthCallback = $flow;
+        }
+        if (is_int($flow['native_port'] ?? null) && is_string($flow['native_state'] ?? null)) {
+            $this->nativeCallback = $flow;
         }
 
         // The provider may signal an error (user denied consent, etc.).
@@ -515,7 +664,11 @@ final class SsoAuthHandler
         $providerId = (int) ($flow['provider_id'] ?? 0);
         $tenantId   = (int) ($flow['tenant_id'] ?? -1);
         $config = $this->providers->findById($providerId, $tenantId);
-        if ($config === null || (string) $config['provider_key'] !== $providerKey) {
+        if (
+            $config === null
+            || (string) $config['provider_key'] !== $providerKey
+            || !\Whity\Core\Db\DbBool::of($config['enabled'] ?? false)
+        ) {
             return $this->fail('provider_unavailable');
         }
 
@@ -566,6 +719,11 @@ final class SsoAuthHandler
         // flow cookie only; it never mints a session.
         if (isset($flow['reauth_profile_id']) && is_int($flow['reauth_profile_id'])) {
             return $this->completeReauth($flow, $providerId, $tenantId, $identity);
+        }
+
+        // WHIT-1350: linking to the signed-in account. Never mints a session.
+        if (isset($flow['link_profile_id']) && is_int($flow['link_profile_id'])) {
+            return $this->completeLink($flow['link_profile_id'], $providerKey, $tenantId, $identity);
         }
 
         // WHIT-917: a join started on a workspace's sign-up page. Read from the
@@ -635,6 +793,21 @@ final class SsoAuthHandler
             }
         }
 
+        // WHIT-1547: the other proved addresses the operator's Whity ID sends.
+        // After the linker decided WHO this is (they never take part in that),
+        // and before joining, which may match one of them. A failure here
+        // never blocks sign-in.
+        if ($this->whityIdEmails !== null && $ctx->isGlobalTrust()) {
+            $others = \Whity\Core\Identity\WhityIdEmails::fromClaims($identity->claims, $identity->normalizedEmail());
+            if ($others !== null) {
+                try {
+                    $this->whityIdEmails->sync($profileId, $others);
+                } catch (\Throwable $e) {
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[SsoAuthHandler] whity_emails', $e);
+                }
+            }
+        }
+
         if ($joinTenantId !== null) {
             return $this->completeJoin($request, $joinTenantId, $joinSlug, $profileId, $identity, $ctx, $providerKey);
         }
@@ -684,6 +857,13 @@ final class SsoAuthHandler
             } catch (\Throwable $e) {
                 error_log('[sso] ' . self::SIGNED_IN_EVENT . ' listener failed for profile ' . $profileId . ': ' . $e->getMessage());
             }
+        }
+
+        // WHIT-1406: a native app gets a one-time code on its loopback
+        // listener and exchanges it for a token-mode session itself. No
+        // cookie is set here: the browser that signed in holds nothing.
+        if ($this->nativeCallback !== null) {
+            return $this->nativeReturn($flow, $profileId, $email, $providerId, $tenantId, $ctx, $request);
         }
 
         // Mint the session (sets cookies as a side effect). Global-trust logs the
@@ -970,6 +1150,14 @@ final class SsoAuthHandler
         return $this->fail($reason);
     }
 
+    private ?\Whity\Core\Signup\SignInSignUpHint $signUpHint = null;
+
+    /** What the sign-in page offers a newcomer; without it the page keeps "Create a workspace". */
+    public function useSignUpHint(\Whity\Core\Signup\SignInSignUpHint $hint): void
+    {
+        $this->signUpHint = $hint;
+    }
+
     /**
      * PUBLIC: the ENABLED SSO providers for the current tenant, for the login
      * screen to render "Sign in with …" buttons. Resolves the tenant by host (as
@@ -981,8 +1169,11 @@ final class SsoAuthHandler
     {
         // WHIT-1168: whether the page may still offer email and password.
         $passwordSignIn = \Whity\Core\Identity\PasswordSignIn::allowed($this->settings);
+        // What "New here?" may point to: workspace sign-up only when it is
+        // open, or the one workspace's join link.
+        $signUp = $this->signUpHint?->forSignInPage() ?? ['workspace' => true, 'join_slug' => null];
         if (!$this->ssoEnabled()) {
-            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn]);
+            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
         }
 
         $tenantId = $this->resolveTenantId($request);
@@ -996,7 +1187,7 @@ final class SsoAuthHandler
             }
         }
 
-        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn]);
+        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
@@ -1040,12 +1231,23 @@ final class SsoAuthHandler
 
     /**
      * @param array<string, mixed> $config
+     * @param array<string, mixed>|null $discovery the operator's provider's discovery document,
+     *        only for a global-trust (system tenant) provider
      */
-    private function providerFor(array $config): StandardOidcProvider
+    private function providerFor(array $config, ?array $discovery = null): StandardOidcProvider
     {
         $scopes = array_values(array_filter(explode(' ', (string) $config['scopes']), static fn(string $s): bool => $s !== ''));
         if ($scopes === []) {
             $scopes = ['openid', 'email', 'profile'];
+        }
+        // WHIT-1547: the operator's provider is asked for the person's other
+        // proved addresses when it offers them (Whity ID's `whity_emails`), so
+        // nobody has to edit the provider's scopes for joining by domain to work.
+        if ($this->whityIdEmails !== null && $discovery !== null
+            && in_array(\Whity\Core\Identity\WhityIdEmails::CLAIM, (array) ($discovery['scopes_supported'] ?? []), true)
+            && !in_array(\Whity\Core\Identity\WhityIdEmails::CLAIM, $scopes, true)
+        ) {
+            $scopes[] = \Whity\Core\Identity\WhityIdEmails::CLAIM;
         }
         return new StandardOidcProvider(
             (string) $config['provider_key'],
@@ -1148,6 +1350,13 @@ final class SsoAuthHandler
      */
     private function fail(string $reason): Response
     {
+        $native = $this->nativeCallback;
+        if ($native !== null) {
+            // The app is waiting on 127.0.0.1; a bounce to the login page would
+            // leave it waiting. The reason is the same non-enumerating code.
+            return self::loopbackRedirect($native, ['error' => $reason]);
+        }
+
         $reauth = $this->reauthCallback;
         if ($reauth !== null) {
             $this->logReauth('sign_in_failed', $reauth, $reason);
@@ -1165,6 +1374,178 @@ final class SsoAuthHandler
      * @var array<string, mixed>|null
      */
     private ?array $reauthCallback = null;
+
+    /**
+     * The native flow in progress, read from the signed flow cookie; null for
+     * any other callback. Reset per request: workers keep this object.
+     *
+     * @var array<string, mixed>|null
+     */
+    private ?array $nativeCallback = null;
+
+    /**
+     * How long a native app's one-time code lives (WHIT-1406). The app is
+     * already listening when the browser is redirected to it.
+     */
+    public const NATIVE_CODE_TTL = \Whity\Auth\NativeSignInCodes::TTL_SECONDS;
+
+    /**
+     * The native return a `/start?mode=native` asks for, or null when any part
+     * is not what the app would send: a loopback port a person's app can
+     * listen on (1024-65535), a PKCE S256 challenge, a state of the app's own.
+     *
+     * @return array{port: int, challenge: string, state: string}|null
+     */
+    public static function nativeTarget(?string $port, ?string $challenge, ?string $state): ?array
+    {
+        if ($port === null || preg_match('/^[1-9][0-9]{3,4}$/', $port) !== 1) {
+            return null;
+        }
+        $portNumber = (int) $port;
+        if ($portNumber < 1024 || $portNumber > 65535) {
+            return null;
+        }
+        if ($challenge === null || preg_match('/^[A-Za-z0-9_-]{43,128}$/', $challenge) !== 1) {
+            return null;
+        }
+        if ($state === null || preg_match('/^[A-Za-z0-9_-]{8,128}$/', $state) !== 1) {
+            return null;
+        }
+
+        return ['port' => $portNumber, 'challenge' => $challenge, 'state' => $state];
+    }
+
+    /**
+     * Only ever to the loopback address and the port the app named at
+     * `/start`, with the app's own state echoed, so a redirect can't be
+     * pointed anywhere else by anything that happened in between.
+     *
+     * @param array<string, mixed> $flow
+     * @param array<string, string> $query
+     */
+    private static function loopbackRedirect(array $flow, array $query): Response
+    {
+        $port = (int) $flow['native_port'];
+        $query = ['state' => (string) $flow['native_state']] + $query;
+
+        return new Response(302, '', ['Location' => 'http://127.0.0.1:' . $port . '/callback?' . http_build_query($query)]);
+    }
+
+    /**
+     * WHIT-1406: the person is signed in by the provider; give the native app a
+     * one-time code bound to the PKCE challenge it sent, and audit it. The code
+     * carries the provider's trust tier, so `exchange()` confines the session
+     * exactly as a browser sign-in through the same provider would be.
+     *
+     * @param array<string, mixed> $flow
+     */
+    private function nativeReturn(
+        array $flow,
+        int $profileId,
+        string $email,
+        int $providerId,
+        int $tenantId,
+        FederatedProviderContext $ctx,
+        Request $request,
+    ): Response {
+        if ($this->nativeCodes === null || !is_string($flow['native_challenge'] ?? null)) {
+            return $this->fail('native_unavailable');
+        }
+        $code = $this->nativeCodes->issue(
+            $profileId,
+            $email,
+            $providerId,
+            $tenantId,
+            !$ctx->isGlobalTrust(),
+            (string) $flow['native_challenge'],
+            self::NATIVE_CODE_TTL,
+        );
+        $this->audit?->record('auth.native.code_issued', [
+            'tenant_id'   => null,
+            'actor_id'    => $profileId,
+            'target_type' => 'profile',
+            'target_id'   => $profileId,
+            'metadata'    => ['provider_key' => (string) ($flow['provider_key'] ?? ''), 'port' => (int) $flow['native_port']],
+        ]);
+
+        return self::loopbackRedirect($flow, ['code' => $code]);
+    }
+
+    /**
+     * POST /api/v1/auth/sso/native/exchange (WHIT-1406): the native app turns
+     * its one-time code into a token-mode session. Body `{code, code_verifier}`
+     * and the header `X-Auth-Mode: token`, since the answer is tokens in the
+     * body and never a cookie. The code is spent on the first attempt whatever
+     * its outcome; a wrong verifier, an expired code or a replay answer the
+     * same generic 401 and are audited by reason. What comes back is what a
+     * federated browser sign-in gets: tokens, or the memberships to choose
+     * from with a selection token for `/auth/select-tenant`.
+     *
+     * @param array<string, string> $params
+     */
+    public function exchange(Request $request, array $params = []): Response
+    {
+        if ($this->nativeCodes === null) {
+            return Response::error('Native sign-in is not available', 404);
+        }
+        if (strtolower(trim((string) ($request->getHeader('X-Auth-Mode') ?? ''))) !== 'token') {
+            return Response::error('Send X-Auth-Mode: token', 400);
+        }
+        $ip = \Whity\Core\RateLimit\ClientIp::fromRequest($request);
+        if ($this->throttle !== null && $this->throttle->isThrottled(null, $ip)) {
+            return \Whity\Core\RateLimit\RateLimited::response(60);
+        }
+
+        $body = json_decode($request->getBody(), true);
+        $code = is_array($body) && is_string($body['code'] ?? null) ? $body['code'] : '';
+        $verifier = is_array($body) && is_string($body['code_verifier'] ?? null) ? $body['code_verifier'] : '';
+        if (preg_match('/^[A-Za-z0-9_-]{43}$/', $code) !== 1 || preg_match('/^[A-Za-z0-9_-]{43,128}$/', $verifier) !== 1) {
+            return Response::error('code and code_verifier are required', 400);
+        }
+
+        $row = $this->nativeCodes->consume($code);
+        if ($row === null) {
+            return $this->exchangeRefused('unknown_code', null, $ip);
+        }
+        if ($this->nativeCodes->isExpired($row)) {
+            return $this->exchangeRefused('expired', $row['profile_id'], $ip);
+        }
+        if (!hash_equals($row['code_challenge'], \Whity\Auth\NativeSignInCodes::challengeFor($verifier))) {
+            return $this->exchangeRefused('wrong_verifier', $row['profile_id'], $ip);
+        }
+
+        $result = $this->auth->completeFederatedLogin(
+            $row['profile_id'],
+            $row['email'],
+            $request,
+            $row['tenant_trust'] ? $row['provider_tenant_id'] : null,
+            $row['tenant_trust'],
+        );
+        $this->audit?->record('auth.native.exchanged', [
+            'tenant_id'   => $row['tenant_trust'] ? $row['provider_tenant_id'] : null,
+            'actor_id'    => $row['profile_id'],
+            'target_type' => 'profile',
+            'target_id'   => $row['profile_id'],
+            'metadata'    => ['provider_id' => $row['provider_id'], 'status' => $result->getStatusCode()],
+        ]);
+
+        return $result;
+    }
+
+    /** One generic answer for every refused exchange; the reason goes to the audit log only. */
+    private function exchangeRefused(string $reason, ?int $profileId, ?string $ip): Response
+    {
+        $this->throttle?->recordFailure(null, $ip);
+        $this->audit?->record('auth.native.exchange_refused', [
+            'tenant_id'   => null,
+            'actor_id'    => $profileId,
+            'target_type' => 'profile',
+            'target_id'   => $profileId,
+            'metadata'    => ['reason' => $reason],
+        ]);
+
+        return Response::error('Invalid or expired code', 401);
+    }
 
     /**
      * Back to the page that asked for the sign-in, with the outcome it explains.

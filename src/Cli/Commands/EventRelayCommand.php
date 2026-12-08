@@ -37,6 +37,9 @@ use Whity\Database\Database;
 final class EventRelayCommand implements CliCommand, CommandHelp
 {
     private ?EventRelay $relay;
+    private ?Database $database = null;
+    /** @var (\Closure(): void)|null */
+    private ?\Closure $resetRequest = null;
     private LoggerInterface $logger;
     /** @var \Closure(int): void */
     private \Closure $sleeper;
@@ -82,6 +85,8 @@ final class EventRelayCommand implements CliCommand, CommandHelp
         // event was relayed, marked delivered, and reached nobody.
         $kernel = \Whity\Core\Kernel\HostKernel::boot();
         $database = $kernel['db'];
+        $this->database = $database;
+        $this->resetRequest = $kernel['resetRequest'];
         $hooks = $kernel['hookManager'];
         \Whity\register_service(Database::class, $database);
         \Whity\register_service(HookManager::class, $hooks);
@@ -150,7 +155,16 @@ final class EventRelayCommand implements CliCommand, CommandHelp
                 $lastReclaim = time();
             }
 
-            $ran = $relay->relayNext();
+            try {
+                $ran = $relay->relayNext();
+            } finally {
+                // #2575: reset DB session state and per-request in-memory state
+                // between events so aborted transactions or tenant state never leak.
+                if ($this->resetRequest !== null) {
+                    ($this->resetRequest)();
+                }
+                $this->database?->resetSessionState();
+            }
 
             if ($ran) {
                 $relayed++;

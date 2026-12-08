@@ -103,7 +103,10 @@ export function AddQuestion({ kinds, onAdd, disabled }: { kinds: readonly FieldK
       </Button>
       {open && (
         <div
-          ref={(node) => node?.scrollIntoView({ block: "nearest" })}
+          ref={(node) => {
+            // Some browsers answer with a promise, which React would take for a clean-up.
+            node?.scrollIntoView({ block: "nearest" })
+          }}
           role="group"
           aria-label={t("builder.addQuestion.kinds", "Kind of question")}
           className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2 rounded-card border border-border bg-card p-2">

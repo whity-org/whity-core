@@ -42,16 +42,16 @@ In expected order. Studio comes first because the business modules should be bui
 | --- | --- | --- |
 | L1 | **Studio:** custom record types, relations, list, board and calendar views, formulas, validation, a page builder from the plugin renderer's blocks | To design; the foundation for L3–L7 |
 | L2 | **Flows engine** (FL.1): triggers across modules, people and agent steps, conditions, waits; code steps in a sandbox for custom logic; test runs and versions | Designed (section 27); to build |
-| L3 | **Sales:** leads and pipeline, sales orders, **point of sale** (working offline), price lists, deliveries | To design |
+| L3 | **Sales:** leads and pipeline, sales orders, **point of sale** (working offline), price lists, deliveries | Leads and pipeline designed (section 42, decided 1 Dec 2026); proposals priced from time and costs designed (section 44, decided 2 Dec 2026); the rest to design |
 | L4 | **Inventory and production:** stock, transfers, counts, recipes and batches (designed); valuation (average or first in, first out), unit conversions, production planning, serial numbers | Partly designed |
 | L5 | **Accounting:** the light accounting of MO.1 (designed); closing a period, fixed assets, several currencies, the accountant's export formats | Partly designed |
 | L6 | **HR and payroll:** employee files, shifts and attendance, running payroll, social security contributions | To design |
 | L7 | **Projects:** projects with budgets, time tracking, a timeline, invoicing from time or milestones (with what Taskaat offers) | To design with Taskaat |
 | L8 | **The 3.1 modules:** chat with people and agents, meetings, appointments and the booking page, applications, subscriptions a tenant sells, money and expenses | Designed (section 27); to build |
 | L9 | **Whity mobile** (Flutter) | Designed (section 26); to build |
-| L10 | **Reporting:** a report builder, custom dashboards, scheduled reports | To design |
+| L10 | **Reporting:** a report builder, custom dashboards, scheduled reports | Goals, KPIs, milestones and blockers designed (section 48, decided 4 Dec 2026); the report builder to design |
 | L11 | **Integrations:** API and webhooks in the interface, banks, payment gateways, online shops, WhatsApp Business | To design |
-| L12 | **Platform:** several companies under one owner, several currencies, test and live versions of customizations, packaging customizations as plugins for the Marketplace, industry packs (bakery, clinic, trading) | To design |
+| L12 | **Platform:** several companies under one owner, several currencies, test and live versions of customizations, packaging customizations as plugins for the Marketplace, industry packs (bakery, clinic, trading) | To design; marketplace building blocks (one owner over many vendor workspaces, one customer across them, orders, payments, ledger, places, content) designed in section 45 (decided 2 Dec 2026) |
 | L13 | **Live collaboration** in the document editor: cursors, presence, version history (E.3) | Designed as "after M8" |
 
 ## How this changes

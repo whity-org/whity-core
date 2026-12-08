@@ -13,7 +13,7 @@ The brand is being rebuilt one stage at a time. A stage is locked before the nex
 8. Files and templates: locked 28 Oct 2026
 9. Final guideline: locked 28 Oct 2026
 
-Later versions: 2.1 P2 components · 2.2 Document editor · 2.3 Plugin store (locked 31 Oct 2026; S.9–S.12 added 2 Nov) · 2.4 Home (locked 2 Nov 2026) · 2.5 Page patterns and People (locked 2 Nov 2026) · 2.6 Forms (locked 2 Nov 2026) · 2.7 Ease of use and Documents and routing (locked 2 Nov 2026) · 2.8 AI and agents (locked 2 Nov 2026) · 2.9 Workspace, billing and settings (locked 2 Nov 2026) · 3.6 Themes (decided 19 Nov 2026) · Accounting in core (decided 21 Nov 2026) · Everything in core, pay for seats, volume and outside services (decided 21 Nov 2026) · My workspaces and @handles (decided 22 Nov 2026)
+Later versions: 2.1 P2 components · 2.2 Document editor · 2.3 Plugin store (locked 31 Oct 2026; S.9–S.12 added 2 Nov) · 2.4 Home (locked 2 Nov 2026) · 2.5 Page patterns and People (locked 2 Nov 2026) · 2.6 Forms (locked 2 Nov 2026) · 2.7 Ease of use and Documents and routing (locked 2 Nov 2026) · 2.8 AI and agents (locked 2 Nov 2026) · 2.9 Workspace, billing and settings (locked 2 Nov 2026) · 3.6 Themes (decided 19 Nov 2026) · Accounting in core (decided 21 Nov 2026) · Everything in core, pay for seats, volume and outside services (decided 21 Nov 2026) · My workspaces and @handles (decided 22 Nov 2026) · Appointments you can rely on (decided 25 Nov 2026) · Customer area (decided 25 Nov 2026)
 
 ## Stage 1 · Logo (locked 28 Oct 2026)
 
@@ -523,7 +523,7 @@ The Settings area, a person's account, billing, the audit log, and the operators
 | # | Decision | Locked value |
 | --- | --- | --- |
 | W.1 | Settings | One Settings entry in the sidebar; each settings page has a grouped sub-nav beside it (Workspace, Sign-in and security, Email, Data, Advanced) and keeps its own address, as built. |
-| W.2 | Operators | Install-wide pages (Tenants, Plans and pricing, Promotions, System, Errors, Notification delivery, and the install's email, storage, feature flags and languages) live in the sidebar's **Platform** group, shown only to the system tenant. Workspace admins never see them. |
+| W.2 | Operators | Install-wide pages (Tenants, Plans and pricing, Promotions, System, Errors, Notification delivery, and the install's email, storage, feature flags and languages) live in the sidebar's **Platform** group, shown only to the system tenant. Workspace admins never see them. Email, storage and feature flags are also listed in the Settings sub-nav's own Platform group for the system tenant (owner, 8 Dec 2026), so the page you're on is always in the sub-nav. |
 | W.3 | Account | A person's own settings in tabs: Profile, Sign-in and security, Sessions and devices, Preferences (language, theme, **text size** Standard or Larger, Show technical details). |
 | W.4 | Audit log | Sentences grouped by day ("Amro Saleh changed Ahmad Khalil's unit to Abdoun"), with filters for person, agent, area and date; raw details behind Show technical details. |
 
@@ -747,7 +747,7 @@ Approved by the owner on 9 November 2026, for now; trusted reviewers have the on
 | BM.1 | Positioning | Company-first: "Your company's work in one place. Agents prepare it, you approve it." Builders and agencies come second: "Run it, or sell it as your own." Matches WS.1 |
 | BM.2 | Three ways to run Whity | **Whity Cloud** (app.whity.dev, shared): the free way in, with Whity's own apps only, no third-party plugins or custom code. **Dedicated hosting**: we host a company's own installation and the company manages its Whity; needed for plugins and custom code, because plugins need a dedicated installation. **Own server**: Whity Core, free and open source |
 | BM.3 | Free limits | The Free, Team and Business plans and their limits are only for Whity's hosted service, Whity Cloud (app.whity.dev). There, Free is up to **2 staff accounts** and **100 customers a month** (owner 2026-11-17). Agents and customers don't count as staff. A customer is someone outside the company who signs in with Whity ID, books, uses the customer app or portal, or pays online; contacts stored in records are always unlimited. A self-hosted installation of Whity Core has no plan limits of any kind, including on Whity's services (Whity ID, Whity Render, the mobile app, agents); what it pays for is paid plugins, licensed through Whity ID, and nothing else (owner 2026-11-17). **Changed 21 Nov 2026 (BM.17):** the limits become meters for seats and volume (staff, storage, records, messages, API and agent usage), still warn-only; Whity's paid plugins are now only integration plugins (BM.16). **Free base, owner 21 Nov 2026 (Q5, "Accept, all warn"):** 3 staff, 200 customers a month, 500 items, 100 invoices a month, 2 GB storage, 500 messages a month, 300 agent runs a month and 10,000 API and MCP calls a month, all warn-only; seat blocking on app.whity.dev goes back to warn. Contacts stay unlimited; customers a month, items and invoices are the counted records, storage covers the rest (Q4). Every workspace gets this free base, and the cap of 3 owned workspaces on app.whity.dev stays as abuse protection (Q9). **Self-hosted, confirmed (Q14):** no plan limits; it pays only for the integration plugins and hosted services it uses |
-| BM.4 | Paid steps | Plans with clear limits on Whity Cloud: Free (2 people, 100 customers; owner 2026-11-17), Team (25 people, 5,000 customers), Business (100 people, 25,000 customers), then a quote. Extra people or customers come in packs. These numbers are the starting point to test with first customers; plan names and prices stay `[plan name]` and `[price]`. Agent work stays base plus usage. **Changed 21 Nov 2026 (BM.17), owner:** "Seats and volume": plans differ only in seats and volume, never in features; **past the base (Q7, owner "Accept all"):** an owner buys packs per meter; until then the warning stays; never a lock-out or deletion (BM.11) |
+| BM.4 | Paid steps | Plans with clear limits on Whity Cloud: Free (2 people, 100 customers; owner 2026-11-17), Team (25 people, 5,000 customers), Business (100 people, 25,000 customers), then a quote. Extra people or customers come in packs. These numbers are the starting point to test with first customers; plan names and prices stay `[plan name]` and `[price]`. Agent work stays base plus usage. **Changed 21 Nov 2026 (BM.17), owner:** "Seats and volume": plans differ only in seats and volume, never in features; **past the base (Q7, owner "Accept all"):** an owner buys packs per meter; until then the warning stays; never a lock-out or deletion (BM.11) **Plan levels, owner 23 Nov 2026 ("Approve as proposed"):** Team USD 69 a month or 690 a year, Business USD 199 or 1,990 a year, Enterprise USD 1,000 a month (largest organisations, everything unlimited plus own domain, email sender, app and SSO). Team / Business: 25 / 100 staff, 5,000 / 25,000 customers a month, 5,000 / 25,000 items, 1,000 / 5,000 invoices a month, 25 / 100 GB storage, 5,000 / 25,000 messages a month, 3,000 / 15,000 agent runs a month, 100,000 / 500,000 API and MCP calls a month; all warn-only. Whity is sold in the instance's currency (USD), never the workspace's own (WHIT-1381) |
 | BM.5 | White-label, what's paid | A workspace's logo and colour are free on every plan. Paid: its own web address, sign-in page and email sender, removing "Built on Whity", and its own app in the stores (M.16). **Changed 21 Nov 2026 (BM.14, section 33 Q6, owner "Accept all"):** the sign-in page and removing "Built on Whity" are free on every plan; the own web address and email sender are priced as part of Whity Cloud (they use Whity's certificates and mail reputation); the own app in the stores stays a paid hosted service (M.16, BM.18) |
 | BM.6 | White-label, how far | Every Whity service is white-labelled on every level, including domain masking: sign-in (id.examplebakery.jo), documents and their QR check links, emails, notifications and the customer app run under the company's own domains, and Whity's name never shows to its customers |
 | BM.7 | Hosting fee | A dedicated installation is a flat monthly fee by size (small, medium, large: `[price]`), plus Whity services above the free limits |
@@ -757,7 +757,7 @@ Approved by the owner on 9 November 2026, for now; trusted reviewers have the on
 | BM.11 | Promises | Published on whity.dev and in the docs: **Open stays open** (Core stays open source for good; nothing free moves behind a paywall); **Your data is yours** (export everything any time in open formats; leaving costs nothing; Core works with any standard sign-in provider); **Free means free** (the full product, not a trial, no card; passing a limit warns first and never locks out or deletes); **Plain pricing** (published prices in US dollars, monthly for small companies, no hidden fees; charges for hosting, services, white-label and support). **Changed 21 Nov 2026 (BM.13):** Plain pricing charges for seats and volume, integration plugins, hosting and hosted services, and support; white-label follows section 33 Q6 |
 | BM.12 | Who owns sign-in | Core keeps its own password reset and two-step sign-in, so a self-hosted Whity works without Whity ID (BM.8). On Whity Cloud (app.whity.dev), Whity ID owns sign-in, and password sign-in there has been off since 2026-11-17 (WHIT-1168). Owner 2026-11-18, part of the 0.2.30 scope (#1938) |
 
-Open: prices, the partner discount and share, pack sizes, the agent work included in each plan, the hosting sizes; since 21 Nov 2026 the Free base is set (BM.3) and the paid plans' meter levels stay open. Core is AGPL, so others may host Core commercially; the closed services, the partner programme and the trademark (section 11) are what only Whity sells.
+Open: prices, the partner discount and share, pack sizes, the agent work included in each plan, the hosting sizes; since 21 Nov 2026 the Free base is set (BM.3), and since 23 Nov 2026 the paid plans' levels (BM.4). Core is AGPL, so others may host Core commercially; the closed services, the partner programme and the trademark (section 11) are what only Whity sells.
 
 ### Everything in core, pay for seats, volume and outside services (decided 21 November 2026)
 
@@ -870,6 +870,7 @@ A sweep of every route and everything Whity sends or shows outside the app (117 
 | --- | --- | --- | --- |
 | SU.1 | Verifying a document (`verify/[token]`) | The page a printed QR opens: no sign-in, in the issuer’s brand, English or Arabic from the browser. One answer per card: genuine (green seal), a newer version exists (amber), withdrawn or not found (grey, never red). Genuine lists what can be compared with the paper (document, issuer, date, reference, revision, pages) and never the content. Withdrawn is told only to people who can open the record | `TplVerifyDocument` |
 | SU.2 | Payment return (`billing/return`) | One centred card with one answer: active (plan, price, renewal, how it was paid, Go to billing), checking (dashed, people can leave), not confirmed yet, failed. Says plainly the plan didn’t change; never “error” | `TplPaymentReturn` |
+| SU.2a | Choosing a plan (`billing`, Activate and Change plan) | Owner 23 Nov 2026: a normal cards view, one card per plan with its price, a list of what it comes with (limits first, then features; unlimited said in words) and its button at the bottom; a Monthly / Yearly switch above the cards when any plan is sold yearly, the yearly card saying what it saves, a monthly-only plan saying so. The workspace's own plan is marked Your plan. Buttons are outline (one main button per view) | `TplBilling` |
 | SU.3 | Calendar on a computer (WHIT-946) | Day, Week, Month; who and where as filters; Services, Rooms and branches, Hours and time off, Settings as tabs. Week starts on the workspace’s first day; a red line for now; bookings in the primary tint, events grey, waiting for payment dashed. A booking opens a side sheet (Move, Message, Cancel, and what cancelling does to the deposit). A time just taken (409) says so and saves nothing. Several hour ranges a day | `TplCalendarStaff` |
 | SU.4 | Agent persona editor (WHIT-821) | Instructions in English and Arabic side by side, 4,000 characters each; tone, language, tool groups, where a person’s grant starts (never Allowed for writes). Preset changes offer “Review the changes” with insertions and deletions. Archive keeps history; Stop using names what stops | `TplAgentPersona` |
 | SU.5 | WhatsApp and SMS to customers | Fixed templates with placeholders, English and Arabic, matching the email of the same moment: invoice, reminder, receipt, booking confirmed and reminder, order ready, sign-in code. Buttons open the customer’s page on the workspace’s domain | `MsgCustomerMessages` |
@@ -910,7 +911,7 @@ Owner's answers: team Chat and customer Messages become one, streamlined, with g
 | UC.4 | Bots and agents | Bots follow rules set in Settings › Chat (away reply, welcome menu, order status, stock alerts, hand-over), grey with a Bot tag and the trigger icon, and never decide anything. Agents keep CH.1–CH.2: robot face, Agent tag; a suggested reply waits above the box until a person uses it; changes arrive as approval blocks |
 | UC.5 | Blocks in messages | A Whity record (order, invoice, booking), a payment link, booking times, a form to fill, a poll, an approval; live status and only the actions the reader may take |
 | UC.6 | Threads | “n replies” under a message opens it in the right pane; “Also send to the chat” posts a reply to both |
-| UC.7 | Bubbles or rows | **Owner:** each person chooses in Account › Preferences › Chat, with a live preview. Bubbles by default: theirs on the start side on the card, mine on the end side in the main colour's tint. Compact rows: picture, name and time on the start side |
+| UC.7 | Bubbles or rows | **Owner:** each person chooses in Account › Preferences › Chat, with a live preview. Bubbles by default (rows in channels, WC.4): theirs on the start side on the card, mine on the end side in the main colour's tint. Compact rows: picture, name and time on the start side |
 | UC.8 | Details and search | Group details: people, agents (who they work for, what they may do), bots, add, pinned, photos, files and links, Mute, Leave. Search in a chat filters by person, photos, files and links, highlights words and opens the message in place |
 | UC.9 | Actions | Hover (or press and hold) shows three quick reactions, more, Reply, Reply in thread and ⋯ (Pin, Copy, Forward, Turn into a task in Taskaat, Edit and Delete for own messages); swiping a message on a phone replies |
 | UC.10 | Mentions, files and voice | @ lists the chat's people, agents and bots and @everyone; a mention notifies through mute. + attaches photos and videos, files, records, polls, and in customer chats payment links, forms and booking times. Voice is tap to record, tap Send, and is transcribed; photos send as an album |
@@ -1013,7 +1014,7 @@ Decided by the owner on 21 November 2026 (WHIT-1318, section 32), and changed th
 | AC.5 | Amounts | Whole minor units in the currency's own decimals, as `Money`; no floats. Tax is rounded once per line, half away from zero |
 | AC.6 | Currency | One base currency per workspace, fixed at the first posting. Foreign-currency documents, rates and exchange differences are core's multi-currency phase (A7); every document and line stores currency, amount and rate from the start, so A7 needs no migration of them (Q14, changed by "All into core") |
 | AC.7 | Periods and closing | Months inside a fiscal year (calendar by default); open, closed (reopened with a reason) or locked (after a filed return or a closed year; reopened by an admin through a route). Closing a year moves profit to retained earnings. One lock date serves the books and the stock |
-| AC.8 | Chart of accounts | A tree with plain names and the accountant's codes beside them; seeded from the tax pack when accounting is first opened; the Jordan template in section 32 is the default. The Jordanian accountant the owner named reviews it: Bader Ahmad Tamimi (Q11: "I'll name someone"; owner, 22 Nov 2026: "the accountant will be "Bader Ahmad Tamimi""). A1 merges before the review, and the review tunes the chart afterwards (owner, 22 Nov 2026: "yes merge tuning can come later"). Accounts with lines are archived, never deleted; system roles (receivable, payable, tax, stock, retained earnings and others) have one account each |
+| AC.8 | Chart of accounts | A tree with plain names and the accountant's codes beside them; seeded from the tax pack when accounting is first opened; the Jordan template in section 32 is the default. A Jordanian accountant the owner names reviews it (Q11: "I'll name someone"; none is named now). A1 merges before the review, and the review tunes the chart afterwards (owner, 22 Nov 2026: "yes merge tuning can come later"). Accounts with lines are archived, never deleted; system roles (receivable, payable, tax, stock, retained earnings and others) have one account each |
 | AC.9 | Journals | Sales, purchases, one per bank and cash account, general, stock and opening; plugins add their own. Each numbers its entries through document numbering |
 | AC.10 | Manual entries | Drafts that show Balanced, posted by people with the post permission, routed for approval above a threshold or when an agent proposed them; receivable, payable, stock and tax accounts refuse manual lines by default |
 | AC.11 | Sales invoices | Draft → approval by route if set → issue (takes a gap-free number, freezes, posts, asks e-invoicing) → paid through allocations; overdue is a view with the Billing assistant's proposed reminder. From items, sales orders and deliveries, or free lines |
@@ -1025,7 +1026,7 @@ Decided by the owner on 21 November 2026 (WHIT-1318, section 32), and changed th
 | AC.17 | Whity Pay | Pay records a succeeded payment through the SDK with its payment id as the idempotency key: Money at payment providers against Customers owe us, the provider's fee to fees, the payout to the bank; refunds propose a credit note; renewals of subscriptions a workspace sells issue invoices. Merchant-of-record treatment is a setting for the accountant (Q9) |
 | AC.18 | Stock in the books | Core's books are the default implementation of IV.22's accounting-export point: perpetual stock at the simple cost of IV.18 (receipts against goods received not billed, deliveries to cost of goods sold, waste and found stock to their accounts); an outside export plugin replaces it; on by default with a switch (Q3) |
 | AC.19 | Tax engine | Tax codes carry rate, direction, treatment and the return box, and change by date with a new code; items' tax categories map to codes; contacts may carry an exemption. Countries arrive as tax packs |
-| AC.20 | Jordan pack | 16% general sales tax, the reduced, zero-rated and exempt treatments, two-month periods with a monthly option (Q10); special sales tax is not in the first pack. Rates and the return layout are reviewed by the Jordanian accountant the owner named, Bader Ahmad Tamimi, before A6 merges (Q11; owner, 22 Nov 2026) |
+| AC.20 | Jordan pack | 16% general sales tax, the reduced, zero-rated and exempt treatments, two-month periods with a monthly option (Q10); special sales tax is not in the first pack. Rates and the return layout are reviewed by a Jordanian accountant the owner names before A6 merges (Q11) |
 | AC.21 | The tax return | Prepare (figures by box, each box opens its lines, frozen), download the file and summary, file on the department's portal, mark as filed with its reference (posts the settlement and locks the period), then pay. Whity prepares, the company files |
 | AC.22 | E-invoicing | Invoices and credit notes go to the tax authority through the `WorkspaceEInvoicing` extension point; JoFotara is a paid integration plugin, the one JoFotara connection in Whity (Q1; owner, 21 Nov 2026: "outside integration plugins are paid like payment gateways, jofotara, etc..."). Core provides the point, gap-free numbers, the e-invoice fields, the Tax invoice slots for QR and reference, a retry queue, and a plain notice that Jordanian registered sellers must report each invoice |
 | AC.23 | Reports | Trial balance, general ledger and account statement, profit and loss, balance sheet, aged receivables and payables (current, 1–30, 31–60, 61–90, over 90), customer and supplier statements, sales tax report, simple cash flow; by period, branch and comparison; every figure opens its lines; PDF, CSV and Excel in English or Arabic |
@@ -1110,6 +1111,264 @@ The owner, 22 November 2026: "as a normal user they need a manage workspaces/org
 | MW.5 | Export | Download everything: a ZIP of JSON, CSV, files and issued PDFs with a bilingual README, for owners, link valid 7 days, plugins add parts; no secrets |
 | MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; backups age out within 30 days; Whity's invoices and the audit log stay |
 | MW.7 | Switcher | Manage workspaces as the last item; @handle under each name; Closing shown and only owners may enter |
+
+## Appointments you can rely on (decided 25 November 2026)
+
+The owner, 25 November 2026: "we want FTA rates and better appointment system, something we can rely on for general audiences like clinics, dentists, salons, etc...". The owner chose four areas: reliability first, clinic features, online booking and the front desk. Specified in section 39 (`39-appointments.md`, WHIT-1408). Decided by the owner on 25 November 2026: **"Accept all"**, so every recommendation in section 39 §13 stands, including clinical visit records (Q10) and offering a freed time to the whole waitlist at once (Q12). AP.1 (version 3.1) stands. Everything here is core and free (BM, 21 November 2026), except the outside integrations it uses: WhatsApp, SMS, calendar sync and the Whity Pay gateway.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| AP.2 | Words | "Didn't come" for the mark and "No-show rate" for the rate (Arabic لم يحضر, نسبة عدم الحضور). "FTA" only in help text; the API name is `no_show`. Never shown to the customer (Q1) |
+| AP.3 | Attendance | Each booking has `attendance` (`attended` or `no_show`) and, when cancelled, `cancel_kind` (`early`, `late`, `business`). Check in, a walk-in handover and Mark as came set `attended`. Every change records who and when and is audited; agents only propose |
+| AP.4 | Marking a no-show | Staff mark Didn't come, helped by the desk's Did they come? list. A booking joins the list `calendar.no_show_grace_minutes` (default 15) after its start. Automatic marking at the end of the day is a switch (`calendar.auto_no_show`), off by default (Q2) |
+| AP.5 | Late cancel | A cancel by or for the customer inside `calendar.late_cancel_hours` (default 24) is late. It is allowed online, counted, and the deposit is kept (Q3). One move inside the window is allowed and not counted (Q4). "We cancelled" never counts |
+| AP.6 | The rates | Due = came + didn't come + late cancels. No-show rate = didn't come ÷ due; late-cancel rate and missed rate the same way. Unmarked bookings are left out and shown as "Not marked: n", with a note above 10%. Worked out from the bookings each time, in the branch's zone (Q6) |
+| AP.7 | Breakdowns | By staff member, service, customer, branch, resource, source, weekday and hour, reminder sent or confirmed, new or returning; periods from this week to 12 months or chosen dates, with a trend against the period before |
+| AP.8 | Where it shows | Dashboard widget "Appointments"; a flag on the booking ("Missed 2 of the last 5", always in words); one line on the customer record; Reports › Appointments with CSV; each staff member's own rate; `GET /api/v1/calendar/attendance` and the `calendar.attendance.marked` event |
+| AP.9 | Who sees the rates | `calendar:reports`, granted by capability to roles with `calendar:manage`. Every staff member sees their own rate. The flag is visible with `calendar:read` (Q7) |
+| AP.10 | Policies | Over `calendar.no_show_window_months` (default 12): the flag is on at 2 misses. A deposit after N misses (`calendar.deposit_policy`, `calendar.deposit_after_no_shows`) and approving their online bookings after N misses (`calendar.approve_policy`, `calendar.approve_after_no_shows`) are switches, off by default, N 2 by default. Never a silent block; the customer is told what to do next. `calendar:manage` can clear a customer's count, and the clearing is recorded (Q5). When Ask for a deposit applies and the service has no deposit, the booking becomes a request; the owner, 28 November 2026: "Make it a request (Recommended)". A request is not paid for until it is accepted, so when both switches apply the booking is a request and no deposit is asked |
+| AP.11 | No double bookings | `calendar_holds` takes one row per person or resource a booking uses, over its time with buffers, with a Postgres `btree_gist` exclusion on exclusive rows. The row locks stay for friendly messages; the database refuses any overlapping pair of bookings whoever writes, and a refusal becomes the usual 409. Book anyway makes only the person's row non-exclusive; resources are always exclusive (Q8). **Owner (25 Nov 2026): "Yes, change it (Recommended)".** Time off and busy events stay guarded by the row locks and the re-check; time off over bookings comes in M6 (AP.17) |
+| AP.12 | Existing overlaps | The backfill copies overlaps already in the data as non-exclusive and lists them with `whity-cli calendar:overlaps`. Nothing is changed automatically |
+| AP.13 | Holds | A payment hold's row carries `expires_at`. Writers clear expired rows for the same holders before inserting, and the expiry job removes them |
+| AP.14 | Reminders always go out | The delayed job stays, and a sweep every 5 minutes sends any due, unsent reminder through the same claimed send. Every send is kept with its channel and outcome, and the desk sees it |
+| AP.15 | Reminders by default | 24 hours and 2 hours before (`calendar.reminders`), by email always and by WhatsApp or SMS when connected. Each has I'm coming and I can't come links to the manage page, never actions inside the email (EM.1) (Q15) |
+| AP.16 | Time zones | A branch can have its own IANA zone (`organizational_units.time_zone`). Without one, the workspace's zone applies. The public page writes the zone out, and adds the visitor's own time when it differs. DST is tested across every change in a year for six zones (Q16) |
+| AP.17 | Smaller guarantees | Public bookings carry an `Idempotency-Key` (10 minutes). Saving time off lists the bookings it covers, with Move them or Keep them. A failed external busy source keeps booking open and is shown to the desk and the staff member |
+| AP.18 | Resources | Rooms become "Rooms and equipment" (`calendar_resources`: kind room, chair, equipment or other; group; branch). Several of a thing are several rows in a group. A service needs specific resources or any one from a group, possibly several; the first free one is taken, and the desk can change it. The customer never picks a chair (Q9) |
+| AP.19 | The person and the service | Each person providing a service can have their own length, buffer after and price. The booking keeps the values it used. The public page shows the person's values, or a range for "anyone" |
+| AP.20 | Intake forms | A service names forms to fill on booking or before the visit, for new customers or every visit, required or not. The submission links the booking and contact. The desk sees done, not done or not needed, with Send again and Fill in at the desk (kiosk). A missing form never blocks check-in |
+| AP.21 | The visit record | Notes, forms and files for each booking, behind `calendar:visit_notes`, which only an admin grants. The treating staff member always sees their own. Finish visit signs it, and after that only dated corrections are added. Never shown to customers. Not a medical records system: "stored in the EU", no compliance claims (Q10) |
+| AP.22 | Treatment plans | A plan is a customer, a staff member and steps (service, gap in days as a range). Made from a per-service template or by hand. Book the next visit at the end of each visit, or Book all up front. Progress "3 of 6"; a missed step is a no-show like any booking (Q11) |
+| AP.23 | Waitlist | Customers or staff add a wish (service, person or anyone, dates, times of day). A freed time is offered to everyone matching at once, by email and WhatsApp or SMS when connected; the first to take it books it under the locks, and the others are told kindly. Staff can offer by hand. A rule, never a decision (Q12) |
+| AP.24 | The widget | A script tag opens the booking page in an overlay. Only `/book/*/embed` can be framed, by the sites the workspace lists in Settings › Calendar › Your website (none by default). The link and QR poster stay |
+| AP.25 | The cancellation policy | Shown in one sentence before Book, and on the manage page with the exact time ("Free to cancel or move until Tuesday 10:00") |
+| AP.26 | Deposits | Per service: none, fixed or a percentage, in the booking's currency (CU.1–CU.4). Kept on a late cancel or no-show; refunded on an early cancel or "we cancelled", each refund one click by `calendar:manage`; applied to the invoice when they came. The settings are core and free; taking money needs Whity Pay's `BookingPaymentStep` (paid gateway). Without a gateway the policy falls back to requests (Q13) |
+| AP.27 | The front desk | `/calendar/desk` for `calendar:front_desk`: columns per staff member or resource, or a List. Statuses Expected, Arrived, With staff, Done, Didn't come, each one labelled button (keys I, S, F, N). A side panel shows Waiting now (arrivals and walk-ins), Did they come?, Waitlist and Forms not done. The main button is Add walk-in when walk-ins are on, otherwise New booking |
+| AP.28 | Desk speed | Under 300 ms for 30 staff and 400 bookings, in one request, refreshed by a light check every 20 seconds that returns only changes, and at once after the desk's own changes |
+| AP.29 | Running late | A late customer is marked with minutes, and nothing moves. A staff member behind lists the rest of their day pushed by that amount, marking what can't move; Move and tell them asks first, then tells each customer. Nothing moves without that click |
+| AP.30 | Phone and Arabic | Under 640px the desk is the List with 48px rows, Check in on the row and the rest in a sheet, Add walk-in on its plane, 17px text. Every string has Arabic; Western digits for times, rates and amounts; ranges written "من 10:00 إلى 10:30". Messages are in the customer's language |
+| AP.31 | Screens without cards | The desk, reports, waitlist, visit record and plans are built as core screens from `TplCalendarStaff`, `TplCalendarWeek` and the Pw cards until the brand team's cards arrive (Q14) |
+| AP.32 | Make invoice | A booking going ahead has Make invoice (`invoices:write`, a person's action; agents are refused). It drafts a sales invoice for the booking's customer, one line for each service at the price the booking kept (the service's item when it has one), made once (`external_ref` `booking:{id}`). An applied deposit (they came, or the visit was finished) is recorded once as a received Whity Pay payment with the provider's reference (`booking-deposit:{id}`) and settles the invoice when the invoice is issued, so the invoice shows it as paid and the rest as due. A kept or refunded deposit never goes on it. The owner, 28 November 2026: "Make invoice (Recommended)" (WHIT-1449) |
+| AP.33 | Deposits in another currency | Invoices and payments are in the books' base currency. A booking in another currency is refused with a plain message ("make this one by hand"); nothing is converted. Conversion comes with multi-currency accounting (A7). The owner, 28 November 2026: "Yes, refuse for now (Recommended)" |
+
+## Customer area (decided 25 November 2026)
+
+The owner, 25 November 2026: "for lms student facing pages is very big point for whity and can be generalized for lot's of applications". Specified in section 41 (`41-customer-area.md`, WHIT-1414): a signed-in place in the workspace's brand where a customer sees their bookings, bills and messages, and plugins add tabs through `Contribute\PluginCustomerScreensInterface`. Answered the same day: **"Accept all (Recommended)"**, so every question in section 41 §16 stands as recommended.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| CA.1 | Address | `/@handle` is the front door; a signed-in customer goes to Home, everyone else sees the workspace page with Sign in; tabs at `/@handle/home`, `/bookings`, `/bills`, `/messages`, `/account`, plugin screens at `/@handle/x/{id}`; the handle never decides access |
+| CA.2 | Brand | The workspace's logo, name and main colour on every screen, from the public-page brand; "Built on Whity" only at the foot of Account, removable for free |
+| CA.3 | Own domain | Later (CA6): the area at the root of the workspace's own host once sign-in works there; `/@handle` redirects |
+| CA.4 | Install | A manifest per workspace (`/@handle/` scope), named and iconed as the workspace (PW.11) |
+| CA.5 | Sign-in | `/@handle/sign-in` in the workspace's brand; Whity ID only on Whity Cloud (BM.12); the install's own methods when self-hosted; return to the page asked for |
+| CA.6 | Joining | Join in one tap when sign-up is open, Ask to join with approval, a plain message when off; staff can Invite to their account from a contact in any mode |
+| CA.7 | Staff as customers | The area always shows the person as a customer of the workspace in the address, capped, own records only; "Open the team app" when they are staff |
+| CA.8 | Links stay | Token links keep working without an account; emails add "See it in your account" |
+| CA.9 | Whose records | Records whose `contact_id` is a contact with `profile_id` = the person; contacts link at join, by invitation, by hand, or automatically on a verified email or phone only |
+| CA.10 | Customer API | `/api/v1/customer-area/{handle}/…`, every query filtered in core by tenant and the person's contacts; another customer's id answers 404 |
+| CA.11 | Desktop navigation | Top bar: logo and name, tabs, account menu; no sidebar; More after 6 tabs |
+| CA.12 | Phone navigation | Phone tab bar, up to 5; above 5: Home, 3 tabs, More (Account first) |
+| CA.13 | When a tab shows | Only with a reason: Bookings when booking is on or they have one; Bills when they have a document; Messages when chat is on or they have a conversation; plugin tabs when they hold the permission; the workspace can hide core tabs except Home and Account |
+| CA.14 | Home | Waiting for you, Next booking, latest message, plugin cards, quick actions; plain empty state |
+| CA.15 | Bills | One list of quotes, invoices, receipts, credit notes and orders with a Kind filter; Pay now only with a payment plugin, How to pay otherwise |
+| CA.16 | Messages | The customer's own conversations, signed in, using the public chat parts; agents still go through approvals |
+| CA.17 | Plugin screens | `Contribute\PluginCustomerScreensInterface::getCustomerScreens()`: `placement` tab, home or page; `screen` blocks or embed; a customer-grade `requiredPermission`; optional `count` and `fullScreen` |
+| CA.18 | Plugin own records | Deny by default: only routes declared `customer: true` with a customer-grade permission are callable from the area; core hands the plugin the customer's contacts (`Http\CustomerCall`); the test kit's isolation check must pass for Verified plugins; frame tokens are bound to the customer audience |
+| CA.19 | Plugin Home cards | Plugins add Home cards by `placement: home` and one-customer "Waiting for you" items through `CustomerAreaNotifier` |
+| CA.20 | Phone layout | PW rules: bottom bar, 17px rows of 48px, filters as sheets, actions in a bottom bar, full-screen frames under a slim Close bar |
+| CA.21 | Arabic | i18n domain `customer`; customer's language, else the workspace's, else the browser's; Western digits; mirrored bar |
+| CA.22 | Settings | Settings › Customer area: on or off, tabs and order, plugin screens, welcome line, How to pay, Preview as a customer, the address and QR |
+| CA.23 | Words | Staff say "Customer area" (منطقة العملاء); customers see the business's name and "Your account" (حسابك); tabs Home, Bookings, Bills, Messages, Account |
+| CA.24 | Price | Core and free on every plan and self-hosted; customers who sign in count on Whity Cloud's customer meter (BM.3); taking money online needs a payment plugin (BM.16) |
+
+## Workspace templates as plugins (decided 25 November 2026)
+
+The owner, 25 November 2026: "we need from you to also help us create a better SDK for the templates feature" and "remove all baked in templates to their plugins please". Specified in section 40 (`40-workspace-templates-sdk.md`, WHIT-1407) and answered the same day: pipelines "Review routes now (Recommended)"; updates that change something the workspace has "Offer per item" (not the recommendation, which was to keep the workspace's copy and only say so); every other question "Accept all (Recommended)".
+
+| # | Decision | Proposed |
+| --- | --- | --- |
+| WT.1 | See before applying | Choosing a template card opens "What this adds" from a dry run: each part with Add, Already there, or Can't add and why, in plain words. Apply is the one filled button |
+| WT.2 | Updates are offered | When a template a workspace uses gets a new version, a setup point on the dashboard and a line on Settings › Workspace say so, never automatic; "See what's new" opens the same preview: what will be added, and each item that changed in the template with **Use the template's version** for that item alone. Apply update adds only the new pieces |
+| WT.3 | Updates keep the person's work | An update never deletes and never brings back what the person deleted; their edits are kept unless they choose Use the template's version on that item, which changes only what the template sets on it and deletes nothing |
+| WT.4 | One plugin per template | Each template is its own free plugin carrying its theme, listed on its own in Settings › Plugins ("Clinic template"). It is installed for the platform and on only in the workspaces that use it (owner, 26 Nov 2026: "a plugin(template) should be turned on only for workspaces that need it"; this replaces "on in every workspace"): the picker also lists the templates of installed template plugins that are off in the workspace, choosing one turns its plugin on there, a workspace that already applied a template gets its plugin turned on, and turning one off never deletes what it made (WT.3). Start blank stays in core; the shared `workspace-templates` package is retired once empty. Templates can build on each other (a Dental template on Clinic is an SDK example only), other plugins can add pieces to a template, and a template's pipelines are review routes in Flows (Taskaat boards later) |
+
+## The sales pipeline (decided 1 December 2026)
+
+The owner, 1 December 2026, chose "CRM pipeline next" after the Money screens. Specified in section 42 (`42-crm-pipeline.md`, WHIT-1450): leads, deals, several pipelines with their own stages, a board and a list, a deal page linking quotes, invoices, tasks and appointments, an activity timeline, and pipeline reports. Decided by the owner on 1 December 2026: **"Accept all (Recommended)"**, so every recommendation in section 42 §14 stands. Everything here is core and free (BM, 21 November 2026); mailbox sync, lead-ad connectors and WhatsApp or SMS sends are paid outside integrations.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| CR.1 | Words | Lead (عميل محتمل), Deal (صفقة), Pipeline (مسار المبيعات), Stage (مرحلة), Won (تمت), Lost (لم تتم), Owner (المسؤول), Expected close, Chance (فرصة النجاح), Forecast, Activity, Next step, Going quiet. "Opportunity" is never shown |
+| CR.2 | Core module before Studio | The pipeline is a core module with `crm_` tables, built before Studio (L1); it registers custom fields record types, tags, search and report sources so Studio views can read deals later |
+| CR.3 | Leads | A separate Leads list for unchecked interest (`crm_leads`: new, contacted, converted, not a fit), with an owner and a duplicate hint by email and mobile, never merged on its own (Q1) |
+| CR.4 | Lead sources | By hand, a form's "Create a lead" setting, Make a lead from a chat, import kind `crm.leads`, agents' proposals, and plugins through `Leads::capture()` |
+| CR.5 | Converting | One dialog, one transaction: the person (matched or new), the company (matched or new), and a deal ticked by default; the lead is kept as the record of where the customer came from, and its activities carry over to the deal |
+| CR.6 | Companies | Contacts gain `kind` (person or company), `company_id` (works at), `job_title`, `owner_profile_id` and `website`. One address book: a company is quoted and invoiced like any customer. Existing contacts stay people (Q2) |
+| CR.7 | Pipelines and stages | Several pipelines per workspace, each with ordered open stages carrying a chance and going-quiet days. Won and lost are a deal's status, not stages. One default pipeline |
+| CR.8 | Starting pipeline | Sales: New 10%, Qualified 25%, Proposal sent 50%, Negotiation 75%, then Won or Lost; lost reasons Price, Chose someone else, No budget, No reply, Not a fit, Other; templates add their own (Q6) |
+| CR.9 | A deal | Title, number (DEAL-0042), value and currency, pipeline and stage, chance (the stage's unless set), expected close, owner, main contact and company, other people with roles, source, tags, custom fields, and linked quotes, invoices, tasks, appointments and files |
+| CR.10 | Currency | Any currency (CU.1–CU.4), defaulting to the pipeline's or the workspace's. Nothing is converted before multi-currency accounting (A7): totals and reports show one line per currency |
+| CR.11 | Moves are recorded | Every stage or status change writes an append-only `crm_deal_moves` row with the value at the time, who and when; the filter hook `crm.deal.stage_changing` may refuse with a plain reason |
+| CR.12 | Won and lost | Won confirms the value and date; Lost needs a reason and an optional note; both can be reopened. Agents only propose them |
+| CR.13 | Quote accepted | When a customer accepts a quote linked to an open deal, the owner is asked "Quote accepted: mark as won?"; never automatic (`crm.won_on_quote_accept`: ask or never) (Q4) |
+| CR.14 | Links to other modules | `sales_quotes.deal_id` and `acc_invoices.deal_id`; tasks are Taskaat tasks linked back to the deal (no second task engine, T.1–T.4); meetings and bookings link through activities |
+| CR.15 | Owner | Every deal and lead has one owner, shown by name and avatar; reassigning notifies and is on the timeline; a leaving member's deals are handed over in the removal flow |
+| CR.16 | Who sees deals | Everyone with `deals:read` sees all deals by default; the setting "Sales people see only their own" (`crm.own_deals_only`) limits people without `deals:manage` to deals and leads they own or work on, in every screen, report, search and MCP tool (Q3) |
+| CR.17 | Permissions | `deals:read`, `deals:write`, `deals:manage`, `deals:reports`, `leads:read`, `leads:write`, granted by capability in a forward migration; route subject `crm.deal_won` for workspaces that want wins above an amount confirmed |
+| CR.18 | Where it lives | Operations › Sales with tabs Pipeline (first), Deals, Leads, Quotes, Reports, each shown by its permission (Q6) |
+| CR.19 | The board | `@whity/ui/board`; a column per open stage with count and total per currency; cards with title, company, value, owner, close date, next step or "No next step", and "Quiet for n days"; drag with Won and Lost areas, plus keyboard (Space, arrows) and Move to… on every card (as CV.9); Undo after a move; filters in the address; New deal is the filled button |
+| CR.20 | The list | Sortable table with the board's filters plus status and pipeline, bulk owner, stage, tag and CSV; saved views My open deals, Closing this month, Going quiet, Won this month |
+| CR.21 | The deal page | Header with value, stage stepper, owner, close date, chance, and outline Won and Lost; Log activity is the filled button; tabs Activity, Details, Quotes, Invoices, Tasks, Appointments, Files |
+| CR.22 | The timeline | Stored notes, calls, emails, meetings and tasks (`crm_activities`), done or planned with a due time and assignee, plus events read each time from moves, quotes, invoices, bookings, chats and forms (extending `CustomerActivity`); each source only for readers who may see it; on deals, leads, contacts and companies |
+| CR.23 | Next steps | Planned activities show first; when due they notify the assignee and enter Waiting for you; a deal with none says "No next step" |
+| CR.24 | Reports | Pipeline by stage, forecast by expected close month (weighted and full), win rate by count and value, lost reasons, sales cycle and time in stage, stage conversion, activity, leads; CSV; a Sales pipeline dashboard card. `deals:reports` sees everyone, others their own |
+| CR.25 | Customer area | Customers never see deals; they see the deal's quotes and invoices under Bills as today (Q5) |
+| CR.26 | Phone | Under 640px: a stage picker with counts and the stage's deals as 48px rows; Move as a sheet of stages, Won and Lost; Call and WhatsApp on the contact line then offer to log the call; PW rules |
+| CR.27 | Arabic | Bilingual pipeline, stage and reason names; the board runs in the reading direction; Western digits, isolated amounts and dates through the date helpers |
+| CR.28 | Agents and SDK | Tools derived from the `/api/crm/*` routes in the `core.crm` toolset; agent writes are proposals (notes and follow-ups tier 1; deals, moves, wins and losses tier 2); a Sales assistant preset; SDK `Pipelines`, `Deals`, `Activities`, `Leads`, `PipelineReports`, events `crm.*`, extension points `WorkspaceActivityKinds` and `WorkspaceTimelineSource` |
+| CR.29 | Later phases | Segments and campaigns (P6) and duplicate merge (P7) get their own spec sections before any build |
+
+## Proposals (decided 2 December 2026)
+
+Specified in section 44 (`44-proposals.md`, WHIT-1465): fill-in-the-blanks quotes priced from the business's real time and costs, with a versioned option catalog, a provider price book, an approved hourly rate and a calibration loop. The owner answered section 13 on 2 December 2026 with "Accept all (Recommended)".
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| PQ.1 | Words | Proposal (عرض مشروع; agents' proposals become Suggestions, اقتراحات, on screen, Q1), Option (بند), Phase (مرحلة), Includes, Not included, Accepted limits, Needs, Instead of, Shared work, Credit, Hourly rate, Price book, Running costs, Time code |
+| PQ.2 | Core and free | Proposals are core and free on every plan: a quote built from a catalog of service options with a written scope, priced from the business's real costs and hours. Outside price feeds and outside e-signature services are paid integrations |
+| PQ.3 | Versioned options | Each option has frozen, published versions (name, summary, includes, excludes, limits in English and Arabic, hours or fixed price, feature key); editing makes the next version; a sent proposal points at versions and never changes |
+| PQ.4 | Needs and instead of | Options can need other options (picking adds them, removing asks) or replace each other (picking one takes out the other); cycles are refused on publish |
+| PQ.5 | Phases | Groups are phases (each its own contract) or headings; each phase becomes its own quote (QT) when sent (Q3) |
+| PQ.6 | Building | Start from a template, a past proposal (today's versions and rate) or blank; adjust hours per option with a reason; defaults change only through calibration |
+| PQ.7 | Pricing rules | List price = hours × the approved rate, rounded to the catalog's step; shared work (same feature key) is charged once and the rest pay the catalog's reuse share; every reduction is its own visible line |
+| PQ.8 | Credits | Automatic from earlier proposals of the same customer or company whose phase was accepted and paid in full (Q9), capped at the catalog's share (default 60%), each source used once; removable with a reason, never added by hand |
+| PQ.9 | Care and tax | Optional yearly care as a share of the build price; sales tax through the tax engine (Jordan 16%); running costs are never in our total |
+| PQ.10 | Time log | A minimal core time log: time codes and entries, My time with a week grid and a timer, Log time on a Taskaat task; budgets and time billing stay in L7 (Q2) |
+| PQ.11 | Hourly rate | Rate = ledger running costs of the chosen accounts ÷ billable hours over a chosen period, ÷ (1 − target margin), rounded up to the step; a typed capacity estimate when hours are too few, marked estimated; one rate per catalog (Q4) |
+| PQ.12 | Rate working | The rate page shows each account, the hours by person, the cost per hour, margin and rounding; it shows salary totals, so only `proposals:rates` with books access sees it (Q8) |
+| PQ.13 | Rates are approved | Only an approved rate prices proposals; a monthly job or an agent proposes a new rate when it moves more than 5%; it applies to new proposals and to drafts on request, never to sent ones |
+| PQ.14 | Calibration | Each accepted option's estimate is compared with the time logged to its code; at 3 or more finished items and a 15% difference, a suggested default (the median) is offered; a person publishes it as a new version |
+| PQ.15 | Price book | Provider, item, unit, price, free tier, intro months and renewal price, sizes, source URL, date checked, with an append-only history; older than 90 days warns and asks once when sending (Q6) |
+| PQ.16 | Missing prices | A missing provider price is an input a person fills in with a source and date, or marks as quoted by the provider; never guessed; a proposal with an unfilled price cannot be sent |
+| PQ.17 | Running costs | From the options' price-book entries: each provider line, the free tier, the first 24 months month by month and the cost after renewal, with the smallest size that fits the typed inputs |
+| PQ.18 | Client page and PDF | The quote's public page gains a proposal view; the issued bilingual PDF has the option table per phase, totals, running costs, terms, Annex A (the full scope), a QR to the scope link and signature blocks; right to left in Arabic (Q7) |
+| PQ.19 | Scope link | A random token link (hash stored) to a read-only scope page; nothing about the customer goes in the address |
+| PQ.20 | Terms | Validity date (default 10 days), sales tax, payment terms (default 50/50), each phase its own contract, anything not written is a change request at the hourly rate, running costs paid by the customer, credits only for paid work |
+| PQ.21 | Accepting | Per phase: typed name and tick with time, IP hash and the PDF's hash by default; Ask for a signature uses document signing and stamps (Q5); Accepted on paper with a scan |
+| PQ.22 | After acceptance | The deal's owner is asked to mark it won (CR.13); the annex is filed on the deal, contact and customer area; a Taskaat project with a task per accepted option; a billable time code per option; instalment invoices from the phase's quote |
+| PQ.23 | Agents | Tools in `core.proposals`; drafts, price updates and time entries tier 1, sending and rate or hours changes tier 2; nothing changes without a person |
+| PQ.24 | Build plan | P1 time log, P2 catalog and price book, P3 proposals, P4 rate and calibration, P5 after acceptance and running costs, P6 guided setup; each phase asks the orchestrator for migration numbers and an SDK minor |
+
+## The data feed (decided 2 December 2026)
+
+The owner, 1 December 2026, asked how Power BI and similar standards plug into the reporting engine. Specified in section 43 (`43-data-feed-odata.md`, WHIT-1467): a read-only OData v4 feed over report sources, per-person feed keys, and Settings › Connect a tool. Decided by the owner on 2 December 2026: **"Accept all (Recommended)"**, so every recommendation in section 43 §12 stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| DF.1 | One feed | Whity's data reaches BI tools through one read-only OData v4 feed (`/odata/v1/`), not vendor connectors |
+| DF.2 | Datasets | A dataset is a report source with a key column, a change column and keyset paging; it keeps the literal tenant predicate, the existing permission and OU reach |
+| DF.3 | Row-level first | Row-level facts and dimensions first; aggregated reports are also offered, flattened |
+| DF.4 | Plugins | Plugin `WorkspaceReports` reports appear automatically; row-level plugin datasets come through `Contribute\FeedDatasets` (SDK 1.x) |
+| DF.5 | Filters | `$filter` is pushed down only on declared columns, anything else is 501; never assembled into SQL |
+| DF.6 | Paging | Server paging of at most 5,000 rows with a signed cursor; no `$skip` |
+| DF.7 | Refresh | Incremental refresh by `updated_at`; deletions stay visible for 90 days |
+| DF.8 | Money | Decimal in normal units with a currency column; never minor units, never mixed sums |
+| DF.9 | Names | Column names are stable English identifiers; labels in both languages go in `$metadata` |
+| DF.10 | Staff | Staff appear by name only, with no personal data |
+| DF.11 | Feed keys | Per person and workspace, read-only, hashed, shown once, acting with the person's current permissions |
+| DF.12 | Sending keys | Basic or Bearer only, never in the address, HTTPS only |
+| DF.13 | Expiry | 1-year default; keys that never expire only for owners and admins (Q3) |
+| DF.14 | Who makes keys | `feed:use`, granted to Owner, Admin and Accountant by default (Q7); owners see and revoke every key |
+| DF.15 | Limits | Rate limits per key and workspace; 2 million rows a day on Free and Team, 20 million on Business and dedicated (Q4) |
+| DF.16 | Screens | Settings › Connect a tool with step-by-step instructions per tool; English Power BI and Excel screenshots from the brand team, in both language pages (Q6) |
+| DF.17 | Core or paid | The feed is core and free on every plan and self-hosted; the warehouse export and a certified Power BI connector are paid outside integrations (Q1) |
+| DF.18 | SAF-T | SAF-T belongs with accounting, as a file, not in the feed |
+| DF.19 | First datasets | Money first (Invoices, InvoiceLines, Payments, Contacts, Branches, Accounts), then CRM and bookings (Q2) |
+| DF.20 | Google tools | Signed, revocable CSV links per dataset for Google Sheets and Looker Studio (Q5) |
+
+## Marketplace building blocks (decided 2 December 2026)
+
+Specified in section 45 (`45-marketplace-building-blocks.md`, WHIT-1473): the core blocks that let marketplace-style apps (delivery, classifieds, home services, recipes, profiles, loyalty, rentals) be built as plugins without changing core. The owner answered section 45 §16 on 2 December 2026 with "Accept all (Recommended)", so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| MK.1 | The rule | A block is core when two or more verticals need it; one vertical's need is its plugin; anything calling an outside service is an adapter behind a core interface, so core runs with none installed |
+| MK.2 | Platform | A platform is a row (`platforms`) owned by one workspace, over many vendor workspaces; it is not tenant 0 and not a new kind of tenant (Q1, Q11) |
+| MK.3 | Platform predicate | Tables a platform owner reads across vendors carry `platform_id` and are listed in `PlatformSharedTables`; the tenant guard accepts a literal `platform_id` predicate only on those |
+| MK.4 | What the owner sees | Vendor name, status, plan, platform orders, ledger, statements, posts and reviews; never a vendor's books, contacts, staff, chats or off-platform sales |
+| MK.5 | Vendor sign-up | `/@platform/sell`, Whity ID, a new or owned workspace, a core form, verification if required; join mode closed, approval or open; approval is a person's act on Waiting for you |
+| MK.6 | Rules and plans | Typed, append-only platform rules from core and plugins; plans a platform sells its vendors go through the subscription path with the platform owner as seller; one platform per workspace at first (Q10) |
+| MK.7 | One customer | The person is one profile; `platform_customers` and append-only `customer_consents`; inside each vendor the customer stays a contact |
+| MK.8 | Sharing | A vendor sees what fulfils its own orders until 30 days after closing; marketing needs consent per vendor; other vendors see nothing (Q4) |
+| MK.9 | Catalogue | Listings make inventory items and variants sellable, with media, add-ons, substitutions; `opening_hours` is one generic table for branches, listings and zones |
+| MK.10 | State machine | A core service for orders, field jobs, posts and reviews; plugins add namespaced states and transitions, never remove core's; every transition logged, vetoable and an event |
+| MK.11 | Orders | One order per vendor under one checkout; gapless numbers per vendor; inventory sales orders built on `ord_orders` (Q5) |
+| MK.12 | Gateway interface | `PaymentGateway` (intents, capture now or later, void, refund, signed webhooks) for a workspace's customers; `PaymentProviderAdapter` and `BillingPortal` keep their jobs; Whity Pay implements all |
+| MK.13 | Local payments | A Jordanian card gateway (Q2) and CliQ are paid adapters; cash on delivery is core |
+| MK.14 | Capture later | Authorise at order, capture on completion or confirmation, void on cancel; methods without holds are hidden for such orders |
+| MK.15 | Platform ledger | Double entry, append-only, hash-chained sub-ledger of who owes whom; named flows from core and plugins; `Money::allocate()`; never inside a vendor's books |
+| MK.16 | No stored balance | No wallet, top-up, gift card or store credit in core; refunds to the original method; points never cash out |
+| MK.17 | Statements and payouts | Per vendor and mover per period; payout runs approved by a person; sent through a payout rail or a bank file; agents only draft |
+| MK.18 | Who takes the money | The platform owner is seller of record for platform orders, with its own legal footing (Q6) |
+| MK.19 | Maps | `MapProvider`: straight line in core, OpenStreetMap adapter, Google Maps paid (Q9) |
+| MK.20 | Zones | GeoJSON polygons with a bounding box; point-in-polygon in PHP; no PostGIS dependency |
+| MK.21 | Movers | Online, offline, busy; location only while online; locations kept 30 days |
+| MK.22 | Field jobs | `field_job` (not `job`, which is a background job); stops, offers, proofs; manual, broadcast and nearest-first strategies; plugins add types and strategies |
+| MK.23 | Realtime | A core hub on Mercure with long polling as fallback; topic tokens per subscriber; chat moves onto it (Q7) |
+| MK.24 | Conversations | On any registered resource type; guests from other workspaces and customers; owned by one workspace; numbers never shown |
+| MK.25 | Notifications and messaging | Native push as a core transport; quiet hours; phone one-time-code sign-in and templates through `MessageChannel` |
+| MK.26 | Posts | Plugin-registered post types on `DataType` with fields, media, location, price, expiry and moderation; follows and a feed |
+| MK.27 | Search and reviews | One search index across workspaces with a Postgres backend (Q8); reviews on any object, buyers only if the platform says so |
+| MK.28 | Moderation | One queue for reports, pre-moderated posts and verification; Verified badges say what and until when; hiding is tier 2 for agents |
+| MK.29 | Loyalty | Points and stamps, append-only, funder recorded on each earn; redeeming is a promotion on an order, or a reward given at the counter and recorded in the ledger without an order, never cash; wallet passes an adapter |
+| MK.30 | Reports | Vendor and platform report sources; datasets added to the section 43 feed through `FeedDatasets`; section 43 unchanged |
+| MK.31 | Mobile shell | One Whity app with role modes and server-driven plugin screens; white-label builds are configuration; store ownership decided before client builds; client native modules wait for the business model (Q3) |
+| MK.32 | SDK | Every new contract additive in SDK 1.x, with a contract test and a fake; plugins declare running costs; build order MK1–MK15, each asking the orchestrator for migration numbers and an SDK minor |
+
+## Connecting business systems (decided 3 December 2026)
+
+The owner asked for Whity "to work with all industry standards... CRMs, ERPs, etc". Specified in section 46 (`46-connecting-business-systems.md`, WHIT-1490). The owner answered section 46 §11 on 3 December 2026 with **"Accept all"**, so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| CN.1 | Open platform first | API keys, webhooks, then Zapier, Make and n8n, before a connector to any named product (Q1) |
+| CN.2 | Core and free | API keys, webhooks, standard files, import presets, SCIM and the automation-tool apps (Q2) |
+| CN.3 | Paid | Connectors that call an outside product are paid plugins, per workspace (BM.14, BM.16). API calls count on the meter, which only warns for now (Q2) |
+| CN.4 | Which products | HubSpot, Odoo, QuickBooks Online, then Salesforce; names heard from real prospects win over this order (Q3) |
+| CN.5 | JoFotara | Its outgoing invoice files move ahead of webhooks if the first Jordanian customers will issue invoices from Whity; an accountant confirms who must report and from when (Q4) |
+| CN.6 | Who makes API keys | Owners and admins only at first (Q5) |
+| CN.7 | Company sign-in | SAML goes in Whity ID; core only for self-hosted installs that ask (Q6) |
+
+## Work chat (decided 3 December 2026)
+
+The owner: "our chat feature should feel like slack, google chat, etc from work chat environments". Specified in section 47 (`47-work-chat.md`, WHIT-1491). The owner answered section 47 §8 on 3 December 2026 with **"Accept all"**, so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| WC.1 | Real time | Chat gets live updates over Mercure now, ahead of the marketplace, which reuses the same hub (MK.23). Only a nudge is published, never the message; polling is the fallback (Q1) |
+| WC.2 | Channels | Public by default, private one click away (Q2) |
+| WC.3 | Who makes channels | Everyone, with an admin switch (Q3) |
+| WC.4 | Rows or bubbles | Rows by default in channels, bubbles in direct, group and customer chats; a person's own choice still wins. Changes UC.7's default only (Q4) |
+| WC.5 | Exporting private chats | Owners only, with a reason, in the audit log, and off until switched on. A lawyer checks it against Jordan's data protection law before it is built (Q5) |
+| WC.6 | History on Free | Kept for good; storage is the meter (BM.11) (Q6) |
+
+## Goals, KPIs, milestones and blockers (decided 4 December 2026)
+
+The owner asked for the program's progress dashboard to become a core feature, so that people "see their business goals, KPIs, Progress, performance, blockages", with release plans in it. Specified in section 48 (`48-goals-and-progress.md`, WHIT-1509). The owner answered section 48 §12 on 4 December 2026 with **"Accept all"**, so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| GK.1 | Core or paid | Core and free on every plan and self-hosted. Only the certified Power BI connector with its ready-made report is paid (DF.17, BM.14) (Q1) |
+| GK.2 | Copy of task facts | Whity may keep a small read-only copy of linked tasks only: no descriptions, comments or evidence, never edited in Whity, can be emptied at any time. Taskaat stays the only task engine (T.3) (Q2) |
+| GK.3 | Milestones and releases | They live in Whity, because they join goals, money and people as well as tasks. If Taskaat builds releases, Whity reads those (Q3) |
+| GK.4 | Counted deadlines | Counted back from the milestone and shown with the reason; written into Taskaat only when a person presses Use this date (Q4) |
+| GK.5 | Performance | Goals, teams and work; no score or ranking of people. A person sees their own numbers, a manager sees the workload (Q5) |
+| GK.6 | Who sees goals | All staff see the goals of the workspace and of their own branch or team; amounts and percentages made from restricted data follow that data's permission (Q6) |
+| GK.7 | Check-ins | Weekly, monthly as a choice, one quiet reminder (Q7) |
+| GK.8 | First KPIs | Invoiced, money received, overdue from customers, value of open deals, win rate, new customers, bookings kept and no-shows, overdue tasks (Q8) |
+| GK.9 | Taskaat | Section 48 §9 goes to the Taskaat team now, TK.1 to TK.3 marked as the ones that matter most (Q9) |
+| GK.10 | When | G1 and G2 after 0.2.33; G3 and later once Taskaat has answered (Q10) |
 
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.

@@ -28,6 +28,11 @@ export interface BookingWords {
   duration: (minutes: number | null | undefined) => string | null;
   /** "JOD 12.500", "No charge", or null when the service shows no price. */
   price: (minor: number | null | undefined, currency: string | null | undefined) => string | null;
+  /**
+   * WHIT-1535: said after a price shown before tax ("$28.00 plus tax"), when
+   * the workspace shows prices plus tax; null when there is nothing to say.
+   */
+  taxNote: (tax: string | null | undefined) => string | null;
   status: (status: PublicBooking['status']) => string;
   /** A refused request in plain words; `fallback` names what failed. */
   errorText: (error: unknown, fallback: string) => string;
@@ -77,7 +82,9 @@ export function useBookingWords(): BookingWords {
       }
       switch (error.status) {
         case 409:
-          return t('error.taken', 'Someone has just booked that time. Pick another free time; your details are kept.');
+          return error.code === 'already_sent'
+            ? t('error.alreadySent', 'We already have this booking. Check your email for the details.')
+            : t('error.taken', 'Someone has just booked that time. Pick another free time; your details are kept.');
         case 429:
           return t('error.tooMany', 'Too many tries from this connection. Wait a few minutes and try again.');
         case 503:
@@ -105,6 +112,8 @@ export function useBookingWords(): BookingWords {
       }
     };
 
-    return { name, duration, price, status, errorText };
+    const taxNote = (tax: string | null | undefined) => (tax === 'plus' ? t('price.plusTax', 'plus tax') : null);
+
+    return { name, duration, price, taxNote, status, errorText };
   }, [t, language]);
 }

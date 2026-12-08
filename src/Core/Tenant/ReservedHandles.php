@@ -23,10 +23,10 @@ final class ReservedHandles
     /** @var list<string> */
     public const PAGES = [
         'accept-invitation', 'account', 'account-recovery', 'admin', 'api', 'app-icon', 'billing',
-        'boards', 'book', 'booking', 'calendar', 'chat', 'contacts', 'csp-report', 'dashboard', 'forgot-password',
-        'forms', 'inventory', 'join', 'licensing', 'login', 'logout', 'mcp', 'messages', 'more',
-        'onboarding', 'ownership-offers', 'push-icon', 'quote', 'register', 'reset-password', 'sales',
-        'settings', 'setup', 'status', 'tasks', 'verify', 'verify-email', 'web-build', 'welcome',
+        'boards', 'book', 'booking', 'calendar', 'catalogue', 'chat', 'contacts', 'csp-report', 'dashboard', 'forgot-password',
+        'forms', 'inventory', 'join', 'licensing', 'login', 'logout', 'mcp', 'menu', 'messages', 'more',
+        'money', 'odata', 'onboarding', 'operator-sign-in', 'ownership-offers', 'paid', 'proposal', 'proposal-questions', 'proposal-scope', 'push-icon', 'quote', 'register', 'reset-password', 'sales',
+        'sell', 'settings', 'setup', 'status', 'tasks', 'time', 'verify', 'verify-email', 'web-build', 'welcome',
         'workspaces', 'well-known', 'openapi', 'manifest', 'robots', 'sitemap', 'favicon',
     ];
 

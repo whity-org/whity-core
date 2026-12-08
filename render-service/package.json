@@ -21,7 +21,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "katex": "^0.19.1",
-    "puppeteer-core": "^25.18.1"
+    "puppeteer-core": "^25.19.0"
   },
   "devDependencies": {
     "jest": "^30.5.2",
@@ -30,6 +30,7 @@
   },
   "overrides": {
     "basic-ftp": "^6.2.1",
-    "minimatch": "^11.0.9"
+    "glob": "^14.0.7",
+    "minimatch": "^11.0.10"
   }
 }

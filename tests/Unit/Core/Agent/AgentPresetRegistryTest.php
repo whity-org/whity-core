@@ -30,12 +30,12 @@ final class AgentPresetRegistryTest extends TestCase
         }
     }
 
-    public function testCoreShipsFivePresetsInBothLanguages(): void
+    public function testCoreShipsSixPresetsInBothLanguages(): void
     {
         $presets = (new AgentPresetRegistry())->all();
 
         self::assertSame(
-            ['core.billing-assistant', 'core.document-drafter', 'core.finance-clerk', 'core.front-desk', 'core.hr-assistant'],
+            ['core.billing-assistant', 'core.document-drafter', 'core.finance-clerk', 'core.front-desk', 'core.hr-assistant', 'core.sales-assistant'],
             array_column($presets, 'key'),
         );
         foreach ($presets as $preset) {
@@ -130,7 +130,7 @@ final class AgentPresetRegistryTest extends TestCase
         $preset = $registry->find(1, 'hello-world.greeter');
         self::assertSame('Greeter', $preset['name'] ?? null);
         self::assertSame('مرحِّب', $preset['name_ar'] ?? null);
-        self::assertCount(6, $registry->forTenant(1));
+        self::assertCount(7, $registry->forTenant(1));
 
         $registry->unregisterPlugin('Plugins\HelloWorld\HelloWorldPlugin');
         self::assertNull($registry->find(1, 'hello-world.greeter'));

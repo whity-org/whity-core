@@ -132,10 +132,17 @@ final class JobRunner
         // by any tenant admin with `audit:read` — the same rule #931 adopted for
         // command arguments.
         AuditContext::setJob($name);
+        $txBefore = $this->repo->inTransaction();
         try {
             $result = $handler->handle($payload);
             $this->repo->markCompleted($id, $result);
         } catch (\Throwable $e) {
+            // #2575: if the handler opened a transaction that aborted (25P02),
+            // roll it back before recording retry/dead-letter so PostgreSQL
+            // does not reject the outcome UPDATE and crash the worker daemon.
+            if (!$txBefore && $this->repo->inTransaction()) {
+                $this->repo->rollBack();
+            }
             $this->logger->error('Job failed', ['job' => $name, 'id' => $id, 'error' => $e->getMessage()]);
             if ((int) $job['attempts'] >= (int) $job['max_attempts']) {
                 $this->repo->deadLetter($id, $e->getMessage());

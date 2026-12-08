@@ -498,6 +498,15 @@ final class CorePermissions
     // see what each earned. Granted by capability to roles holding
     // calendar:manage.
     public const CALENDAR_COMMISSION = 'calendar:commission';
+    // WHIT-1427 (design section 39 §4, AP.9): appointment reports, the
+    // no-show and late-cancel rates. Granted by capability to roles holding
+    // calendar:manage (migration 364). Everyone sees their own rate without it.
+    public const CALENDAR_REPORTS = 'calendar:reports';
+    // WHIT-1443 (design section 39 §7.3, AP.21): see and write visit records
+    // (notes, forms and files for a booking). Granted to NO role: an admin
+    // grants it to the roles that need it. The treating staff member always
+    // sees their own visits; an agent only through a grant of this.
+    public const CALENDAR_VISIT_NOTES = 'calendar:visit_notes';
 
     // CONTACTS (migrations 261 and 262, design 3.3 A8). Customers and
     // suppliers as one record, with tags and spreadsheet import. Read and
@@ -527,6 +536,40 @@ final class CorePermissions
     // the target's own permission; approving is the route, never a permission.
     public const QUOTES_READ = 'quotes:read';
     public const QUOTES_WRITE = 'quotes:write';
+    // The sales pipeline (migration 374, WHIT-1451, design section 42, CR.17).
+    // Read and write go to every staff role that sees customers (anchor
+    // contacts:read); manage and reports to the roles that run the workspace.
+    // With crm.own_deals_only on, deals:manage is also what sees everyone's.
+    public const DEALS_READ = 'deals:read';
+    public const DEALS_WRITE = 'deals:write';
+    public const DEALS_MANAGE = 'deals:manage';
+    public const DEALS_REPORTS = 'deals:reports';
+    public const LEADS_READ = 'leads:read';
+    public const LEADS_WRITE = 'leads:write';
+    // What a business sells (migration 409, WHIT-1520, design section 45 §6.5):
+    // the menu, its add-ons and opening hours. Read goes to the roles that see
+    // inventory, write to those that change it; putting the menu online is
+    // settings:write, as the booking page is.
+    public const CATALOGUE_READ = 'catalogue:read';
+    public const CATALOGUE_WRITE = 'catalogue:write';
+    // Coupons and offers on it (migration 410, §6.2). The operator's own
+    // promotions on plans are plans:manage.
+    public const PROMOTIONS_READ = 'promotions:read';
+    public const PROMOTIONS_WRITE = 'promotions:write';
+    // Loyalty (migration 412, WHIT-1522, design section 45 §11, MK.29). Read and
+    // write go to every staff role that sees customers (anchor contacts:read);
+    // manage to the roles that run the workspace.
+    public const LOYALTY_READ = 'loyalty:read';
+    public const LOYALTY_WRITE = 'loyalty:write';
+    public const LOYALTY_MANAGE = 'loyalty:manage';
+    // Time log (WHIT-1466, design section 44 §6, PQ.10).
+    public const TIME_LOG = 'time:log';
+    public const TIME_READ_ALL = 'time:read:all';
+    // Proposals (WHIT-1472, design section 44 §12).
+    public const PROPOSALS_READ = 'proposals:read';
+    public const PROPOSALS_WRITE = 'proposals:write';
+    public const PROPOSALS_CATALOG = 'proposals:catalog';
+    public const PROPOSALS_RATES = 'proposals:rates';
     // ACCOUNTING (migrations 344-346, WHIT-1318, design section 32). Read goes
     // to the roles that run the workspace; posting, closing and the settings
     // to the roles holding settings:write, and to each workspace's Accountant
@@ -544,10 +587,38 @@ final class CorePermissions
     // granted like the invoice slugs.
     public const PAYMENTS_READ = 'payments:read';
     public const PAYMENTS_WRITE = 'payments:write';
+    // Taking customers' money through a gateway (migration 405, WHIT-1518,
+    // design section 45 §7.6). `payments:write` asks for it and takes it; giving
+    // it back and choosing the gateways are their own. Granted to the roles
+    // holding payments:write and settings:write.
+    public const PAYMENTS_REFUND = 'payments:refund';
+    public const PAYMENTS_SETTINGS = 'payments:settings';
     // Supplier bills and supplier credits (migration 352, WHIT-1318 A3a),
     // granted like the invoice slugs.
     public const BILLS_READ = 'bills:read';
     public const BILLS_WRITE = 'bills:write';
+    // Make feed keys for Power BI, Excel and other reporting tools (migration
+    // 384, WHIT-1470, design section 43 §6.4): granted to the roles holding
+    // settings:write (Owner, Admin) and accounting:post (Accountant).
+    public const FEED_USE = 'feed:use';
+    // API keys (migration 393, WHIT-1497, design section 46 §3, CN.6): make keys
+    // that act as yourself, and make and revoke everyone's, service accounts
+    // included. Granted to the roles holding settings:write (Owner, Admin).
+    public const API_KEYS_USE = 'api_keys:use';
+    public const API_KEYS_MANAGE = 'api_keys:manage';
+    // Outgoing webhooks (migration 403, WHIT-1505, design section 46 §4): which
+    // other programs are told when something happens. Granted to the roles
+    // holding settings:write (Owner, Admin).
+    public const WEBHOOKS_MANAGE = 'webhooks:manage';
+    // Platforms (migration 407, WHIT-1519, design section 45 §4.4, MK.2-MK.6):
+    // the first four run the platform this workspace owns, the last speaks for
+    // this workspace on someone else's. Granted to the roles holding
+    // settings:write (Owner, Admin).
+    public const PLATFORM_READ = 'platform:read';
+    public const PLATFORM_VENDORS = 'platform:vendors';
+    public const PLATFORM_RULES = 'platform:rules';
+    public const PLATFORM_MONEY = 'platform:money';
+    public const PLATFORM_MEMBERSHIP = 'platform:membership';
     // A person claims back money they spent (migration 353, WHIT-1318 A3b).
     public const EXPENSES_SUBMIT = 'expenses:submit';
     // TASKS on Taskaat (A10, T.3). Tasks and boards live in the workspace's
@@ -695,6 +766,8 @@ final class CorePermissions
             self::CALENDAR_MANAGE,
             self::CALENDAR_FRONT_DESK,
             self::CALENDAR_COMMISSION,
+            self::CALENDAR_REPORTS,
+            self::CALENDAR_VISIT_NOTES,
             self::CONTACTS_READ,
             self::CONTACTS_WRITE,
             self::CONTACTS_IMPORT,
@@ -708,6 +781,25 @@ final class CorePermissions
             self::PURCHASES_WRITE,
             self::QUOTES_READ,
             self::QUOTES_WRITE,
+            self::DEALS_READ,
+            self::DEALS_WRITE,
+            self::DEALS_MANAGE,
+            self::DEALS_REPORTS,
+            self::LEADS_READ,
+            self::LEADS_WRITE,
+            self::CATALOGUE_READ,
+            self::CATALOGUE_WRITE,
+            self::PROMOTIONS_READ,
+            self::PROMOTIONS_WRITE,
+            self::LOYALTY_READ,
+            self::LOYALTY_WRITE,
+            self::LOYALTY_MANAGE,
+            self::TIME_LOG,
+            self::TIME_READ_ALL,
+            self::PROPOSALS_READ,
+            self::PROPOSALS_WRITE,
+            self::PROPOSALS_CATALOG,
+            self::PROPOSALS_RATES,
             self::ACCOUNTING_READ,
             self::ACCOUNTING_POST,
             self::ACCOUNTING_CLOSE,
@@ -716,8 +808,19 @@ final class CorePermissions
             self::INVOICES_WRITE,
             self::PAYMENTS_READ,
             self::PAYMENTS_WRITE,
+            self::PAYMENTS_REFUND,
+            self::PAYMENTS_SETTINGS,
             self::BILLS_READ,
             self::BILLS_WRITE,
+            self::FEED_USE,
+            self::API_KEYS_USE,
+            self::API_KEYS_MANAGE,
+            self::WEBHOOKS_MANAGE,
+            self::PLATFORM_READ,
+            self::PLATFORM_VENDORS,
+            self::PLATFORM_RULES,
+            self::PLATFORM_MONEY,
+            self::PLATFORM_MEMBERSHIP,
             self::EXPENSES_SUBMIT,
             self::FIELDS_MANAGE,
             self::TASKS_READ,

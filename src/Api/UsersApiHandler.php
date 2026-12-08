@@ -165,6 +165,14 @@ class UsersApiHandler
         $this->logger = $logger;
     }
 
+    /** Where Make staff records itself. `public/index.php` always wires it. */
+    private ?\Whity\Core\Audit\AuditLogger $audit = null;
+
+    public function useAudit(\Whity\Core\Audit\AuditLogger $audit): void
+    {
+        $this->audit = $audit;
+    }
+
     /** READINESS TM-14: the plan's staff limit, as invitations already use it. */
     private ?\Whity\Core\Seat\SeatService $seats = null;
 
@@ -225,6 +233,29 @@ class UsersApiHandler
     }
 
     /**
+     * #2514: the 403 when placing somebody in `$ouId` would hand them OU-inherited
+     * permissions the caller does not hold, or null to go ahead.
+     */
+    private function refuseOuGrant(Request $request, int $ouId, int $actingTenantId): ?Response
+    {
+        if ($this->grantGuard === null) {
+            return null;
+        }
+        $actor = $request->user;
+        $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+            ? $actor->profile_id
+            : null;
+        if ($actorId === null) {
+            return RoleGrantGuard::refusal([], 'You may not assign organizational units');
+        }
+        $missing = $this->grantGuard->ouNotHeld($actorId, $actingTenantId, $ouId);
+
+        return $missing === []
+            ? null
+            : RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold');
+    }
+
+    /**
      * #2314: the 403 when the person's current role carries permissions the
      * caller does not hold, so changing it would take away access the caller
      * could never give back; or null to go ahead. Same rule and order as the
@@ -247,6 +278,51 @@ class UsersApiHandler
         return $missing === []
             ? null
             : RoleGrantGuard::refusal($missing, 'This person has access you do not hold, so you may not change their role');
+    }
+
+    /**
+     * #2651: refuse credential, status, OU, or deletion mutations targeting a
+     * Workspace Owner (unless the caller is also an owner or system tenant) or
+     * a user whose full effective permissions (primary + secondary roles + OU
+     * inheritance) outrank the caller.
+     */
+    private function refuseTargetOutranked(
+        Request $request,
+        int $targetProfileId,
+        int $actingTenantId,
+        int $ownerTenantId,
+        string $message = 'This person has access you do not hold, so you may not modify their account'
+    ): ?Response {
+        if ($this->grantGuard === null) {
+            return null;
+        }
+        $actor = $request->user;
+        $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+            ? $actor->profile_id
+            : null;
+
+        if ($actorId !== null && $actorId === $targetProfileId) {
+            return null;
+        }
+
+        if ($actingTenantId !== self::SYSTEM_TENANT_ID) {
+            $owners = new \Whity\Core\Tenant\WorkspaceOwners($this->db);
+            if ($owners->isOwner($ownerTenantId, $targetProfileId)
+                && ($actorId === null || !$owners->isOwner($ownerTenantId, $actorId))
+            ) {
+                return RoleGrantGuard::refusal([], 'Only a workspace owner may modify another workspace owner');
+            }
+        }
+
+        if ($actorId === null) {
+            return RoleGrantGuard::refusal([], $message);
+        }
+
+        $missing = $this->grantGuard->profileNotHeld($actorId, $actingTenantId, $targetProfileId, $ownerTenantId);
+
+        return $missing === []
+            ? null
+            : RoleGrantGuard::refusal($missing, $message);
     }
 
     /**
@@ -279,8 +355,10 @@ class UsersApiHandler
     private static function listSpec(bool $systemTenant): ListSpec
     {
         $sortable = [
-            'name' => "COALESCE(NULLIF(p.display_name, ''), pe.email)",
-            'email' => 'pe.email',
+            // WHIT-1547: the address this workspace knows the member by (the
+            // one that matched its domains), else the main address.
+            'name' => "COALESCE(NULLIF(p.display_name, ''), m.contact_email, pe.email)",
+            'email' => 'COALESCE(m.contact_email, pe.email)',
             'role' => 'r.name',
             'status' => 'p.status',
             'created' => 'm.created_at',
@@ -301,7 +379,7 @@ class UsersApiHandler
             // tenant id is a number a reader matches exactly rather than
             // searches for a substring of, so it is a sort key and not a search
             // column — `q=1` must not mean "every tenant whose id contains 1".
-            searchable: ['p.display_name', 'pe.email', 'r.name'],
+            searchable: ['p.display_name', 'COALESCE(m.contact_email, pe.email)', 'r.name'],
             defaultSort: 'created',
             defaultDirection: 'desc',
         );
@@ -384,8 +462,8 @@ class UsersApiHandler
 
                 // System-tenant (id 0) lists active memberships across all tenants; scoped else-branch binds m.tenant_id = :tenant_id
                 $stmt = $this->db->prepare(
-                    "SELECT m.profile_id AS id, pe.email, r.name AS role,
-                            m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id,
+                    "SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
+                            m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                             p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
@@ -420,8 +498,8 @@ class UsersApiHandler
                 $total = $countRow !== false ? (int)($countRow['cnt'] ?? 0) : 0;
 
                 $stmt = $this->db->prepare(
-                    "SELECT m.profile_id AS id, pe.email, r.name AS role,
-                            m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id,
+                    "SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
+                            m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                             p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
@@ -556,6 +634,9 @@ class UsersApiHandler
             // The membership status (active|invited|suspended). The list only
             // ever returns 'active', but GET/{id} may surface others.
             'status' => (string)($row['status'] ?? ''),
+            // `member` (staff) or `customer` (joined through the join link,
+            // WHIT-915). A customer is made staff with POST /make-staff.
+            'kind' => (string)($row['kind'] ?? 'member'),
             // The GLOBAL account-level active/inactive switch (WC-user-status,
             // profiles.status — ADR 0005 §1). Deliberately distinct from
             // `status` above (the PER-TENANT membership lifecycle): deactivating
@@ -734,6 +815,9 @@ class UsersApiHandler
                 $resolvedOu = $this->resolveOuIdForTenant($body['ou_id'], $tenantId);
                 if ($resolvedOu instanceof Response) {
                     return $resolvedOu;
+                }
+                if ($resolvedOu !== null && ($refusal = $this->refuseOuGrant($request, $resolvedOu, $tenantId)) !== null) {
+                    return $refusal;
                 }
                 $ouId = $resolvedOu;
             }
@@ -996,22 +1080,28 @@ class UsersApiHandler
 
             // Email change lives on profile_emails (global identity). Enforce the
             // GLOBAL uniqueness of profile_emails.email (ADR 0005 §2).
-            $currentEmail = (string)($membership['email'] ?? '');
-            if (isset($body['email']) && $body['email'] !== '' && $body['email'] !== $currentEmail) {
-                // Bound the email (VARCHAR(255)) before the write.
-                if ($tooLong = InputLimits::firstViolation(['email' => [(string) $body['email'], InputLimits::NAME_MAX]])) {
-                    return $tooLong;
+            $currentEmail = strtolower(trim((string)($membership['email'] ?? '')));
+            if (isset($body['email']) && is_string($body['email']) && trim($body['email']) !== '') {
+                $candidateEmail = strtolower(trim($body['email']));
+                if ($candidateEmail !== $currentEmail) {
+                    // Bound the email (VARCHAR(255)) before the write.
+                    if ($tooLong = InputLimits::firstViolation(['email' => [$candidateEmail, InputLimits::NAME_MAX]])) {
+                        return $tooLong;
+                    }
+                    if (!\Whity\Http\Validation\Field::isEmail($candidateEmail)) {
+                        return Response::error('Invalid email format', 400);
+                    }
+                    // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); UNIQUE(email)
+                    $checkStmt = $this->db->prepare(
+                        'SELECT profile_id FROM profile_emails WHERE LOWER(email) = ? AND profile_id != ?'
+                    );
+                    $checkStmt->execute([$candidateEmail, $profileId]);
+                    if ($checkStmt->fetch()) {
+                        return Response::error('Email already exists', 409);
+                    }
+                    $newEmail = $candidateEmail;
+                    $emailChanged = true;
                 }
-                // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); UNIQUE(email)
-                $checkStmt = $this->db->prepare(
-                    'SELECT profile_id FROM profile_emails WHERE email = ? AND profile_id != ?'
-                );
-                $checkStmt->execute([$body['email'], $profileId]);
-                if ($checkStmt->fetch()) {
-                    return Response::error('Email already exists', 409);
-                }
-                $newEmail = (string)$body['email'];
-                $emailChanged = true;
             }
 
             // Password change lives on profiles (global identity).
@@ -1125,6 +1215,12 @@ class UsersApiHandler
                 if ($resolvedOu instanceof Response) {
                     return $resolvedOu;
                 }
+                $currentOuId = $membership['ou_id'] !== null ? (int) $membership['ou_id'] : null;
+                if ($resolvedOu !== null && $resolvedOu !== $currentOuId) {
+                    if (($refusal = $this->refuseOuGrant($request, $resolvedOu, $ownerTenantId)) !== null) {
+                        return $refusal;
+                    }
+                }
                 if ($resolvedOu === null) {
                     $ouSetNull = true;
                 } else {
@@ -1171,6 +1267,15 @@ class UsersApiHandler
                 );
             }
 
+            // #2651: refuse credential, status, role, or OU mutations targeting
+            // a workspace owner or a user whose full effective permissions outrank
+            // the caller (prevents horizontal-to-vertical takeover via users:write).
+            if ($emailChanged || $passwordChanged || $accountStatusChanged || $roleChanged || $ouChanged) {
+                if (($refused = $this->refuseTargetOutranked($request, $profileId, $currentTenantId, $ownerTenantId)) !== null) {
+                    return $refused;
+                }
+            }
+
             // A true no-op (nothing genuinely changed) still returns a sensible 200.
             if (!$roleChanged && !$ouChanged && !$emailChanged && !$passwordChanged && !$accountStatusChanged && !$displayNameChanged) {
                 $this->log('info', 'User update was a no-op', [
@@ -1190,9 +1295,10 @@ class UsersApiHandler
             try {
                 // Identity writes (global tables).
                 if ($emailChanged) {
-                    // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); scoped to the target profile's PRIMARY email
+                    // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); scoped to the target profile's PRIMARY email.
+                    // #2651: an admin-overwritten address has not proven mailbox ownership, so mark verified = false.
                     $this->db->prepare(
-                        'UPDATE profile_emails SET email = ? WHERE profile_id = ? AND is_primary = true'
+                        'UPDATE profile_emails SET email = ?, verified = false WHERE profile_id = ? AND is_primary = true'
                     )->execute([$newEmail, $profileId]);
                 }
                 if ($passwordChanged) {
@@ -1428,6 +1534,17 @@ class UsersApiHandler
                 );
             }
 
+            // #2651: a lower-privileged users:write caller cannot delete a higher-privileged admin.
+            if (($refused = $this->refuseTargetOutranked(
+                $request,
+                $profileId,
+                $currentTenantId,
+                $ownerTenantId,
+                'This person has access you do not hold, so you may not remove them'
+            )) !== null) {
+                return $refused;
+            }
+
             // Read every row about to go, BEFORE it goes (#889).
             //
             // This DELETE is predicated on (profile_id, tenant_id), so it takes
@@ -1608,6 +1725,148 @@ class UsersApiHandler
     }
 
     /**
+     * POST /api/users/{id}/make-staff — turn a customer into staff.
+     *
+     * Somebody who joined through the workspace's join link (WHIT-915) holds a
+     * `kind = customer` membership, and RoleChecker caps what that can do: a
+     * customer given the admin role is still not an admin. That cap is the
+     * guarantee CustomerSafeRole gives, and changing the role alone must keep
+     * it. So making a customer staff is its own action: an admin with
+     * `users:write` names the staff role, and the membership's kind and role
+     * change together in one transaction, with one audit entry.
+     *
+     * The usual grant rules hold: the role must be the workspace's own or a
+     * global one, the caller must hold everything the role gives (#2235), and
+     * the person takes a staff seat (TM-14). Somebody who is already staff here
+     * is a 409, so the action never looks like it did something it did not.
+     *
+     * @param array<string, mixed> $params Route params (`id` = profile_id).
+     */
+    public function makeStaff(Request $request, array $params): Response
+    {
+        try {
+            $profileId = (int) ($params['id'] ?? 0);
+            if ($profileId <= 0) {
+                return Response::error('User ID is required', 400);
+            }
+            $currentTenantId = TenantContext::getTenantId();
+            if ($currentTenantId === null) {
+                return Response::error('Tenant context required', 400);
+            }
+
+            $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
+            if ($membership === null) {
+                return Response::error('User not found', 404);
+            }
+            $ownerTenantId = (int) $membership['tenant_id'];
+
+            $body = JsonBody::parsed($request);
+            $roleRef = $body['role_id'] ?? $body['role'] ?? null;
+            if ($roleRef === null || $roleRef === '') {
+                return Response::error('role_id is required', 400);
+            }
+            $roleId = $this->resolveVisibleRoleId($roleRef, $currentTenantId, $ownerTenantId);
+            if ($roleId === null) {
+                return Response::error('Role not found', 404);
+            }
+
+            if (!$this->isCustomerOnly($profileId, $ownerTenantId)) {
+                return Response::error('This person is already staff here', 409, ['code' => 'already_staff']);
+            }
+            if (($refused = $this->refuseRoleGrant($request, $roleId, $currentTenantId)) !== null) {
+                return $refused;
+            }
+
+            $ownTx = !$this->db->inTransaction();
+            if ($ownTx) {
+                $this->db->beginTransaction();
+            }
+            try {
+                // Taken inside the transaction so the PostgreSQL row lock in
+                // seatRefusal() holds until the kind is written.
+                if (($noSeat = $this->seatRefusal($ownerTenantId, $profileId)) !== null) {
+                    if ($ownTx) {
+                        $this->db->rollBack();
+                    }
+                    return $noSeat;
+                }
+
+                $previousRoleId = (int) $membership['role_id'];
+                // Every active customer row here becomes staff: RoleChecker caps a
+                // profile only while ALL its rows are customer, so a half-changed
+                // set would be staff anyway. The primary row takes the new role.
+                $this->db->prepare(
+                    "UPDATE memberships SET kind = 'member'
+                      WHERE profile_id = ? AND tenant_id = ? AND kind = 'customer'"
+                )->execute([$profileId, $ownerTenantId]);
+                $this->db->prepare(
+                    'UPDATE memberships SET role_id = ?
+                      WHERE profile_id = ? AND tenant_id = ? AND is_primary = true'
+                )->execute([$roleId, $profileId, $ownerTenantId]);
+
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+            } catch (\Throwable $e) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                throw $e;
+            }
+
+            RoleChecker::clearCache();
+
+            // One audit row for the one act: kind and role together, against
+            // the person whose authority changed (as #889's membership rows).
+            $this->audit?->record('user.made_staff', [
+                'tenant_id'   => $ownerTenantId,
+                'target_type' => 'user',
+                'target_id'   => $profileId,
+                'metadata'    => [
+                    'role_id'          => $roleId,
+                    'role_name'        => $this->roleNameVisibleToTenant($roleId, $ownerTenantId),
+                    'previous_role_id' => $previousRoleId,
+                    'previous_kind'    => 'customer',
+                ],
+            ]);
+
+            $fresh = $this->fetchMembershipRow($profileId, $currentTenantId);
+
+            return Response::json(['data' => $this->toPublicUser($fresh ?? $membership)], 200);
+        } catch (\Throwable $e) {
+            $this->log('error', 'Failed to make staff', [
+                'event' => 'users.make_staff.error',
+                'tenant_id' => TenantContext::getTenantId(),
+                'detail' => $e->getMessage(),
+            ]);
+            return Response::error('Failed to make this person staff', 500);
+        }
+    }
+
+    /**
+     * Whether every active membership the profile holds in the tenant is a
+     * customer one: the same test RoleChecker::isCustomerOnly() caps on.
+     */
+    private function isCustomerOnly(int $profileId, int $tenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT kind FROM memberships WHERE profile_id = ? AND tenant_id = ? AND status = 'active'"
+        );
+        $stmt->execute([$profileId, $tenantId]);
+        $kinds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        if ($kinds === []) {
+            return false;
+        }
+        foreach ($kinds as $kind) {
+            if ($kind !== 'customer') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * POST /api/users/{id}/memberships — grant a role in a tenant.
      *
      * The doctor attending in Emergency who also part-times in Family Medicine:
@@ -1734,6 +1993,11 @@ class UsersApiHandler
             if ($ouId instanceof Response) {
                 return $ouId;
             }
+            // #2650: placing somebody in an OU via a secondary membership hands
+            // them that OU's ancestor role chain — enforce the same OU grant guard.
+            if ($ouId !== null && ($refused = $this->refuseOuGrant($request, $ouId, $ownerTenantId)) !== null) {
+                return $refused;
+            }
 
             // Null-safe comparison written longhand: SQLite has no
             // IS NOT DISTINCT FROM, and this suite runs on both engines.
@@ -1787,6 +2051,9 @@ class UsersApiHandler
             );
             $insert->execute([$profileId, $ownerTenantId, $roleId, $ouId]);
             $newId = (int) $this->db->lastInsertId();
+
+            // #2650: invalidate the worker-level permission cache on membership add.
+            RoleChecker::clearCache();
 
             // A new role changes effective access, so the worker-level permission
             // cache must not keep serving the old answer (#701/#727: a stale grant
@@ -1908,8 +2175,20 @@ class UsersApiHandler
                 );
             }
 
+            // #2650: a lower-privileged users:write caller cannot strip a secondary
+            // role or OU membership carrying permissions they do not hold.
+            if (isset($row['role_id']) && ($refused = $this->refuseOutranked($request, (int) $row['role_id'], $currentTenantId)) !== null) {
+                return $refused;
+            }
+            if (isset($row['ou_id']) && ($refused = $this->refuseOuGrant($request, (int) $row['ou_id'], $ownerTenantId)) !== null) {
+                return $refused;
+            }
+
             $del = $this->db->prepare('DELETE FROM memberships WHERE id = ? AND profile_id = ? AND tenant_id = ?');
             $del->execute([$membershipId, $profileId, $ownerTenantId]);
+
+            // #2650: invalidate the worker-level permission cache on membership revocation.
+            RoleChecker::clearCache();
 
             // The payload IS the surviving record of the deleted row (#889).
             // {@see \Whity\Core\Audit\AuditLogger::subscribe()} maps this event
@@ -1953,6 +2232,9 @@ class UsersApiHandler
      * memberships in multiple tenants the most-recent is returned, matching the
      * cross-tenant "any tenant's membership" contract).
      *
+     * A service account (WHIT-1497) is not a person: it is managed under
+     * Settings, Connections, and reads as absent here.
+     *
      * @return array<string, mixed>|null Public-shaped row, or null when absent.
      */
     private function fetchMembershipRow(int $profileId, int $tenantId): ?array
@@ -1960,8 +2242,8 @@ class UsersApiHandler
         if ($tenantId === self::SYSTEM_TENANT_ID) {
             // System-tenant (id 0) resolves a profile's membership in any tenant; scoped else-branch binds m.tenant_id = ?
             $stmt = $this->db->prepare("
-                SELECT m.profile_id AS id, pe.email, r.name AS role,
-                       m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id,
+                SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
+                       m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                        p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
@@ -1969,15 +2251,15 @@ class UsersApiHandler
                 JOIN roles r ON m.role_id = r.id
                 JOIN profiles p ON p.id = m.profile_id
                 LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                WHERE m.profile_id = ?
+                WHERE m.profile_id = ? AND m.status <> 'service'
                 ORDER BY m.created_at DESC, m.tenant_id ASC
                 LIMIT 1
             ");
             $stmt->execute([$profileId]);
         } else {
             $stmt = $this->db->prepare("
-                SELECT m.profile_id AS id, pe.email, r.name AS role,
-                       m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id,
+                SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
+                       m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                        p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
                             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.profile_id = m.profile_id AND s.tenant_id = m.tenant_id) AS last_active_at
@@ -1985,7 +2267,7 @@ class UsersApiHandler
                 JOIN roles r ON m.role_id = r.id
                 JOIN profiles p ON p.id = m.profile_id
                 LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                WHERE m.profile_id = ? AND m.tenant_id = ?
+                WHERE m.profile_id = ? AND m.tenant_id = ? AND m.status <> 'service'
                 ORDER BY m.is_primary DESC, m.id ASC
                 LIMIT 1
             ");

@@ -7,12 +7,15 @@ namespace Tests\Integration\Contacts;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Contacts\ContactEvents;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Contacts\ContactService;
 use Whity\Core\Contacts\ContactTags;
 use Whity\Core\Contacts\Import\ContactImportRepository;
 use Whity\Core\Contacts\Import\ContactImportService;
+use Whity\Core\Hooks\HookManager;
+use Whity\Sdk\Hooks\Events;
 
 /**
  * Contacts and their import against the real schema (WHIT-953): tags, the
@@ -27,6 +30,9 @@ final class ContactsRealEngineTest extends TestCase
     private ContactService $contacts;
     private ContactImportService $imports;
     private ContactImportRepository $importRows;
+
+    /** @var list<array{0: string, 1: int, 2: int, 3: ?int}> */
+    private array $told = [];
 
     protected function setUp(): void
     {
@@ -47,9 +53,46 @@ final class ContactsRealEngineTest extends TestCase
 
         $repo = new ContactRepository($this->pdo);
         $tags = new ContactTags($this->pdo);
-        $this->contacts = new ContactService($repo, $tags);
+        $hooks = new HookManager();
+        foreach ([Events::CONTACTS_CONTACT_CREATED, Events::CONTACTS_CONTACT_UPDATED] as $event) {
+            $hooks->listen($event, function (array $data) use ($event): array {
+                self::assertFalse($this->pdo->inTransaction(), 'told once it is saved');
+                $this->told[] = [$event, $data['tenant_id'], $data['contact_id'], $data['acting_profile_id']];
+
+                return $data;
+            });
+        }
+        $events = new ContactEvents($hooks);
+        $this->contacts = new ContactService($repo, $tags, null, $events);
         $this->importRows = new ContactImportRepository($this->pdo);
-        $this->imports = new ContactImportService($this->pdo, $repo, $tags, $this->importRows);
+        $this->imports = new ContactImportService($this->pdo, $repo, $tags, $this->importRows, $events);
+    }
+
+    /** WHIT-1505: every way a contact is added or changed is told, once it is saved. */
+    public function testEachChangeIsTold(): void
+    {
+        $id = $this->contacts->create(1, ['name' => 'Example Bakery', 'mobile' => '+962791234567'], 11)['id'];
+        $this->contacts->update(1, $id, ['name' => 'Example Bakery Ltd'], null, 31);
+        $this->contacts->archive(1, $id, true, 11);
+        $this->contacts->archive(1, $id, false, 11);
+        try {
+            $this->contacts->update(1, $id, ['name' => ''], null, 11);
+        } catch (ContactRejectedException) {
+        }
+        self::assertSame([
+            [Events::CONTACTS_CONTACT_CREATED, 1, $id, 11],
+            [Events::CONTACTS_CONTACT_UPDATED, 1, $id, 31],
+            [Events::CONTACTS_CONTACT_UPDATED, 1, $id, 11],
+            [Events::CONTACTS_CONTACT_UPDATED, 1, $id, 11],
+        ], $this->told);
+
+        $this->told = [];
+        $import = $this->imports->upload(1, 11, 'two.csv', "Name,Mobile,Email\nExample Bakery Ltd,+962791234567,hello@example.com\nExample Mill,,\n");
+        $this->imports->check(1, $import['id'], ['mapping' => ['0' => 'name', '1' => 'mobile', '2' => 'email'], 'match_by' => 'mobile']);
+        $this->imports->run(1, $import['id'], 11);
+        self::assertSame([Events::CONTACTS_CONTACT_CREATED, Events::CONTACTS_CONTACT_UPDATED], array_column($this->told, 0));
+        $this->imports->undo(1, $import['id']);
+        self::assertContains([Events::CONTACTS_CONTACT_UPDATED, 1, $id, null], $this->told);
     }
 
     public function testAContactIsACustomerSupplierOrBothWithTags(): void
@@ -72,6 +115,39 @@ final class ContactsRealEngineTest extends TestCase
 
         $this->expectException(ContactRejectedException::class);
         $this->contacts->create(1, ['name' => 'Nobody', 'is_customer' => false], 11);
+    }
+
+    public function testACompanyHasPeopleWhoWorkThere(): void
+    {
+        $company = $this->contacts->create(1, ['name' => 'Example Café', 'kind' => 'company', 'website' => 'example.com', 'owner_profile_id' => 11], 11);
+        $person = $this->contacts->create(1, ['name' => 'Awss Haddad', 'company_id' => $company['id'], 'job_title' => 'Purchasing manager'], 11);
+
+        self::assertSame('company', $company['kind']);
+        self::assertSame('person', $person['kind'], 'a person unless said otherwise');
+        self::assertSame('Example Café', $person['company_name']);
+        self::assertSame('p11', $company['owner']['display_name']);
+        $shown = $this->contacts->show(1, $company['id']);
+        self::assertSame(['Awss Haddad'], array_column($shown['people'], 'name'));
+        self::assertSame('Purchasing manager', $shown['people'][0]['job_title']);
+        self::assertSame(['Awss Haddad'], array_column($this->contacts->list(1, ['company_id' => $company['id']], 50, 0)['data'], 'name'));
+        self::assertSame(['Example Café'], array_column($this->contacts->list(1, ['kind' => 'company'], 50, 0)['data'], 'name'));
+
+        // The list filter's words in `kind` are ignored, as they always were.
+        self::assertSame('person', $this->contacts->create(1, ['name' => 'Old client', 'kind' => 'customer'], 11)['kind']);
+
+        // A person can't work at a person, and a company with people stays a company.
+        foreach ([
+            fn () => $this->contacts->create(1, ['name' => 'Wrong', 'company_id' => $person['id']], 11),
+            fn () => $this->contacts->update(1, $company['id'], ['kind' => 'person']),
+            fn () => $this->contacts->update(1, $company['id'], ['owner_profile_id' => 21]),
+        ] as $attempt) {
+            try {
+                $attempt();
+                self::fail('refused');
+            } catch (ContactRejectedException $e) {
+                self::assertContains($e->status, [409, 422]);
+            }
+        }
     }
 
     public function testANewContactIsLinkedToThePersonWithThatEmail(): void
@@ -188,6 +264,26 @@ final class ContactsRealEngineTest extends TestCase
         self::assertFalse($this->imports->show(1, $import['id'])['can_undo']);
         $this->expectException(ContactRejectedException::class);
         $this->imports->undo(1, $import['id']);
+    }
+
+    public function testAnImportWhoseContactCollectsStampsCannotBeUndone(): void
+    {
+        $import = $this->imports->upload(1, 11, 'one.csv', "Name\nExample Bakery\n");
+        $this->imports->check(1, $import['id'], ['mapping' => ['0' => 'name']]);
+        $this->imports->run(1, $import['id'], 11);
+        $found = $this->pdo->query("SELECT id FROM contacts WHERE tenant_id = 1 AND name = 'Example Bakery'");
+        self::assertNotFalse($found);
+        $db = new \Whity\Core\Inventory\InventoryDb($this->pdo);
+        $programs = new \Whity\Core\Loyalty\LoyaltyPrograms($db);
+        $card = $programs->create(1, ['kind' => 'stamps', 'name' => 'Coffee card', 'status' => 'live'], null)['id'];
+        (new \Whity\Core\Loyalty\LoyaltyAccounts($db, $programs))->join(1, $card, (int) $found->fetchColumn());
+
+        try {
+            $this->imports->undo(1, $import['id']);
+            self::fail('an import whose contact collects stamps was undone');
+        } catch (ContactRejectedException $e) {
+            self::assertSame([409, 'in_loyalty'], [$e->status, $e->extra['code'] ?? null]);
+        }
     }
 
     public function testAnImportWhoseContactIsInTheBooksCannotBeUndone(): void

@@ -14,6 +14,7 @@ use Whity\Core\Calendar\BookingVisitor;
 use Whity\Core\Calendar\CalendarFeed;
 use Whity\Core\Calendar\CalendarRejectedException;
 use Whity\Core\Calendar\CalendarRepository;
+use Whity\Core\Calendar\Deposits;
 use Whity\Core\Calendar\Ics;
 use Whity\Core\Calendar\Interval;
 use Whity\Core\Calendar\ManageLinks;
@@ -64,6 +65,8 @@ final class PublicBookingApiHandler
 {
     private const OPEN_PER_EMAIL_MAX = 3;
     private const MIN_FILL_MS = 3000;
+    /** AP.17: how long a key the page sent for one press of Book is remembered. */
+    private const IDEMPOTENCY_SECONDS = 600;
     private const MAX_RANGE_DAYS = 14;
     private const SYSTEM_TENANT_ID = 0;
     private const NOT_FOUND = 'This booking page is not available';
@@ -84,6 +87,8 @@ final class PublicBookingApiHandler
         private readonly ?BrandingService $branding = null,
         // WHIT-1179: the signed-in visitor's own account. Null: never prefilled.
         private readonly ?BookingVisitor $visitor = null,
+        // WHIT-1535: prices as the workspace shows them to customers. Null: as stored.
+        private readonly ?\Whity\Core\Calendar\CustomerPrices $prices = null,
     ) {
     }
 
@@ -99,6 +104,10 @@ final class PublicBookingApiHandler
             $staff = array_values(array_filter($this->calendar->listStaff($tenantId), static fn (array $s): bool => $s['bookable']));
             $bookable = array_map(static fn (array $s): int => $s['profile_id'], $staff);
             $services = [];
+            // WHIT-1445 (AP.26): a deposit needs a payment provider; without one the booking is a request.
+            $depositsConnected = $this->booking->depositsConnected($tenantId);
+            // WHIT-1535: prices as the workspace shows them, worked out afresh for this request.
+            $prices = $this->prices?->fresh();
             foreach ($this->services->list($tenantId, true, true) as $service) {
                 $offered = array_values(array_intersect($service['staff_profile_ids'], $bookable));
                 if ($offered === []) {
@@ -110,10 +119,27 @@ final class PublicBookingApiHandler
                     'description' => $service['description'],
                     'duration_minutes' => $service['duration_minutes'],
                     'price_minor' => $service['price_minor'],
+                    ...self::shown($prices, $tenantId, (int) $service['id'], $service['price_minor']),
                     'currency' => $service['currency'],
                     'staff_profile_ids' => $offered,
+                    // WHIT-1440 (AP.19): each person's own length and price, so the
+                    // page shows theirs, or a range ("30–45 min") for anyone.
+                    'staff' => array_map(static function (int $profileId) use ($service, $tenantId, $prices): array {
+                        $own = ServiceRepository::forPerson($service, $profileId);
+
+                        return [
+                            'profile_id' => $profileId,
+                            'duration_minutes' => (int) $own['duration_minutes'],
+                            'price_minor' => $own['price_minor'],
+                            ...self::shown($prices, $tenantId, (int) $service['id'], $own['price_minor']),
+                            // WHIT-1445 (AP.26): the deposit with this person, from their price.
+                            'deposit_minor' => Deposits::amountFor(Deposits::clean($service['deposit'] ?? null), $own['price_minor']),
+                        ];
+                    }, $offered),
+                    'deposit' => $service['deposit'] ?? null,
                     // Design 3.3: the page says "Send request" instead of "Book it".
-                    'sends_request' => $service['needs_approval'] || !$settings->instantBooking,
+                    'sends_request' => $service['needs_approval'] || !$settings->instantBooking
+                        || (!$depositsConnected && ($service['deposit']['kind'] ?? Deposits::NONE) !== Deposits::NONE),
                 ];
             }
 
@@ -123,9 +149,11 @@ final class PublicBookingApiHandler
                 // instance's, so the workspace's brand comes with the page.
                 'brand' => $this->brandFor($tenantId, $workspace['name']),
                 // WHIT-1173: `multi_service_booking` lets the customer add more services.
-                'settings' => array_intersect_key($settings->toApi(), array_flip(['time_zone', 'min_notice_minutes', 'max_advance_days', 'week_start', 'weekend_days', 'multi_service_booking'])),
+                // WHIT-1445 (AP.25): `late_cancel_hours` for the policy sentence before Book.
+                'settings' => array_intersect_key($settings->toApi(), array_flip(['time_zone', 'min_notice_minutes', 'max_advance_days', 'week_start', 'weekend_days', 'multi_service_booking', 'late_cancel_hours'])),
                 'services' => $services,
-                'staff' => array_map(static fn (array $s): array => ['profile_id' => $s['profile_id'], 'display_name' => $s['display_name']], $staff),
+                // WHIT-1440 (AP.16): each person's branch zone; null is the workspace's (`settings.time_zone`).
+                'staff' => array_map(static fn (array $s): array => ['profile_id' => $s['profile_id'], 'display_name' => $s['display_name'], 'time_zone' => $s['time_zone']], $staff),
                 // WHIT-1286 (#2203): only a check that is fully set up; never an empty site key.
                 'bot_check' => $this->bot->isRequired() && $this->bot->isReady()
                     ? ['provider' => $this->bot->provider(), 'site_key' => $this->bot->siteKey()]
@@ -260,29 +288,52 @@ final class PublicBookingApiHandler
                 return Response::error('You already have several bookings coming up here. Cancel one first, or contact the business.', 422, ['field' => 'email', 'code' => 'too_many_open_bookings']);
             }
 
-            $booking = $this->booking->book($tenantId, [
-                'items' => $many ?? [],
-                'same_person' => ServiceChoices::samePerson($body['same_person'] ?? null),
-                'service_id' => $serviceId,
-                'profile_id' => $profileId,
-                'starts_at' => $start,
-                'customer_profile_id' => null,
-                'customer_name' => $name,
-                'customer_email' => $email,
-                'customer_phone' => $phone,
-                'customer_note' => $note,
-                'source' => BookingRepository::SOURCE_PUBLIC,
-                'created_by_profile_id' => null,
-                'enforce_hours' => true,
-                'public' => true,
-            ]);
+            // AP.17: the page sends one key per Book press, so a request sent
+            // twice (a retry on a slow network) books once. Claimed here, and
+            // given back when the booking fails, so the customer can try again.
+            $claim = null;
+            $key = $body['idempotency_key'] ?? null;
+            if (is_string($key) && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $key) === 1) {
+                $claim = 'cal:idem:' . $tenantId . ':' . hash('sha256', $key);
+                if ($this->store->increment($claim, self::IDEMPOTENCY_SECONDS) > 1) {
+                    return Response::error('We already have this booking. Check your email for the details.', 409, ['code' => 'already_sent']);
+                }
+            }
+
+            try {
+                $booking = $this->booking->book($tenantId, [
+                    'items' => $many ?? [],
+                    'same_person' => ServiceChoices::samePerson($body['same_person'] ?? null),
+                    'service_id' => $serviceId,
+                    'profile_id' => $profileId,
+                    'starts_at' => $start,
+                    'customer_profile_id' => null,
+                    'customer_name' => $name,
+                    'customer_email' => $email,
+                    'customer_phone' => $phone,
+                    'customer_note' => $note,
+                    'source' => BookingRepository::SOURCE_PUBLIC,
+                    'created_by_profile_id' => null,
+                    'enforce_hours' => true,
+                    'public' => true,
+                ]);
+            } catch (\Throwable $e) {
+                if ($claim !== null) {
+                    $this->store->delete($claim);
+                }
+                throw $e;
+            }
             RateLimits::publicBookingPerWorkspaceDay()->record($this->store, 'cal:ws-day:' . $tenantId);
 
             // With a payment step (SDK 1.98) the booking is held and the page
             // sends the customer to `payment.url`; they come back to the manage page.
-            return Response::json(['data' => self::forCustomer($booking) + [
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + [
                 'manage_token' => $booking['manage_token'] ?? null,
                 'payment' => $booking['payment'] ?? null,
+                // WHIT-1443 (AP.20): the forms to fill before the visit.
+                'intake_forms' => array_map(static fn (array $f): array => ['name' => $f['name'], 'url' => $f['url']], $booking['intake_forms'] ?? []),
+                // WHIT-1440 (AP.16): the zone of the person's branch, or the workspace's.
+                'time_zone' => $booking['time_zone'] ?? $this->booking->settingsFor($tenantId)->zone->getName(),
             ]], 201);
         });
     }
@@ -298,10 +349,13 @@ final class PublicBookingApiHandler
 
             $name = $this->tenants->findNameById($tenantId) ?? '';
 
-            return Response::json(['data' => self::forCustomer($booking) + [
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + [
+                // WHIT-1445 (AP.25, §9.2): free to cancel or move until when, and whether it can still move online.
+                'policy' => $this->policyFor($tenantId, $booking),
                 'workspace' => ['name' => $name],
                 'brand' => $this->brandFor($tenantId, $name),
-                'time_zone' => $settings->zone->getName(),
+                // WHIT-1440 (AP.16): the zone of the person's branch, or the workspace's.
+                'time_zone' => $booking['time_zone'] ?? $settings->zone->getName(),
             ]]);
         });
     }
@@ -333,9 +387,10 @@ final class PublicBookingApiHandler
     {
         return $this->withLink($request, $params, function (int $tenantId, int $bookingId) use ($request): Response {
             $start = Interval::fromApi(JsonBody::parsed($request)['starts_at'] ?? null) ?? throw new CalendarRejectedException('Choose a time', 422);
-            $booking = $this->booking->move($tenantId, $bookingId, $start, null, true);
+            // WHIT-1445 (§9.2): once online inside the window.
+            $booking = $this->booking->moveByCustomer($tenantId, $bookingId, $start);
 
-            return Response::json(['data' => self::forCustomer($booking) + ['manage_token' => $booking['manage_token'] ?? null]]);
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + ['policy' => $this->policyFor($tenantId, $booking), 'manage_token' => $booking['manage_token'] ?? null]]);
         });
     }
 
@@ -350,7 +405,21 @@ final class PublicBookingApiHandler
         return $this->withLink($request, $params, function (int $tenantId, int $bookingId): Response {
             $booking = $this->booking->acceptSuggestion($tenantId, $bookingId);
 
-            return Response::json(['data' => self::forCustomer($booking) + ['manage_token' => $booking['manage_token'] ?? null]]);
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + ['manage_token' => $booking['manage_token'] ?? null]]);
+        });
+    }
+
+    /**
+     * The customer says they are coming (WHIT-1417, AP.15). The reminder links
+     * here through the page, which asks for the press; opening a link never
+     * answers for them.
+     *
+     * @param array<string, string> $params
+     */
+    public function coming(Request $request, array $params): Response
+    {
+        return $this->withLink($request, $params, function (int $tenantId, int $bookingId): Response {
+            return Response::json(['data' => self::forCustomer($this->booking->confirmByCustomer($tenantId, $bookingId), $this->prices?->fresh(), $tenantId)]);
         });
     }
 
@@ -361,7 +430,7 @@ final class PublicBookingApiHandler
             $reason = JsonBody::parsed($request)['reason'] ?? '';
             $booking = $this->booking->cancel($tenantId, $bookingId, 'customer', is_string($reason) ? trim($reason) : '');
 
-            return Response::json(['data' => self::forCustomer($booking)]);
+            return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId)]);
         });
     }
 
@@ -420,14 +489,27 @@ final class PublicBookingApiHandler
      * @param array<string, mixed> $booking
      * @return array<string, mixed>
      */
-    private static function forCustomer(array $booking): array
+    public static function forCustomer(array $booking, ?\Whity\Core\Calendar\CustomerPrices $prices = null, int $tenantId = 0): array
     {
         $service = is_array($booking['service'] ?? null) ? $booking['service'] : [];
+        $items = is_array($booking['items'] ?? null) ? array_values($booking['items']) : [];
+        $serviceId = isset($booking['service_id']) ? (int) $booking['service_id'] : (isset($service['id']) ? (int) $service['id'] : null);
+        // WHIT-1535: as the workspace shows prices to customers; without it, as stored.
+        $show = static fn (?int $id, mixed $price): array => $prices !== null
+            ? $prices->show($tenantId, $id, $price === null ? null : (int) $price)
+            : ['price_shown_minor' => $price === null ? null : (int) $price, 'price_tax' => null];
+        $total = $prices !== null
+            ? $prices->showTotal($tenantId, $serviceId, $booking['price_minor'] === null ? null : (int) $booking['price_minor'], array_map(
+                static fn (array $i): array => ['service_id' => (int) $i['service_id'], 'price_minor' => $i['price_minor'] === null ? null : (int) $i['price_minor']],
+                $items,
+            ))
+            : $show($serviceId, $booking['price_minor']);
 
         return [
             'id' => $booking['id'],
             'status' => $booking['status'],
             'suggested' => ($booking['suggested_at'] ?? null) !== null,
+            'coming' => ($booking['confirmed_by_customer_at'] ?? null) !== null,
             'starts_at' => $booking['starts_at'],
             'ends_at' => $booking['ends_at'],
             'service' => [
@@ -437,18 +519,182 @@ final class PublicBookingApiHandler
             ],
             'staff_name' => $booking['staff_name'] ?? '',
             'price_minor' => $booking['price_minor'],
+            ...$total,
             'currency' => $booking['currency'],
             'customer' => ['name' => $booking['customer']['name'] ?? '', 'email' => $booking['customer']['email'] ?? ''],
             // WHIT-1173: each service of a booking of several, in order; empty for one.
-            'services' => count($booking['items'] ?? []) > 1 ? array_map(static fn (array $i): array => [
+            'services' => count($items) > 1 ? array_map(static fn (array $i): array => [
                 'name' => $i['service_name'],
                 'staff_name' => $i['staff_name'],
                 'starts_at' => $i['starts_at'],
                 'ends_at' => $i['ends_at'],
                 'duration_minutes' => $i['duration_minutes'],
                 'price_minor' => $i['price_minor'],
-            ], $booking['items']) : [],
+                ...$show((int) $i['service_id'], $i['price_minor']),
+            ], $items) : [],
+            // WHIT-1445 (AP.26): the deposit and what happened to it; never who refunded it.
+            'deposit' => is_array($booking['deposit'] ?? null) ? [
+                'amount_minor' => $booking['deposit']['amount_minor'],
+                'currency' => $booking['deposit']['currency'],
+                'state' => $booking['deposit']['state'],
+                'held' => ($booking['deposit']['held'] ?? false) === true,
+            ] : null,
         ];
+    }
+
+    /**
+     * WHIT-1445 (AP.25, §9.2): the cancellation policy as the manage page says
+     * it: free to cancel or move until `free_until`; after it a cancel is late
+     * and the deposit is kept, and a move is allowed once online.
+     *
+     * @param array<string, mixed> $booking
+     * @return array{free_until: ?string, late_cancel_hours: int, can_move_online: bool}
+     */
+    private function policyFor(int $tenantId, array $booking): array
+    {
+        $freeUntil = $this->booking->freeUntil($tenantId, $booking);
+        $late = $freeUntil !== null && $this->booking->now() >= $freeUntil;
+
+        return [
+            'free_until' => $freeUntil !== null ? Interval::toApi($freeUntil) : null,
+            'late_cancel_hours' => $this->booking->settingsFor($tenantId)->lateCancelHours,
+            'can_move_online' => !$late || ($booking['late_moved_at'] ?? null) === null,
+        ];
+    }
+
+    /**
+     * WHIT-1445 (AP.24): the sites that may show this workspace's booking
+     * page in their own pages, as the `frame-ancestors` of
+     * `/book/{workspace}/embed`. Asked by the web app for every embed page;
+     * a workspace that is unknown or whose page is off is `'none'`.
+     *
+     * @param array<string, string> $params
+     */
+    public function embedPolicy(Request $request, array $params): Response
+    {
+        return $this->guard($request, 'cal:info:', RateLimits::publicBookingInfoPerAddress(), function () use ($request, $params): Response {
+            $workspace = $this->workspace($request, $params);
+            $ancestors = $workspace !== null
+                ? \Whity\Core\Calendar\EmbedOrigins::frameAncestors(implode(',', $this->booking->settingsFor($workspace['id'])->embedOrigins))
+                : "'none'";
+
+            return Response::json(['data' => ['frame_ancestors' => $ancestors]]);
+        });
+    }
+
+    /**
+     * "No time that suits you? Join the waitlist" (WHIT-1442, AP.23): the
+     * same checks as booking (the hidden field, time taken, the bot check and
+     * the rate limit), then an entry the customer is told about when a time
+     * frees up.
+     *
+     * @param array<string, string> $params
+     */
+    public function joinWaitlist(Request $request, array $params): Response
+    {
+        return $this->guard($request, 'cal:book:', RateLimits::publicBookingBookPerAddress(), function () use ($request, $params): Response {
+            $workspace = $this->workspace($request, $params) ?? throw CalendarRejectedException::notFound('Booking page');
+            $tenantId = $workspace['id'];
+            $body = JsonBody::parsed($request);
+            $elapsed = $body['elapsed_ms'] ?? null;
+            if (($body['website'] ?? '') !== '' || !is_int($elapsed) || $elapsed < self::MIN_FILL_MS) {
+                return Response::error('We could not add you. Please try again.', 422);
+            }
+            $checked = FieldValidator::check($body, [
+                'name' => Field::text()->required()->max(200),
+                'email' => Field::email()->required()->max(320),
+                'phone' => Field::phone('/^\+?[0-9 ()-]{6,40}$/'),
+                'note' => Field::text()->truncate(500),
+            ]);
+            $sentence = ['name' => 'Your name is required', 'email' => 'Your email address does not look right', 'phone' => 'Your phone number does not look right'];
+            if (($first = $checked->first()) !== null) {
+                return $checked->refusal($sentence[$first] ?? 'Please check the form.', ['field' => $first]);
+            }
+            if (!$this->bot->isReady()) {
+                return Response::error('The waitlist is unavailable right now. Try again later.', 503);
+            }
+            if ($this->bot->isRequired()) {
+                $verdict = $this->bot->verify(is_string($body['bot_token'] ?? null) ? $body['bot_token'] : '', ClientIp::fromRequest($request));
+                if ($verdict === BotCheck::UNREACHABLE) {
+                    return Response::error('The waitlist is unavailable right now. Try again later.', 503);
+                }
+                if ($verdict !== BotCheck::PASSED) {
+                    return Response::error('We couldn\'t confirm you are a person. Try again.', 422, ['bot_token' => 'failed']);
+                }
+            }
+            self::enter($tenantId);
+            $entry = $this->booking->waitlist()->add($tenantId, [
+                'service_id' => $body['service_id'] ?? null,
+                'profile_id' => $body['profile_id'] ?? null,
+                'name' => $checked->value('name'),
+                'email' => $checked->value('email'),
+                'phone' => $checked->value('phone'),
+                'note' => $checked->value('note'),
+                'date_from' => $body['date_from'] ?? null,
+                'date_to' => $body['date_to'] ?? null,
+                'times' => $body['times'] ?? null,
+                'language' => $body['language'] ?? null,
+            ], null, 'public');
+
+            return Response::json(['data' => [
+                'id' => $entry['id'],
+                'date_from' => $entry['date_from'],
+                'date_to' => $entry['date_to'],
+                'times' => $entry['times'],
+            ]], 201);
+        });
+    }
+
+    /**
+     * The page of one offered time (WHIT-1442, AP.23), from the link in the
+     * offer. Whether it can still be taken, and the workspace's brand.
+     *
+     * @param array<string, string> $params
+     */
+    public function showOffer(Request $request, array $params): Response
+    {
+        return $this->guard($request, 'cal:manage:', RateLimits::publicBookingManagePerAddress(), function () use ($params): Response {
+            $offer = $this->booking->waitlist()->offerFor((string) ($params['token'] ?? '')) ?? throw CalendarRejectedException::notFound('Offer');
+            $tenantId = (int) $offer['tenant_id'];
+            unset($offer['tenant_id']);
+            $name = $this->tenants->findNameById($tenantId) ?? '';
+
+            return Response::json(['data' => $offer + [
+                'workspace' => ['name' => $name],
+                'brand' => $this->brandFor($tenantId, $name),
+                'workspace_time_zone' => $this->booking->settingsFor($tenantId)->zone->getName(),
+            ]]);
+        });
+    }
+
+    /**
+     * Take the offered time (WHIT-1442, AP.23). The first booking the
+     * database accepts wins; anyone after gets `taken_first` and stays on the
+     * waitlist. A booked offer returns the booking with its manage link.
+     *
+     * @param array<string, string> $params
+     */
+    public function acceptOffer(Request $request, array $params): Response
+    {
+        return $this->guard($request, 'cal:manage:', RateLimits::publicBookingManagePerAddress(), function () use ($params): Response {
+            $token = (string) ($params['token'] ?? '');
+            $offer = $this->booking->waitlist()->offerFor($token) ?? throw CalendarRejectedException::notFound('Offer');
+            self::enter((int) $offer['tenant_id']);
+            $result = $this->booking->waitlist()->accept($token);
+            if ($result['outcome'] !== 'booked' || $result['booking'] === null) {
+                $message = match ($result['outcome']) {
+                    'taken_first' => 'Someone took this time first. You\'re still on the waitlist.',
+                    'expired' => 'This time can no longer be booked. You\'re still on the waitlist.',
+                    default => 'This offer has closed.',
+                };
+
+                return Response::error($message, 409, ['code' => $result['outcome']]);
+            }
+
+            return Response::json(['data' => self::forCustomer($result['booking'], $this->prices?->fresh(), (int) $offer['tenant_id']) + [
+                'manage_token' => $result['booking']['manage_token'] ?? null,
+            ]], 201);
+        });
     }
 
     /**
@@ -491,6 +737,18 @@ final class PublicBookingApiHandler
 
             return Response::error('Something went wrong. Please try again.', 500);
         }
+    }
+
+    /**
+     * WHIT-1535: a price as the workspace shows it to customers.
+     *
+     * @return array{price_shown_minor: int|null, price_tax: string|null}
+     */
+    private static function shown(?\Whity\Core\Calendar\CustomerPrices $prices, int $tenantId, int $serviceId, mixed $priceMinor): array
+    {
+        $price = $priceMinor === null ? null : (int) $priceMinor;
+
+        return $prices?->show($tenantId, $serviceId, $price) ?? ['price_shown_minor' => $price, 'price_tax' => null];
     }
 
     /**
@@ -553,7 +811,7 @@ final class PublicBookingApiHandler
     }
 
     /** @return array<string, string> */
-    private static function query(Request $request): array
+    public static function query(Request $request): array
     {
         $query = [];
         $qs = parse_url($request->getPath(), PHP_URL_QUERY);
@@ -583,7 +841,7 @@ final class PublicBookingApiHandler
      * @param array<string, string> $q
      * @return array{0: DateTimeImmutable, 1: DateTimeImmutable}
      */
-    private static function range(array $q): array
+    public static function range(array $q): array
     {
         $from = Interval::fromApi($q['from'] ?? null);
         $to = Interval::fromApi($q['to'] ?? null);

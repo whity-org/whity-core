@@ -32,8 +32,12 @@ Read the markdown directly if you prefer — architecture, deployment, and
 developer guides all live there. The GitHub wiki mirrors `docs/wiki/` as well
 (see `.github/workflows/sync-wiki.yml`).
 
-## Commercial support
+## Commercial support, licences and offers
 
 There is no paid support tier today. If you need dedicated help (custom
-deployment, plugin development, integration work), reach out to
-**amroksaleh@gmail.com**.
+deployment, plugin development, integration work), a commercial licence, or an
+offer, reach out to Amro Saleh, **amro@whity.dev**. The same address takes
+product and technical questions, business, commercial licences, offers and
+meetings.
+
+See [Team](README.md#team).

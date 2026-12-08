@@ -13,6 +13,7 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Workspace\Templates\TemplateApplier;
 use Whity\Core\Workspace\Templates\TemplateCatalogue;
 use Whity\Core\Workspace\Templates\TemplateRuns;
+use Whity\Sdk\Templates\TemplateComposer;
 use Whity\Core\Workspace\Templates\TemplateSetup;
 use Whity\Http\JsonBody;
 
@@ -39,6 +40,8 @@ final class WorkspaceTemplatesApiHandler
 {
     public const AUDIT_APPLIED = 'workspace_template.applied';
     public const AUDIT_EXAMPLES_REMOVED = 'workspace_template.examples_removed';
+    public const AUDIT_ITEM_ADOPTED = 'workspace_template.item_adopted';
+    public const AUDIT_PLUGIN_TURNED_ON = 'workspace_template.plugin_turned_on';
 
     /** A workspace this new, with no template yet, is sent to the picker after sign-in. */
     public const PICKER_DAYS = 14;
@@ -55,6 +58,7 @@ final class WorkspaceTemplatesApiHandler
         private readonly ?AuditLogger $audit = null,
         private readonly ?\Closure $language = null,
         private readonly ?\Closure $setup = null,
+        private readonly ?\Closure $mayTurnOnPlugins = null,
     ) {
     }
 
@@ -72,7 +76,7 @@ final class WorkspaceTemplatesApiHandler
             if ($template === null) {
                 continue;
             }
-            $entry = TemplateSetup::onboarding($template, $this->rawOffer($template), \Whity\Core\RBAC\CorePermissions::SETTINGS_WRITE);
+            $entry = TemplateSetup::onboarding($template, $this->rawOffer($template), \Whity\Core\RBAC\CorePermissions::SETTINGS_WRITE, $this->bookingPageReady === null || ($this->bookingPageReady)() === true);
             if ($entry !== null) {
                 $out[] = $entry;
             }
@@ -280,6 +284,9 @@ final class WorkspaceTemplatesApiHandler
     /** @var (\Closure(): array<string, array{en: string, ar: string}>)|null */
     private ?\Closure $displayNames = null;
 
+    /** @var (\Closure(): bool)|null WHIT-1535 */
+    private ?\Closure $bookingPageReady = null;
+
     /**
      * The names people see for plugins (SDK 1.117).
      *
@@ -288,6 +295,18 @@ final class WorkspaceTemplatesApiHandler
     public function useDisplayNames(\Closure $displayNames): void
     {
         $this->displayNames = $displayNames;
+    }
+
+    /**
+     * WHIT-1535: whether the public booking page can take bookings at all
+     * (this Whity's bot check is ready), so the guide's booking steps can say
+     * so when it can't.
+     *
+     * @param \Closure(): bool $ready
+     */
+    public function useBookingPageReady(\Closure $ready): void
+    {
+        $this->bookingPageReady = $ready;
     }
 
     /** @return array{en: string, ar: string} the plugin's display name, its id when it has none */
@@ -378,6 +397,7 @@ final class WorkspaceTemplatesApiHandler
                 $cards[] = [
                     'key' => $template['key'],
                     'plugin' => $template['plugin'] ?? null,
+                    'pluginOn' => ($template['pluginOn'] ?? true) !== false,
                     'version' => $template['version'],
                     'name' => self::text($template['name'], $language),
                     'summary' => self::text($template['summary'], $language),
@@ -388,6 +408,7 @@ final class WorkspaceTemplatesApiHandler
                     'offer' => $this->offer($template, $tenantId, $language),
                     'theme' => $this->theme($template, $tenantId, $language),
                     'chosen' => in_array($template['key'], $chosen, true),
+                    'update' => $this->update($template, $tenantId, $language),
                 ];
             }
 
@@ -412,8 +433,19 @@ final class WorkspaceTemplatesApiHandler
             if ($template === null) {
                 return Response::error('There is no such template.', 404);
             }
+            // WHIT-1433: a template plugin is on only where it is used (owner,
+            // 26 Nov 2026), so choosing a template of one that is off here turns
+            // it on first, for someone who may turn plugins on.
+            if (($template['pluginOn'] ?? true) === false) {
+                $refused = $this->turnPluginOn($tenantId, $profileId, (string) ($template['plugin'] ?? ''));
+                if ($refused !== null) {
+                    return $refused;
+                }
+                $template = $this->catalogue->find((string) $template['key']) ?? $template;
+            }
             $body = JsonBody::parsed($request);
-            $examples = ($body['examples'] ?? true) !== false;
+            // Examples come with a first apply; an update adds them only when asked (SDK 1.170).
+            $examples = ($body['examples'] ?? ($this->runs->find($tenantId, (string) $template['key']) === null)) !== false;
             // The template's theme is offered on by default; only one installed here is set.
             $theme = ($body['theme'] ?? true) !== false ? ($this->theme($template, $tenantId, $this->language())['id'] ?? null) : null;
 
@@ -429,8 +461,122 @@ final class WorkspaceTemplatesApiHandler
                 'template' => $template['key'],
                 'made' => $result['made'],
                 'skipped' => $result['skipped'],
+                'items' => $this->labelled($result['items'], $template),
             ]]);
         });
+    }
+
+    /**
+     * What applying would do, with the same body as apply, changing nothing
+     * and auditing nothing (SDK 1.169, WHIT-1409): each item with `add`,
+     * `keep` (already there), `done` (an earlier run made it), `left` (not
+     * ticked) or `skip` and why.
+     *
+     * @param array<string, string> $params
+     */
+    public function preview(Request $request, array $params = []): Response
+    {
+        return $this->inWorkspace(function (int $tenantId) use ($request, $params): Response {
+            $profileId = self::profileId($request);
+            if ($profileId === null) {
+                return Response::error('Sign in to choose a template.', 401);
+            }
+            $template = $this->catalogue->find((string) ($params['key'] ?? ''));
+            if ($template === null) {
+                return Response::error('There is no such template.', 404);
+            }
+            $body = JsonBody::parsed($request);
+            $run = $this->runs->find($tenantId, (string) $template['key']);
+            $examples = ($body['examples'] ?? ($run === null)) !== false;
+            $theme = ($body['theme'] ?? true) !== false ? ($this->theme($template, $tenantId, $this->language())['id'] ?? null) : null;
+            $result = ($this->applier)()->preview($tenantId, $profileId, $template, $examples, $theme);
+
+            return Response::json(['data' => [
+                'template' => $template['key'],
+                'version' => $template['version'],
+                'appliedVersion' => $run['version'] ?? null,
+                'made' => $result['made'],
+                'skipped' => $result['skipped'],
+                'items' => $this->labelled($result['items'], $template),
+            ]]);
+        });
+    }
+
+    /**
+     * "Use the template's version" of one item an earlier run made (SDK
+     * 1.170; decisions WT.2, WT.3): changes only what the template sets on
+     * it, as the caller, and deletes nothing.
+     *
+     * @param array<string, string> $params
+     */
+    public function adoptItem(Request $request, array $params = []): Response
+    {
+        return $this->inWorkspace(function (int $tenantId) use ($request, $params): Response {
+            $profileId = self::profileId($request);
+            if ($profileId === null) {
+                return Response::error('Sign in to change a template\'s items.', 401);
+            }
+            $template = $this->catalogue->find((string) ($params['key'] ?? ''));
+            if ($template === null) {
+                return Response::error('There is no such template.', 404);
+            }
+            $part = (string) ($params['part'] ?? '');
+            $item = (string) ($params['item'] ?? '');
+            $result = ($this->applier)()->adopt($tenantId, $profileId, $template, $part, $item);
+            if ($result['action'] === 'add') {
+                $this->audit?->record(self::AUDIT_ITEM_ADOPTED, [
+                    'tenant_id' => $tenantId,
+                    'actor_user_id' => $profileId,
+                    'target_type' => 'workspace_template',
+                    'metadata' => ['template' => $template['key'], 'version' => $template['version'], 'part' => $part, 'item' => $item],
+                ]);
+            }
+
+            return Response::json(['data' => ['template' => $template['key'], 'part' => $part, 'key' => $item] + $result]);
+        });
+    }
+
+    /**
+     * What is new in a template this workspace applied: each part whose
+     * version on offer is newer than the one applied here (or that it never
+     * applied, such as a new extension), and the `changes` lines of those
+     * versions. Null when nothing is new or the workspace never applied it.
+     *
+     * @param array<string, mixed> $template
+     * @return array{from: int, to: int, parts: list<array{key: string, from: ?int, to: int}>, changes: list<array{version: int, summary: ?string}>}|null
+     */
+    private function update(array $template, int $tenantId, string $language): ?array
+    {
+        $run = $this->runs->find($tenantId, (string) $template['key']);
+        if ($run === null) {
+            return null;
+        }
+        $recorded = $this->runs->parts($tenantId, $run['id']);
+        $parts = [];
+        $changes = [];
+        foreach (TemplateComposer::parts($template) as $part) {
+            $from = $recorded[$part['key']] ?? null;
+            if ($from !== null && $from >= $part['version']) {
+                continue;
+            }
+            $parts[] = ['key' => $part['key'], 'from' => $from, 'to' => $part['version']];
+            foreach ($part['changes'] as $change) {
+                $at = (int) ($change['version'] ?? 0);
+                if ($at > ($from ?? 0)) {
+                    $changes[] = ['version' => $at, 'summary' => self::text($change['summary'] ?? null, $language)];
+                }
+            }
+        }
+        if ($parts === []) {
+            return null;
+        }
+
+        return [
+            'from' => $recorded['template:' . $template['key']] ?? $run['version'],
+            'to' => (int) $template['version'],
+            'parts' => $parts,
+            'changes' => $changes,
+        ];
     }
 
     public function removeExamples(Request $request): Response
@@ -496,6 +642,81 @@ final class WorkspaceTemplatesApiHandler
         $days = $offer['trialDays'] ?? null;
 
         return is_int($days) && $days > 0 ? min($days, \Whity\Sdk\Manifest\WorkspaceTemplateValidator::MAX_TRIAL_DAYS) : $pluginDays;
+    }
+
+    /**
+     * Turn a template's plugin on in this workspace, as the person, recorded
+     * as theirs. Null when done; the refusal otherwise.
+     */
+    private function turnPluginOn(int $tenantId, int $profileId, string $plugin): ?Response
+    {
+        if ($this->activation === null || $plugin === '') {
+            return Response::error('This template can’t be chosen here.', 409);
+        }
+        if ($this->mayTurnOnPlugins === null || !($this->mayTurnOnPlugins)($profileId, $tenantId)) {
+            return Response::error('Choosing this template turns on its plugin. Ask someone who can turn plugins on.', 403);
+        }
+        if (!$this->activation->mayTurnOn($plugin, $tenantId)) {
+            return Response::error('This template’s plugin can’t be turned on here.', 409);
+        }
+        $this->activation->setEnabled($tenantId, $plugin, true, $profileId);
+        $this->audit?->record(self::AUDIT_PLUGIN_TURNED_ON, [
+            'tenant_id' => $tenantId,
+            'actor_user_id' => $profileId,
+            'target_type' => 'code_plugin',
+            'metadata' => ['plugin' => $plugin],
+        ]);
+
+        return null;
+    }
+
+    /**
+     * Each item with its name in the reader's language, as the template
+     * writes it (WHIT-1429): a service, role, form or pipeline's name, a
+     * document's title, an example customer's name, or an example booking's
+     * service and customer. Settings, the theme and the calendar have no name
+     * of their own here; the screen words them.
+     *
+     * @param list<array<string, mixed>> $items
+     * @param array<string, mixed> $template
+     * @return list<array<string, mixed>>
+     */
+    private function labelled(array $items, array $template): array
+    {
+        $language = $this->language();
+        /** @var array<string, array<string, string|null>> $names */
+        $names = [];
+        foreach (['services' => 'name', 'roles' => 'name', 'forms' => 'name', 'pipelines' => 'name', 'documents' => 'title'] as $part => $field) {
+            foreach (is_array($template[$part] ?? null) ? $template[$part] : [] as $entry) {
+                if (is_array($entry) && is_string($entry['key'] ?? null)) {
+                    $names[$part][$entry['key']] = self::text($entry[$field] ?? null, $language);
+                }
+            }
+        }
+        $examples = is_array($template['examples'] ?? null) ? $template['examples'] : [];
+        $contacts = [];
+        foreach (is_array($examples['contacts'] ?? null) ? $examples['contacts'] : [] as $contact) {
+            if (is_array($contact) && is_string($contact['key'] ?? null) && is_string($contact['name'] ?? null)) {
+                $contacts[$contact['key']] = $contact['name'];
+            }
+        }
+        $names['examples'] = $contacts;
+        foreach (is_array($examples['bookings'] ?? null) ? $examples['bookings'] : [] as $booking) {
+            if (!is_array($booking) || !is_string($booking['key'] ?? null) || isset($names['examples'][$booking['key']])) {
+                continue;
+            }
+            $service = ($names['services'] ?? [])[(string) ($booking['service'] ?? '')] ?? null;
+            $who = $contacts[(string) ($booking['contact'] ?? '')] ?? null;
+            $names['examples'][$booking['key']] = $service !== null && $who !== null ? "{$service}, {$who}" : $service;
+        }
+
+        $out = [];
+        foreach ($items as $item) {
+            $label = $names[(string) ($item['part'] ?? '')][(string) ($item['key'] ?? '')] ?? null;
+            $out[] = $label !== null ? $item + ['label' => $label] : $item;
+        }
+
+        return $out;
     }
 
     private function language(): string

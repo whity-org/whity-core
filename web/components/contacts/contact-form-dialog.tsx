@@ -3,7 +3,8 @@
 /**
  * Adding or changing a customer or supplier (WHIT-953, `TplContacts`): name,
  * customer and/or supplier, contact details, tags, and the workspace's own
- * fields (WHIT-954). One main button.
+ * fields (WHIT-954). One main button. A contact is a person or a company; a
+ * person can work at a company (WHIT-1452, design section 42 §4.3, CR.6).
  */
 
 import { useState } from 'react';
@@ -16,8 +17,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useFetch } from '@/hooks/useFetch';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Switch } from '@whity/ui/switch';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
@@ -30,7 +33,13 @@ import {
 } from '@/lib/contacts/api';
 import { FieldInput, isEditableHere } from './field-input';
 
+const NONE = '__none';
+
 type Draft = {
+  kind: 'person' | 'company';
+  company_id: number | null;
+  job_title: string;
+  website: string;
   name: string;
   contact_person: string;
   email: string;
@@ -48,6 +57,10 @@ type Draft = {
 
 function draftOf(contact: Contact | null): Draft {
   return {
+    kind: contact?.kind ?? 'person',
+    company_id: contact?.company_id ?? null,
+    job_title: contact?.job_title ?? '',
+    website: contact?.website ?? '',
     name: contact?.name ?? '',
     contact_person: contact?.contact_person ?? '',
     email: contact?.email ?? '',
@@ -83,6 +96,8 @@ export function ContactFormDialog({
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const editable = fields.filter(isEditableHere);
+  const companies = useFetch(() => contactsApi.list({ kind: 'company', perPage: 200 }), []);
+  const companyList = (companies.data?.data ?? []).filter((c) => c.id !== contact?.id);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
@@ -107,6 +122,10 @@ export function ContactFormDialog({
       }
     }
     const body: ContactRequest = {
+      kind: draft.kind,
+      company_id: draft.kind === 'person' ? draft.company_id : null,
+      job_title: draft.kind === 'person' ? draft.job_title : '',
+      website: draft.kind === 'company' ? draft.website : '',
       name: draft.name.trim(),
       contact_person: draft.contact_person,
       email: draft.email,
@@ -153,7 +172,53 @@ export function ContactFormDialog({
             void save();
           }}
         >
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium" id="contact-kind-label">
+              {t('contacts.field.kind', 'This is')}
+            </span>
+            <div className="flex gap-2" role="radiogroup" aria-labelledby="contact-kind-label">
+              {(['person', 'company'] as const).map((kind) => (
+                <Button
+                  key={kind}
+                  type="button"
+                  variant="outline"
+                  role="radio"
+                  aria-checked={draft.kind === kind}
+                  className={draft.kind === kind ? 'border-primary bg-primary/10 text-primary' : undefined}
+                  onClick={() => set('kind', kind)}
+                  data-testid={`contact-kind-${kind}`}
+                >
+                  {kind === 'person' ? t('contacts.kind.person', 'A person') : t('contacts.kind.company', 'A company')}
+                </Button>
+              ))}
+            </div>
+          </div>
           <Input id="contact-name" label={t('contacts.field.name', 'Name')} value={draft.name} onChange={(e) => set('name', e.target.value)} />
+          {draft.kind === 'person' ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="contact-company" className="text-sm font-medium">
+                  {t('contacts.field.company', 'Works at')}
+                </label>
+                <Select value={draft.company_id !== null ? String(draft.company_id) : NONE} onValueChange={(v) => set('company_id', v === NONE ? null : Number(v))}>
+                  <SelectTrigger id="contact-company" data-testid="contact-company">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>{t('contacts.field.noCompany', 'No company')}</SelectItem>
+                    {companyList.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Input id="contact-job" label={t('contacts.field.jobTitle', 'Job title')} value={draft.job_title} onChange={(e) => set('job_title', e.target.value)} />
+            </div>
+          ) : (
+            <Input id="contact-website" dir="ltr" label={t('contacts.field.website', 'Website')} value={draft.website} onChange={(e) => set('website', e.target.value)} />
+          )}
           <div className="flex flex-wrap gap-6">
             <label className="flex min-h-(--control-h) items-center gap-3 text-sm">
               <Switch checked={draft.is_customer} onCheckedChange={(c) => set('is_customer', c)} />

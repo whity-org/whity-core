@@ -31,6 +31,26 @@
     "en": "Remove time off or extra hours",
     "ar": "حذف إجازة أو ساعات إضافية"
   },
+  "delete_api_catalogue_addon_groups_id": {
+    "en": "Delete a group of add-ons",
+    "ar": "حذف مجموعة إضافات"
+  },
+  "delete_api_catalogue_categories_id": {
+    "en": "Delete a section",
+    "ar": "حذف قسم"
+  },
+  "delete_api_catalogue_listings_id": {
+    "en": "Take something off the menu for good",
+    "ar": "إزالة صنف من القائمة نهائيًا"
+  },
+  "delete_api_catalogue_listings_id_photos_photo_id": {
+    "en": "Remove a photo from the menu",
+    "ar": "إزالة صورة من القائمة"
+  },
+  "delete_api_catalogue_promotions_id": {
+    "en": "Remove a coupon or offer",
+    "ar": "حذف قسيمة أو عرض"
+  },
   "delete_api_convening_bodies_id": {
     "en": "Delete a body that holds meetings",
     "ar": "حذف هيئة"
@@ -310,6 +330,10 @@
     "en": "Show an invoice",
     "ar": "عرض فاتورة"
   },
+  "get_api_accounting_invoices_id_sends": {
+    "en": "See who an invoice was sent to",
+    "ar": "عرض من أُرسلت إليه الفاتورة"
+  },
   "get_api_accounting_journals": {
     "en": "List the journals",
     "ar": "عرض دفاتر اليومية"
@@ -467,6 +491,38 @@
     "en": "Read your own calendar choices",
     "ar": "عرض اختياراتك في التقويم"
   },
+  "get_api_calendar_branches": {
+    "en": "List branches and their time zones",
+    "ar": "عرض الفروع ومناطقها الزمنية"
+  },
+  "get_api_calendar_busy_checks": {
+    "en": "List calendars that could not be checked",
+    "ar": "عرض التقاويم التي تعذّر فحصها"
+  },
+  "get_api_calendar_desk": {
+    "en": "Read the front desk's day",
+    "ar": "عرض يوم مكتب الاستقبال"
+  },
+  "get_api_calendar_staff_profileid_late": {
+    "en": "See a late staff member's day pushed back",
+    "ar": "عرض يوم موظف متأخر بعد تأجيله"
+  },
+  "get_api_calendar_waitlist": {
+    "en": "List the waitlist",
+    "ar": "عرض قائمة الانتظار"
+  },
+  "get_api_calendar_services_id_forms": {
+    "en": "List a service's intake forms",
+    "ar": "عرض نماذج الخدمة قبل الزيارة"
+  },
+  "get_api_calendar_bookings_id_visit": {
+    "en": "Read a visit record",
+    "ar": "عرض سجل الزيارة"
+  },
+  "get_api_calendar_visit_files_id": {
+    "en": "Read a file on a visit",
+    "ar": "عرض ملف في سجل الزيارة"
+  },
   "get_api_calendar_rooms": {
     "en": "List rooms",
     "ar": "عرض الغرف"
@@ -499,6 +555,126 @@
     "en": "Today at a glance",
     "ar": "نظرة على اليوم"
   },
+  "get_api_catalogue_addon_groups": {
+    "en": "List the add-ons",
+    "ar": "عرض الإضافات على الأصناف"
+  },
+  "get_api_catalogue_categories": {
+    "en": "List the menu’s sections",
+    "ar": "عرض أقسام القائمة"
+  },
+  "get_api_catalogue_listings": {
+    "en": "List what is sold",
+    "ar": "عرض ما يُباع"
+  },
+  "get_api_catalogue_listings_id": {
+    "en": "Get something on the menu",
+    "ar": "عرض صنف من القائمة"
+  },
+  "get_api_catalogue_listings_id_history": {
+    "en": "Show what happened to something on the menu",
+    "ar": "عرض سجل صنف في القائمة"
+  },
+  "get_api_catalogue_photos_id": {
+    "en": "Get a photo from the menu",
+    "ar": "عرض صورة من القائمة"
+  },
+  "get_api_catalogue_promotions": {
+    "en": "List coupons and offers on the menu",
+    "ar": "عرض القسائم والعروض على القائمة"
+  },
+  "get_api_catalogue_promotions_id": {
+    "en": "Get a coupon or offer",
+    "ar": "عرض قسيمة أو عرض"
+  },
+  "get_api_catalogue_settings": {
+    "en": "Show the menu’s settings",
+    "ar": "عرض إعدادات القائمة"
+  },
+  "get_api_opening_hours_type_id": {
+    "en": "Show opening hours",
+    "ar": "عرض أوقات العمل"
+  },
+  "patch_api_catalogue_addon_groups_id": {
+    "en": "Change a group of add-ons",
+    "ar": "تعديل مجموعة إضافات"
+  },
+  "patch_api_catalogue_categories_id": {
+    "en": "Rename or move a section",
+    "ar": "إعادة تسمية قسم أو نقله"
+  },
+  "patch_api_catalogue_listings_id": {
+    "en": "Change something on the menu",
+    "ar": "تعديل صنف في القائمة"
+  },
+  "patch_api_catalogue_listings_id_photos_photo_id": {
+    "en": "Describe or move a photo",
+    "ar": "وصف صورة أو نقلها"
+  },
+  "patch_api_catalogue_promotions_id": {
+    "en": "Change a coupon or offer",
+    "ar": "تعديل قسيمة أو عرض"
+  },
+  "patch_api_catalogue_settings": {
+    "en": "Put the menu online or take it down",
+    "ar": "نشر القائمة على الإنترنت أو إيقافها"
+  },
+  "post_api_calendar_bookings_id_attendance": {
+    "en": "Mark whether the customer came",
+    "ar": "تسجيل إن كان الزبون قد حضر"
+  },
+  "post_api_calendar_bookings_id_desk_status": {
+    "en": "Check in, start or finish a visit",
+    "ar": "تسجيل الحضور أو بدء الزيارة أو إنهاؤها"
+  },
+  "post_api_calendar_bookings_id_late": {
+    "en": "Mark a customer as running late",
+    "ar": "تسجيل أن العميل سيتأخر"
+  },
+  "post_api_calendar_staff_profileid_late": {
+    "en": "Move a late staff member's bookings and tell the customers",
+    "ar": "نقل حجوزات موظف متأخر وإبلاغ العملاء"
+  },
+  "post_api_calendar_bookings_id_intake_formid": {
+    "en": "Send an intake form again, or open it at the desk",
+    "ar": "إرسال نموذج الزيارة مجددًا أو فتحه في الاستقبال"
+  },
+  "post_api_calendar_bookings_id_visit_finish": {
+    "en": "Finish a visit",
+    "ar": "إنهاء الزيارة"
+  },
+  "post_api_calendar_bookings_id_visit_corrections": {
+    "en": "Add a correction to a visit",
+    "ar": "إضافة تصحيح إلى الزيارة"
+  },
+  "post_api_calendar_bookings_id_visit_files": {
+    "en": "Add a file to a visit",
+    "ar": "إضافة ملف إلى الزيارة"
+  },
+  "post_api_calendar_bookings_id_resources": {
+    "en": "Change the room or equipment a booking holds",
+    "ar": "تغيير الغرفة أو المعدّات في موعد"
+  },
+  "get_api_calendar_attendance_unmarked": {
+    "en": "List bookings nobody has marked as came or didn't come",
+    "ar": "عرض المواعيد التي لم يُسجَّل حضورها"
+  },
+  "get_api_calendar_attendance": {
+    "en": "Get no-show and late-cancel rates",
+    "ar": "عرض نسبة عدم الحضور والإلغاء المتأخر"
+  },
+  "get_api_calendar_attendance_report": {
+    "en": "Get the appointment report: no-show rates by staff, service or customer",
+    "ar": "عرض تقرير المواعيد: نسب عدم الحضور حسب الموظف أو الخدمة أو الزبون"
+  },
+  "get_api_calendar_customers_attendance": {
+    "en": "Get a customer's attendance and flag",
+    "ar": "عرض حضور زبون وتنبيهه"
+  },
+  "post_api_calendar_customers_attendance_reset": {
+    "en": "Start a customer's count again from today",
+    "ar": "بدء عدّ مواعيد زبون من جديد"
+  },
   "get_api_chat_chats": {
     "en": "List the team chats you are in",
     "ar": "عرض محادثات الفريق التي أنت فيها"
@@ -514,6 +690,22 @@
   "get_api_chat_directory": {
     "en": "Find people and agents to mention",
     "ar": "البحث عن أشخاص ووكلاء للإشارة إليهم"
+  },
+  "get_api_connections_webhooks": {
+    "en": "List the webhooks",
+    "ar": "عرض خطافات الويب"
+  },
+  "get_api_connections_webhooks_events": {
+    "en": "List what a webhook can be told about",
+    "ar": "عرض ما يمكن إبلاغ خطاف الويب به"
+  },
+  "get_api_connections_webhooks_id": {
+    "en": "Get a webhook and what it was sent lately",
+    "ar": "عرض خطاف ويب وآخر ما أُرسل إليه"
+  },
+  "get_api_connections_webhooks_id_deliveries": {
+    "en": "List what a webhook was sent",
+    "ar": "عرض ما أُرسل إلى خطاف ويب"
   },
   "get_api_contacts": {
     "en": "List customers and suppliers",
@@ -990,6 +1182,18 @@
     "en": "List password reset requests waiting for approval",
     "ar": "عرض طلبات إعادة تعيين كلمة المرور المعلقة"
   },
+  "get_api_payments_gateways": {
+    "en": "List the ways to pay",
+    "ar": "عرض طرق الدفع"
+  },
+  "get_api_payments_intents": {
+    "en": "List what customers paid",
+    "ar": "عرض مقبوضات العملاء"
+  },
+  "get_api_payments_intents_id": {
+    "en": "Get a customer's payment and what happened to it",
+    "ar": "عرض دفعة عميل وما حدث لها"
+  },
   "get_api_permissions": {
     "en": "List all available permissions",
     "ar": "عرض كل الصلاحيات المتاحة"
@@ -1355,6 +1559,10 @@
     "en": "Change a calendar event",
     "ar": "تعديل حدث في التقويم"
   },
+  "patch_api_calendar_branches_id": {
+    "en": "Set a branch's time zone",
+    "ar": "تحديد المنطقة الزمنية لفرع"
+  },
   "patch_api_calendar_rooms_id": {
     "en": "Change a room",
     "ar": "تعديل غرفة"
@@ -1583,6 +1791,14 @@
     "en": "Issue an invoice",
     "ar": "إصدار فاتورة"
   },
+  "post_api_accounting_invoices_id_print": {
+    "en": "Print an invoice",
+    "ar": "طباعة فاتورة"
+  },
+  "post_api_accounting_invoices_id_send": {
+    "en": "Send an invoice by email",
+    "ar": "إرسال فاتورة بالبريد الإلكتروني"
+  },
   "post_api_accounting_manual_entries": {
     "en": "Draft a journal entry",
     "ar": "إنشاء مسودة قيد"
@@ -1738,6 +1954,18 @@
     "en": "Answer an event invitation",
     "ar": "الرد على دعوة إلى حدث"
   },
+  "post_api_calendar_waitlist": {
+    "en": "Add someone to the waitlist",
+    "ar": "إضافة شخص إلى قائمة الانتظار"
+  },
+  "post_api_calendar_waitlist_id_remove": {
+    "en": "Take someone off the waitlist",
+    "ar": "إزالة شخص من قائمة الانتظار"
+  },
+  "post_api_calendar_waitlist_id_offer": {
+    "en": "Offer a free time to someone on the waitlist",
+    "ar": "عرض موعد متاح على شخص في قائمة الانتظار"
+  },
   "post_api_calendar_rooms": {
     "en": "Add a room",
     "ar": "إضافة غرفة"
@@ -1753,6 +1981,30 @@
   "post_api_calendar_time_off": {
     "en": "Add time off or extra hours",
     "ar": "إضافة إجازة أو ساعات إضافية"
+  },
+  "post_api_catalogue_addon_groups": {
+    "en": "Add a group of add-ons",
+    "ar": "إنشاء مجموعة إضافات"
+  },
+  "post_api_catalogue_categories": {
+    "en": "Add a section to the menu",
+    "ar": "إضافة قسم إلى القائمة"
+  },
+  "post_api_catalogue_listings": {
+    "en": "Add something to the menu",
+    "ar": "إضافة صنف إلى القائمة"
+  },
+  "post_api_catalogue_listings_id_photos": {
+    "en": "Add a photo to the menu",
+    "ar": "إضافة صورة إلى القائمة"
+  },
+  "post_api_catalogue_listings_id_status": {
+    "en": "Put on sale, mark sold out or hide",
+    "ar": "عرض للبيع أو نفاد الكمية أو إخفاء"
+  },
+  "post_api_catalogue_promotions": {
+    "en": "Make a coupon or an offer",
+    "ar": "إنشاء قسيمة أو عرض"
   },
   "post_api_chat_chats_id_messages": {
     "en": "Write in a team chat",
@@ -2438,6 +2690,14 @@
     "en": "Apply a workspace template",
     "ar": "تطبيق قالب على مساحة العمل"
   },
+  "post_api_workspace_templates_key_items_part_item_adopt": {
+    "en": "Use the template's version of one item",
+    "ar": "استخدام نسخة القالب لعنصر واحد"
+  },
+  "post_api_workspace_templates_key_preview": {
+    "en": "Preview what a workspace template adds",
+    "ar": "معاينة ما يضيفه قالب مساحة العمل"
+  },
   "post_api_workspace_templates_key_setup_kind": {
     "en": "Save a template setup step",
     "ar": "حفظ خطوة من إعداد القالب"
@@ -2453,6 +2713,14 @@
   "put_api_calendar_my_view": {
     "en": "Change your own calendar choices",
     "ar": "تغيير اختياراتك في التقويم"
+  },
+  "put_api_calendar_bookings_id_visit": {
+    "en": "Write a visit's notes",
+    "ar": "كتابة ملاحظات الزيارة"
+  },
+  "put_api_calendar_services_id_forms": {
+    "en": "Set a service's intake forms",
+    "ar": "تحديد نماذج الخدمة قبل الزيارة"
   },
   "put_api_calendar_settings": {
     "en": "Change the calendar settings",
@@ -2531,6 +2799,10 @@
   "put_api_notification_settings_channel_credentials": {
     "en": "Set or clear the sign-in details of a notification channel",
     "ar": "ضبط بيانات دخول قناة إشعارات أو مسحها"
+  },
+  "put_api_opening_hours_type_id": {
+    "en": "Set opening hours",
+    "ar": "تحديد أوقات العمل"
   },
   "put_api_plans_id_entitlements": {
     "en": "Set what a plan includes",
@@ -2692,6 +2964,190 @@
     "en": "Change the sales settings",
     "ar": "تعديل إعدادات المبيعات"
   },
+  "get_api_crm_pipelines": {
+    "en": "List pipelines and their stages",
+    "ar": "عرض مسارات المبيعات ومراحلها"
+  },
+  "post_api_crm_pipelines": {
+    "en": "Add a pipeline",
+    "ar": "إضافة مسار مبيعات"
+  },
+  "patch_api_crm_pipelines_id": {
+    "en": "Change a pipeline",
+    "ar": "تعديل مسار مبيعات"
+  },
+  "post_api_crm_pipelines_id_archive": {
+    "en": "Archive a pipeline",
+    "ar": "أرشفة مسار مبيعات"
+  },
+  "post_api_crm_pipelines_id_restore": {
+    "en": "Bring back a pipeline",
+    "ar": "استعادة مسار مبيعات"
+  },
+  "get_api_crm_pipelines_id_summary": {
+    "en": "Sum up a pipeline by stage",
+    "ar": "ملخص مسار المبيعات حسب المرحلة"
+  },
+  "post_api_crm_pipelines_id_stages": {
+    "en": "Add a stage",
+    "ar": "إضافة مرحلة"
+  },
+  "post_api_crm_pipelines_id_stages_order": {
+    "en": "Reorder the stages",
+    "ar": "إعادة ترتيب المراحل"
+  },
+  "patch_api_crm_stages_id": {
+    "en": "Change a stage",
+    "ar": "تعديل مرحلة"
+  },
+  "post_api_crm_stages_id_archive": {
+    "en": "Archive a stage",
+    "ar": "أرشفة مرحلة"
+  },
+  "get_api_crm_lost_reasons": {
+    "en": "List the lost reasons",
+    "ar": "عرض أسباب خسارة الصفقات"
+  },
+  "post_api_crm_lost_reasons": {
+    "en": "Add a lost reason",
+    "ar": "إضافة سبب خسارة"
+  },
+  "patch_api_crm_lost_reasons_id": {
+    "en": "Change a lost reason",
+    "ar": "تعديل سبب خسارة"
+  },
+  "get_api_crm_deals": {
+    "en": "List deals",
+    "ar": "عرض الصفقات"
+  },
+  "post_api_crm_deals": {
+    "en": "Add a deal",
+    "ar": "إضافة صفقة"
+  },
+  "get_api_crm_deals_id": {
+    "en": "Show a deal",
+    "ar": "عرض صفقة"
+  },
+  "patch_api_crm_deals_id": {
+    "en": "Change a deal",
+    "ar": "تعديل صفقة"
+  },
+  "post_api_crm_deals_id_move": {
+    "en": "Move a deal to another stage",
+    "ar": "نقل صفقة إلى مرحلة أخرى"
+  },
+  "post_api_crm_deals_id_win": {
+    "en": "Mark a deal won",
+    "ar": "تسجيل الصفقة كصفقة تمت"
+  },
+  "post_api_crm_deals_id_lose": {
+    "en": "Mark a deal lost",
+    "ar": "تسجيل الصفقة كصفقة لم تتم"
+  },
+  "post_api_crm_deals_id_reopen": {
+    "en": "Reopen a deal",
+    "ar": "إعادة فتح صفقة"
+  },
+  "post_api_crm_deals_id_archive": {
+    "en": "Hide or bring back a deal",
+    "ar": "إخفاء صفقة أو استعادتها"
+  },
+  "get_api_crm_deals_id_timeline": {
+    "en": "Show a deal’s timeline",
+    "ar": "عرض سجل نشاط صفقة"
+  },
+  "get_api_crm_contacts_id_timeline": {
+    "en": "Show a contact’s timeline",
+    "ar": "عرض سجل نشاط جهة اتصال"
+  },
+  "post_api_crm_activities": {
+    "en": "Log or plan an activity",
+    "ar": "تسجيل نشاط أو التخطيط له"
+  },
+  "patch_api_crm_activities_id": {
+    "en": "Change an activity",
+    "ar": "تعديل نشاط"
+  },
+  "post_api_crm_activities_id_done": {
+    "en": "Mark an activity done",
+    "ar": "تسجيل نشاط كمنجز"
+  },
+  "delete_api_crm_activities_id": {
+    "en": "Delete an activity",
+    "ar": "حذف نشاط"
+  },
+  "get_api_crm_deals_id_links": {
+    "en": "Show a deal’s quotes and invoices",
+    "ar": "عرض عروض أسعار صفقة وفواتيرها"
+  },
+  "post_api_crm_deals_id_quotes": {
+    "en": "Put a quote on a deal",
+    "ar": "ربط عرض سعر بصفقة"
+  },
+  "delete_api_crm_deals_id_quotes_quote_id": {
+    "en": "Take a quote off a deal",
+    "ar": "فك ربط عرض سعر بصفقة"
+  },
+  "post_api_crm_deals_id_invoices": {
+    "en": "Put an invoice on a deal",
+    "ar": "ربط فاتورة بصفقة"
+  },
+  "delete_api_crm_deals_id_invoices_invoice_id": {
+    "en": "Take an invoice off a deal",
+    "ar": "فك ربط فاتورة بصفقة"
+  },
+  "get_api_crm_leads": {
+    "en": "List leads",
+    "ar": "عرض العملاء المحتملين"
+  },
+  "post_api_crm_leads": {
+    "en": "Add a lead",
+    "ar": "إضافة عميل محتمل"
+  },
+  "get_api_crm_leads_id": {
+    "en": "Show a lead",
+    "ar": "عرض عميل محتمل"
+  },
+  "patch_api_crm_leads_id": {
+    "en": "Change a lead",
+    "ar": "تعديل عميل محتمل"
+  },
+  "post_api_crm_leads_id_convert": {
+    "en": "Convert a lead into a contact and a deal",
+    "ar": "تحويل عميل محتمل إلى جهة اتصال وصفقة"
+  },
+  "post_api_crm_leads_id_disqualify": {
+    "en": "Mark a lead not a fit",
+    "ar": "تسجيل عميل محتمل كغير مناسب"
+  },
+  "get_api_crm_leads_id_timeline": {
+    "en": "Show a lead’s timeline",
+    "ar": "عرض سجل نشاط عميل محتمل"
+  },
+  "post_api_crm_leads_id_activities": {
+    "en": "Log or plan an activity on a lead",
+    "ar": "تسجيل نشاط على عميل محتمل أو التخطيط له"
+  },
+  "get_api_crm_reports_key": {
+    "en": "Show a pipeline report",
+    "ar": "عرض تقرير عن مسار المبيعات"
+  },
+  "get_api_crm_dashboard_card": {
+    "en": "Show the sales pipeline at a glance",
+    "ar": "عرض مسار المبيعات بنظرة"
+  },
+  "get_api_crm_people": {
+    "en": "List who can own a deal",
+    "ar": "عرض من يمكنه تولي صفقة"
+  },
+  "get_api_crm_settings": {
+    "en": "Show the pipeline settings",
+    "ar": "عرض إعدادات مسار المبيعات"
+  },
+  "patch_api_crm_settings": {
+    "en": "Change the pipeline settings",
+    "ar": "تعديل إعدادات مسار المبيعات"
+  },
   "get_api_imports_kinds": {
     "en": "List what you may import",
     "ar": "عرض ما يمكنك استيراده"
@@ -2799,5 +3255,573 @@
   "get_api_calendar_price_list": {
     "en": "Open the price list to print",
     "ar": "فتح قائمة الأسعار للطباعة"
+  },
+  "get_api_calendar_plans": {
+    "en": "List a customer's treatment plans",
+    "ar": "عرض خطط العلاج للعميل"
+  },
+  "post_api_calendar_plans": {
+    "en": "Make a treatment plan",
+    "ar": "إنشاء خطة علاج"
+  },
+  "get_api_calendar_plans_id": {
+    "en": "Read a treatment plan",
+    "ar": "عرض خطة علاج"
+  },
+  "patch_api_calendar_plans_id": {
+    "en": "Mark a treatment plan done or stopped",
+    "ar": "تعليم خطة العلاج كمكتملة أو متوقفة"
+  },
+  "get_api_calendar_plans_id_next": {
+    "en": "Find the next visit's time in a treatment plan",
+    "ar": "إيجاد موعد الزيارة التالية في خطة العلاج"
+  },
+  "post_api_calendar_plans_id_book_next": {
+    "en": "Book the next visit in a treatment plan",
+    "ar": "حجز الزيارة التالية في خطة العلاج"
+  },
+  "post_api_calendar_plans_id_book_all": {
+    "en": "Book every visit in a treatment plan",
+    "ar": "حجز كل زيارات خطة العلاج"
+  },
+  "get_api_calendar_bookings_id_plan": {
+    "en": "Read the treatment plan a booking belongs to",
+    "ar": "عرض خطة العلاج التي يتبعها الحجز"
+  },
+  "get_api_calendar_services_id_plan_templates": {
+    "en": "List a service's ready-made treatment plans",
+    "ar": "عرض خطط العلاج الجاهزة للخدمة"
+  },
+  "put_api_calendar_services_id_plan_templates": {
+    "en": "Change a service's ready-made treatment plans",
+    "ar": "تغيير خطط العلاج الجاهزة للخدمة"
+  },
+  "post_api_calendar_bookings_id_deposit_refund": {
+    "en": "Refund a booking's deposit",
+    "ar": "استرداد عربون الحجز"
+  },
+  "post_api_calendar_bookings_id_invoice": {
+    "en": "Make an invoice from a booking",
+    "ar": "إنشاء فاتورة من حجز"
+  },
+  "get_api_accounting_overview": {
+    "en": "Show money at a glance",
+    "ar": "عرض المال بلمحة"
+  },
+  "get_api_accounting_reports_profit_and_loss": {
+    "en": "Show profit and loss",
+    "ar": "عرض الأرباح والخسائر"
+  },
+  "get_api_accounting_reports_balance_sheet": {
+    "en": "Show the balance sheet",
+    "ar": "عرض الميزانية العمومية"
+  },
+  "get_api_accounting_reports_cash_flow": {
+    "en": "Show the cash flow",
+    "ar": "عرض التدفق النقدي"
+  },
+  "get_api_accounting_periods_id_checklist": {
+    "en": "Check a month before closing it",
+    "ar": "فحص شهر قبل إقفاله"
+  },
+  "get_api_accounting_years": {
+    "en": "List the years in the books",
+    "ar": "عرض السنوات في الدفاتر"
+  },
+  "get_api_accounting_years_id_checklist": {
+    "en": "Check a year before closing it",
+    "ar": "فحص سنة قبل إقفالها"
+  },
+  "post_api_accounting_years_id_close": {
+    "en": "Close a year",
+    "ar": "إقفال سنة"
+  },
+  "get_api_accounting_export_entries": {
+    "en": "Export the entries for your accountant",
+    "ar": "تصدير القيود لمحاسبك"
+  },
+  "get_api_accounting_export_trial_balance": {
+    "en": "Export the trial balance",
+    "ar": "تصدير ميزان المراجعة"
+  },
+  "get_api_accounting_branches": {
+    "en": "List the branches to report money on",
+    "ar": "عرض الفروع لتقارير المال"
+  },
+  "get_api_reports_source_spreadsheet": {
+    "en": "Save a report as an Excel workbook",
+    "ar": "حفظ تقرير كملف Excel"
+  },
+  "post_api_accounting_years_id_reopen": {
+    "en": "Reopen a closed year",
+    "ar": "إعادة فتح سنة مقفلة"
+  },
+  "get_api_time_codes": {
+    "en": "List time codes",
+    "ar": "عرض رموز الوقت"
+  },
+  "post_api_time_codes": {
+    "en": "Add a time code",
+    "ar": "إضافة رمز وقت"
+  },
+  "patch_api_time_codes_id": {
+    "en": "Change or close a time code",
+    "ar": "تعديل رمز وقت أو إغلاقه"
+  },
+  "get_api_time_entries": {
+    "en": "List logged time",
+    "ar": "عرض الوقت المسجل"
+  },
+  "post_api_time_entries": {
+    "en": "Log time",
+    "ar": "تسجيل وقت"
+  },
+  "get_api_time_entries_id": {
+    "en": "Show a time entry",
+    "ar": "عرض قيد وقت"
+  },
+  "patch_api_time_entries_id": {
+    "en": "Change a time entry",
+    "ar": "تعديل قيد وقت"
+  },
+  "delete_api_time_entries_id": {
+    "en": "Delete a time entry",
+    "ar": "حذف قيد وقت"
+  },
+  "get_api_time_timer": {
+    "en": "Show the running timer",
+    "ar": "عرض المؤقت الجاري"
+  },
+  "post_api_time_timer_start": {
+    "en": "Start a timer",
+    "ar": "تشغيل مؤقت"
+  },
+  "post_api_time_timer_stop": {
+    "en": "Stop the timer",
+    "ar": "إيقاف المؤقت"
+  },
+  "get_api_time_summary": {
+    "en": "Show time per person and code",
+    "ar": "عرض الوقت لكل شخص ورمز"
+  },
+  "get_api_proposals": {
+    "en": "List proposals",
+    "ar": "عرض قائمة عروض المشاريع"
+  },
+  "post_api_proposals": {
+    "en": "Start a proposal",
+    "ar": "بدء عرض مشروع"
+  },
+  "get_api_proposals_id": {
+    "en": "See a proposal",
+    "ar": "الاطلاع على عرض مشروع"
+  },
+  "patch_api_proposals_id": {
+    "en": "Change a proposal",
+    "ar": "تعديل عرض مشروع"
+  },
+  "post_api_proposals_id_items": {
+    "en": "Pick an option in a proposal",
+    "ar": "اختيار بند في عرض مشروع"
+  },
+  "patch_api_proposals_id_items_optionid": {
+    "en": "Change an option in a proposal",
+    "ar": "تعديل بند في عرض مشروع"
+  },
+  "delete_api_proposals_id_items_optionid": {
+    "en": "Take an option out of a proposal",
+    "ar": "إزالة بند من عرض مشروع"
+  },
+  "post_api_proposals_id_refresh": {
+    "en": "Move a proposal to today's rate and options",
+    "ar": "تحديث عرض مشروع إلى السعر والبنود الحالية"
+  },
+  "post_api_proposals_id_send": {
+    "en": "Send a proposal",
+    "ar": "إرسال عرض مشروع"
+  },
+  "post_api_proposals_id_reopen": {
+    "en": "Take a proposal back to a draft",
+    "ar": "إعادة عرض مشروع إلى مسودة"
+  },
+  "post_api_proposals_id_cancel": {
+    "en": "Withdraw a proposal",
+    "ar": "سحب عرض مشروع"
+  },
+  "post_api_proposals_id_link": {
+    "en": "Make a new link to a proposal",
+    "ar": "إنشاء رابط جديد لعرض مشروع"
+  },
+  "post_api_proposals_id_phases_phaseid_decision": {
+    "en": "Record the answer on a phase",
+    "ar": "تسجيل رد العميل على مرحلة"
+  },
+  "get_api_proposals_id_phases_phaseid_evidence": {
+    "en": "See what was kept when a phase was accepted",
+    "ar": "الاطلاع على ما حُفظ عند قبول مرحلة"
+  },
+  "get_api_proposals_id_phases_phaseid_scan": {
+    "en": "Download the scan of a signed phase",
+    "ar": "تنزيل نسخة مرحلة موقّعة"
+  },
+  "post_api_proposals_id_phases_phaseid_paper": {
+    "en": "Record a phase signed on paper",
+    "ar": "تسجيل مرحلة موقّعة على الورق"
+  },
+  "post_api_proposals_id_print": {
+    "en": "Print a proposal",
+    "ar": "طباعة عرض مشروع"
+  },
+  "get_api_proposals_catalogs_id_rate": {
+    "en": "See the hourly rate",
+    "ar": "الاطلاع على سعر الساعة"
+  },
+  "post_api_proposals_catalogs_id_rate": {
+    "en": "Approve the hourly rate",
+    "ar": "اعتماد سعر الساعة"
+  },
+  "get_api_proposals_catalogs_id_rate_working": {
+    "en": "Work out the hourly rate",
+    "ar": "احتساب سعر الساعة"
+  },
+  "post_api_proposals_catalogs_id_rate_working": {
+    "en": "Approve the worked-out hourly rate",
+    "ar": "اعتماد سعر الساعة المحتسب"
+  },
+  "patch_api_proposals_catalogs_id_rate_setup": {
+    "en": "Change how the hourly rate is worked out",
+    "ar": "تعديل طريقة احتساب سعر الساعة"
+  },
+  "get_api_proposals_rates_id_working": {
+    "en": "See how an hourly rate was made",
+    "ar": "الاطلاع على كيفية احتساب سعر الساعة"
+  },
+  "post_api_proposals_rates_id_approve": {
+    "en": "Approve the hourly rate that waits",
+    "ar": "اعتماد سعر الساعة المنتظر"
+  },
+  "post_api_proposals_rates_id_dismiss": {
+    "en": "Turn down the hourly rate that waits",
+    "ar": "رفض سعر الساعة المنتظر"
+  },
+  "get_api_proposals_calibration": {
+    "en": "Compare estimated with logged hours",
+    "ar": "مقارنة الساعات المقدّرة بالمسجّلة"
+  },
+  "post_api_proposals_calibration_id_accept": {
+    "en": "Make suggested hours the default",
+    "ar": "اعتماد الساعات المقترحة كساعات معتادة"
+  },
+  "post_api_proposals_calibration_id_dismiss": {
+    "en": "Leave the usual hours as they are",
+    "ar": "إبقاء الساعات المعتادة كما هي"
+  },
+  "get_api_proposals_id_hours": {
+    "en": "See the work of an accepted proposal",
+    "ar": "الاطلاع على عمل عرض مشروع مقبول"
+  },
+  "patch_api_proposals_id_hours_itemid": {
+    "en": "Mark an option's work as finished",
+    "ar": "تحديد عمل بند كمنتهٍ"
+  },
+  "post_api_proposals_id_tasks": {
+    "en": "Make the tasks of an accepted proposal",
+    "ar": "إنشاء مهام عرض مشروع مقبول"
+  },
+  "post_api_proposals_id_phases_phaseid_delivered": {
+    "en": "Mark an accepted phase as delivered",
+    "ar": "تحديد مرحلة مقبولة كمُسلَّمة"
+  },
+  "get_api_proposals_setups": {
+    "en": "List questions waiting for customers",
+    "ar": "عرض الأسئلة المرسلة إلى العملاء"
+  },
+  "post_api_proposals_setups": {
+    "en": "Send a template's questions to a customer",
+    "ar": "إرسال أسئلة القالب إلى عميل"
+  },
+  "post_api_proposals_setups_id_link": {
+    "en": "Make a new link to a customer's questions",
+    "ar": "إنشاء رابط جديد لأسئلة عميل"
+  },
+  "post_api_proposals_setups_id_withdraw": {
+    "en": "Withdraw questions sent to a customer",
+    "ar": "سحب الأسئلة المرسلة إلى عميل"
+  },
+  "get_api_proposals_catalogs": {
+    "en": "List proposal catalogs",
+    "ar": "عرض كتالوجات عروض المشاريع"
+  },
+  "post_api_proposals_catalogs": {
+    "en": "Add a proposal catalog",
+    "ar": "إضافة كتالوج لعروض المشاريع"
+  },
+  "get_api_proposals_catalogs_id": {
+    "en": "Show a proposal catalog",
+    "ar": "عرض كتالوج عروض المشاريع"
+  },
+  "patch_api_proposals_catalogs_id": {
+    "en": "Change a proposal catalog",
+    "ar": "تعديل كتالوج عروض المشاريع"
+  },
+  "post_api_proposals_catalogs_id_groups": {
+    "en": "Add a phase or heading",
+    "ar": "إضافة مرحلة أو عنوان"
+  },
+  "patch_api_proposals_groups_id": {
+    "en": "Change a phase or heading",
+    "ar": "تعديل مرحلة أو عنوان"
+  },
+  "post_api_proposals_catalogs_id_options": {
+    "en": "Add a proposal option",
+    "ar": "إضافة بند لعروض المشاريع"
+  },
+  "get_api_proposals_options_id": {
+    "en": "Show a proposal option",
+    "ar": "عرض بند من عروض المشاريع"
+  },
+  "patch_api_proposals_options_id": {
+    "en": "Move or archive a proposal option",
+    "ar": "نقل بند أو أرشفته"
+  },
+  "patch_api_proposals_options_id_draft": {
+    "en": "Write an option’s draft",
+    "ar": "كتابة مسودة بند"
+  },
+  "delete_api_proposals_options_id_draft": {
+    "en": "Throw away an option’s draft",
+    "ar": "حذف مسودة بند"
+  },
+  "post_api_proposals_options_id_publish": {
+    "en": "Publish an option’s draft",
+    "ar": "نشر مسودة بند"
+  },
+  "get_api_proposals_versions_id": {
+    "en": "Show an option version",
+    "ar": "عرض نسخة من بند"
+  },
+  "post_api_proposals_catalogs_id_templates": {
+    "en": "Add a proposal template",
+    "ar": "إضافة قالب لعروض المشاريع"
+  },
+  "patch_api_proposals_templates_id": {
+    "en": "Change a proposal template",
+    "ar": "تعديل قالب عروض المشاريع"
+  },
+  "get_api_proposals_price_book": {
+    "en": "List provider prices",
+    "ar": "عرض أسعار المزوّدين"
+  },
+  "post_api_proposals_price_book": {
+    "en": "Add a provider price",
+    "ar": "إضافة سعر مزوّد"
+  },
+  "get_api_proposals_price_book_id": {
+    "en": "Show a provider price",
+    "ar": "عرض سعر مزوّد"
+  },
+  "patch_api_proposals_price_book_id": {
+    "en": "Change a provider price",
+    "ar": "تعديل سعر مزوّد"
+  },
+  "get_api_proposals_price_book_id_checks": {
+    "en": "Show a provider price’s checks",
+    "ar": "عرض سجل التحقق من سعر مزوّد"
+  },
+  "post_api_proposals_catalogs_id_publish": {
+    "en": "Publish every ready option",
+    "ar": "نشر كل البنود الجاهزة"
+  },
+  "get_api_proposals_imports_options": {
+    "en": "List imports of proposal options",
+    "ar": "عرض عمليات استيراد بنود العروض"
+  },
+  "post_api_proposals_imports_options": {
+    "en": "Upload a spreadsheet of proposal options",
+    "ar": "رفع جدول بنود العروض"
+  },
+  "get_api_proposals_imports_options_id": {
+    "en": "Show an import of proposal options",
+    "ar": "عرض عملية استيراد بنود العروض"
+  },
+  "post_api_proposals_imports_options_id_check": {
+    "en": "Check what an import of options will do",
+    "ar": "فحص ما سيفعله استيراد البنود"
+  },
+  "post_api_proposals_imports_options_id_run": {
+    "en": "Run an import of proposal options",
+    "ar": "تنفيذ استيراد بنود العروض"
+  },
+  "post_api_proposals_imports_options_id_undo": {
+    "en": "Undo an import of proposal options",
+    "ar": "التراجع عن استيراد بنود العروض"
+  },
+  "get_api_proposals_imports_options_id_skipped_csv": {
+    "en": "Download the options an import skipped",
+    "ar": "تنزيل البنود التي تخطاها الاستيراد"
+  },
+  "get_api_platform": {
+    "en": "Get your platform",
+    "ar": "عرض منصتك"
+  },
+  "post_api_platform": {
+    "en": "Start a platform",
+    "ar": "بدء منصة"
+  },
+  "patch_api_platform": {
+    "en": "Change, open or pause your platform",
+    "ar": "تغيير منصتك أو فتحها أو إيقافها مؤقتًا"
+  },
+  "get_api_platform_vendors": {
+    "en": "List the platform's vendors",
+    "ar": "عرض تجار المنصة"
+  },
+  "post_api_platform_vendors": {
+    "en": "Invite a workspace to sell on the platform",
+    "ar": "دعوة مساحة عمل إلى البيع على المنصة"
+  },
+  "get_api_platform_vendors_id": {
+    "en": "Get a vendor and what it sent to join",
+    "ar": "عرض تاجر وما أرسله للانضمام"
+  },
+  "patch_api_platform_vendors_id": {
+    "en": "Change a vendor's plan, categories or commission",
+    "ar": "تغيير خطة تاجر أو فئاته أو عمولته"
+  },
+  "post_api_platform_vendors_id_approve": {
+    "en": "Approve a vendor",
+    "ar": "قبول تاجر"
+  },
+  "post_api_platform_vendors_id_refuse": {
+    "en": "Refuse a vendor",
+    "ar": "رفض تاجر"
+  },
+  "post_api_platform_vendors_id_suspend": {
+    "en": "Suspend a vendor",
+    "ar": "إيقاف تاجر مؤقتًا"
+  },
+  "post_api_platform_vendors_id_resume": {
+    "en": "End a vendor's suspension",
+    "ar": "إنهاء إيقاف تاجر"
+  },
+  "post_api_platform_vendors_id_remove": {
+    "en": "End a vendor's membership",
+    "ar": "إنهاء عضوية تاجر"
+  },
+  "post_api_platform_vendors_id_withdraw": {
+    "en": "Take back an invitation to a vendor",
+    "ar": "سحب دعوة تاجر"
+  },
+  "get_api_platform_rules": {
+    "en": "List the platform's rules",
+    "ar": "عرض قواعد المنصة"
+  },
+  "put_api_platform_rules_key": {
+    "en": "Set a platform rule",
+    "ar": "ضبط قاعدة في المنصة"
+  },
+  "get_api_platform_rules_key_history": {
+    "en": "List every value a platform rule has had",
+    "ar": "عرض كل قيم قاعدة في المنصة"
+  },
+  "get_api_platform_plans": {
+    "en": "List the plans for vendors",
+    "ar": "عرض خطط التجار"
+  },
+  "post_api_platform_plans": {
+    "en": "Add a plan for vendors",
+    "ar": "إضافة خطة للتجار"
+  },
+  "patch_api_platform_plans_id": {
+    "en": "Change or archive a plan for vendors",
+    "ar": "تغيير خطة للتجار أو أرشفتها"
+  },
+  "get_api_platform_categories": {
+    "en": "List the platform's categories",
+    "ar": "عرض فئات المنصة"
+  },
+  "post_api_platform_categories": {
+    "en": "Add a platform category",
+    "ar": "إضافة فئة إلى المنصة"
+  },
+  "patch_api_platform_categories_id": {
+    "en": "Rename or move a platform category",
+    "ar": "إعادة تسمية فئة في المنصة أو نقلها"
+  },
+  "delete_api_platform_categories_id": {
+    "en": "Delete a platform category",
+    "ar": "حذف فئة من المنصة"
+  },
+  "get_api_platform_reports": {
+    "en": "List the platform's reports",
+    "ar": "عرض تقارير المنصة"
+  },
+  "get_api_platform_reports_key": {
+    "en": "Run a platform report",
+    "ar": "تشغيل تقرير للمنصة"
+  },
+  "get_api_platform_membership": {
+    "en": "Get the platform this workspace sells on",
+    "ar": "عرض المنصة التي تبيع عليها مساحة العمل هذه"
+  },
+  "get_api_loyalty_programs": {
+    "en": "List loyalty programmes",
+    "ar": "عرض برامج الولاء"
+  },
+  "post_api_loyalty_programs": {
+    "en": "Make a loyalty programme",
+    "ar": "إنشاء برنامج ولاء"
+  },
+  "get_api_loyalty_programs_id": {
+    "en": "Get a loyalty programme",
+    "ar": "عرض برنامج ولاء"
+  },
+  "patch_api_loyalty_programs_id": {
+    "en": "Change a loyalty programme",
+    "ar": "تعديل برنامج ولاء"
+  },
+  "post_api_loyalty_programs_id_rewards": {
+    "en": "Add a loyalty reward",
+    "ar": "إضافة مكافأة ولاء"
+  },
+  "patch_api_loyalty_rewards_id": {
+    "en": "Change or remove a loyalty reward",
+    "ar": "تعديل مكافأة ولاء أو إزالتها"
+  },
+  "get_api_loyalty_members": {
+    "en": "List who collects stamps or points",
+    "ar": "عرض من يجمعون الأختام أو النقاط"
+  },
+  "get_api_loyalty_members_id": {
+    "en": "Get what a customer collected",
+    "ar": "عرض ما جمعه عميل"
+  },
+  "get_api_loyalty_members_id_entries": {
+    "en": "List a customer's loyalty entries",
+    "ar": "عرض حركات الولاء لعميل"
+  },
+  "post_api_loyalty_members_id_adjust": {
+    "en": "Correct a customer's loyalty balance",
+    "ar": "تصحيح رصيد الولاء لعميل"
+  },
+  "get_api_loyalty_contacts_id": {
+    "en": "Get what a customer has in every loyalty programme",
+    "ar": "عرض ما لدى عميل في كل برامج الولاء"
+  },
+  "post_api_loyalty_earn": {
+    "en": "Add stamps or points",
+    "ar": "إضافة أختام أو نقاط"
+  },
+  "post_api_loyalty_redeem": {
+    "en": "Hand over a loyalty reward",
+    "ar": "تسليم مكافأة ولاء"
+  },
+  "post_api_loyalty_entries_id_reverse": {
+    "en": "Undo a loyalty entry",
+    "ar": "التراجع عن حركة ولاء"
+  },
+  "post_api_users_id_make_staff": {
+    "en": "Make a customer staff, with a role",
+    "ar": "نقل عميل إلى الفريق بدور محدد"
   }
 }

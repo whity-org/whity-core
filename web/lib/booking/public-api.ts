@@ -19,6 +19,10 @@ export type PublicService = PublicBookingPage['services'][number];
 export type PublicStaff = PublicBookingPage['staff'][number];
 export type PublicBooking = Schemas['PublicBooking'];
 export type PublicBookingRequest = Schemas['PublicBookingRequest'];
+/** WHIT-1442 (AP.23): the waitlist. */
+export type PublicWaitlistRequest = Schemas['PublicWaitlistRequest'];
+export type PublicWaitlistOffer = Schemas['PublicWaitlistOffer'];
+export type WaitlistTime = 'morning' | 'afternoon' | 'evening';
 
 /** WHIT-1179: the signed-in visitor's own name and email, to fill the form. */
 export interface BookingVisitor {
@@ -48,6 +52,8 @@ export interface BookedResult {
   booking: PublicBooking;
   manageToken: string | null;
   payment: BookingPayment | null;
+  /** WHIT-1443 (AP.20): the forms to fill before the visit. */
+  intakeForms?: { name: string; url: string }[];
 }
 
 /** A refused request: the status the screen branches on and the field the server named. */
@@ -55,7 +61,9 @@ export class PublicBookingError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly field: string | null = null
+    public readonly field: string | null = null,
+    /** The server's `details.code`, such as `already_sent` (AP.17). */
+    public readonly code: string | null = null
   ) {
     super(message);
     this.name = 'PublicBookingError';
@@ -81,16 +89,18 @@ export function icsUrl(token: string): string {
 async function failure(res: Response): Promise<PublicBookingError> {
   let message = '';
   let field: string | null = null;
+  let code: string | null = null;
   try {
     const body = (await res.json()) as { error?: unknown; details?: Record<string, unknown> };
     if (typeof body.error === 'string') message = body.error;
     const details = body.details ?? {};
     if (typeof details.field === 'string') field = details.field;
     else if (details.bot_token !== undefined) field = 'bot_token';
+    if (typeof details.code === 'string') code = details.code;
   } catch {
     // No body to read: the status says enough.
   }
-  return new PublicBookingError(message || `HTTP ${res.status}`, res.status, field);
+  return new PublicBookingError(message || `HTTP ${res.status}`, res.status, field, code);
 }
 
 async function send<T>(url: string, init?: RequestInit): Promise<T> {
@@ -135,6 +145,8 @@ export interface BookingDraft {
   several?: ServicePick[] | null;
   /** With `several` and nobody chosen: one person who does them all. */
   samePerson?: boolean;
+  /** AP.17: one new key for each press of Book, so a request sent twice books once. */
+  idempotencyKey?: string | null;
 }
 
 /** One service of a booking of several, and who does it (null: anyone). */
@@ -167,6 +179,7 @@ export function bookingRequestBody(draft: BookingDraft): PublicBookingRequest {
   if (draft.phone.trim() !== '') body.phone = draft.phone.trim();
   if (draft.note.trim() !== '') body.note = draft.note.trim();
   if (draft.botToken) body.bot_token = draft.botToken;
+  if (draft.idempotencyKey) body.idempotency_key = draft.idempotencyKey;
   return body;
 }
 
@@ -195,6 +208,15 @@ function readPayment(value: unknown): BookingPayment | null {
     label: typeof p.label === 'string' ? p.label : null,
     hold_expires_at: typeof p.hold_expires_at === 'string' ? p.hold_expires_at : null,
   };
+}
+
+/** A key for one press of Book: 8 to 64 letters, digits and dashes (AP.17). */
+export function newIdempotencyKey(): string {
+  try {
+    return globalThis.crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
 }
 
 export const publicBookingApi = {
@@ -249,7 +271,7 @@ export const publicBookingApi = {
   },
 
   async book(workspace: string, body: PublicBookingRequest): Promise<BookedResult> {
-    const res = await send<{ data: PublicBooking & { manage_token?: string | null; payment?: unknown }; payment?: unknown }>(
+    const res = await send<{ data: PublicBooking & { manage_token?: string | null; payment?: unknown; intake_forms?: { name: string; url: string }[] }; payment?: unknown }>(
       `${PAGE(workspace)}/bookings`,
       { method: 'POST', body: JSON.stringify(body) }
     );
@@ -258,6 +280,8 @@ export const publicBookingApi = {
       booking: res.data,
       manageToken: res.data.manage_token ?? null,
       payment: readPayment(res.payment ?? res.data.payment ?? null),
+      // WHIT-1443 (AP.20): only links to this workspace's own form pages.
+      intakeForms: (res.data.intake_forms ?? []).filter((f) => typeof f.url === 'string' && /^https?:\/\/[^/]+\/f\/[^/?]+\?intake=[a-f0-9]{64}$/.test(f.url)),
     };
   },
 
@@ -275,6 +299,26 @@ export const publicBookingApi = {
       method: 'POST',
       body: JSON.stringify({ starts_at: startsAt }),
     })).data;
+  },
+
+  /** WHIT-1417: the customer says they are coming. Pressing it again changes nothing. */
+  async coming(token: string): Promise<PublicBooking> {
+    return (await send<{ data: PublicBooking }>(`${LINK(token)}/coming`, { method: 'POST', body: '{}' })).data;
+  },
+
+  /** WHIT-1442 (AP.23): "No time that suits you? Join the waitlist". */
+  async joinWaitlist(workspace: string, body: PublicWaitlistRequest): Promise<{ id: number; date_from: string; date_to: string; times: string[] }> {
+    return (await send<{ data: { id: number; date_from: string; date_to: string; times: string[] } }>(`${PAGE(workspace)}/waitlist`, { method: 'POST', body: JSON.stringify(body) })).data;
+  },
+
+  /** WHIT-1442: an offered time, by the link in the offer. */
+  async offer(token: string): Promise<PublicWaitlistOffer> {
+    return (await send<{ data: PublicWaitlistOffer }>(`/api/v1/public/waitlist-offers/${encodeURIComponent(token)}`)).data;
+  },
+
+  /** WHIT-1442: take it. A 409 with `code` taken_first, expired or closed when it can't be had. */
+  async acceptOffer(token: string): Promise<PublicBooking & { manage_token?: string | null }> {
+    return (await send<{ data: PublicBooking & { manage_token?: string | null } }>(`/api/v1/public/waitlist-offers/${encodeURIComponent(token)}/accept`, { method: 'POST', body: '{}' })).data;
   },
 
   /** Take the time the business suggested for a request (design 3.3). The link changes: the new token comes back. */

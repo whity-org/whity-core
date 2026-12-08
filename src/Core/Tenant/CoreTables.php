@@ -65,12 +65,29 @@ final class CoreTables
         'calendar_booking_services' => '302_create_calendar_booking_services.php',
         // WHIT-1334: the walk-in queue at the front desk (design section 35).
         'calendar_walkins' => '338_create_calendar_walkins.php',
+        // WHIT-1412: what each live booking holds, kept by triggers (design section 39, AP.11).
+        'calendar_holds' => '360_create_calendar_holds.php',
+        'calendar_booking_reminders' => '361_create_calendar_booking_reminders.php',
+        'calendar_no_show_resets' => '364_add_calendar_attendance.php',
         'calendar_commission_rates' => '340_create_calendar_commission_rates.php',
         'calendar_commission_closes' => '342_create_calendar_commission_closes.php',
         'calendar_commission_close_lines' => '342_create_calendar_commission_closes.php',
         'calendar_bookings' => '248_create_calendar_bookings.php',
         'calendar_events' => '247_create_calendar.php',
-        'calendar_rooms' => '258_add_calendar_rooms_and_requests.php',
+        'calendar_resources' => '365_create_calendar_resources.php',
+        'calendar_service_resources' => '365_create_calendar_resources.php',
+        'calendar_booking_resources' => '366_create_calendar_booking_resources.php',
+        'calendar_busy_check_failures' => '367_add_calendar_staff_and_time.php',
+        'calendar_waitlist' => '369_create_calendar_waitlist.php',
+        'calendar_waitlist_offers' => '369_create_calendar_waitlist.php',
+        'calendar_service_forms' => '370_create_calendar_intake_forms.php',
+        'calendar_intake_links' => '370_create_calendar_intake_forms.php',
+        'calendar_visit_notes' => '371_create_calendar_visit_records.php',
+        'calendar_visit_corrections' => '371_create_calendar_visit_records.php',
+        'calendar_visit_files' => '371_create_calendar_visit_records.php',
+        'calendar_plans' => '372_create_calendar_plans.php',
+        'calendar_plan_steps' => '372_create_calendar_plans.php',
+        'calendar_plan_templates' => '372_create_calendar_plans.php',
         'calendar_service_staff' => '248_create_calendar_bookings.php',
         'calendar_services' => '248_create_calendar_bookings.php',
         'calendar_staff' => '247_create_calendar.php',
@@ -148,6 +165,31 @@ final class CoreTables
         'acc_payments' => '351_create_accounting_payments.php',
         'acc_periods' => '344_create_accounting_chart.php',
         'acc_tax_codes' => '350_create_accounting_invoices.php',
+        // The data feed (WHIT-1469, design section 43).
+        'feed_deletions' => '383_add_data_feed_change_tracking.php',
+        'feed_keys' => '384_create_feed_keys.php',
+        'feed_usage_daily' => '385_create_feed_usage_daily.php',
+        // API keys (WHIT-1497, design section 46 §3).
+        'api_keys' => '393_create_api_keys.php',
+        'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
+        // Customers' payments (WHIT-1518, design section 45 §7.1).
+        'pay_events' => '405_create_payment_intents.php',
+        'pay_gateways' => '405_create_payment_intents.php',
+        'pay_intents' => '405_create_payment_intents.php',
+        'pay_refunds' => '405_create_payment_intents.php',
+        // Outgoing webhooks (WHIT-1505, design section 46 §4).
+        'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        // The history of every record that goes through states (WHIT-1520, MK.10).
+        'state_changes' => '408_create_state_changes.php',
+        // What a business sells and when it is open (WHIT-1520, design section 45 §6.1).
+        'cat_addon_groups' => '409_create_catalogue.php',
+        'cat_addons' => '409_create_catalogue.php',
+        'cat_categories' => '409_create_catalogue.php',
+        'cat_listing_groups' => '409_create_catalogue.php',
+        'cat_listings' => '409_create_catalogue.php',
+        'cat_media' => '409_create_catalogue.php',
+        'opening_hours' => '409_create_catalogue.php',
+        'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
         'inv_categories' => '317_create_inventory_items.php',
@@ -162,6 +204,40 @@ final class CoreTables
         'sales_quotes' => '330_create_sales_quotes.php',
         'sales_quote_lines' => '330_create_sales_quotes.php',
         'sales_quote_conversions' => '330_create_sales_quotes.php',
+        'crm_pipelines' => '374_create_crm_pipeline.php',
+        'crm_stages' => '374_create_crm_pipeline.php',
+        'crm_lost_reasons' => '374_create_crm_pipeline.php',
+        'crm_deals' => '374_create_crm_pipeline.php',
+        'crm_deal_contacts' => '374_create_crm_pipeline.php',
+        'crm_deal_moves' => '374_create_crm_pipeline.php',
+        'crm_activities' => '376_create_crm_activities.php',
+        'crm_leads' => '378_create_crm_leads.php',
+        // Loyalty (WHIT-1522, design section 45 §11).
+        'loy_programs' => '412_create_loyalty.php',
+        'loy_rewards' => '412_create_loyalty.php',
+        'loy_accounts' => '412_create_loyalty.php',
+        'loy_entries' => '412_create_loyalty.php',
+        // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
+        'time_codes' => '381_create_time_log.php',
+        'time_entries' => '381_create_time_log.php',
+        // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;
+        // published option versions and price checks never change (triggers).
+        'prop_catalogs' => '382_create_proposal_catalog.php',
+        'prop_groups' => '382_create_proposal_catalog.php',
+        'prop_options' => '382_create_proposal_catalog.php',
+        'prop_option_versions' => '382_create_proposal_catalog.php',
+        'prop_option_links' => '382_create_proposal_catalog.php',
+        'prop_templates' => '382_create_proposal_catalog.php',
+        'prop_price_entries' => '386_create_proposal_price_book.php',
+        'prop_price_checks' => '386_create_proposal_price_book.php',
+        'prop_option_costs' => '386_create_proposal_price_book.php',
+        'prop_rates' => '387_create_proposals.php',
+        'prop_proposals' => '387_create_proposals.php',
+        'prop_phase_quotes' => '387_create_proposals.php',
+        'prop_proposal_items' => '387_create_proposals.php',
+        'prop_credit_uses' => '387_create_proposals.php',
+        'prop_hour_suggestions' => '389_add_proposal_rate_working.php',
+        'prop_setup_links' => '391_add_proposal_guided_setup.php',
         // Company stamps (#1729).
         'company_stamps' => '336_create_company_stamps.php',
         'company_stamp_holders' => '336_create_company_stamps.php',
@@ -215,6 +291,7 @@ final class CoreTables
         'meetings' => '130_create_convening.php',
         'memberships' => '030_create_memberships.php',
         'migration_rollbacks' => '004_create_deployment_tables.php',
+        'native_sign_in_codes' => '357_create_native_sign_in_codes.php',
         'notification_deliveries' => '070_create_notifications.php',
         'notification_templates' => '072_create_notification_templates.php',
         'notifications' => '070_create_notifications.php',
@@ -232,8 +309,17 @@ final class CoreTables
         'persons' => '018_create_persons.php',
         'plan_entitlements' => '055_create_plans.php',
         'plan_prices' => '140_create_plan_prices.php',
+        'platform_applications' => '406_create_platforms.php',
+        'platform_categories' => '406_create_platforms.php',
+        'platform_plans' => '406_create_platforms.php',
+        'platform_rules' => '406_create_platforms.php',
+        'platform_subscriptions' => '413_create_platform_subscriptions.php',
+        'platform_vendors' => '406_create_platforms.php',
+        'platforms' => '406_create_platforms.php',
         'plans' => '055_create_plans.php',
         'profile_emails' => '029_create_profile_emails.php',
+        'promo_redemptions' => '410_create_shop_promotions.php',
+        'promo_rules' => '410_create_shop_promotions.php',
         'promotion_plans' => '141_create_promotions.php',
         'promotion_redemptions' => '141_create_promotions.php',
         'promotions' => '141_create_promotions.php',
@@ -272,6 +358,25 @@ final class CoreTables
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).
         'chat_message_reactions' => '282_add_chat_message_parts.php',
+        // Each person's keywords and status in a workspace (WHIT-1499).
+        'chat_profile_settings' => '397_add_chat_status_and_quiet_hours.php',
+        // What a person put off in Chat: saved messages, messages to send later, drafts (WHIT-1500).
+        'chat_saved' => '398_create_chat_later.php',
+        'chat_scheduled' => '398_create_chat_later.php',
+        'chat_drafts' => '398_create_chat_later.php',
+        // The addresses other programs post to a channel with (WHIT-1501).
+        'chat_webhooks' => '399_create_chat_webhooks.php',
+        // What was found at the links people wrote in Chat (WHIT-1502).
+        'chat_link_previews' => '400_create_chat_link_previews.php',
+        'chat_reminders' => '401_create_chat_reminders.php',
+        // The Whity events each channel posts (WHIT-1504).
+        'chat_channel_events' => '402_create_chat_channel_events.php',
+        'mcp_workspace_choices' => '414_create_mcp_workspace_choices.php',
+        'acc_invoice_sends' => '415_create_accounting_invoice_sends.php',
+        // The threads each person follows, and how far they read them (WHIT-1498).
+        'chat_thread_follows' => '396_add_chat_threads_and_unread.php',
+        // Who has Whity open now (WHIT-1495).
+        'chat_presence' => '392_add_live_chat.php',
         // Files, photos and voice sent in Chat (UC.10).
         'chat_attachments' => '279_create_chat_attachments.php',
         'stored_files' => '298_create_stored_files.php',
@@ -286,6 +391,7 @@ final class CoreTables
         'tenant_handle_history' => '356_create_tenant_handle_history.php',
         'workspace_template_items' => '305_create_workspace_templates.php',
         'workspace_template_runs' => '305_create_workspace_templates.php',
+        'workspace_template_parts' => '358_create_workspace_template_parts.php',
         // WHIT-1225: themes a workspace imported or installed from the store.
         'themes' => '323_create_themes.php',
         // WHIT-1225 (TH.25): every version of a workspace's own theme.

@@ -43,6 +43,7 @@ final class AuditSentences
      *   audit.csv.workspace = Workspace
      *   audit.fallback = {actor}: {what}
      *   audit.how.agent = Through a connected agent
+     *   audit.how.api_key = Through an API key
      *   audit.how.cli = From the command line
      *   audit.how.job = By a scheduled job
      *   audit.sentence.agent_action_ran = {actor} did: {target}
@@ -52,12 +53,21 @@ final class AuditSentences
      *   audit.sentence.agent_assignment_revoked = {actor} removed an assignment of agent {target}
      *   audit.sentence.agent_created = {actor} created agent {target}
      *   audit.sentence.agent_credential_issued = {actor} issued a credential for agent {target}
-     *   audit.sentence.agent_proposal_approved = {actor} approved a proposal
-     *   audit.sentence.agent_proposal_declined = {actor} declined a proposal
+     *   audit.sentence.agent_proposal_approved = {actor} approved a suggestion
+     *   audit.sentence.agent_proposal_declined = {actor} declined a suggestion
      *   audit.sentence.agent_updated = {actor} changed agent {target}
+     *   audit.sentence.api_key_changed = {actor} changed API key {target}
+     *   audit.sentence.api_key_created = {actor} made API key {target}
+     *   audit.sentence.api_key_revoked = {actor} revoked API key {target}
+     *   audit.sentence.api_key_used = {actor} used API key {target}
      *   audit.sentence.audit_exported = {actor} exported the audit log
      *   audit.sentence.auth_2fa_disabled = {actor} turned off two-step sign-in
      *   audit.sentence.auth_2fa_enabled = {actor} turned on two-step sign-in
+     *   audit.sentence.calendar_attendance_marked = {actor} marked whether a customer came
+     *   audit.sentence.calendar_attendance_reset = {actor} started a customer's count again
+     *   audit.sentence.chat_events_changed = {actor} changed what Whity posts in a channel
+     *   audit.sentence.chat_webhook_created = {actor} let a program post to a channel
+     *   audit.sentence.chat_webhook_deleted = {actor} stopped a program posting to a channel
      *   audit.sentence.auth_2fa_recovery_approved = {actor} approved a two-step recovery
      *   audit.sentence.auth_2fa_recovery_confirm_failed = A two-step recovery link failed
      *   audit.sentence.auth_2fa_recovery_forced = {actor} reset two-step sign-in for {target}
@@ -99,6 +109,12 @@ final class AuditSentences
      *   audit.sentence.email_verification_confirmed = {actor} confirmed an email address
      *   audit.sentence.email_verification_failed = An email confirmation failed
      *   audit.sentence.email_verification_requested = {actor} asked to confirm an email address
+     *   audit.sentence.loyalty_balance_corrected = {actor} corrected {target}'s loyalty balance
+     *   audit.sentence.loyalty_entry_undone = {actor} undid a loyalty entry of {target}
+     *   audit.sentence.loyalty_program_changed = {actor} changed loyalty programme {target}
+     *   audit.sentence.loyalty_program_created = {actor} made loyalty programme {target}
+     *   audit.sentence.loyalty_reward_changed = {actor} changed loyalty reward {target}
+     *   audit.sentence.loyalty_reward_created = {actor} added loyalty reward {target}
      *   audit.sentence.mcp_connection_created = {actor} connected an AI app
      *   audit.sentence.mcp_connection_revoked = {actor} disconnected an AI app
      *   audit.sentence.mcp_resources_read = {actor} read data through a connected AI app
@@ -113,6 +129,26 @@ final class AuditSentences
      *   audit.sentence.ou_role_removed = {actor} took a role from unit {target}
      *   audit.sentence.ou_updated = {actor} changed unit {target}
      *   audit.sentence.plan_subscriber_moved = {actor} moved a workspace to another plan
+     *   audit.sentence.platform_applied = {actor} applied to sell on {target}
+     *   audit.sentence.platform_category_changed = {actor} changed platform category {target}
+     *   audit.sentence.platform_category_created = {actor} added platform category {target}
+     *   audit.sentence.platform_category_deleted = {actor} deleted platform category {target}
+     *   audit.sentence.platform_changed = {actor} changed platform {target}
+     *   audit.sentence.platform_created = {actor} started platform {target}
+     *   audit.sentence.platform_declined = {actor} declined the invitation of {target}
+     *   audit.sentence.platform_invitation_withdrawn = {actor} took back the invitation of {target}
+     *   audit.sentence.platform_joined = {actor} joined the platform {target}
+     *   audit.sentence.platform_left = {actor} left the platform {target}
+     *   audit.sentence.platform_plan_changed = {actor} changed platform plan {target}
+     *   audit.sentence.platform_plan_created = {actor} added platform plan {target}
+     *   audit.sentence.platform_rule_changed = {actor} changed a platform rule: {target}
+     *   audit.sentence.platform_vendor_approved = {actor} approved vendor {target}
+     *   audit.sentence.platform_vendor_changed = {actor} changed the plan, categories or commission of vendor {target}
+     *   audit.sentence.platform_vendor_invited = {actor} invited {target} to sell on the platform
+     *   audit.sentence.platform_vendor_refused = {actor} refused vendor {target}
+     *   audit.sentence.platform_vendor_removed = {actor} removed vendor {target} from the platform
+     *   audit.sentence.platform_vendor_resumed = {actor} ended the suspension of vendor {target}
+     *   audit.sentence.platform_vendor_suspended = {actor} suspended vendor {target}
      *   audit.sentence.plugin_enable = {actor} turned on a plugin
      *   audit.sentence.plugin_enable_migrate_failed = A plugin could not be turned on
      *   audit.sentence.plugin_secret_deleted = {actor} removed a plugin secret
@@ -158,14 +194,33 @@ final class AuditSentences
      *   audit.sentence.user_created = {actor} added {target}
      *   audit.sentence.user_deleted = {actor} removed {target}
      *   audit.sentence.user_group_deleted = {actor} deleted a group
+     *   audit.sentence.user_made_staff = {actor} made {target} staff
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
      *   audit.sentence.user_membership_removed = {actor} removed {target} from the workspace
      *   audit.sentence.user_updated = {actor} changed {target}
+     *   audit.sentence.payment_captured = {actor} took the money of a payment
+     *   audit.sentence.payment_dealt_with = {actor} dealt with a payment's problem
+     *   audit.sentence.payment_refunded = {actor} gave a customer money back
+     *   audit.sentence.payment_settings_changed = {actor} changed how the workspace takes payments
+     *   audit.sentence.payment_voided = {actor} let a payment go
+     *   audit.sentence.webhook_changed = {actor} changed webhook {target}
+     *   audit.sentence.webhook_created = {actor} made webhook {target}
+     *   audit.sentence.webhook_deleted = {actor} deleted webhook {target}
+     *   audit.sentence.webhook_paused = {actor} paused webhook {target}
+     *   audit.sentence.webhook_resumed = {actor} resumed webhook {target}
+     *   audit.sentence.webhook_secret_replaced = {actor} replaced the secret of webhook {target}
+     *   audit.target.api_key = an API key
      *   audit.target.agent = an agent
      *   audit.target.person = a person
+     *   audit.target.platform = the platform
+     *   audit.target.platform_category = a category
+     *   audit.target.platform_plan = a plan
+     *   audit.target.platform_vendor = a vendor
      *   audit.target.record = a record
      *   audit.target.role = a role
      *   audit.target.unit = a unit
+     *   audit.target.payment = a payment
+     *   audit.target.webhook = a webhook
      *   audit.target.workspace = a workspace
      *
      * @var array<string, string>
@@ -178,11 +233,29 @@ final class AuditSentences
         'agent.assignment.revoked' => '{actor} removed an assignment of agent {target}',
         'agent.created' => '{actor} created agent {target}',
         'agent.credential.issued' => '{actor} issued a credential for agent {target}',
-        'agent.proposal.approved' => '{actor} approved a proposal',
-        'agent.proposal.declined' => '{actor} declined a proposal',
+        'agent.proposal.approved' => '{actor} approved a suggestion',
+        'agent.proposal.declined' => '{actor} declined a suggestion',
         'agent.updated' => '{actor} changed agent {target}',
+        'api_key.changed' => '{actor} changed API key {target}',
+        'api_key.created' => '{actor} made API key {target}',
+        'api_key.revoked' => '{actor} revoked API key {target}',
+        'api_key.used' => '{actor} used API key {target}',
         'audit.exported' => '{actor} exported the audit log',
         'auth.2fa.disabled' => '{actor} turned off two-step sign-in',
+        'calendar.attendance.marked' => '{actor} marked whether a customer came',
+        'calendar.attendance.reset' => '{actor} started a customer\'s count again',
+        'chat.events.changed' => '{actor} changed what Whity posts in a channel',
+        'chat.webhook.created' => '{actor} let a program post to a channel',
+        'chat.webhook.deleted' => '{actor} stopped a program posting to a channel',
+        // WHIT-1443 (AP.21): every read and change of a visit record.
+        'calendar.visit.viewed' => '{actor} opened a visit record',
+        'calendar.visit.written' => '{actor} wrote a visit\'s notes',
+        'calendar.visit.finished' => '{actor} finished a visit',
+        'calendar.visit.corrected' => '{actor} added a correction to a visit',
+        'calendar.visit.file_added' => '{actor} added a file to a visit',
+        'calendar.visit.file_read' => '{actor} opened a file on a visit',
+        // WHIT-1445 (AP.26): money moves only on a person's click.
+        'calendar.deposit.refunded' => '{actor} refunded the deposit on a booking',
         'auth.2fa.enabled' => '{actor} turned on two-step sign-in',
         'auth.2fa.verify_failure' => '{actor} entered a wrong two-step code',
         'auth.2fa.verify_success' => '{actor} confirmed a two-step code',
@@ -225,6 +298,12 @@ final class AuditSentences
         'email.verification.confirmed' => '{actor} confirmed an email address',
         'email.verification.failed' => 'An email confirmation failed',
         'email.verification.requested' => '{actor} asked to confirm an email address',
+        'loyalty.balance.corrected' => "{actor} corrected {target}'s loyalty balance",
+        'loyalty.entry.undone' => '{actor} undid a loyalty entry of {target}',
+        'loyalty.program.changed' => '{actor} changed loyalty programme {target}',
+        'loyalty.program.created' => '{actor} made loyalty programme {target}',
+        'loyalty.reward.changed' => '{actor} changed loyalty reward {target}',
+        'loyalty.reward.created' => '{actor} added loyalty reward {target}',
         'mcp.connection.created' => '{actor} connected an AI app',
         'mcp.connection.revoked' => '{actor} disconnected an AI app',
         'mcp.resources.read' => '{actor} read data through a connected AI app',
@@ -239,6 +318,26 @@ final class AuditSentences
         'ou.role_removed' => '{actor} took a role from unit {target}',
         'ou.updated' => '{actor} changed unit {target}',
         'plan.subscriber.moved' => '{actor} moved a workspace to another plan',
+        'platform.applied' => '{actor} applied to sell on {target}',
+        'platform.category_changed' => '{actor} changed platform category {target}',
+        'platform.category_created' => '{actor} added platform category {target}',
+        'platform.category_deleted' => '{actor} deleted platform category {target}',
+        'platform.changed' => '{actor} changed platform {target}',
+        'platform.created' => '{actor} started platform {target}',
+        'platform.declined' => '{actor} declined the invitation of {target}',
+        'platform.invitation_withdrawn' => '{actor} took back the invitation of {target}',
+        'platform.joined' => '{actor} joined the platform {target}',
+        'platform.left' => '{actor} left the platform {target}',
+        'platform.plan_changed' => '{actor} changed platform plan {target}',
+        'platform.plan_created' => '{actor} added platform plan {target}',
+        'platform.rule_changed' => '{actor} changed a platform rule: {target}',
+        'platform.vendor_approved' => '{actor} approved vendor {target}',
+        'platform.vendor_changed' => '{actor} changed the plan, categories or commission of vendor {target}',
+        'platform.vendor_invited' => '{actor} invited {target} to sell on the platform',
+        'platform.vendor_refused' => '{actor} refused vendor {target}',
+        'platform.vendor_removed' => '{actor} removed vendor {target} from the platform',
+        'platform.vendor_resumed' => '{actor} ended the suspension of vendor {target}',
+        'platform.vendor_suspended' => '{actor} suspended vendor {target}',
         'plugin.enable' => '{actor} turned on a plugin',
         'plugin.enable.migrate_failed' => 'A plugin could not be turned on',
         'plugin.secret.deleted' => '{actor} removed a plugin secret',
@@ -284,10 +383,22 @@ final class AuditSentences
         'tenant.updated' => '{actor} changed workspace {target}',
         'user.created' => '{actor} added {target}',
         'user.deleted' => '{actor} removed {target}',
+        'user.made_staff' => '{actor} made {target} staff',
         'user.membership.added' => '{actor} added {target} to the workspace',
         'user.membership.removed' => '{actor} removed {target} from the workspace',
         'user.updated' => '{actor} changed {target}',
         'user_group.deleted' => '{actor} deleted a group',
+        'payment.captured' => '{actor} took the money of a payment',
+        'payment.dealt_with' => '{actor} dealt with a payment\'s problem',
+        'payment.refunded' => '{actor} gave a customer money back',
+        'payment.settings_changed' => '{actor} changed how the workspace takes payments',
+        'payment.voided' => '{actor} let a payment go',
+        'webhook.changed' => '{actor} changed webhook {target}',
+        'webhook.created' => '{actor} made webhook {target}',
+        'webhook.deleted' => '{actor} deleted webhook {target}',
+        'webhook.paused' => '{actor} paused webhook {target}',
+        'webhook.resumed' => '{actor} resumed webhook {target}',
+        'webhook.secret_replaced' => '{actor} replaced the secret of webhook {target}',
     ];
 
     /**
@@ -297,13 +408,13 @@ final class AuditSentences
      * @var array<string, list<string>>
      */
     private const AREA_PREFIXES = [
-        'security' => ['auth.', 'security.', 'email.verification.', 'profile_email.'],
+        'security' => ['auth.', 'security.', 'email.verification.', 'profile_email.', 'api_key.', 'webhook.'],
         'people' => ['tenant.invitation.', 'user.', 'user_group.', 'role.', 'ou.', 'delegation.', 'relation.'],
         'documents' => ['documents.', 'document.', 'data_type.', 'forms.', 'form.', 'route.'],
         'agents' => ['agent.', 'mcp.'],
         'plugins' => ['plugin.'],
         'billing' => ['billing.', 'plan.', 'subscription.'],
-        'workspace' => ['tenant.', 'taxonomy.', 'settings.', 'audit.', 'notification.'],
+        'workspace' => ['tenant.', 'taxonomy.', 'settings.', 'audit.', 'notification.', 'platform.'],
     ];
 
     public static function template(string $action): ?string

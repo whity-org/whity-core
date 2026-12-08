@@ -99,6 +99,26 @@ final class UnknownHealthStateTest extends TestCase
         );
     }
 
+    /** WHIT-1523: two deploys 14 minutes apart were shown as 14 minutes of downtime. */
+    public function testTwoShortOutagesWithAGoodCheckBetweenAreTwoIncidents(): void
+    {
+        $pdo = $this->pdoWithSamples();
+        $insert = $pdo->prepare('INSERT INTO health_samples (component, status, observed_at) VALUES (?, ?, ?)');
+        $start = time() - 3600;
+        foreach (['down', 'operational', 'operational', 'down', 'down'] as $i => $status) {
+            $insert->execute(['api', $status, gmdate('Y-m-d H:i:s', $start + $i * 240)]);
+        }
+        // A quiet collector between two failures: nothing says it recovered.
+        $insert->execute(['queue', 'down', gmdate('Y-m-d H:i:s', $start)]);
+        $insert->execute(['queue', 'unknown', gmdate('Y-m-d H:i:s', $start + 240)]);
+        $insert->execute(['queue', 'down', gmdate('Y-m-d H:i:s', $start + 480)]);
+
+        $incidents = (new StatusReport(new HealthSampleRepository($pdo)))->build()['incidents'];
+        $minutes = static fn (string $key): array => array_column(array_filter($incidents, static fn (array $i): bool => $i['component'] === $key), 'minutes');
+
+        self::assertSame([4, 1], $minutes('api'));
+        self::assertSame([8], $minutes('queue'));
+    }
 
     // ── the probes themselves, through the real runAll() path ───────────────
 

@@ -21,20 +21,18 @@
     "fast-uri": "^3.1.9",
     "ip-address": "^10.7.4",
     "hono": "^4.13.11",
-    "glob": {
-      "minimatch": "^11.0.9"
-    },
+    "glob": "^14.0.7",
     "@ts-morph/common": {
-      "minimatch": "^11.0.9"
+      "minimatch": "^11.0.10"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.9"
+      "minimatch": "^11.0.10"
     },
     "test-exclude": {
-      "minimatch": "^11.0.9"
+      "minimatch": "^11.0.10"
     }
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.3"
+    "@changesets/cli": "^3.1.0"
   }
 }

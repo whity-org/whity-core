@@ -331,6 +331,22 @@ class OusApiHandler
                 if (!$checkStmt->fetch()) {
                     return Response::error('Parent organizational unit does not belong to current tenant', 403);
                 }
+
+                // #2513: creating a child OU under a parent inherits every role on
+                // that parent chain, so the caller must hold those permissions.
+                if ($this->grantGuard !== null) {
+                    $actor = $request->user;
+                    $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+                        ? $actor->profile_id
+                        : null;
+                    if ($actorId === null) {
+                        return RoleGrantGuard::refusal([], 'You may not place an organizational unit under this parent');
+                    }
+                    $missing = $this->grantGuard->ouNotHeld($actorId, (int)$tenantId, (int)$parentId);
+                    if ($missing !== []) {
+                        return RoleGrantGuard::refusal($missing, 'This parent organizational unit has permissions you do not hold');
+                    }
+                }
             }
 
             // Type resolution (#822). Accepts either the FK or the stable key;
@@ -561,6 +577,23 @@ class OusApiHandler
                     if ($this->wouldCreateCycle((int)$id, (int)$newParentId, $tenantId)) {
                         throw OuHierarchyCycleException::forMove((int)$id, (int)$newParentId);
                     }
+
+                    // #2513: moving an OU under a parent grants its subtree every
+                    // role assigned to that parent chain, so the caller must hold
+                    // those permissions.
+                    if ($this->grantGuard !== null) {
+                        $actor = $request->user;
+                        $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+                            ? $actor->profile_id
+                            : null;
+                        if ($actorId === null) {
+                            return RoleGrantGuard::refusal([], 'You may not move an organizational unit under this parent');
+                        }
+                        $missing = $this->grantGuard->ouNotHeld($actorId, (int)$tenantId, (int)$newParentId);
+                        if ($missing !== []) {
+                            return RoleGrantGuard::refusal($missing, 'This parent organizational unit has permissions you do not hold');
+                        }
+                    }
                 }
 
                 $updates[] = 'parent_id = ?';
@@ -643,6 +676,10 @@ class OusApiHandler
                 // the prior guard SELECT, so a cross-tenant id can never mutate
                 // another tenant's OU even if the guard were bypassed (TOCTOU).
                 $this->updateOuScoped((int)$id, $updates, $params_array, $tenantId);
+                if ($parentChanged) {
+                    // #2681: re-parenting changes inherited OU roles for every member in the subtree.
+                    RoleChecker::clearCache();
+                }
             }
             if ($naming !== null) {
                 (new LocalizedTexts($this->db))->replace(
@@ -790,6 +827,10 @@ class OusApiHandler
                 (new LocalizedTexts($this->db))->forget((int) $tenantId, LocalizedTexts::ENTITY_OU, (int) $id);
                 $deleteStmt = $this->db->prepare('DELETE FROM organizational_units WHERE id = ? AND tenant_id = ?');
                 $deleteStmt->execute([$id, $tenantId]);
+                if ($deleteStmt->rowCount() > 0 && (int) $tenantId > 0) {
+                    // The data feed answers the branch as deleted for 90 days (WHIT-1469).
+                    \Whity\Core\Report\Feed\FeedDeletions::record($this->db, (int) $tenantId, \Whity\Core\Report\Feed\FeedDeletions::BRANCHES, [(int) $id]);
+                }
 
                 // Synchronous cleanup hook, still INSIDE the transaction: a
                 // listener that throws takes the delete down with it instead of
@@ -976,6 +1017,21 @@ class OusApiHandler
                 return Response::error('Role assignment not found', 404);
             }
 
+            // #2681: a lower-privileged user must not strip a higher-privileged role from an OU.
+            if ($this->grantGuard !== null && $tenantId !== null) {
+                $actor = $request->user;
+                $actorId = is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id)
+                    ? $actor->profile_id
+                    : null;
+                if ($actorId === null) {
+                    return RoleGrantGuard::refusal([], 'You may not remove roles from organizational units');
+                }
+                $missing = $this->grantGuard->roleNotHeld($actorId, (int) $tenantId, (int) $roleId);
+                if ($missing !== []) {
+                    return RoleGrantGuard::refusal($missing, 'This role has permissions you do not hold, so you may not remove it');
+                }
+            }
+
             // Delete assignment
             $deleteStmt = $this->db->prepare('
                 DELETE FROM ou_role_assignments
@@ -1158,7 +1214,8 @@ class OusApiHandler
             return;
         }
 
-        $assignments = implode(', ', $sets);
+        // The data feed's Branches dataset reads what changed from updated_at (WHIT-1469).
+        $assignments = implode(', ', [...$sets, 'updated_at = CURRENT_TIMESTAMP']);
 
         if ($tenantId === 0) {
             $sql = 'UPDATE organizational_units SET ' . $assignments . ' WHERE id = ?';

@@ -1088,6 +1088,27 @@ bridge and inherits the app's theme, direction and every renderer improvement.
 
 ---
 
+### Screens for your customers (SDK 1.174)
+
+A workspace's customers sign in to their own **customer area** at `/@handle` (design section 41). Your plugin can add a tab, a card on their Home, or a page there with `Contribute\PluginCustomerScreensInterface`. `plugins/MyCourses` is the working reference: a Courses tab with a count, a "Continue learning" card and a full-screen lesson player.
+
+1. **List the permissions that only ever reach the caller's own records** in `PluginCustomerPermissionsInterface::getCustomerPermissions()`. A screen needs one of them, and a customer sees it while their role holds it.
+2. **Mark the routes your screens use** `'customer' => true`, with that `requiredPermission`. The area calls your plugin only with a five-minute token for the workspace in the address, and that token opens these routes and nothing else. A screen that reads or writes any other route is dropped.
+3. **Scope by the customer the host names.** `Http\CustomerCall::from($request)` gives the profile, the workspace and the customer's contact ids. Filter every query by them, and answer another customer's id with 404, like one that does not exist:
+
+```php
+$call = CustomerCall::from($request);
+if ($call === null) {
+    return Response::error('Not found', 404);
+}
+// ... WHERE tenant_id = :workspace AND contact_id IN (...$call->contactIds)
+```
+
+4. **Declare the screens** in `getCustomerScreens()`: `placement` `tab`, `home` (blocks only) or `page`; `screen` `blocks` or `embed` (`fullScreen` for a player); optional `count` (`{"count": n}`), `icon` and `order`. An embed's frame gets `audience: 'customer'` and the workspace's `brand` from `whity.ready()`.
+5. **Prove it** with `Testing\CustomerIsolationTestCase`: call each customer route as one customer with another customer's ids and expect 404 (`tests/Plugins/MyCoursesCustomerIsolationTest.php`).
+
+Staff can still call your customer routes with their session; then there is no `CustomerCall`, and their permission decides as usual.
+
 ## Step 9 — Expose plugin routes as MCP tools
 
 Plugin routes become MCP tools automatically. No extra interface needs to be
@@ -1994,7 +2015,8 @@ your provider says the money arrived, call
 `\Whity\app(\Whity\Sdk\Calendar\Bookings::class)->confirmPaid($tenantId, $bookingId, $ref)`.
 It returns false if the hold lapsed and the time was taken since: refund then.
 Call `release()` when the payment will not happen. One deployment has one
-payment step.
+payment step. A workspace that chose a gateway for its deposits uses that instead:
+to take payments in general, write a gateway ([Payments](Payments.md), SDK 1.193).
 
 **Busy times from outside.** Implement `PluginCalendarBusyInterface::busyTimes()`
 and return `BusyInterval`s in UTC. Core asks when it lists free times and again
@@ -2211,6 +2233,202 @@ What to know:
 - **Invoice instead of posting by hand (SDK 1.155).** A plugin that sells (rentals, bookings, subscriptions) drafts a sales invoice with `$books->invoices()->createDraft([...], $profileId, 'booking-' . $id)` and issues it with `issue()`: core numbers it, taxes each line from its tax category (`$books->taxes()`), posts it and shows it in the customer's invoices. Credit it with `credit()`; an issued invoice is never edited. `accounting.invoice.issuing` lets a plugin refuse one (a credit limit).
 - **Record what was paid (SDK 1.156).** A payment plugin records each payment that succeeded with `$books->payments()->recordReceived(new PaymentRequest($profileId, $customerId, $amountMinor, 'whity_pay', invoiceId: $invoiceId, feeMinor: $fee, externalRef: $providerPaymentId))`; the same `externalRef` records once, so a webhook delivered twice is harmless. When the provider pays out, `recordTransfer($clearing->id, $bank->id, $amountMinor, $profileId)` moves it from Money at payment providers to the bank.
 
+## Step 12l — Add a command to team chat (SDK 1.191)
+
+Someone typing `/` in a team chat sees Whity's commands and the ones your plugin adds. Implement `Contribute\PluginChatCommandsInterface` and point each command at one of your own POST routes:
+
+```php
+public function getChatCommands(): array
+{
+    return [[
+        'name' => 'stock',
+        'description' => ['en' => 'How many are left', 'ar' => 'كم بقي منها'],
+        'hint' => ['en' => 'product', 'ar' => 'المنتج'],
+        'permission' => 'bakery:read',
+        'route' => '/api/bakery/chat/stock',
+    ]];
+}
+```
+
+The route must be registered under the same permission. It is called as the person:
+
+```php
+public function stock(Request $request): Response
+{
+    $typed = (string) (json_decode($request->getBody(), true)['text'] ?? '');
+    $product = $this->products->find($typed);
+    if ($product === null) {
+        return Response::error("There is no product called “{$typed}”.", 404);
+    }
+
+    return Response::json(['data' => ['text' => "**{$product->name}**: {$product->left} left", 'share' => true]]);
+}
+```
+
+- The body is `text` (what they wrote after the command), `chat_id` and `thread_root`. You never get the chat's messages or who is in it.
+- `text` in your answer is shown to that person only, formatted like a message. With `share`, they can send it to the chat as their own message.
+- A 4xx with a plain `error` sentence is shown to them, and what they typed stays in the box.
+- Up to ten commands. `task`, `remind`, `poll`, `away` and `meet` are Whity's. A bad command is dropped with a logged reason.
+
+## Step 12m — Add states to a core record (SDK 1.195)
+
+Some core records go through states: each kind has one machine, with its states, the steps between them, who may take each step, and a history nobody can change. A plugin can put states of its own between two of core's. Implement `Contribute\StateMachineExtensions`:
+
+```php
+public function getStateMachineExtensions(): array
+{
+    return ['order' => [
+        'states' => [
+            ['key' => 'delivery.on_the_way', 'label' => ['en' => 'On the way', 'ar' => 'في الطريق']],
+        ],
+        'steps' => [
+            ['from' => 'ready', 'to' => 'delivery.on_the_way', 'permission' => 'delivery:drive', 'label' => ['en' => 'Picked up', 'ar' => 'استلمها']],
+            ['from' => 'delivery.on_the_way', 'to' => 'completed', 'permission' => 'delivery:drive', 'label' => ['en' => 'Delivered', 'ar' => 'سُلّمت']],
+        ],
+    ]];
+}
+```
+
+(Orders arrive with section 45's MK4. `listing`, what a workspace sells, is there since 1.196; the subjects a host has are in its release notes.)
+
+- **Keys** start with your plugin's namespace (`PluginNamespace::slug()`) and a dot. Each step's `permission` is one of your own. `customer: true` lets the customer take it, `automatic: true` lets a job take it with no person, `needs_reason: true` asks for a few words.
+- **You only add.** You can't remove or change core's states and steps, use another plugin's, or skip: from your state a record reaches a core state only where core has that step from the state your detour began at, or goes back to that one.
+- **A record is never stuck.** Core's own steps stay open while it is in your state, also after your plugin is turned off.
+- **A mistake** drops that record's extension whole, with a logged reason. The same check is `Machine::problemsWith()`, so a test finds it first.
+
+Take a step from your own code as a person, or with no person when the step is automatic:
+
+```php
+$states = \Whity\app(\Whity\Sdk\States\StateMachines::class);
+try {
+    $states?->take('order', $orderId, 'delivery.on_the_way', $courierProfileId);
+} catch (\Whity\Sdk\States\StateRejected $e) {
+    // $e->reason is stable: no_such_step, forbidden, vetoed, conflict…; the message is for people.
+}
+```
+
+To refuse a step of core's, listen to `order.transitioning` and throw `HookVetoException::forEvent()`; the person sees your reason. `order.transitioned` follows a step that was taken (with an `.async` twin that a queue delivers). Both carry `tenant_id`, `id`, `subject`, `from`, `to`, `reason`, `by` (`person`, `customer`, `system`), `acting_profile_id`, `agent_id` and what the record itself adds; the second also `change_id`.
+
+In tests, give `Testing\FakeStateMachines` a machine, your extension and a record, and take steps with no database.
+
+## Step 12n — Use and extend the menu (SDK 1.196)
+
+What a workspace sells is a list of listings, each on top of an inventory item ([The menu and opening hours](Menu-And-Opening-Hours.md)). Read them and price one choice:
+
+```php
+$listings = \Whity\app(\Whity\Sdk\Catalogue\Listings::class);
+try {
+    $price = $listings?->price($listingId, '2', [$oatMilkId]);
+    // $price->totalMinor in $price->currency
+} catch (\Whity\Sdk\Catalogue\CatalogueRejected $e) {
+    // $e->reason is stable; the message is for the buyer.
+}
+```
+
+Don't multiply prices yourself: `price()` checks that the listing is on sale, inside its hours and within its smallest and largest amount, and that the add-ons answer every question it asks.
+
+**Price it your own way.** Implement `Contribute\ListingPricingInterface` on your main class and return your rules:
+
+```php
+final class PerDay implements \Whity\Sdk\Catalogue\ListingPricing
+{
+    public function key(): string { return 'rentals.per_day'; }
+    public function label(): array { return ['en' => 'Price per day', 'ar' => 'السعر لليوم']; }
+    public function price(ListingPriceRequest $r): ListingPrice
+    {
+        $days = /* from $r->options['from'] and ['to'], which core does not check */;
+        if ($days < 1) {
+            throw new CatalogueRejected('Choose the days.', field: 'options');
+        }
+        return new ListingPrice((int) $r->quantity->toDecimal() * $r->priceMinor * $days, ['en' => "$days days", 'ar' => "$days أيام"]);
+    }
+}
+```
+
+The key starts with your plugin's slug and never changes, because listings keep it. The price covers the whole quantity; core adds the add-ons. While your plugin is off, a listing that uses your rule is not on sale, so nobody is charged a price the rule didn't make.
+
+**React.** `catalogue.listing.published` says something is new on the menu. `catalogue.listing.transitioning` lets you refuse a step with a reason, and the state machine (step 12m, subject `listing`) lets you add states.
+
+**Opening hours** come as a value you can ask:
+
+```php
+$hours = \Whity\app(\Whity\Sdk\Hours\OpeningHours::class);
+$schedule = $hours?->of(OpeningHours::BRANCH, $branchId);
+$schedule?->isOpen(new \DateTimeImmutable());   // true when no hours are set
+$schedule?->nextOpening(new \DateTimeImmutable());
+```
+
+## Step 12o — Coupons and offers (SDK 1.197)
+
+If your plugin sells something, let the workspace's coupons count on it ([Coupons and offers](Menu-And-Opening-Hours.md#coupons-and-offers)). Ask what comes off each time the basket changes; nothing is kept:
+
+```php
+$promotions = \Whity\app(\Whity\Sdk\Promotions\Promotions::class);
+$customer = new Customer(profileId: $profileId, guestKey: $confirmedPhone);
+$off = $promotions?->discounts(new Basket('USD', [new BasketLine($listingId, 1200, $categoryId)], $deliveryMinor, $typedCode, $customer, $isFirstOrder));
+// $off->totalMinor() comes off; $off->goods->perLine says how much of each line, to the last cent.
+// $off->code says why the typed code did not count: branch on ->reason, show the message.
+```
+
+Then, **in the transaction that keeps the booking**, count it as used:
+
+```php
+try {
+    $promotions?->redeem($off, 'rentals.booking', $bookingId, $customer);
+} catch (PromotionRejected $e) {
+    // Somebody else took the last one. Roll back, and ask for the discounts again.
+}
+```
+
+`redeem()` locks the promotion and looks at its limits again, so ten people after the last use get one between them. Calling it twice for the same booking counts once. When the booking is cancelled, call `release('rentals.booking', $bookingId)` and the use is free again.
+
+Only give a `guestKey` you confirmed, such as a phone number that got a code: without that, a limit per customer is a limit per phone number somebody typed.
+
+**A condition of your own.** Implement `Contribute\PromotionConditionsInterface` on your main class and return, say, `rentals.members` with a label in both languages. People tick it on a coupon, and core asks your `holds()` each time it prices a basket. Keep it quick and change nothing in it. While your plugin is off, or when `holds()` throws, the coupon doesn't count.
+## Step 12p — Add to a marketplace (SDK 1.198)
+
+A workspace can run a **platform** that other workspaces, its **vendors**, sell on. A workspace is on one platform at most. What a vendor does stays in the vendor's workspace; the platform's own tables are the only ones its owner reads across vendors.
+
+Ask the host service where the workspace stands:
+
+```php
+$platforms = \Whity\app(\Whity\Sdk\Platform\Platforms::class);
+$place = $platforms?->membership();
+if ($place?->sells()) {
+    $fee = $platforms->rule($place->platformId, 'delivery.base_fee_minor', $order->createdAt);
+}
+```
+
+- `owned()` is the platform this workspace runs. Any platform id that is neither its own nor the one it is on is refused with `not_found`, so an id from a request opens nothing.
+- `rule()` and `commission()` take a moment: an order keeps the rules of the day it was made.
+- `limit('listings.max')` is what the vendor's plan on the platform allows, beside the workspace's own plan. The lower one counts.
+
+Add to every platform with optional interfaces, all in `Whity\Sdk\Contribute`. They count while your plugin is on in the OWNER's workspace:
+
+| Interface | Adds |
+|---|---|
+| `PlatformRulesInterface` | Typed rules the owner sets. Keys start with your plugin's name: `delivery.base_fee_minor`. |
+| `PlatformSignupInterface` | Up to 10 questions for a workspace that applies, after the platform's own form. |
+| `PlatformCategoryFieldsInterface` | Up to 10 fields of a category. |
+| `PlatformReportsInterface` | Reports, each a `Platform\PlatformReport`: a label, columns and the rows of a period. |
+| `PlatformScreensInterface` | Your own screens as tabs of the platform's console. |
+
+Refuse a vendor, or hear about one:
+
+```php
+Events::PLATFORM_VENDOR_APPROVING => static function (array $payload): array {
+    if (($payload['answers']['delivery.licence_number'] ?? '') === '' && $payload['way'] !== 'invited') {
+        throw new HookVetoException(Events::PLATFORM_VENDOR_APPROVING, 'This vendor has not given its licence number.');
+    }
+
+    return $payload;
+},
+```
+
+Every `platform.*` event runs in the workspace that owns the platform, whoever acted, with `tenant_id` (the owner's), `platform_id` and `vendor_id`. The vendor's workspace id is not in it. If your check throws anything else, Whity refuses too. On an open platform a vendor you refuse waits for a person instead of joining at once.
+
+Keep your own rows per platform in a table with `platform_id`, listed with `TenantTableRegistry::withPlatformTable()`; see "The platform predicate" in [Tenant isolation](TENANT_ISOLATION.md). In your tests, `Testing\FakePlatforms` answers and refuses as the host does.
+
 ## Step 13 — Declare it in `plugin.json` instead (SDK 1.47)
 
 Everything a plugin only *declares* can live in a JSON file instead of PHP methods: its identity and requirements, permissions, roles, `blocks` screens, owned tables, data types and limits. Put `plugin.json` next to an empty class:
@@ -2253,7 +2471,29 @@ final class CakeOrdersPlugin extends \Whity\Sdk\Manifest\ManifestPlugin
 
 **The manifest is checked as a whole, and refused as a whole.** A role may grant only permissions the manifest declares. A screen must be gated by one of them, and its blocks must pass the block contract. A data type must live in a table declared under `tables` with scope `tenant`, and a limit's key must start with the plugin's lowercase name. Every label needs `en` and `ar`, and an unknown key anywhere is an error, not a silent no-op. When anything fails, the constructor throws `InvalidManifestException` with every error, and the plugin doesn't load. Loading half of it would leave a role granting a permission that was dropped.
 
-**Behaviour stays in PHP, in the same class.** JSON declares no routes, hooks, jobs or migrations. Override the method and call the parent to keep the declared part:
+**More of it is data since SDK 1.163 (D4).** `plugin.json` also takes `settings`, `notifications`, `jobs`, `dashboard`, `onboarding`, `contactFields` and `themes`, each in the shape its PHP interface returns (`PluginSettingsInterface`, `PluginNotificationsInterface`, `PluginDashboardInterface`, `PluginOnboardingInterface`, `PluginContactFieldsInterface`, `PluginThemesInterface`):
+
+```json
+{
+  "settings": {
+    "lead_days": { "type": "int", "default": 2, "min": 0, "max": 30, "label": { "en": "Days of notice", "ar": "أيام الإشعار" } }
+  },
+  "notifications": {
+    "order_ready": { "label": { "en": "Cake order ready", "ar": "طلب الكيك جاهز" }, "emailDefault": true }
+  },
+  "jobs": {
+    "orders.remind": { "class": "CakeOrders\\RemindJob", "schedule": "0 7 * * *" },
+    "orders.export": { "class": "CakeOrders\\ExportJob", "submittable": true }
+  },
+  "themes": ["themes/harbour.json"]
+}
+```
+
+A job's `class` implements `JobInterface` and takes no constructor arguments; `schedule` is a five-field cron expression; `submittable` lets a workspace ask for it. A handler that needs collaborators stays in PHP: override `getJobs()` and call the parent for the rest. `themes` lists theme files inside the plugin, each in the format of `schemas/theme/v1.json`. An onboarding `status` and a dashboard `source` are GET routes, so a subclass adds them in PHP.
+
+**Check it before you install it.** `whity-cli plugin validate <plugin directory>` runs the same check offline, with no database and no running Whity, and also reads each theme file. It prints every problem with its path and exits non-zero; `--json` gives the result to a script.
+
+**Behaviour stays in PHP, in the same class.** JSON declares no routes, hooks or migrations. Override the method and call the parent to keep the declared part:
 
 ```php
 public function getRoutes(): array

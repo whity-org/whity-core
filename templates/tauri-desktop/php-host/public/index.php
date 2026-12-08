@@ -155,6 +155,24 @@ $handle = static function () use ($router, $offlineTenantId, $loader, $rbacGate,
             return;
         }
 
+        // #2567: authenticate all non-health requests with the per-launch shared
+        // secret and reject cross-origin / DNS-rebinding Host headers.
+        $expectedSecret = (string) ($_ENV['WHITY_NATIVE_BRIDGE_SECRET'] ?? '');
+        $providedSecret = (string) ($request->getHeader('X-Whity-Host-Secret') ?? '');
+        $origin = $request->getHeader('Origin');
+        $host = strtolower((string) ($request->getHeader('Host') ?? ''));
+        $hostOnly = preg_replace('/:\d+$/', '', $host);
+        if (
+            $expectedSecret === ''
+            || !hash_equals($expectedSecret, $providedSecret)
+            || ($origin !== null && $origin !== '')
+            || ($hostOnly !== '' && $hostOnly !== '127.0.0.1' && $hostOnly !== 'localhost' && $hostOnly !== '[::1]')
+        ) {
+            Response::error('Forbidden', 403)->send();
+
+            return;
+        }
+
         if ($request->getMethod() === 'GET' && $request->getPath() === '/__whity/plugins') {
             Response::json([
                 'loaded' => array_map(

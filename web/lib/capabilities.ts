@@ -78,6 +78,12 @@ export const EMAIL_DOMAINS_MANAGE = 'email_domains:manage';
 export const PUBLIC_FORM_KEYS_MANAGE = 'public_form_keys:manage';
 // WHIT-915: a workspace's own customer sign-up — Settings, Sign-up.
 export const SIGNUP_MANAGE = 'signup:manage';
+// WHIT-1470: Settings › Connect a tool — make feed keys for Power BI, Excel and other reporting tools.
+export const FEED_USE = 'feed:use';
+// WHIT-1497: Settings › Connections — make API keys of your own; manage everyone's and service accounts.
+export const API_KEYS_USE = 'api_keys:use';
+// WHIT-1505: Settings › Connections — tell other programs when something happens here.
+export const WEBHOOKS_MANAGE = 'webhooks:manage';
 // Messages (ADR 0016): read the inbox, reply and note, assign and set channels up.
 export const MESSAGES_READ = 'messages:read';
 export const MESSAGES_REPLY = 'messages:reply';

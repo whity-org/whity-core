@@ -130,6 +130,10 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Daily apt refresh key
+        id: apt
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
@@ -146,8 +150,12 @@ jobs:
           # bakes it into build-identity.json and reports it on /api/build, so
           # the backend can finally answer which checkout it is running rather
           # than only which version the source claims to be.
+          # APT_REFRESH re-runs the base stage's `apt-get upgrade` once a day
+          # despite the layer cache, so Debian security fixes reach the next
+          # build (WHIT-1391, see the Dockerfile).
           build-args: |
             WHITY_BUILD_COMMIT=${{ inputs.commit }}
+            APT_REFRESH=${{ steps.apt.outputs.date }}
           tags: ${{ steps.image.outputs.tags }}
           # The layer cache (WHIT-1340). One `:buildcache` tag per image, shared
           # by develop and release builds: every green develop push refreshes it,
@@ -241,7 +249,7 @@ jobs:
       # only findings in the Security tab.
       - name: Upload Trivy SARIF
         if: always()
-        uses: github/codeql-action/upload-sarif@v4.39.3
+        uses: github/codeql-action/upload-sarif@v4.39.5
         with:
           sarif_file: trivy-results.sarif
           category: trivy-${{ matrix.image }}
@@ -322,14 +330,24 @@ jobs:
             -e POSTGRES_DB=whity_core \
             pgvector/pgvector:pg15
 
+      # Check over TCP: on first start the image runs a temporary
+      # socket-only server for initdb and then restarts, so a socket check
+      # can pass and then fail during that restart (WHIT-1575). Require
+      # three passes in a row before going on.
       - name: Wait for Postgres to be ready
         run: |
-          for i in $(seq 1 30); do
-            docker exec postgres pg_isready -U whity -d whity_core && break
-            echo "Waiting for Postgres ($i/30)..."
-            sleep 2
+          ok=0
+          for i in $(seq 1 60); do
+            if docker exec postgres pg_isready -h 127.0.0.1 -U whity -d whity_core >/dev/null 2>&1; then
+              ok=$((ok + 1))
+              [ "$ok" -ge 3 ] && break
+            else
+              ok=0
+              echo "Waiting for Postgres ($i/60)..."
+            fi
+            sleep 1
           done
-          docker exec postgres pg_isready -U whity -d whity_core
+          docker exec postgres pg_isready -h 127.0.0.1 -U whity -d whity_core
 
       - name: Pull release images
         run: |

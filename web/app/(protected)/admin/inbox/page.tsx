@@ -85,6 +85,9 @@ import {
   type InboxSource,
   type InboxSourcesResponse,
 } from '@/components/documents/routing-wire';
+import { proposalsInboxHref } from '@/lib/proposals/api';
+import { platformInboxHref } from '@/lib/platform/api';
+import { useInboxItemText } from '@/lib/inbox-item-text';
 
 /** The registry key routing registers under (`InboxSourceRegistry::CORE_DOCUMENT_ROUTING`). */
 const DOCUMENT_ROUTING_SOURCE = 'document_routing';
@@ -147,6 +150,7 @@ export default function InboxPage() {
 /** Waiting for me: every source of work, one source in view at a time. */
 function WaitingForMe() {
   const t = useTranslation('documents');
+  const itemText = useInboxItemText();
   const dates = useDateDisplay();
   const router = useRouter();
 
@@ -222,7 +226,19 @@ function WaitingForMe() {
           ? t('inbox.source.proposals', 'Agents asking you')
           : source.key === 'chat_held_lines'
             ? t('inbox.source.heldLines', 'Agents waiting in chats')
-            : source.label;
+            : source.key === 'proposals'
+              ? t('inbox.source.customerProposals', 'Proposals')
+              : source.key === 'crm'
+                ? t('inbox.source.crm', 'Sales pipeline')
+                : source.key === 'accounting_stock_cost'
+                  ? t('inbox.source.stockCost', 'Stock with no cost')
+                  : source.key === 'webhooks'
+                    ? t('inbox.source.webhooks', 'Paused webhooks')
+                    : source.key === 'payments'
+                      ? t('inbox.source.payments', 'Payments to look at')
+                    : source.key === 'platforms'
+                      ? t('inbox.source.platforms', 'Selling on platforms')
+                      : source.label;
   const activeSourceLabel = sourceList.find((s) => s.key === activeSource);
 
   /**
@@ -256,26 +272,29 @@ function WaitingForMe() {
     {
       id: 'title',
       header: t('inbox.column.item', 'Item'),
-      cell: (row) => (
-        <div className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-card bg-muted text-muted-foreground"
-          >
-            <Icon name="document" size={16} />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate font-medium text-foreground">{row.title}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {row.subtitle !== null && row.subtitle !== ''
-                ? row.subtitle
-                : activeSourceLabel !== undefined
-                  ? sourceLabel(activeSourceLabel)
-                  : ''}
-            </p>
+      cell: (row) => {
+        const text = itemText(row);
+        return (
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-card bg-muted text-muted-foreground"
+            >
+              <Icon name="document" size={16} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-medium text-foreground">{text.title}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {text.subtitle !== null && text.subtitle !== ''
+                  ? text.subtitle
+                  : activeSourceLabel !== undefined
+                    ? sourceLabel(activeSourceLabel)
+                    : ''}
+              </p>
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       id: 'from',
@@ -406,6 +425,33 @@ function WaitingForMe() {
             // Messages (ADR 0016): a conversation assigned to the caller.
             if (row.resource_type === 'conversation' && row.resource_id) {
               router.push(`/chat?c=${encodeURIComponent(row.resource_id)}&k=customer`);
+              return;
+            }
+            // The sales pipeline (WHIT-1456): a next step or an accepted quote opens its deal or contact.
+            if ((row.resource_type === 'crm_deal' || row.resource_type === 'contact') && row.resource_id) {
+              router.push(row.resource_type === 'crm_deal' ? `/sales/deals/${encodeURIComponent(row.resource_id)}` : `/contacts/${encodeURIComponent(row.resource_id)}`);
+              return;
+            }
+            // Suggested rates and usual hours for proposals (WHIT-1485).
+            // ... and a vendor's application or a platform's invitation (WHIT-1519).
+            const proposalsPage = proposalsInboxHref(row) ?? platformInboxHref(row);
+            if (proposalsPage !== null) {
+              router.push(proposalsPage);
+              return;
+            }
+            // Stock with no cost gets one under Stock in the books.
+            if (row.meta?.text === 'stock_no_cost') {
+              router.push('/money/settings');
+              return;
+            }
+            // A webhook that was paused: its page says why, and resumes it (WHIT-1505).
+            if (row.resource_type === 'webhook' && row.resource_id) {
+              router.push(`/admin/settings/connections/webhooks/${encodeURIComponent(row.resource_id)}`);
+              return;
+            }
+            // A payment that needs a decision: its page says which, and offers it (WHIT-1518).
+            if (row.resource_type === 'payment' && row.resource_id) {
+              router.push(`/money/takings/${encodeURIComponent(row.resource_id)}`);
               return;
             }
             // C3: an agent's line held for you opens its chat, where you decide it.

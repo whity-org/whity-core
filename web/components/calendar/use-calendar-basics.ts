@@ -20,8 +20,10 @@ import { useAuth } from '@/lib/auth-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { safeTimeZone } from '@whity/features/datetime';
 import {
+  CALENDAR_FRONT_DESK,
   CALENDAR_MANAGE,
   CALENDAR_READ,
+  CALENDAR_REPORTS,
   CALENDAR_WRITE,
   calendarApi,
   type CalendarRoom,
@@ -62,6 +64,12 @@ export interface CalendarAccess {
   canRead: boolean;
   canWrite: boolean;
   canManage: boolean;
+  /** WHIT-1437 (AP.9): everyone's rates; without it, only one's own. */
+  canReports: boolean;
+  /** WHIT-1441 (AP.27): the front desk. */
+  canFrontDesk: boolean;
+  /** WHIT-1449: Make invoice from a booking (`invoices:write`). */
+  canInvoice: boolean;
   /** The signed-in person's profile id. */
   me: number | null;
   /** Whether the person may change `profileId`'s calendar (their own on write, anyone's on manage). */
@@ -75,16 +83,22 @@ export function useCalendarAccess(): CalendarAccess {
   const canRead = has(CALENDAR_READ);
   const canWrite = has(CALENDAR_WRITE);
   const canManage = has(CALENDAR_MANAGE);
+  const canReports = has(CALENDAR_REPORTS);
+  const canFrontDesk = has(CALENDAR_FRONT_DESK);
+  const canInvoice = has('invoices:write');
   return useMemo(
     () => ({
       loading,
       canRead,
       canWrite,
       canManage,
+      canReports,
+      canFrontDesk,
+      canInvoice,
       me,
       canChange: (profileId: number) => canManage || (canWrite && profileId === me),
     }),
-    [loading, canRead, canWrite, canManage, me]
+    [loading, canRead, canWrite, canManage, canReports, canFrontDesk, canInvoice, me]
   );
 }
 

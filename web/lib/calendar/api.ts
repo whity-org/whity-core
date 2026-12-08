@@ -25,6 +25,8 @@ export type CalendarService = Schemas['CalendarService'];
 export type CalendarServiceRequest = Schemas['CalendarServiceRequest'];
 export type CalendarSlot = Schemas['CalendarSlot'];
 export type CalendarBooking = Schemas['CalendarBooking'];
+/** WHIT-1449: what Make invoice made, and what happened to the deposit. */
+export type CalendarBookingInvoiceMade = Schemas['CalendarBookingInvoiceMade'];
 export type CalendarBookingCreateRequest = Schemas['CalendarBookingCreateRequest'];
 /** One service of a booking of several, and who does it (null: anyone). WHIT-1173. */
 export interface ServiceChoice {
@@ -35,12 +37,74 @@ export type CalendarBookingItem = Schemas['CalendarBookingItem'];
 export type CalendarEvent = Schemas['CalendarEvent'];
 export type CalendarEventRequest = Schemas['CalendarEventRequest'];
 export type CalendarRoom = Schemas['CalendarRoom'];
+export type CalendarBranch = Schemas['CalendarBranch'];
+export type CalendarBusyCheck = Schemas['CalendarBusyCheck'];
+export type CalendarServicePerson = Schemas['CalendarServicePerson'];
+export type CalendarTimeOffCreated = Schemas['CalendarTimeOffCreated'];
+export type CalendarDeskDay = Schemas['CalendarDeskDay'];
+export type CalendarLatePlanStep = Schemas['CalendarLatePlanStep'];
+export type CalendarLateResult = Schemas['CalendarLateResult'];
+export type CalendarWalkin = Schemas['CalendarWalkin'];
+export type DeskStatus = 'expected' | 'arrived' | 'with_staff' | 'done';
+export type CalendarWaitlistEntry = Schemas['CalendarWaitlistEntry'];
+export type CalendarServiceForm = Schemas['CalendarServiceForm'];
+export type CalendarIntakeStatus = Schemas['CalendarIntakeStatus'];
+export type CalendarVisitRecord = Schemas['CalendarVisitRecord'];
+export type CalendarVisitFile = Schemas['CalendarVisitFile'];
+export type CalendarWaitlistRequest = Schemas['CalendarWaitlistRequest'];
+export type CalendarPlan = Schemas['CalendarPlan'];
+export type CalendarPlanStep = Schemas['CalendarPlanStep'];
+export type CalendarPlanStepInput = Schemas['CalendarPlanStepInput'];
+export type CalendarPlanTemplate = Schemas['CalendarPlanTemplate'];
+export type CalendarPlanNext = Schemas['CalendarPlanNext'];
+export type CalendarPlanBookAll = Schemas['CalendarPlanBookAll'];
+export type CalendarBookingPlan = Schemas['CalendarBookingPlan'];
 export type CalendarRoomRequest = Schemas['CalendarRoomRequest'];
 export type CalendarToday = Schemas['CalendarToday'];
+/** WHIT-1427: did they come. */
+export type CalendarAttendance = 'attended' | 'no_show' | null;
+export type CalendarCustomerAttendance = Schemas['CalendarCustomerAttendance'];
+export type CalendarAttendanceRates = Schemas['CalendarAttendanceRates'];
+export type CalendarAttendanceReport = Schemas['CalendarAttendanceReport'];
+export type CalendarAttendanceReportRow = Schemas['CalendarAttendanceReportRow'];
+export type CalendarReportBy = 'staff' | 'service' | 'customer' | 'source' | 'weekday_hour' | 'reminder' | 'returning';
+export type CalendarReportPeriod = 'this_week' | 'this_month' | 'last_month' | 'last_3_months' | 'last_6_months' | 'last_12_months';
+export interface CalendarReportQuery {
+  by: CalendarReportBy;
+  period?: CalendarReportPeriod | null;
+  from?: string | null;
+  to?: string | null;
+  profileId?: number | null;
+  serviceId?: number | null;
+}
+
+function reportQuery(q: CalendarReportQuery): Record<string, string | number | null | undefined> {
+  return {
+    by: q.by,
+    period: q.from && q.to ? null : q.period ?? 'this_month',
+    from: q.from,
+    to: q.to,
+    profile_id: q.profileId,
+    service_id: q.serviceId,
+  };
+}
+
+/** WHIT-1437: where the report downloads as a spreadsheet, in the reader's language. */
+export function attendanceReportCsvUrl(q: CalendarReportQuery, language: string): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries({ ...reportQuery(q), format: 'csv', lang: language })) {
+    if (value !== null && value !== undefined && value !== '') params.set(key, String(value));
+  }
+  return `/api/v1/calendar/attendance/report?${params.toString()}`;
+}
 
 export const CALENDAR_READ = 'calendar:read';
 export const CALENDAR_WRITE = 'calendar:write';
 export const CALENDAR_MANAGE = 'calendar:manage';
+/** WHIT-1437 (AP.9): everyone's rates; without it, a person sees their own. */
+export const CALENDAR_REPORTS = 'calendar:reports';
+/** WHIT-1441 (AP.27): the front desk. */
+export const CALENDAR_FRONT_DESK = 'calendar:front_desk';
 
 /** A refused calendar request, with the HTTP status the screen branches on. */
 export class CalendarRequestError extends Error {
@@ -49,7 +113,9 @@ export class CalendarRequestError extends Error {
     public readonly status: number,
     public readonly serverMessage: string | null,
     /** Why a time is not free (design 3.5, CV.9): person_busy, room_taken or closed. */
-    public readonly reason: string | null = null
+    public readonly reason: string | null = null,
+    /** The server's `details.code`, such as `other_currency` (WHIT-1449). */
+    public readonly code: string | null = null
   ) {
     super(message);
     this.name = 'CalendarRequestError';
@@ -69,6 +135,11 @@ function serverReason(error: unknown): string | null {
   return typeof reason === 'string' && reason !== '' ? reason : null;
 }
 
+function serverCode(error: unknown): string | null {
+  const code = (error as { details?: { code?: unknown } } | null | undefined)?.details?.code;
+  return typeof code === 'string' && code !== '' ? code : null;
+}
+
 function serverText(error: unknown): string | null {
   const text = (error as { error?: unknown } | null | undefined)?.error;
   return typeof text === 'string' && text !== '' ? text : null;
@@ -85,7 +156,7 @@ function read<T>(result: Result, fallback: string): T {
 
 function sendBody<B>(result: Result, fallback: string): B {
   if (!result.response.ok) {
-    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error));
+    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error), serverCode(result.error));
   }
   return result.data as B;
 }
@@ -145,8 +216,9 @@ export const calendarApi = {
       await api.GET('/api/v1/calendar/time-off', { params: { query: query({ from, to, profile_id: profileId }) } }),
       'Time off could not be loaded'
     ),
+  /** WHIT-1440 (AP.17): time off comes back with the bookings it covers. */
   addTimeOff: async (body: Schemas['CalendarTimeOffRequest']) =>
-    send<CalendarTimeOff>(await api.POST('/api/v1/calendar/time-off', { body }), 'The time off could not be added'),
+    sendBody<CalendarTimeOffCreated>(await api.POST('/api/v1/calendar/time-off', { body }), 'The time off could not be added'),
   removeTimeOff: async (id: number) =>
     send<{ id: number; deleted: boolean }>(
       await api.DELETE('/api/v1/calendar/time-off/{id}', { params: { path: { id } } }),
@@ -251,11 +323,12 @@ export const calendarApi = {
       await api.POST('/api/v1/calendar/bookings/{id}/move', { params: { path: { id } }, body }),
       'The booking could not be moved'
     ),
-  cancelBooking: async (id: number, reason: string) =>
+  /** WHIT-1427 (AP.5): `cancelledFor` is whose cancel it is: the customer asked, or we cancelled. */
+  cancelBooking: async (id: number, reason: string, cancelledFor?: 'customer' | 'business') =>
     send<CalendarBooking>(
       await api.POST('/api/v1/calendar/bookings/{id}/cancel', {
         params: { path: { id } },
-        body: reason === '' ? {} : { reason },
+        body: { ...(reason === '' ? {} : { reason }), ...(cancelledFor ? { cancelled_for: cancelledFor } : {}) },
       }),
       'The booking could not be cancelled'
     ),
@@ -280,11 +353,189 @@ export const calendarApi = {
         : await api.DELETE('/api/v1/calendar/bookings/{id}/check-in', { params: { path: { id } } }),
       'The check-in could not be saved'
     ),
+  /** WHIT-1439 (AP.18): the desk changes the room or equipment a booking holds, one for each need. */
+  changeResources: async (id: number, resourceIds: number[]) =>
+    send<CalendarBooking>(
+      await api.POST('/api/v1/calendar/bookings/{id}/resources', { params: { path: { id } }, body: { resource_ids: resourceIds } }),
+      'The room or equipment could not be changed'
+    ),
+  /** WHIT-1427 (AP.3): came, didn't come, or clear the mark. */
+  markAttendance: async (id: number, attendance: CalendarAttendance) =>
+    send<CalendarBooking>(
+      await api.POST('/api/v1/calendar/bookings/{id}/attendance', { params: { path: { id } }, body: { attendance } }),
+      'The mark could not be saved'
+    ),
+  /** WHIT-1427 (AP.4): Did they come? Today's bookings past their start that nobody marked. */
+  unmarked: async ({ date, unitId }: { date?: string | null; unitId?: number | null }) =>
+    read<CalendarBooking[]>(
+      await api.GET('/api/v1/calendar/attendance/unmarked', { params: { query: query({ date, unit_id: unitId }) } }),
+      'Did they come? could not be loaded'
+    ),
+  /** WHIT-1437 (AP.7): the rates broken down one way, with the period before. */
+  attendanceReport: async (q: CalendarReportQuery) =>
+    read<CalendarAttendanceReport>(
+      await api.GET('/api/v1/calendar/attendance/report', { params: { query: query(reportQuery(q)) } }),
+      'The report could not be loaded'
+    ),
+  /** WHIT-1427 (AP.8): one customer's line and flag. */
+  customerAttendance: async ({ contactId, email }: { contactId?: number | null; email?: string | null }) =>
+    read<CalendarCustomerAttendance>(
+      await api.GET('/api/v1/calendar/customers/attendance', { params: { query: query({ contact_id: contactId, email }) } }),
+      "The customer's bookings could not be counted"
+    ),
+  /** WHIT-1427 (AP.10): start a customer's count again from today. */
+  resetCustomerAttendance: async (body: { contact_id?: number; email?: string }) =>
+    send<CalendarCustomerAttendance>(
+      await api.POST('/api/v1/calendar/customers/attendance/reset', { body }),
+      'The count could not be started again'
+    ),
   today: async ({ date, unitId }: { date?: string | null; unitId?: number | null }) =>
     read<CalendarToday>(
       await api.GET('/api/v1/calendar/today', { params: { query: query({ date, unit_id: unitId }) } }),
       'Today could not be loaded'
     ),
+
+  /** WHIT-1441 (AP.27, AP.28): the desk's day; `since` returns only what changed. */
+  desk: async ({ date, unitId, since }: { date?: string | null; unitId?: number | null; since?: string | null }) =>
+    read<CalendarDeskDay>(
+      await api.GET('/api/v1/calendar/desk', { params: { query: query({ date, unit_id: unitId, since }) } }),
+      'The front desk could not be loaded'
+    ),
+  deskStatus: async (id: number, status: DeskStatus) =>
+    send<CalendarBooking>(
+      await api.POST('/api/v1/calendar/bookings/{id}/desk-status', { params: { path: { id } }, body: { status } }),
+      'That could not be saved'
+    ),
+  markLate: async (id: number, minutes: number | null) =>
+    send<CalendarBooking>(
+      await api.POST('/api/v1/calendar/bookings/{id}/late', { params: { path: { id } }, body: { minutes } }),
+      'That could not be saved'
+    ),
+  staffLatePlan: async (profileId: number, minutes: number) =>
+    read<CalendarLatePlanStep[]>(
+      await api.GET('/api/v1/calendar/staff/{profileId}/late', { params: { path: { profileId }, query: { minutes } } }),
+      'The new times could not be worked out'
+    ),
+  staffLateApply: async (profileId: number, minutes: number, bookingIds: number[]) =>
+    send<CalendarLateResult[]>(
+      await api.POST('/api/v1/calendar/staff/{profileId}/late', { params: { path: { profileId } }, body: { minutes, booking_ids: bookingIds } }),
+      'The bookings could not be moved'
+    ),
+  /** WHIT-1443 (AP.20): the forms a service asks for. */
+  serviceForms: async (serviceId: number) =>
+    read<CalendarServiceForm[]>(await api.GET('/api/v1/calendar/services/{id}/forms', { params: { path: { id: serviceId } } }), 'The forms could not be loaded'),
+  saveServiceForms: async (serviceId: number, forms: Schemas['CalendarServiceFormsRequest']['forms']) =>
+    send<CalendarServiceForm[]>(
+      await api.PUT('/api/v1/calendar/services/{id}/forms', { params: { path: { id: serviceId } }, body: { forms } }),
+      'The forms could not be saved'
+    ),
+  /** Send again (`send`), or a link to fill it in at the desk. */
+  intakeLink: async (bookingId: number, formId: number, sendIt: boolean) =>
+    send<Schemas['CalendarIntakeLink']>(
+      await api.POST('/api/v1/calendar/bookings/{id}/intake/{formId}', { params: { path: { id: bookingId, formId } }, body: { send: sendIt } }),
+      sendIt ? 'The form could not be sent' : 'The form could not be opened'
+    ),
+  /** WHIT-1443 (AP.21): the visit record; a 403 when the person may not see it. */
+  visit: async (bookingId: number) =>
+    read<CalendarVisitRecord>(await api.GET('/api/v1/calendar/bookings/{id}/visit', { params: { path: { id: bookingId } } }), 'The visit record could not be loaded'),
+  saveVisitNotes: async (bookingId: number, body: string) =>
+    send<CalendarVisitRecord>(await api.PUT('/api/v1/calendar/bookings/{id}/visit', { params: { path: { id: bookingId } }, body: { body } }), 'The notes could not be saved'),
+  finishVisit: async (bookingId: number) =>
+    send<CalendarVisitRecord>(await api.POST('/api/v1/calendar/bookings/{id}/visit/finish', { params: { path: { id: bookingId } } }), 'The visit could not be finished'),
+  correctVisit: async (bookingId: number, body: string) =>
+    send<CalendarVisitRecord>(
+      await api.POST('/api/v1/calendar/bookings/{id}/visit/corrections', { params: { path: { id: bookingId } }, body: { body } }),
+      'The correction could not be added'
+    ),
+  addVisitFile: async (bookingId: number, file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return send<CalendarVisitFile>(
+      await api.POST('/api/v1/calendar/bookings/{id}/visit/files', {
+        params: { path: { id: bookingId } },
+        body: body as never,
+        bodySerializer: (b: unknown) => b as FormData,
+      }),
+      'The file could not be added'
+    );
+  },
+  visitFileUrl: (fileId: number) => `/api/v1/calendar/visit-files/${fileId}`,
+
+  /** WHIT-1445 (AP.26): Refund the deposit; `outside` records a refund made in the provider's own dashboard. */
+  refundDeposit: async (bookingId: number, outside: boolean) =>
+    send<CalendarBooking>(
+      await api.POST('/api/v1/calendar/bookings/{id}/deposit/refund', { params: { path: { id: bookingId } }, body: { outside } }),
+      'The deposit could not be refunded'
+    ),
+
+  /** WHIT-1449 (AP.26, MO.1): Make invoice; made once, the applied deposit as its payment. */
+  makeInvoice: async (bookingId: number) =>
+    send<CalendarBookingInvoiceMade>(
+      await api.POST('/api/v1/calendar/bookings/{id}/invoice', { params: { path: { id: bookingId } } }),
+      'The invoice could not be made'
+    ),
+
+  /** WHIT-1444 (AP.22): treatment plans. */
+  plans: async (contactId: number) =>
+    read<CalendarPlan[]>(await api.GET('/api/v1/calendar/plans', { params: { query: { contact_id: contactId } } }), 'The plans could not be loaded'),
+  createPlan: async (body: Schemas['CalendarPlanRequest']) =>
+    send<CalendarPlan>(await api.POST('/api/v1/calendar/plans', { body }), 'The plan could not be made'),
+  setPlanStatus: async (id: number, status: 'active' | 'done' | 'stopped') =>
+    send<CalendarPlan>(await api.PATCH('/api/v1/calendar/plans/{id}', { params: { path: { id } }, body: { status } }), 'The plan could not be changed'),
+  planNext: async (id: number) =>
+    read<CalendarPlanNext>(await api.GET('/api/v1/calendar/plans/{id}/next', { params: { path: { id } } }), 'The next time could not be found'),
+  planBookNext: async (id: number, startsAt?: string) =>
+    send<CalendarPlan>(
+      await api.POST('/api/v1/calendar/plans/{id}/book-next', { params: { path: { id } }, body: startsAt !== undefined ? { starts_at: startsAt } : {} }),
+      'The visit could not be booked'
+    ),
+  planBookAll: async (id: number) =>
+    send<CalendarPlanBookAll>(await api.POST('/api/v1/calendar/plans/{id}/book-all', { params: { path: { id } } }), 'The visits could not be booked'),
+  bookingPlan: async (bookingId: number) =>
+    read<CalendarBookingPlan>(await api.GET('/api/v1/calendar/bookings/{id}/plan', { params: { path: { id: bookingId } } }), 'The plan could not be loaded'),
+  planTemplates: async (serviceId: number) =>
+    read<CalendarPlanTemplate[]>(
+      await api.GET('/api/v1/calendar/services/{id}/plan-templates', { params: { path: { id: serviceId } } }),
+      'The ready-made plans could not be loaded'
+    ),
+  savePlanTemplates: async (serviceId: number, templates: Schemas['CalendarPlanTemplatesRequest']['templates']) =>
+    send<CalendarPlanTemplate[]>(
+      await api.PUT('/api/v1/calendar/services/{id}/plan-templates', { params: { path: { id: serviceId } }, body: { templates } }),
+      'The ready-made plans could not be saved'
+    ),
+
+  /** WHIT-1442 (AP.23): the waitlist. */
+  waitlist: async () => {
+    const result = await api.GET('/api/v1/calendar/waitlist');
+    if (result.response.status === 403) throw new ForbiddenError();
+    return sendBody<Schemas['CalendarWaitlistList']>(result, 'The waitlist could not be loaded');
+  },
+  addToWaitlist: async (body: CalendarWaitlistRequest) =>
+    send<CalendarWaitlistEntry>(await api.POST('/api/v1/calendar/waitlist', { body }), 'They could not be added'),
+  removeFromWaitlist: async (id: number) =>
+    send<CalendarWaitlistEntry>(await api.POST('/api/v1/calendar/waitlist/{id}/remove', { params: { path: { id } } }), 'They could not be taken off'),
+  offerFromWaitlist: async (id: number, profileId: number, startsAt: string) =>
+    send<Schemas['CalendarWaitlistOffer']>(
+      await api.POST('/api/v1/calendar/waitlist/{id}/offer', { params: { path: { id } }, body: { profile_id: profileId, starts_at: startsAt } }),
+      'The time could not be offered'
+    ),
+  walkins: async () => read<CalendarWalkin[]>(await api.GET('/api/v1/calendar/walkins'), 'The walk-ins could not be loaded'),
+  addWalkin: async (body: Schemas['CalendarWalkinRequest']) =>
+    send<CalendarWalkin>(await api.POST('/api/v1/calendar/walkins', { body }), 'The walk-in could not be added'),
+
+  /** WHIT-1440 (AP.16): branches with their own time zones. */
+  branches: async () => {
+    const result = await api.GET('/api/v1/calendar/branches');
+    if (result.response.status === 403) throw new ForbiddenError();
+    return sendBody<Schemas['CalendarBranchList']>(result, 'The branches could not be loaded');
+  },
+  setBranchZone: async (id: number, timeZone: string | null) =>
+    send<CalendarBranch>(
+      await api.PATCH('/api/v1/calendar/branches/{id}', { params: { path: { id } }, body: { time_zone: timeZone } }),
+      'The time zone could not be saved'
+    ),
+  /** WHIT-1440 (AP.17): calendars that could not be checked in the last day. */
+  busyChecks: async () => read<CalendarBusyCheck[]>(await api.GET('/api/v1/calendar/busy-checks'), 'The calendar checks could not be loaded'),
 
   rooms: async () => read<CalendarRoom[]>(await api.GET('/api/v1/calendar/rooms'), 'The rooms could not be loaded'),
   createRoom: async (body: CalendarRoomRequest) =>

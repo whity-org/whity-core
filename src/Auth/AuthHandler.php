@@ -546,6 +546,7 @@ class AuthHandler
         if ($claims === null
             || ($claims['type'] ?? null) !== 'tenant_select'
             || !isset($claims['profile_id']) || !is_int($claims['profile_id']) || $claims['profile_id'] <= 0
+            || !$this->signInStepTokenIsLive($claims)
         ) {
             return Response::error('Invalid or expired selection token', 401);
         }
@@ -1216,7 +1217,8 @@ class AuthHandler
         int $profileId,
         int $activeTenantId,
         ?int $ouId,
-        Request $request
+        Request $request,
+        bool $audit = true
     ): ?int {
         if ($this->twoFactorPolicyResolver === null) {
             return null;
@@ -1233,7 +1235,9 @@ class AuthHandler
             return null;
         }
 
-        $this->audit('auth.two_factor_policy.enrollment_required', $request, $activeTenantId, $profileId);
+        if ($audit) {
+            $this->audit('auth.two_factor_policy.enrollment_required', $request, $activeTenantId, $profileId);
+        }
 
         return $deadline;
     }
@@ -1272,7 +1276,7 @@ class AuthHandler
             // no column, and every row there is staff (WHIT-915).
             // @tenant-guard-ignore: login flow — enumerates all tenant memberships for one profile (ADR 0005 §6)
             $stmt = $this->db->prepare(
-                "SELECT m.*, t.name AS tenant_name, t.name_language AS tenant_name_language, r.name AS role
+                "SELECT m.*, t.name AS tenant_name, t.name_language AS tenant_name_language, t.slug AS tenant_slug, r.name AS role
                  FROM memberships m
                  JOIN tenants t ON t.id = m.tenant_id
                  LEFT JOIN roles r ON r.id = m.role_id
@@ -1327,6 +1331,9 @@ class AuthHandler
                     'tenant_name' => $tenantName,
                     'tenant_name_language' => $nameLanguage,
                     'tenant_names' => $names === [] ? new \stdClass() : $names,
+                    // WHIT-1534: the workspace's @handle, so a customer lands in
+                    // its customer area (`/@handle`) instead of the staff home.
+                    'tenant_slug' => is_string($row['tenant_slug'] ?? null) && $row['tenant_slug'] !== '' ? $row['tenant_slug'] : null,
                     // The primary row's role, kept for older clients.
                     'role'        => $role,
                     // Every role held here, the primary one first.
@@ -1470,6 +1477,18 @@ class AuthHandler
                 'tenant_id' => $activeTenantId,
             ],
             'memberships' => $memberships,
+            // The same grace-period reminder sign-in answers with (WC-525), so
+            // the app can show it on every page until the authenticator is set
+            // up: a Unix time, or null. Read only; sign-in already audits it.
+            'two_factor_enrollment_deadline' => $activeTenantId === null
+                ? null
+                : $this->twoFactorPolicyNagDeadline(
+                    $profileId,
+                    $activeTenantId,
+                    $this->activeMembershipOuId($profileId, $activeTenantId),
+                    $request,
+                    false
+                ),
         ], 200);
     }
 
@@ -2012,6 +2031,7 @@ class AuthHandler
                 return false;
             }
             $family = isset($rf['fam']) && is_string($rf['fam']) ? $rf['fam'] : null;
+            $epoch = isset($rf['token_epoch']) && is_int($rf['token_epoch']) ? $rf['token_epoch'] : null;
             $expiresAt = isset($rf['exp'])
                 ? date('Y-m-d H:i:s', (int) $rf['exp'])
                 : date('Y-m-d H:i:s', time() + 604800);
@@ -2026,7 +2046,8 @@ class AuthHandler
                     $expiresAt,
                     $request->getHeader('User-Agent'),
                     $this->clientIp($request),
-                    $family
+                    $family,
+                    $epoch
                 );
                 // A browser this account hasn't used before gets the new
                 // sign-in email. Never lets a mail problem touch the sign-in.
@@ -2043,7 +2064,7 @@ class AuthHandler
                 return true;
             }
             if ($rotateFromJti !== null) {
-                return $sessions->rotate($rotateFromJti, $accessJti, $refreshJti, $expiresAt, $activeTenantId, $family);
+                return $sessions->rotate($rotateFromJti, $accessJti, $refreshJti, $expiresAt, $activeTenantId, $family, $epoch);
             }
 
             return false;

@@ -6,6 +6,8 @@ namespace Whity\Core\Promotion;
 
 use PDO;
 use Whity\Core\Db\DbBool;
+use Whity\Sdk\Promotions\PromotionRejected;
+use Whity\Sdk\Promotions\PromotionRules;
 
 /**
  * Early birds, offers and promo codes — stored as one thing.
@@ -131,37 +133,54 @@ final class PromotionRepository
             throw new PromotionValidationException('ends_at', 'must be after starts_at');
         }
 
-        $stmt = $this->db->prepare(
-            'INSERT INTO promotions
-                (name, code, percent_off, amount_off, currency, starts_at, ends_at,
-                 max_redemptions, max_redemptions_per_tenant, is_active, created_at, updated_at)
-             VALUES
-                (:name, :code, :percent_off, :amount_off, :currency, :starts_at, :ends_at,
-                 :max_redemptions, :max_per_tenant, :is_active, NOW(), NOW())'
-        );
-        $stmt->execute([
-            ':name'            => trim($name),
-            ':code'            => self::normalizeCode($code),
-            ':percent_off'     => $percentOff,
-            ':amount_off'      => $amountOff,
-            ':currency'        => $currency,
-            ':starts_at'       => $startsAt,
-            ':ends_at'         => $endsAt,
-            ':max_redemptions' => $maxRedemptions,
-            ':max_per_tenant'  => $maxPerTenant,
-            ':is_active'       => 1,
-        ]);
-
-        $id = (int) $this->db->lastInsertId();
-
-        foreach ($planIds as $planId) {
-            $link = $this->db->prepare(
-                'INSERT INTO promotion_plans (promotion_id, plan_id) VALUES (:promotion_id, :plan_id)'
-            );
-            $link->execute([':promotion_id' => $id, ':plan_id' => $planId]);
+        $uniquePlanIds = array_values(array_unique($planIds));
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
         }
 
-        return $id;
+        try {
+            $stmt = $this->db->prepare(
+                'INSERT INTO promotions
+                    (name, code, percent_off, amount_off, currency, starts_at, ends_at,
+                     max_redemptions, max_redemptions_per_tenant, is_active, created_at, updated_at)
+                 VALUES
+                    (:name, :code, :percent_off, :amount_off, :currency, :starts_at, :ends_at,
+                     :max_redemptions, :max_per_tenant, :is_active, NOW(), NOW())'
+            );
+            $stmt->execute([
+                ':name'            => trim($name),
+                ':code'            => self::normalizeCode($code),
+                ':percent_off'     => $percentOff,
+                ':amount_off'      => $amountOff,
+                ':currency'        => $currency,
+                ':starts_at'       => $startsAt,
+                ':ends_at'         => $endsAt,
+                ':max_redemptions' => $maxRedemptions,
+                ':max_per_tenant'  => $maxPerTenant,
+                ':is_active'       => 1,
+            ]);
+
+            $id = (int) $this->db->lastInsertId();
+
+            foreach ($uniquePlanIds as $planId) {
+                $link = $this->db->prepare(
+                    'INSERT INTO promotion_plans (promotion_id, plan_id) VALUES (:promotion_id, :plan_id)'
+                );
+                $link->execute([':promotion_id' => $id, ':plan_id' => $planId]);
+            }
+
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $id;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -171,12 +190,7 @@ final class PromotionRepository
      */
     public static function normalizeCode(?string $code): ?string
     {
-        if ($code === null) {
-            return null;
-        }
-        $code = strtoupper(trim($code));
-
-        return $code === '' ? null : $code;
+        return PromotionRules::normalizeCode($code);
     }
 
     /** @return array<string, mixed>|null */
@@ -334,6 +348,105 @@ final class PromotionRepository
         ]);
 
         return (int) $this->db->lastInsertId();
+    }
+
+    /**
+     * Atomically lock the promotion row, re-verify active status, time window,
+     * and global + per-tenant redemption caps, and record the redemption (#2578).
+     *
+     * Returns the new redemption ID, or null if the promotion is inactive,
+     * outside its window, or has reached its cap.
+     */
+    public function redeemIfEligible(
+        int $promotionId,
+        int $tenantId,
+        ?int $amountDiscounted = null,
+        ?string $currency = null,
+        ?string $nowUtc = null,
+    ): ?int {
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $sql = 'SELECT * FROM promotions WHERE id = :id';
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $sql .= ' FOR UPDATE';
+            }
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([':id' => $promotionId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+
+            $promo = self::normalizeRow($row);
+            $nowTs = $nowUtc !== null ? (int) strtotime($nowUtc) : time();
+            if (!$promo['is_active'] || self::outsideWindow($promo, $nowTs) !== null || $this->overLimit($promo, $tenantId) !== null) {
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+
+                return null;
+            }
+
+            $redemptionId = $this->recordRedemption($promotionId, $tenantId, $amountDiscounted, $currency);
+
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $redemptionId;
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * The shared rules ({@see PromotionRules}) on one of these rows, in this
+     * module's words.
+     *
+     * @param array<string, mixed> $promotion
+     * @return string|null a {@see PromotionEligibility} reason
+     */
+    public static function outsideWindow(array $promotion, int $now): ?string
+    {
+        $at = static fn (mixed $v): ?int => $v === null ? null : (int) strtotime((string) $v);
+
+        return match (PromotionRules::outsideWindow($at($promotion['starts_at']), $at($promotion['ends_at']), $now)) {
+            PromotionRejected::NOT_STARTED => PromotionEligibility::NOT_STARTED,
+            PromotionRejected::EXPIRED => PromotionEligibility::EXPIRED,
+            default => null,
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $promotion
+     * @return string|null a {@see PromotionEligibility} reason
+     */
+    public function overLimit(array $promotion, int $tenantId): ?string
+    {
+        $id = (int) $promotion['id'];
+        $max = $promotion['max_redemptions'] === null ? null : (int) $promotion['max_redemptions'];
+
+        return match (PromotionRules::overLimit(
+            $max,
+            $max === null ? 0 : $this->redemptionCount($id),
+            (int) $promotion['max_redemptions_per_tenant'],
+            $this->redemptionCountForTenant($id, $tenantId)
+        )) {
+            PromotionRejected::USED_UP => PromotionEligibility::FULLY_REDEEMED,
+            PromotionRejected::ALREADY_USED => PromotionEligibility::ALREADY_REDEEMED,
+            default => null,
+        };
     }
 
     /**

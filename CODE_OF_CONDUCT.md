@@ -41,7 +41,7 @@ representing the project in public spaces.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to **amroksaleh@gmail.com**. All complaints will be reviewed and
+reported to **amro@whity.dev**. All complaints will be reviewed and
 investigated promptly and fairly.
 
 ## Attribution

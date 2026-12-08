@@ -14,6 +14,7 @@ explains what it does and why.
 | Paths | Goes to | Why |
 |---|---|---|
 | `/api`, `/api/*`, `/mcp`, `/mcp/*`, `/.well-known/oauth-protected-resource*` | the backend (`whity-core` image) | The API, MCP and MCP's OAuth discovery. The web app would forward them there anyway; sending them straight saves a hop. |
+| `/api/live-updates` (before the `/api` rule) | the web app | The open line behind live chat. Without this rule chat still works, by asking every few seconds. |
 | Whity's root paths (listed below) and `/_next/*` | the web app (`whity-core/web` image) | Whity's pages, build files and assets. |
 | Everything else, `/` included | your app | Whity does not use them. |
 

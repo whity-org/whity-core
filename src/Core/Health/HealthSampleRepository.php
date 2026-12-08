@@ -156,6 +156,19 @@ final class HealthSampleRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /** Whether a check between two moments found the component working. */
+    public function wasOperationalBetween(string $component, string $after, string $before): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT 1 FROM health_samples
+              WHERE component = :component AND observed_at > :after AND observed_at < :before AND status = :ok
+              LIMIT 1'
+        );
+        $stmt->execute([':component' => $component, ':after' => $after, ':before' => $before, ':ok' => HealthStatus::Operational->value]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     /** Retention GC: drop samples older than the window the page can show. */
     public function pruneOlderThan(string $cutoff): int
     {

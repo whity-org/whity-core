@@ -37,6 +37,13 @@ export interface DateDisplayPreferences {
    * in the audit trail.
    */
   hidden: boolean
+  /**
+   * The workspace's own IANA zone (WHIT-1536). Every time on a screen is read
+   * in it unless the caller passes another, so a booking at 13:00 UTC in an
+   * Amman workspace reads 16:00 whatever the reader's laptop says. Left out,
+   * the device's zone is used, as before.
+   */
+  timeZone?: string
 }
 
 export const DateDisplayContext = createContext<DateDisplayPreferences | null>(null)
@@ -45,8 +52,11 @@ export interface DateDisplayProviderProps extends DateDisplayPreferences {
   children: ReactNode
 }
 
-export function DateDisplayProvider({ hidden, children }: DateDisplayProviderProps) {
-  const value = useMemo<DateDisplayPreferences>(() => ({ hidden }), [hidden])
+export function DateDisplayProvider({ hidden, timeZone, children }: DateDisplayProviderProps) {
+  const value = useMemo<DateDisplayPreferences>(
+    () => (timeZone !== undefined ? { hidden, timeZone } : { hidden }),
+    [hidden, timeZone]
+  )
 
   return <DateDisplayContext.Provider value={value}>{children}</DateDisplayContext.Provider>
 }

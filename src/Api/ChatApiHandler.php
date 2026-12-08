@@ -7,15 +7,22 @@ namespace Whity\Api;
 use Whity\Core\Chat\ChatException;
 use Whity\Core\Chat\ChatBlocking;
 use Whity\Core\Chat\ChatBots;
+use Whity\Core\Chat\ChatChannels;
+use Whity\Core\Chat\ChatCommands;
 use Whity\Core\Chat\ChatInbox;
+use Whity\Core\Chat\ChatLater;
 use Whity\Core\Chat\CustomerBlocks;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
+use Whity\Core\Chat\ChatSearch;
+use Whity\Core\Chat\ChatPersonal;
 use Whity\Core\Chat\ChatService;
+use Whity\Core\Chat\ChatThreads;
 use Whity\Core\Chat\ChatViewer;
 use Whity\Core\Request;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Realtime\RealtimeHub;
 use Whity\Core\Response;
 use Whity\Http\UploadedFilePart;
 use Whity\Http\UploadedFilePartException;
@@ -46,7 +53,284 @@ final class ChatApiHandler
         private readonly ?ChatBlocking $blocking = null,
         private readonly ?CustomerBlocks $customerBlocks = null,
         private readonly ?MessagingService $messaging = null,
+        private readonly ?RealtimeHub $live = null,
+        private readonly ?ChatChannels $channels = null,
+        private readonly ?ChatSearch $everywhere = null,
+        private readonly ?ChatThreads $threads = null,
+        private readonly ?ChatPersonal $personal = null,
+        private readonly ?ChatLater $later = null,
+        private readonly ?ChatCommands $commands = null,
     ) {
+    }
+
+    // ── For later (section 47 §6, WHIT-1500) ─────────────────────────────────
+
+    /**
+     * Saved messages, messages to send later and drafts.
+     *
+     * @param array<string, string> $params
+     */
+    public function later(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => $this->theLater()->all($t, $v)]));
+    }
+
+    /**
+     * PUT keeps a message for later, with a reminder when `remind_at` says when; DELETE is done with it.
+     *
+     * @param array<string, string> $params
+     */
+    public function saveMessage(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $id = (int) ($params['id'] ?? 0);
+            if ($request->getMethod() === 'DELETE') {
+                $this->theLater()->done($t, $v, $id);
+
+                return Response::json(['data' => ['saved' => false]]);
+            }
+            $at = JsonBody::parsed($request)['remind_at'] ?? null;
+            $this->theLater()->save($t, $v, $id, is_string($at) && $at !== '' ? $at : null);
+
+            return Response::json(['data' => ['saved' => true]]);
+        });
+    }
+
+    /**
+     * POST adds a reminder in the person's own words; PATCH moves one; DELETE is done with it.
+     *
+     * @param array<string, string> $params
+     */
+    public function reminders(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $id = (int) ($params['id'] ?? 0);
+            if ($request->getMethod() === 'DELETE') {
+                $this->theLater()->reminderDone($t, $v, $id);
+
+                return Response::json(['data' => ['done' => true]]);
+            }
+            $body = JsonBody::parsed($request);
+            $at = is_string($body['at'] ?? null) ? $body['at'] : '';
+            if ($request->getMethod() === 'PATCH') {
+                $this->theLater()->moveReminder($t, $v, $id, $at);
+
+                return Response::json(['data' => ['done' => true]]);
+            }
+            $id = $this->theLater()->addReminder($t, $v, self::positiveInt($body['chat_id'] ?? null) ?? 0, is_string($body['body'] ?? null) ? $body['body'] : '', $at);
+
+            return Response::json(['data' => ['id' => $id]], 201);
+        });
+    }
+
+    /**
+     * The commands plugins add that this person can use (WHIT-1503).
+     *
+     * @param array<string, string> $params
+     */
+    public function commands(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => $this->commands?->forPerson($t, $v) ?? []]));
+    }
+
+    /** @param array<string, string> $params */
+    public function schedule(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $body = JsonBody::parsed($request);
+            $id = $this->theLater()->schedule(
+                $t,
+                $v,
+                (int) ($params['id'] ?? 0),
+                is_string($body['body'] ?? null) ? $body['body'] : '',
+                is_array($body['mentions'] ?? null) ? array_values($body['mentions']) : [],
+                self::positiveInt($body['thread_root'] ?? null),
+                ($body['also_to_chat'] ?? false) === true,
+                is_array($body['attachments'] ?? null) ? array_values(array_unique(array_filter($body['attachments'], 'is_int'))) : [],
+                is_string($body['at'] ?? null) ? $body['at'] : '',
+            );
+
+            return Response::json(['data' => ['id' => $id]], 201);
+        });
+    }
+
+    /**
+     * PATCH changes the words or the time; DELETE takes it back.
+     *
+     * @param array<string, string> $params
+     */
+    public function scheduled(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $id = (int) ($params['id'] ?? 0);
+            if ($request->getMethod() === 'DELETE') {
+                $this->theLater()->cancel($t, $v, $id);
+            } else {
+                $body = JsonBody::parsed($request);
+                $this->theLater()->reschedule($t, $v, $id, is_string($body['body'] ?? null) ? $body['body'] : null, is_string($body['at'] ?? null) ? $body['at'] : null);
+            }
+
+            return Response::json(['data' => ['id' => $id]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function sendScheduled(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => $this->theLater()->sendNow($t, $v, (int) ($params['id'] ?? 0))], 201));
+    }
+
+    /** @param array<string, string> $params */
+    public function draft(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $body = JsonBody::parsed($request);
+            $this->theLater()->draft(
+                $t,
+                $v,
+                (int) ($params['id'] ?? 0),
+                self::positiveInt($body['thread_root'] ?? null),
+                is_string($body['body'] ?? null) ? $body['body'] : '',
+                is_array($body['mentions'] ?? null) ? array_values($body['mentions']) : [],
+            );
+
+            return Response::json(['data' => ['kept' => true]]);
+        });
+    }
+
+    private function theLater(): ChatLater
+    {
+        if ($this->later === null) {
+            throw new \LogicException('ChatApiHandler was built without its ChatLater.');
+        }
+
+        return $this->later;
+    }
+
+    // ── Keeping up (section 47 §6, WHIT-1498) ────────────────────────────────
+
+    /**
+     * Search every chat the caller can read.
+     *
+     * @param array<string, string> $params
+     */
+    public function searchEverywhere(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            $q = MessagesApiHandler::query($request);
+            $found = $this->everywhere?->find($t, $v, $this->readsCustomers($t, $v), [
+                'q' => (string) ($q['q'] ?? ''),
+                'from' => self::positiveInt($q['from'] ?? null),
+                'in' => self::positiveInt($q['in'] ?? null),
+                'before' => (string) ($q['before'] ?? ''),
+                'after' => (string) ($q['after'] ?? ''),
+                'file' => ($q['has'] ?? '') === 'file',
+                'tz' => (string) ($q['tz'] ?? ''),
+                'cursor' => self::positiveInt($q['cursor'] ?? null),
+            ]);
+
+            return Response::json($found ?? ['data' => [], 'words' => [], 'more' => false]);
+        });
+    }
+
+    /**
+     * The threads the caller follows.
+     *
+     * @param array<string, string> $params
+     */
+    public function threads(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            $q = MessagesApiHandler::query($request);
+
+            return Response::json($this->threads?->list($t, $v, ($q['unread'] ?? '') === '1', self::positiveInt($q['cursor'] ?? null)) ?? ['data' => [], 'more' => false]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function followThread(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $following = (JsonBody::parsed($request)['following'] ?? true) !== false;
+            $this->chat->followThread($t, $v, (int) ($params['id'] ?? 0), $following);
+
+            return Response::json(['data' => ['following' => $following]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function readThread(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            $this->chat->readThread($t, $v, (int) ($params['id'] ?? 0), (int) (JsonBody::parsed($request)['message_id'] ?? 0));
+
+            return Response::json(['data' => ['read' => true]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function markUnread(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
+            $this->chat->markUnread($t, $v, (int) ($params['id'] ?? 0));
+
+            return Response::json(['data' => ['unread' => true]]);
+        });
+    }
+
+    // ── Channels (section 47 §5, WHIT-1496) ──────────────────────────────────
+
+    /** The channels the caller can find, and what they may do about channels. */
+    /** @param array<string, string> $params */
+    public function browseChannels(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            $q = MessagesApiHandler::query($request);
+            if (!$v->isAgent()) {
+                $this->theChannels()->ensure($t);
+            }
+
+            return Response::json($this->theChannels()->browse($t, $v, (string) ($q['q'] ?? ''), ($q['archived'] ?? '') === '1'));
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function joinChannel(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
+            $id = (int) ($params['id'] ?? 0);
+            $this->theChannels()->join($t, $v, $id);
+
+            return Response::json(['data' => $this->chat->show($t, $v, $id)]);
+        });
+    }
+
+    /** For the workspace: who makes channels, and whether links show what they are about. */
+    /** @param array<string, string> $params */
+    public function channelSettings(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            $body = JsonBody::parsed($request);
+            $chosen = array_filter(
+                ['admins_only' => $body['admins_only'] ?? null, 'link_previews' => $body['link_previews'] ?? null],
+                static fn (mixed $on): bool => $on !== null,
+            );
+            if ($chosen === [] || array_filter($chosen, 'is_bool') !== $chosen) {
+                return Response::error('admins_only and link_previews are true or false.', 422);
+            }
+            $this->theChannels()->choose($t, $v, $chosen['admins_only'] ?? null, $chosen['link_previews'] ?? null);
+
+            return Response::json(['data' => $chosen]);
+        });
+    }
+
+    private function theChannels(): ChatChannels
+    {
+        if ($this->channels === null) {
+            throw new \LogicException('ChatApiHandler was built without its ChatChannels.');
+        }
+
+        return $this->channels;
     }
 
     // ── Forward and customer blocks (UC.5, UC.9, UC.10; WHIT-1106) ───────────
@@ -120,9 +404,74 @@ final class ChatApiHandler
                 return Response::error('Agents can\'t mute chats.', 403);
             }
             $muted = (JsonBody::parsed($request)['muted'] ?? true) !== false;
-            $this->theInbox()->mute($t, $v, (int) ($params['id'] ?? 0), $muted, $this->readsCustomers($t, $v));
+            $this->theInbox()->setLevel($t, $v, (int) ($params['id'] ?? 0), $muted ? 'mentions' : 'all', $this->readsCustomers($t, $v));
 
             return Response::json(['data' => ['muted' => $muted]]);
+        });
+    }
+
+    /**
+     * All messages, Mentions or Nothing from one chat (WHIT-1499).
+     *
+     * @param array<string, string> $params
+     */
+    public function notify(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
+            if ($v->isAgent()) {
+                return Response::error('Agents have no notifications.', 403);
+            }
+            $level = JsonBody::parsed($request)['level'] ?? null;
+            $level = is_string($level) ? $level : '';
+            $this->theInbox()->setLevel($t, $v, (int) ($params['id'] ?? 0), $level, $this->readsCustomers($t, $v));
+
+            return Response::json(['data' => ['notify' => $level]]);
+        });
+    }
+
+    /**
+     * The caller's status: PUT sets it, DELETE clears it. Answers everyone's.
+     *
+     * @param array<string, string> $params
+     */
+    public function status(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            if ($v->isAgent() || $this->personal === null) {
+                return Response::error('Only people have a status.', 403);
+            }
+            if ($request->getMethod() === 'DELETE') {
+                $this->personal->clearStatus($t, $v->profileId);
+            } else {
+                $body = JsonBody::parsed($request);
+                $word = static fn (string $key): string => is_string($body[$key] ?? null) ? $body[$key] : '';
+                $this->personal->setStatus($t, $v->profileId, $word('emoji'), $word('text'), $word('until') !== '' ? $word('until') : null, ($body['paused'] ?? false) === true);
+            }
+
+            return Response::json(['data' => ['statuses' => $this->personal->statuses($t)]]);
+        });
+    }
+
+    /**
+     * The words that notify the caller like a mention.
+     *
+     * @param array<string, string> $params
+     */
+    public function keywords(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
+            if ($v->isAgent() || $this->personal === null) {
+                return Response::error('Agents have no notifications.', 403);
+            }
+            if ($request->getMethod() !== 'PUT') {
+                return Response::json(['data' => ['keywords' => $this->personal->keywords($t, $v->profileId)]]);
+            }
+            $words = JsonBody::parsed($request)['keywords'] ?? null;
+            if (!is_array($words)) {
+                return Response::error('Send your words as a list.', 422);
+            }
+
+            return Response::json(['data' => ['keywords' => $this->personal->setKeywords($t, $v->profileId, $words)]]);
         });
     }
 
@@ -221,8 +570,16 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v): Response {
             $customers = $this->readsCustomers($t, $v);
+            if (!$v->isAgent()) {
+                $this->channels?->ensure($t);
+            }
 
-            return Response::json(['data' => $this->theInbox()->list($t, $v, $customers), 'customers' => $customers]);
+            return Response::json([
+                'data' => $this->theInbox()->list($t, $v, $customers),
+                'customers' => $customers,
+                'threads' => ['unread' => $this->threads?->unread($t, $v) ?? 0],
+                'later' => $this->later?->summary($t, $v) ?? ['due' => 0, 'not_sent' => 0, 'saved' => [], 'drafts' => []],
+            ]);
         });
     }
 
@@ -294,11 +651,22 @@ final class ChatApiHandler
                 $id = isset($body['agent_id'])
                     ? $this->chat->directWithAgent($t, $v, (int) $body['agent_id'])
                     : $this->chat->directWithPerson($t, $v, (int) ($body['profile_id'] ?? 0));
-            } elseif ($type === 'group') {
+            } elseif ($type === 'group' || $type === 'channel') {
                 $people = is_array($body['people'] ?? null) ? array_values($body['people']) : [];
-                $id = $this->chat->createGroup($t, $v, (string) ($body['title'] ?? ''), array_values(array_map('intval', array_filter($people, 'is_numeric'))), self::linkOf($body['link'] ?? null));
+                $people = array_values(array_map('intval', array_filter($people, 'is_numeric')));
+                $title = is_string($body['title'] ?? null) ? $body['title'] : '';
+                $id = $type === 'group'
+                    ? $this->chat->createGroup($t, $v, $title, $people, self::linkOf($body['link'] ?? null))
+                    : $this->theChannels()->create(
+                        $t,
+                        $v,
+                        $title,
+                        is_string($body['topic'] ?? null) ? $body['topic'] : '',
+                        is_string($body['visibility'] ?? null) ? $body['visibility'] : 'public',
+                        $people,
+                    );
             } else {
-                return Response::error('type is group or direct.', 422);
+                return Response::error('type is channel, group or direct.', 422);
             }
 
             return Response::json(['data' => $this->chat->show($t, $v, $id)], 201);
@@ -332,6 +700,11 @@ final class ChatApiHandler
         return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
             $body = JsonBody::parsed($request);
             $id = (int) ($params['id'] ?? 0);
+            if ($this->channels?->isChannel($t, $id) === true) {
+                $this->channels->update($t, $v, $id, $body);
+
+                return Response::json(['data' => $this->chat->show($t, $v, $id)]);
+            }
             $this->chat->update(
                 $t,
                 $v,
@@ -399,6 +772,7 @@ final class ChatApiHandler
                 ($body['also_to_chat'] ?? false) === true,
                 is_array($body['attachments'] ?? null) ? array_values(array_filter($body['attachments'], 'is_int')) : [],
                 $body['block'] ?? null,
+                is_string($body['client_id'] ?? null) ? $body['client_id'] : null,
             )], 201);
         });
     }
@@ -566,6 +940,32 @@ final class ChatApiHandler
         });
     }
 
+    /**
+     * The picture of a page somebody linked to.
+     *
+     * @param array<string, string> $params
+     */
+    public function linkPicture(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
+            $picture = $this->chat->linkPicture($t, $v, (string) ($params['hash'] ?? ''));
+
+            return new Response(200, $picture['bytes'], [
+                'Content-Type' => $picture['type'],
+                'Content-Length' => (string) strlen($picture['bytes']),
+                'Content-Disposition' => 'inline',
+                'X-Content-Type-Options' => 'nosniff',
+                'Cache-Control' => 'private, max-age=86400',
+            ]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function removePreview(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => $this->chat->removePreview($t, $v, (int) ($params['id'] ?? 0))]));
+    }
+
     /** @param array<string, string> $params */
     public function media(Request $request, array $params = []): Response
     {
@@ -576,16 +976,60 @@ final class ChatApiHandler
         });
     }
 
-    /** Bubbles or compact rows, the person's own choice (UC.7). */
+    /** The person's own choices for their chat: layout (UC.7), sections and whether they show as active. */
     /** @param array<string, string> $params */
     public function preferences(Request $request, array $params = []): Response
     {
         return $this->guard($request, function (int $t, ChatViewer $v) use ($request): Response {
             if ($request->getMethod() === 'PUT') {
-                $this->chat->setLayout($v->profileId, (string) (JsonBody::parsed($request)['layout'] ?? ''));
+                $body = JsonBody::parsed($request);
+                $shows = $body['show_active'] ?? null;
+                $sections = $body['sections'] ?? null;
+                if (is_array($sections)) {
+                    $this->chat->setSections($v->profileId, $sections);
+                }
+                if (array_key_exists('layout', $body) || (!is_bool($shows) && !is_array($sections))) {
+                    $this->chat->setLayout($v->profileId, (string) ($body['layout'] ?? ''));
+                }
+                if (is_bool($shows)) {
+                    $this->chat->setShowsActive($v->profileId, $shows);
+                }
             }
 
-            return Response::json(['data' => ['layout' => $this->chat->layout($v->profileId)]]);
+            return Response::json(['data' => [
+                'layout' => $this->chat->layout($v->profileId),
+                'show_active' => $this->chat->showsActive($v->profileId),
+                'sections' => $this->chat->sections($v->profileId),
+            ]]);
+        });
+    }
+
+    // ── Live (section 47 §4, WHIT-1495) ──────────────────────────────────────
+
+    /** @param array<string, string> $params */
+    public function here(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $t, ChatViewer $v): Response => Response::json(['data' => [
+            'active' => $this->chat->here($t, $v),
+            'statuses' => $this->personal?->statuses($t) ?? [],
+        ]]));
+    }
+
+    /**
+     * What the caller's browser may listen to, and a short-lived token for it.
+     * The web server opens the hub with it, so no page ever holds it.
+     *
+     * @param array<string, string> $params
+     */
+    public function liveToken(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $t, ChatViewer $v): Response {
+            if ($this->live === null || $v->isAgent()) {
+                return Response::error('Live updates are for people in a browser.', 403);
+            }
+
+            return Response::json(['data' => $this->live->subscription($t, $v->profileId, $this->readsCustomers($t, $v))])
+                ->withHeaders(['Cache-Control' => 'no-store']);
         });
     }
 

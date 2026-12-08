@@ -320,20 +320,45 @@ final class JobRepository
 
     /**
      * Return lease-expired reserved jobs to `pending` (a worker crashed while
-     * holding them). Returns how many were reclaimed.
+     * holding them), or dead-letter those that have already reached
+     * `max_attempts` so poison-pill jobs cannot crash-loop forever (#2574).
+     * Returns total rows transitioned (dead-lettered + re-queued).
      */
     public function reclaimExpired(int $visibilitySeconds): int
     {
         $cutoff = date('Y-m-d H:i:s', time() - max(1, $visibilitySeconds));
+        // @tenant-guard-ignore: reaper dead-letters exhausted lease-expired jobs across all tenants (system infra).
+        $dead = $this->pdo->prepare(
+            "UPDATE jobs
+                SET status = 'dead',
+                    reserved_at = NULL,
+                    last_error = COALESCE(NULLIF(last_error, ''), 'Worker crashed or lease expired after max attempts'),
+                    updated_at = NOW()
+              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts >= max_attempts"
+        );
+        $dead->execute([':cutoff' => $cutoff]);
+
         // @tenant-guard-ignore: reaper returns lease-expired reserved jobs to pending across all tenants (system infra).
         $stmt = $this->pdo->prepare(
             "UPDATE jobs
                 SET status = 'pending', reserved_at = NULL, updated_at = NOW()
-              WHERE status = 'reserved' AND reserved_at <= :cutoff"
+              WHERE status = 'reserved' AND reserved_at <= :cutoff AND attempts < max_attempts"
         );
         $stmt->execute([':cutoff' => $cutoff]);
 
-        return $stmt->rowCount();
+        return $dead->rowCount() + $stmt->rowCount();
+    }
+
+    public function inTransaction(): bool
+    {
+        return $this->pdo->inTransaction();
+    }
+
+    public function rollBack(): void
+    {
+        if ($this->pdo->inTransaction()) {
+            $this->pdo->rollBack();
+        }
     }
 
     private function driver(): string

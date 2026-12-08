@@ -65,6 +65,7 @@ final class FederatedIdentityLinker
         private readonly ProfileEmailRepository $emails,
         private readonly MembershipRepository $memberships,
         private readonly TenantEmailDomainsRepository $domains,
+        private readonly ?\Whity\Core\Seat\SeatService $seats = null,
     ) {
     }
 
@@ -228,7 +229,7 @@ final class FederatedIdentityLinker
      * Add an EXISTING profile as a member of the configuring tenant (idempotent on
      * the membership) and link the identity in the tenant namespace.
      *
-     * @return array{status: 'existing'|'linked', profile_id: int}
+     * @return array{status: 'existing'|'linked'|'refused_no_account', profile_id?: int}
      */
     private function addTenantMember(
         ExternalIdentity $identity,
@@ -237,6 +238,11 @@ final class FederatedIdentityLinker
         int $profileId,
         int $roleId,
     ): array {
+        // #2663: SSO JIT onboarding must respect the workspace's staff seat cap.
+        if ($this->seats !== null && !$this->seats->decide($ctx->tenantId, $profileId)->allowed) {
+            return ['status' => 'refused_no_account'];
+        }
+
         try {
             $this->memberships->insert($profileId, $ctx->tenantId, $roleId);
         } catch (\PDOException $e) {
@@ -288,7 +294,7 @@ final class FederatedIdentityLinker
      * the email UNIQUE), resolve gracefully: to the existing link, or by adopting
      * the now-existing profile into THIS tenant. Never 500s a login.
      *
-     * @return array{status: 'existing'|'linked'|'provisioned', profile_id: int}
+     * @return array{status: 'existing'|'linked'|'provisioned'|'refused_no_account', profile_id?: int}
      */
     private function provisionTenantMember(
         ExternalIdentity $identity,
@@ -307,6 +313,17 @@ final class FederatedIdentityLinker
             $this->db->beginTransaction();
         }
         try {
+            // #2663: serialize against concurrent JIT logins and enforce members.max.
+            if ($this->seats !== null) {
+                $this->seats->lockTenant($ctx->tenantId);
+                if (!$this->seats->decide($ctx->tenantId)->allowed) {
+                    if ($ownTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    return ['status' => 'refused_no_account'];
+                }
+            }
+
             // `auth_method` is named rather than left on migration 104's
             // 'local' DEFAULT: the row is created passwordless, and the column
             // that says so is what every password-write path now consults

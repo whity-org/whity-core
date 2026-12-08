@@ -23,6 +23,28 @@ final class CustomFieldImportTargets implements ImportTargets
      */
     private array $cache = [];
 
+    /** @var (\Closure(string): bool)|null */
+    private static ?\Closure $activePermissionChecker = null;
+
+    /**
+     * Run `$fn` with a permission checker for custom field `edit_permission` gates (#2665).
+     *
+     * @template T
+     * @param (\Closure(string): bool)|null $can
+     * @param callable(): T $fn
+     * @return T
+     */
+    public static function runWithPermissionChecker(?\Closure $can, callable $fn): mixed
+    {
+        $prev = self::$activePermissionChecker;
+        self::$activePermissionChecker = $can;
+        try {
+            return $fn();
+        } finally {
+            self::$activePermissionChecker = $prev;
+        }
+    }
+
     public function __construct(
         private readonly CustomFieldService $fields,
         private readonly CustomFieldRepository $repository,
@@ -34,6 +56,9 @@ final class CustomFieldImportTargets implements ImportTargets
     {
         $out = [];
         foreach ($this->definitions($tenantId) as $def) {
+            if (!$this->canEdit($def)) {
+                continue;
+            }
             $out[self::PREFIX . $def['field_key']] = [
                 'label' => CustomFieldService::labelText($def),
                 'names' => array_values(array_filter([
@@ -53,6 +78,9 @@ final class CustomFieldImportTargets implements ImportTargets
         $def = $this->definition($tenantId, $target);
         if ($def === null) {
             return ['error' => 'That field is no longer there'];
+        }
+        if (!$this->canEdit($def)) {
+            return ['error' => 'You do not have permission to edit this field'];
         }
         $checked = $this->fields->check($tenantId, $def, $raw);
 
@@ -75,10 +103,33 @@ final class CustomFieldImportTargets implements ImportTargets
         $byKey = [];
         foreach ($values as $target => $value) {
             if (str_starts_with($target, self::PREFIX)) {
+                $def = $this->definition($tenantId, $target);
+                if ($def !== null && !$this->canEdit($def)) {
+                    throw new \Whity\Core\Contacts\ContactRejectedException(
+                        'You do not have permission to edit ' . CustomFieldService::labelText($def),
+                        403,
+                        ['field' => $target, 'required' => $def['edit_permission']]
+                    );
+                }
                 $byKey[substr($target, strlen(self::PREFIX))] = $value;
             }
         }
         $this->fields->writeChecked($tenantId, $this->recordType, $contactId, $byKey);
+    }
+
+    /** @param array<string, mixed> $def */
+    private function canEdit(array $def): bool
+    {
+        $perm = $def['edit_permission'] ?? null;
+        if (!is_string($perm) || $perm === '') {
+            return true;
+        }
+        if (self::$activePermissionChecker === null) {
+            // #2665: fail closed when no caller permission checker is active.
+            return false;
+        }
+
+        return (bool) (self::$activePermissionChecker)($perm);
     }
 
     /** The key without a plugin's name in front: `supplier_code` for `keyhub.supplier_code`. */

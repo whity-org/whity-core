@@ -94,7 +94,7 @@ final class SettingsApiHandler
      * list (not hook/plugin-extensible like the sidebar), so it lives here
      * rather than behind the `navigation.register` hook.
      *
-     * @var list<array{id: string, href: string, label: string, requiredPermission?: string, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool}>
+     * @var list<array{id: string, href: string, label: string, requiredPermission?: string, orPermission?: string, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool}>
      */
     /**
      * Key prefix for a tab's name. The id completes it.
@@ -105,10 +105,13 @@ final class SettingsApiHandler
      *   settings.tab.owners = Owners
      *   settings.tab.signup = Sign-up
      *   settings.tab.customer_signup = Sign-up
+     *   settings.tab.customer_area = Customer area
      *   settings.tab.sso = Single sign-on
      *   settings.tab.email = Email
      *   settings.tab.email_domains = Email domains
      *   settings.tab.public_forms = Public forms
+     *   settings.tab.connections = Connections
+     *   settings.tab.data_feed = Connect a tool
      *   settings.tab.messages = Chat
      *   settings.tab.storage = Storage
      *   settings.tab.feature_flags = Feature flags
@@ -181,11 +184,20 @@ final class SettingsApiHandler
         // above is the operator's and system-tenant only; this one is every other
         // workspace's, so the two never show together.
         ['id' => 'customer-signup', 'href' => '/admin/settings/customer-signup', 'label' => 'Sign-up', 'requiredPermission' => CorePermissions::SIGNUP_MANAGE, 'workspaceOnly' => true],
+        // WHIT-1416: the workspace's customer area at /@handle (design section 41, CA.22).
+        ['id' => 'customer-area', 'href' => '/admin/settings/customer-area', 'label' => 'Customer area', 'requiredPermission' => CorePermissions::SETTINGS_READ, 'workspaceOnly' => true],
         ['id' => 'sso', 'href' => '/admin/settings/sso', 'label' => 'Single sign-on', 'requiredPermission' => CorePermissions::AUTH_PROVIDERS_MANAGE],
         ['id' => 'email', 'href' => '/admin/settings/email', 'label' => 'Email', 'requiredPermission' => CorePermissions::SETTINGS_MANAGE, 'systemTenantOnly' => true],
         // Email-domain policy (WC-ac35b6cf): follows the route's own permission,
         // so a deployment with a renamed administrative role still sees it.
         ['id' => 'public-forms', 'href' => '/admin/settings/public-forms', 'label' => 'Public forms', 'requiredPermission' => CorePermissions::PUBLIC_FORM_KEYS_MANAGE],
+        // Settings › Connections (WHIT-1497, design section 46 §9): API keys, and the
+        // way to Connect a tool below, which keeps a row of its own only for people
+        // who cannot open this one.
+        ['id' => 'connections', 'href' => '/admin/settings/connections', 'label' => 'Connections', 'requiredPermission' => CorePermissions::API_KEYS_USE, 'orPermission' => CorePermissions::WEBHOOKS_MANAGE, 'workspaceOnly' => true],
+        // Settings › Connect a tool (WHIT-1470, design section 43 §7.1): feed keys
+        // for Power BI, Excel and other reporting tools.
+        ['id' => 'data-feed', 'href' => '/admin/settings/data-feed', 'label' => 'Connect a tool', 'requiredPermission' => CorePermissions::FEED_USE, 'workspaceOnly' => true],
         // Settings › Chat (design 3.5, UC.4, UC.12; was Messages, ADR 0016): web chat,
         // where email replies come back, the workspace's bots, and who it blocked.
         ['id' => 'messages', 'href' => '/admin/settings/messages', 'label' => 'Chat', 'requiredPermission' => CorePermissions::MESSAGES_MANAGE, 'workspaceOnly' => true],
@@ -261,13 +273,15 @@ final class SettingsApiHandler
      * Whether the caller satisfies a tab's declared gate(s). Mirrors
      * {@see NavigationApiHandler::isVisibleTo()}'s ALL-gates-must-pass model.
      *
-     * @param array{id: string, href: string, label: string, requiredPermission?: string, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool} $tab
+     * @param array{id: string, href: string, label: string, requiredPermission?: string, orPermission?: string, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool} $tab
      */
     private function tabVisibleTo(array $tab, int $userId, int $tenantId): bool
     {
-        $requiredPermission = $tab['requiredPermission'] ?? null;
-        if (is_string($requiredPermission) && $requiredPermission !== ''
-            && !$this->roleChecker->hasPermissionForProfile($userId, $requiredPermission, $tenantId)) {
+        // One of these is enough: a page can hold parts with permissions of their own.
+        $either = array_filter([$tab['requiredPermission'] ?? '', $tab['orPermission'] ?? '']);
+        $holds = fn (string $permission): bool => \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, true)
+            && $this->roleChecker->hasPermissionForProfile($userId, $permission, $tenantId);
+        if ($either !== [] && array_filter($either, $holds) === []) {
             return false;
         }
 
@@ -356,7 +370,9 @@ final class SettingsApiHandler
         }
         foreach (is_array($settings) ? array_keys($settings) : [] as $key) {
             $required = self::KEY_PERMISSIONS[$key] ?? null;
-            if ($required !== null && !$this->roleChecker->hasPermissionForProfile($userId, $required, $tenantId)) {
+            if ($required !== null
+                && (!\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $required, false)
+                    || !$this->roleChecker->hasPermissionForProfile($userId, $required, $tenantId))) {
                 return Response::error('Insufficient permissions', 403, ['required' => $required, 'setting' => $key]);
             }
         }
@@ -683,7 +699,9 @@ final class SettingsApiHandler
             ? $actor->profile_id
             : null;
 
-        if ($userId === null || !$this->roleChecker->hasPermissionForProfile($userId, $permission, $tenantId)) {
+        if ($userId === null
+            || !\Whity\Mcp\Auth\McpCallerScope::permits($request->user, $permission, strtoupper($request->getMethod()) === 'GET')
+            || !$this->roleChecker->hasPermissionForProfile($userId, $permission, $tenantId)) {
             return Response::error('Insufficient permissions', 403, ['required' => $permission]);
         }
 

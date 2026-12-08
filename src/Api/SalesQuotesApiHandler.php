@@ -375,7 +375,7 @@ final class SalesQuotesApiHandler
             'total_minor' => (int) $quote['total_minor'],
             'currency' => (string) $quote['currency'],
             'valid_until' => (string) $quote['valid_until'],
-        ], $link);
+        ], $link, null, isset($quote['id']) ? (int) $quote['id'] : null);
     }
 
     /**
@@ -403,11 +403,14 @@ final class SalesQuotesApiHandler
     private function actingAs(int $tenantId, int $profileId): ActingAs
     {
         $checker = $this->roleChecker;
+        $mcpUser = \Whity\Mcp\Auth\McpCallerScope::active();
 
         return new ActingAs(
             $tenantId,
             $profileId,
-            static fn (string $permission): bool => $checker !== null && $checker->hasPermissionForProfile($profileId, $permission, $tenantId),
+            static fn (string $permission): bool => $checker !== null
+                && $checker->hasPermissionForProfile($profileId, $permission, $tenantId)
+                && \Whity\Mcp\Auth\McpCallerScope::permits($mcpUser, $permission, str_ends_with($permission, ':read')),
         );
     }
 

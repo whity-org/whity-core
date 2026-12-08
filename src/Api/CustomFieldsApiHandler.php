@@ -92,7 +92,9 @@ final class CustomFieldsApiHandler
 
     private function can(int $tenantId, ?int $actor, string $permission): bool
     {
-        return $actor !== null && $this->roleChecker->hasPermissionForProfile($actor, $permission, $tenantId);
+        return $actor !== null
+            && $this->roleChecker->hasPermissionForProfile($actor, $permission, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, str_ends_with($permission, ':read'));
     }
 
     /**

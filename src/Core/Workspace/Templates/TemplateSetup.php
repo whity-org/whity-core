@@ -46,9 +46,11 @@ final class TemplateSetup
      *
      * @param array<string, mixed> $template
      * @param array<string, mixed>|null $offer the offer as listed (plugin installed and paid), or null
+     * @param bool $bookingPageReady false while the public booking page refuses everyone because
+     *     this Whity has no bot check (WHIT-1298): the booking steps then say so (WHIT-1535)
      * @return array<string, mixed>|null null when the template has no setup and no offer
      */
-    public static function onboarding(array $template, ?array $offer, string $permission): ?array
+    public static function onboarding(array $template, ?array $offer, string $permission, bool $bookingPageReady = true): ?array
     {
         $key = (string) $template['key'];
         $api = '/api/v1/workspace/templates/' . $key . '/setup';
@@ -61,7 +63,10 @@ final class TemplateSetup
                 'id' => $step['id'],
                 'title' => $step['title'],
                 'description' => $step['why'] ?? null,
-                'blocks' => self::blocks((string) $step['kind'], $step, $api, $permission),
+                'blocks' => [
+                    ...(!$bookingPageReady && in_array($step['kind'], ['booking', 'link'], true) ? self::noBotCheckBlocks() : []),
+                    ...self::blocks((string) $step['kind'], $step, $api, $permission),
+                ],
             ];
         }
         if ($offer !== null) {
@@ -143,10 +148,14 @@ final class TemplateSetup
         if ($kind === 'booking') {
             $rules = $this->data('GET', '/api/calendar/settings');
             $out = [];
-            foreach (['min_notice_minutes', 'max_advance_days', 'reminder_hours_before'] as $key) {
+            foreach (['min_notice_minutes', 'max_advance_days'] as $key) {
                 if (is_int($rules[$key] ?? null)) {
                     $out[$key] = (string) $rules[$key];
                 }
+            }
+            // WHIT-1417: the reminders, as the choice's value ("24,2").
+            if (is_array($rules['reminders'] ?? null)) {
+                $out['reminders'] = implode(',', array_map('strval', $rules['reminders']));
             }
             if (is_bool($rules['instant_booking'] ?? null)) {
                 $out['instant_booking'] = $rules['instant_booking'];
@@ -353,10 +362,16 @@ final class TemplateSetup
     private function booking(array $body): bool
     {
         $rules = ['booking_page_enabled' => true];
-        foreach (['min_notice_minutes', 'max_advance_days', 'reminder_hours_before'] as $key) {
+        foreach (['min_notice_minutes', 'max_advance_days'] as $key) {
             if (is_numeric($body[$key] ?? null)) {
                 $rules[$key] = (int) $body[$key];
             }
+        }
+        // WHIT-1417: "24,2" → [24, 2]; an older form's one hour still works.
+        if (is_string($body['reminders'] ?? null)) {
+            $rules['reminders'] = \Whity\Core\Calendar\CalendarSettings::reminderHours($body['reminders']);
+        } elseif (is_numeric($body['reminder_hours_before'] ?? null)) {
+            $rules['reminder_hours_before'] = (int) $body['reminder_hours_before'];
         }
         if (array_key_exists('instant_booking', $body)) {
             $rules['instant_booking'] = in_array($body['instant_booking'], [true, 'true', '1', 1, 'on'], true);
@@ -457,10 +472,11 @@ final class TemplateSetup
                         $option('30', '1 month', 'شهر'),
                         $option('90', '3 months', '3 أشهر'),
                     ]],
-                    ['type' => 'select', 'name' => 'reminder_hours_before', 'label' => $t('Reminder', 'التذكير'), 'default' => '24', 'options' => [
-                        $option('2', '2 hours before', 'قبل ساعتين'),
+                    ['type' => 'select', 'name' => 'reminders', 'label' => $t('Reminders', 'التذكيرات'), 'default' => '24,2', 'options' => [
+                        $option('24,2', 'The day before and 2 hours before', 'قبل يوم وقبل ساعتين'),
                         $option('24', 'The day before', 'قبل يوم'),
-                        $option('48', 'Two days before', 'قبل يومين'),
+                        $option('2', '2 hours before', 'قبل ساعتين'),
+                        $option('48,2', 'Two days before and 2 hours before', 'قبل يومين وقبل ساعتين'),
                     ]],
                     ['type' => 'checkbox', 'name' => 'instant_booking', 'label' => $t('Bookings are confirmed at once', 'تُؤكَّد الحجوزات فوراً'), 'default' => true],
                 ], $t('Save and open the booking page', 'حفظ وفتح صفحة الحجز')),
@@ -477,6 +493,32 @@ final class TemplateSetup
                 ['type' => 'button', 'label' => $step['action'] ?? $t('Open', 'فتح'), 'href' => (string) ($step['href'] ?? '/'), 'variant' => 'primary'],
             ])),
         };
+    }
+
+    /**
+     * WHIT-1535: the booking page refuses every booking until this Whity has a
+     * bot check (WHIT-1286, WHIT-1298), so the booking steps say so plainly
+     * and say where it is set up, instead of leading to a closed page.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function noBotCheckBlocks(): array
+    {
+        return [
+            [
+                'type' => 'alert',
+                'variant' => 'warning',
+                'title' => [
+                    'en' => 'Your booking page won’t take bookings yet',
+                    'ar' => 'صفحة الحجز لن تستقبل حجوزات بعد',
+                ],
+                'body' => [
+                    'en' => 'This Whity needs a bot check first, so robots can’t fill your calendar with fake bookings. Until then, customers see that you aren’t taking bookings online yet. The person who runs this Whity sets it up in Settings › Public forms. You can still save your booking rules now.',
+                    'ar' => 'يحتاج Whity إلى فحص الروبوتات أولاً، حتى لا تملأ الروبوتات تقويمك بحجوزات وهمية. إلى ذلك الحين، يرى الزبائن أنك لا تستقبل الحجوزات عبر الإنترنت بعد. يضبطه الشخص الذي يدير Whity من الإعدادات › النماذج العامة. ويمكنك حفظ قواعد الحجز الآن.',
+                ],
+            ],
+            ['type' => 'button', 'label' => ['en' => 'Bot check settings (for the operator)', 'ar' => 'إعدادات فحص الروبوتات (لمشغّل Whity)'], 'href' => '/admin/settings/public-forms', 'variant' => 'outline'],
+        ];
     }
 
     /**

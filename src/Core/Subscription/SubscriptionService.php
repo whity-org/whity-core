@@ -108,11 +108,11 @@ final class SubscriptionService
 
         $current = $this->repo->findForTenant($tenantId) ?? [];
         $state = [
-            'status'             => $changes['status']             ?? ($current['status'] ?? null),
-            'current_period_end' => $changes['current_period_end'] ?? ($current['current_period_end'] ?? null),
-            'grace_until'        => $changes['grace_until']        ?? ($current['grace_until'] ?? null),
-            'enforcement_mode'   => $changes['enforcement_mode']   ?? ($current['enforcement_mode'] ?? null),
-            'external_ref'       => $changes['external_ref']       ?? ($current['external_ref'] ?? null),
+            'status'             => array_key_exists('status', $changes)             ? $changes['status']             : ($current['status'] ?? null),
+            'current_period_end' => array_key_exists('current_period_end', $changes) ? $changes['current_period_end'] : ($current['current_period_end'] ?? null),
+            'grace_until'        => array_key_exists('grace_until', $changes)        ? $changes['grace_until']        : ($current['grace_until'] ?? null),
+            'enforcement_mode'   => array_key_exists('enforcement_mode', $changes)   ? $changes['enforcement_mode']   : ($current['enforcement_mode'] ?? null),
+            'external_ref'       => array_key_exists('external_ref', $changes)       ? $changes['external_ref']       : ($current['external_ref'] ?? null),
             /*
              * Whose tenant this is (migration 158). Carried through the same merge as the rest
              * so a caller that does not mention it cannot silently clear it — which matters
@@ -199,7 +199,7 @@ final class SubscriptionService
                 return true;
             }
             $deadline = strtotime($ends);
-            return $deadline === false || ($this->clock)() <= $deadline;
+            return $deadline !== false && ($this->clock)() <= $deadline;
         }
         if ($status === self::STATUS_PAST_DUE) {
             $graceUntil = $sub['grace_until'] ?? null;
@@ -208,7 +208,7 @@ final class SubscriptionService
                 return true;
             }
             $deadline = strtotime($graceUntil);
-            return $deadline === false || ($this->clock)() <= $deadline;
+            return $deadline !== false && ($this->clock)() <= $deadline;
         }
 
         // canceled / expired.

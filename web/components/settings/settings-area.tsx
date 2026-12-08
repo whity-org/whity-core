@@ -28,6 +28,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { useNavigation } from '@/lib/navigation-context';
 import { isPathHidden, NOTHING_HIDDEN } from '@/lib/routes/hidden';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { PLATFORM_MEMBERSHIP } from '@/lib/platform/api';
 import { DOCUMENTS_STAMPS, LICENSING_VIEW } from '@/lib/capabilities';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
@@ -44,7 +45,7 @@ import { ScopeChip, useCurrentWorkspace } from '@/components/settings/scope';
 
 type SettingsTab = components['schemas']['SettingsTab'];
 
-type GroupId = 'mine' | 'here' | 'workspace' | 'security' | 'email' | 'data' | 'advanced';
+type GroupId = 'mine' | 'here' | 'workspace' | 'security' | 'email' | 'data' | 'platform' | 'advanced';
 
 /** Your own settings (WHIT-1081): above the workspace's, for everyone. */
 const PERSONAL_GROUPS: readonly GroupId[] = ['mine', 'here'];
@@ -61,11 +62,13 @@ const GROUP_OF: Readonly<Record<string, GroupId>> = {
   'document-themes': 'workspace',
   'document-stamps': 'workspace',
   billing: 'workspace',
+  selling: 'workspace',
   plugins: 'workspace',
   security: 'security',
   sso: 'security',
   signup: 'security',
   'customer-signup': 'security',
+  'customer-area': 'workspace',
   devices: 'security',
   'audit-logs': 'security',
   messages: 'email',
@@ -79,12 +82,14 @@ const GROUP_OF: Readonly<Record<string, GroupId>> = {
   translations: 'data',
   fields: 'data',
   'public-forms': 'data',
+  connections: 'data',
+  'data-feed': 'data',
   bookings: 'data',
   'feature-flags': 'advanced',
   'error-tracking': 'advanced',
 };
 
-const GROUP_ORDER: GroupId[] = ['mine', 'here', 'workspace', 'security', 'email', 'data', 'advanced'];
+const GROUP_ORDER: GroupId[] = ['mine', 'here', 'workspace', 'security', 'email', 'data', 'platform', 'advanced'];
 
 /**
  * Workspace pages that used to be the sidebar's Workspace group (WHIT-1082),
@@ -109,6 +114,10 @@ const DOCUMENT_STAMPS_HREF = '/admin/document-stamps';
 /** Booking rules stay in the calendar's own pages; Settings links there. */
 const BOOKINGS_HREF = '/calendar/settings';
 
+/** Settings › Connections, and the data feed's pages that open from it. */
+const CONNECTIONS_HREF = '/admin/settings/connections';
+const DATA_FEED_HREF = '/admin/settings/data-feed';
+
 /** Licensed devices keep their own route, `/licensing`, and their own permission. */
 const DEVICES_HREF = '/licensing';
 
@@ -121,8 +130,10 @@ export const SETTINGS_AREA_NAV_IDS = ['tags', 'tag-groups', 'translations'] as c
 
 /**
  * Settings pages that live in the sidebar's Platform group for the system tenant
- * (W.2). They keep their addresses, so they leave this sub-nav and don't light up the
- * Settings entry.
+ * (W.2). They keep their addresses and don't light up the sidebar's Settings entry.
+ * Since 8 Dec 2026 (owner) the sub-nav lists them too, in its own Platform group, so
+ * the Email page an operator is on is never missing from the sub-nav beside it. The
+ * server sends these tabs to the system tenant only.
  */
 export const PLATFORM_SETTINGS_TABS: Readonly<Record<string, string>> = {
   email: '/admin/settings/email',
@@ -171,7 +182,10 @@ const ROW_ICON: Readonly<Record<string, IconName>> = {
   sso: 'key',
   signup: 'user',
   'customer-signup': 'user',
+  'customer-area': 'customer',
   'public-forms': 'form',
+  connections: 'key',
+  'data-feed': 'chart',
   messages: 'comment',
   email: 'mail',
   'email-domains': 'world',
@@ -186,6 +200,7 @@ const ROW_ICON: Readonly<Record<string, IconName>> = {
   'document-themes': 'branding',
   'document-stamps': 'approval',
   billing: 'billing',
+  selling: 'store',
   plugins: 'plugin',
   'audit-logs': 'audit',
   'notification-log': 'notification',
@@ -218,6 +233,9 @@ function isActive(pathname: string, href: string): boolean {
   // General is the area's root, so only an exact match selects it; every
   // other page owns its subtree (a language's own record page included).
   if (href === '/admin/settings') return pathname === href;
+  // Connect a tool opens from Connections when the person has both (WHIT-1497).
+  // Where it has a row of its own, that longer address wins.
+  if (href === CONNECTIONS_HREF && pathname.startsWith(DATA_FEED_HREF)) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -268,6 +286,8 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
   const canEditThemes = has(DOCUMENT_THEMES_PERMISSION);
   const canManageStamps = has(DOCUMENTS_STAMPS);
   const canManageBookings = has(CALENDAR_MANAGE);
+  // WHIT-1519: this workspace's own place on another business's platform.
+  const canSell = has(PLATFORM_MEMBERSHIP);
   const language = useLanguageCode();
 
   // The server words the tabs in the caller's language, so a switch needs them again.
@@ -288,6 +308,7 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
       security: t('settingsArea.group.security', 'Security'),
       email: t('settingsArea.group.email', 'Messages and notifications'),
       data: t('settingsArea.group.data', 'Data'),
+      platform: t('settingsArea.group.platform', 'Platform'),
       advanced: t('settingsArea.group.advanced', 'Advanced'),
     };
     const workspacePageLabels: Record<string, string> = {
@@ -320,7 +341,13 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
       group: page.group,
     }));
     for (const tab of tabs ?? []) {
-      if (tab.id in PLATFORM_SETTINGS_TABS) continue;
+      if (tab.id in PLATFORM_SETTINGS_TABS) {
+        // Install-wide: only the system tenant lists them (the server sends them to no one else).
+        if (isSystemTenant) links.push({ id: tab.id, href: tab.href, label: tab.label, group: 'platform' });
+        continue;
+      }
+      // Connections leads to Connect a tool (WHIT-1497), so one row is enough.
+      if (tab.id === 'data-feed' && tabs?.some((other) => other.id === 'connections')) continue;
       links.push({ id: tab.id, href: tab.href, label: tab.label, group: GROUP_OF[tab.id] ?? 'advanced' });
     }
     for (const id of SETTINGS_AREA_NAV_IDS) {
@@ -347,6 +374,9 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
     if (canManageBookings) {
       links.push({ id: 'bookings', href: BOOKINGS_HREF, label: t('settingsArea.bookings', 'Bookings'), group: 'data' });
     }
+    if (canSell && !isSystemTenant) {
+      links.push({ id: 'selling', href: '/admin/settings/platform', label: t('marketplace.membership.title', 'Selling on a platform'), group: 'workspace' });
+    }
     if (!isSystemTenant) {
       for (const [navId, id] of Object.entries(WORKSPACE_PAGE_NAV_IDS)) {
         // The server's navigation decides who sees each, by its own permission.
@@ -370,7 +400,7 @@ export function useSettingsGroups({ enabled = true }: { enabled?: boolean } = {}
         .filter((link) => link.group === group && !hidden.settings.includes(link.id) && !isPathHidden(link.href, hidden))
         .sort((a, b) => rank(a.id) - rank(b.id)),
     })).filter((group) => group.links.length > 0);
-  }, [tabs, navItems, hidden, navLabels, canSeeDevices, canManageFields, canImport, canEditThemes, canManageStamps, canManageBookings, isSystemTenant, t, tc, ta, workspaceName]);
+  }, [tabs, navItems, hidden, navLabels, canSeeDevices, canManageFields, canImport, canEditThemes, canManageStamps, canManageBookings, canSell, isSystemTenant, t, tc, ta, workspaceName]);
 
   return groups;
 }

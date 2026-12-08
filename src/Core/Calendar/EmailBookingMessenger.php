@@ -34,7 +34,7 @@ use Whity\Core\Settings\SettingsService;
  * A booking with no email address gets nothing. Delivery failures are logged
  * and never thrown.
  */
-final class EmailBookingMessenger implements BookingMessenger
+final class EmailBookingMessenger implements BookingMessenger, ReportsReminderDelivery, WaitlistMessenger, IntakeMessenger
 {
     private const AR_MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
     private const AR_DAYS = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
@@ -48,6 +48,8 @@ final class EmailBookingMessenger implements BookingMessenger
         private readonly TenantHostRepository $tenants,
         private readonly string $manageUrlBase,
         private readonly ?LoggerInterface $logger = null,
+        /** WHIT-1428: "See it in your account" for customers who have one. */
+        private readonly ?\Whity\Core\CustomerArea\CustomerAreaLinks $accountLinks = null,
     ) {
     }
 
@@ -75,6 +77,11 @@ final class EmailBookingMessenger implements BookingMessenger
     public function remind(int $tenantId, array $booking): void
     {
         $this->send($tenantId, $booking, 'reminder');
+    }
+
+    public function remindReported(int $tenantId, array $booking): string
+    {
+        return $this->send($tenantId, $booking, 'reminder');
     }
 
     public function awaitingPayment(int $tenantId, array $booking): void
@@ -116,13 +123,121 @@ final class EmailBookingMessenger implements BookingMessenger
         ];
     }
 
-    /** @param array<string, mixed> $booking */
-    private function send(int $tenantId, array $booking, string $kind): void
+    /**
+     * The link to an intake form for a booking, sent again from the desk
+     * (WHIT-1443, AP.20). In the workspace's language.
+     *
+     * @param array{to: string, name: string, form: string, url: string, service: array<string, string>, starts_at: string, time_zone: ?string} $intake
+     */
+    public function intakeForm(int $tenantId, array $intake): string
+    {
+        try {
+            $checked = \Whity\Http\Validation\FieldValidator::check(['to' => $intake['to']], ['to' => \Whity\Http\Validation\Field::email()->required()]);
+            if ($checked->first() !== null) {
+                return BookingRepository::REMINDER_NO_ADDRESS;
+            }
+            $effective = $this->settings->effective($tenantId);
+            $calendar = CalendarSettings::fromSettings($effective);
+            $arabic = str_starts_with((string) ($effective[SettingsRegistry::LOCALE] ?? 'en'), 'ar');
+            $t = $arabic ? self::AR : self::EN;
+            $zoneName = BranchZones::valid($intake['time_zone']);
+            $zone = $zoneName !== null ? new \DateTimeZone($zoneName) : $calendar->zone;
+            $when = self::when((Interval::fromApi($intake['starts_at']) ?? new DateTimeImmutable())->setTimezone($zone), $arabic);
+            $workspace = $this->sender->branding($tenantId)->siteName;
+            ['address' => $address, 'replyTo' => $replyTo] = $this->sender->workspaceContact($tenantId, $arabic ? 'ar' : 'en');
+            $footer = implode(' · ', array_filter([$workspace, $address, $replyTo !== null ? $t['foot.reply'] : null], static fn (?string $v): bool => $v !== null && $v !== ''));
+            $content = new EmailContent(
+                heading: sprintf($t['intake.heading'], $intake['form']),
+                paragraphs: [trim($intake['name']) !== '' ? sprintf($t['intake.hello'], trim($intake['name'])) : $t['intake.lead']],
+                ctaLabel: $t['intake.cta'],
+                ctaUrl: $intake['url'],
+                footnote: null,
+                rows: [[$t['row.what'], self::label($intake['service'], $arabic)], [$t['row.when'], $when]],
+                notice: $footer,
+                language: $arabic ? 'ar' : 'en',
+                rowStyles: [0 => 'strong'],
+            );
+            $this->sender->deliver($tenantId, $checked->value('to'), sprintf($t['intake.subject'], $intake['form']), $content, new EmailOptions(replyTo: $replyTo));
+
+            return BookingRepository::REMINDER_SENT;
+        } catch (\Throwable $e) {
+            $this->logger?->warning('[calendar] could not send an intake form', ['error' => $e->getMessage()]);
+
+            return BookingRepository::REMINDER_FAILED;
+        }
+    }
+
+    /**
+     * A freed time for someone on the waitlist (WHIT-1442, AP.23): what, when
+     * and with whom, and one button to the page where they take it. In their
+     * own language when they gave one, else the workspace's. No ICS: it isn't
+     * booked yet.
+     *
+     * @param array{to: string, name: string, language: string, service: array<string, string>, staff_name: string, starts_at: string, time_zone: ?string, offer_url: string, expires_at: string} $offer
+     */
+    public function waitlistOffer(int $tenantId, array $offer): string
+    {
+        try {
+            $checked = \Whity\Http\Validation\FieldValidator::check(['to' => $offer['to']], ['to' => \Whity\Http\Validation\Field::email()->required()]);
+            if ($checked->first() !== null) {
+                return BookingRepository::REMINDER_NO_ADDRESS;
+            }
+            $email = $checked->value('to');
+            $effective = $this->settings->effective($tenantId);
+            $calendar = CalendarSettings::fromSettings($effective);
+            $arabic = $offer['language'] !== ''
+                ? $offer['language'] === 'ar'
+                : str_starts_with((string) ($effective[SettingsRegistry::LOCALE] ?? 'en'), 'ar');
+            $t = $arabic ? self::AR : self::EN;
+            $zoneName = BranchZones::valid($offer['time_zone']);
+            $zone = $zoneName !== null ? new \DateTimeZone($zoneName) : $calendar->zone;
+            $start = Interval::fromApi($offer['starts_at']) ?? new DateTimeImmutable();
+            $until = Interval::fromApi($offer['expires_at']) ?? $start;
+            $when = self::when($start->setTimezone($zone), $arabic);
+            $serviceName = self::label($offer['service'], $arabic);
+            $workspace = $this->sender->branding($tenantId)->siteName;
+            ['address' => $address, 'replyTo' => $replyTo] = $this->sender->workspaceContact($tenantId, $arabic ? 'ar' : 'en');
+            $rows = [[$t['row.what'], $serviceName], [$t['row.when'], $when]];
+            if (trim($offer['staff_name']) !== '') {
+                $rows[] = [$t['row.with'], trim($offer['staff_name'])];
+            }
+            $footer = implode(' · ', array_filter([$workspace, $address, $replyTo !== null ? $t['foot.reply'] : null], static fn (?string $v): bool => $v !== null && $v !== ''));
+            $subject = sprintf($t['offer.subject'], $serviceName, $when);
+            $content = new EmailContent(
+                heading: $t['offer.heading'],
+                paragraphs: [
+                    trim($offer['name']) !== '' ? sprintf($t['offer.hello'], trim($offer['name'])) : $t['offer.lead'],
+                    $t['offer.first'],
+                    sprintf($t['offer.until'], self::when($until->setTimezone($zone), $arabic)),
+                ],
+                ctaLabel: $t['offer.cta'],
+                ctaUrl: $offer['offer_url'],
+                footnote: $t['offer.footnote'],
+                rows: $rows,
+                notice: $footer,
+                language: $arabic ? 'ar' : 'en',
+                rowStyles: [0 => 'strong'],
+            );
+            $this->sender->deliver($tenantId, $email, $subject, $content, new EmailOptions(replyTo: $replyTo));
+
+            return BookingRepository::REMINDER_SENT;
+        } catch (\Throwable $e) {
+            $this->logger?->warning('[calendar] could not send a waitlist offer', ['error' => $e->getMessage()]);
+
+            return BookingRepository::REMINDER_FAILED;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $booking
+     * @return string a {@see BookingRepository} REMINDER_* outcome
+     */
+    private function send(int $tenantId, array $booking, string $kind): string
     {
         try {
             $message = $this->message($tenantId, $booking, $kind);
             if ($message === null) {
-                return;
+                return BookingRepository::REMINDER_NO_ADDRESS;
             }
             $attachments = $message['ics'] !== null && $message['method'] !== null
                 ? [new MailAttachment('booking.ics', 'text/calendar; charset=utf-8; method=' . $message['method'], $message['ics'])]
@@ -134,8 +249,12 @@ final class EmailBookingMessenger implements BookingMessenger
                 $message['content'],
                 new EmailOptions(attachments: $attachments, replyTo: $message['replyTo']),
             );
+
+            return BookingRepository::REMINDER_SENT;
         } catch (\Throwable $e) {
             $this->logger?->warning('[calendar] could not send a booking email', ['kind' => $kind, 'booking' => $booking['id'] ?? null, 'error' => $e->getMessage()]);
+
+            return BookingRepository::REMINDER_FAILED;
         }
     }
 
@@ -152,6 +271,9 @@ final class EmailBookingMessenger implements BookingMessenger
         }
         $effective = $this->settings->effective($tenantId);
         $calendar = CalendarSettings::fromSettings($effective);
+        // WHIT-1440 (AP.16): times in the zone of the person's branch.
+        $zoneName = BranchZones::valid($booking['time_zone'] ?? null);
+        $zone = $zoneName !== null ? new \DateTimeZone($zoneName) : $calendar->zone;
         $arabic = str_starts_with((string) ($effective[SettingsRegistry::LOCALE] ?? 'en'), 'ar');
         $t = $arabic ? self::AR : self::EN;
         $workspace = $this->sender->branding($tenantId)->siteName;
@@ -164,9 +286,9 @@ final class EmailBookingMessenger implements BookingMessenger
         $place = $room !== '' ? $room : $workspace;
         $name = is_string($customer['name'] ?? null) ? trim($customer['name']) : '';
         $start = Interval::fromApi($booking['starts_at'] ?? null) ?? new DateTimeImmutable();
-        $when = self::when($start->setTimezone($calendar->zone), $arabic);
+        $when = self::when($start->setTimezone($zone), $arabic);
         $previous = Interval::fromApi($booking['previous_starts_at'] ?? null);
-        $was = $previous !== null ? self::when($previous->setTimezone($calendar->zone), $arabic) : null;
+        $was = $previous !== null ? self::when($previous->setTimezone($zone), $arabic) : null;
         $price = is_int($booking['price_minor'] ?? null) && is_string($booking['currency'] ?? null)
             ? self::money($booking['price_minor'], $booking['currency'])
             : null;
@@ -191,6 +313,15 @@ final class EmailBookingMessenger implements BookingMessenger
             case 'confirmed':
                 $subject = sprintf($t['confirmed.subject'], $serviceName, $when);
                 $paragraphs = [$name !== '' ? sprintf($t['confirmed.hello'], $name) : $t['confirmed.soon']];
+                // WHIT-1443 (AP.20): the forms to fill before the visit.
+                foreach (is_array($booking['intake_forms'] ?? null) ? $booking['intake_forms'] : [] as $i => $form) {
+                    if ($i === 0) {
+                        $paragraphs[] = $t['intake.lead'];
+                    }
+                    if (is_array($form) && is_string($form['url'] ?? null)) {
+                        $paragraphs[] = (string) ($form['name'] ?? '') . ': ' . $form['url'];
+                    }
+                }
                 if ($manage === null && ($booking['payment_ref'] ?? null) !== null) {
                     $paragraphs[] = $t['confirmed.paid'];
                 }
@@ -249,19 +380,38 @@ final class EmailBookingMessenger implements BookingMessenger
                 break;
 
             case 'reminder':
-                $day = $this->day($start, $calendar);
+                $day = $this->day($start, $zone);
                 $subject = sprintf($t['reminder.subject.' . $day], $serviceName, $place);
                 $directions = $address !== null ? 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($address) : null;
+                if ($manage !== null) {
+                    // WHIT-1417 (AP.15): I'm coming and I can't come, as links
+                    // to the customer's page, which asks before it changes
+                    // anything (EM.1: no actions inside the email).
+                    $content = new EmailContent(
+                        heading: $t['reminder.heading.' . $day],
+                        paragraphs: [$t['reminder.ask']],
+                        ctaLabel: $t['reminder.coming'],
+                        ctaUrl: $manage . '?answer=coming',
+                        preheader: $when . ($staff !== '' ? sprintf($t['pre.with'], $staff) : '') . $t['pre.end'],
+                        rows: $rows,
+                        notice: $footer,
+                        language: $arabic ? 'ar' : 'en',
+                        rowStyles: [0 => 'strong'],
+                        linkLine: ['before' => $t['reminder.line.before'], 'label' => $t['reminder.cantCome'], 'url' => $manage . '?answer=cancel', 'after' => $t['reminder.line.after']],
+                        smallNote: $directions !== null ? sprintf($t['reminder.address'], $address) : null,
+                    );
+                    break;
+                }
+                // No link to the customer's page: directions, when there's an address.
                 $content = new EmailContent(
                     heading: $t['reminder.heading.' . $day],
-                    ctaLabel: $directions !== null ? $t['reminder.cta'] : ($manage !== null ? $t['line.move'] : null),
-                    ctaUrl: $directions ?? $manage,
+                    ctaLabel: $directions !== null ? $t['reminder.cta'] : null,
+                    ctaUrl: $directions,
                     preheader: $when . ($staff !== '' ? sprintf($t['pre.with'], $staff) : '') . $t['pre.end'],
                     rows: $rows,
                     notice: $footer,
                     language: $arabic ? 'ar' : 'en',
                     rowStyles: [0 => 'strong'],
-                    linkLine: $directions !== null && $manage !== null ? ['before' => $t['reminder.line.before'], 'label' => $t['line.move'], 'url' => $manage, 'after' => $t['reminder.line.after']] : null,
                 );
                 break;
 
@@ -276,7 +426,7 @@ final class EmailBookingMessenger implements BookingMessenger
                 if ($kind === 'held' && is_string($booking['hold_expires_at'] ?? null)) {
                     $until = Interval::fromApi($booking['hold_expires_at']);
                     if ($until !== null) {
-                        $paragraphs[] = sprintf($t['held.until'], $until->setTimezone($calendar->zone)->format('H:i'));
+                        $paragraphs[] = sprintf($t['held.until'], $until->setTimezone($zone)->format('H:i'));
                     }
                 }
                 $content = new EmailContent(
@@ -291,6 +441,11 @@ final class EmailBookingMessenger implements BookingMessenger
                     language: $arabic ? 'ar' : 'en',
                     rowStyles: [0 => 'strong'],
                 );
+        }
+
+        // A cancelled booking has no page to open; every other kind does.
+        if ($kind !== 'cancelled' && $this->accountLinks !== null && is_int($booking['id'] ?? null)) {
+            $content = $content->withAccountLink($this->accountLinks->forEmail($tenantId, $email, 'bookings/' . $booking['id'], $arabic));
         }
 
         return [
@@ -367,11 +522,11 @@ final class EmailBookingMessenger implements BookingMessenger
         return null;
     }
 
-    /** 'today', 'tomorrow' or 'soon', in the workspace's zone. */
-    private function day(DateTimeImmutable $start, CalendarSettings $calendar): string
+    /** 'today', 'tomorrow' or 'soon', in the booking's zone. */
+    private function day(DateTimeImmutable $start, \DateTimeZone $zone): string
     {
-        $now = ($this->clock !== null ? ($this->clock)() : new DateTimeImmutable())->setTimezone($calendar->zone);
-        $date = $start->setTimezone($calendar->zone)->format('Y-m-d');
+        $now = ($this->clock !== null ? ($this->clock)() : new DateTimeImmutable())->setTimezone($zone);
+        $date = $start->setTimezone($zone)->format('Y-m-d');
 
         return match ($date) {
             $now->format('Y-m-d') => 'today',
@@ -434,6 +589,21 @@ final class EmailBookingMessenger implements BookingMessenger
     private const EN = [
         'row.what' => 'What',
         'row.when' => 'When',
+        // WHIT-1443 (AP.20).
+        'intake.lead' => 'Before your visit, please fill in:',
+        'intake.subject' => 'Please fill in: %s',
+        'intake.heading' => 'Please fill in %s before your visit',
+        'intake.hello' => 'Hello %s, please fill this in before your visit. It takes a few minutes.',
+        'intake.cta' => 'Fill it in',
+        // WHIT-1442 (AP.23): a freed time for someone on the waitlist.
+        'offer.subject' => 'A time is free: %s, %s',
+        'offer.heading' => 'A time you wanted is free',
+        'offer.hello' => 'Hello %s, a time you asked for on our waitlist has just become free.',
+        'offer.lead' => 'A time you asked for on our waitlist has just become free.',
+        'offer.first' => 'Others on the waitlist were told too: the first to take it gets it.',
+        'offer.until' => 'You can take it until %s.',
+        'offer.cta' => 'Take this time',
+        'offer.footnote' => 'If someone takes it first, you stay on the waitlist.',
         'row.where' => 'Where',
         'row.with' => 'With',
         'row.price' => 'Price',
@@ -475,6 +645,10 @@ final class EmailBookingMessenger implements BookingMessenger
         'reminder.cta' => 'Get directions',
         'reminder.line.before' => "Can't make it? ",
         'reminder.line.after' => ' so someone else can have the time.',
+        'reminder.ask' => 'Are you coming? Let us know with one tap.',
+        'reminder.coming' => 'I\'m coming',
+        'reminder.cantCome' => 'Tell us you can\'t come',
+        'reminder.address' => 'The address: %s',
         'held.heading' => 'Held for you: %s',
         'held.lead' => 'Your time is held while you pay. It is confirmed once the payment goes through.',
         'held.until' => 'If the payment is not finished by %s, the time is let go.',
@@ -488,6 +662,21 @@ final class EmailBookingMessenger implements BookingMessenger
     private const AR = [
         'row.what' => 'ماذا',
         'row.when' => 'متى',
+        // WHIT-1443 (AP.20).
+        'intake.lead' => 'قبل زيارتك، يُرجى تعبئة:',
+        'intake.subject' => 'يُرجى تعبئة: %s',
+        'intake.heading' => 'يُرجى تعبئة %s قبل زيارتك',
+        'intake.hello' => 'مرحبًا %s، يُرجى تعبئة هذا قبل زيارتك. يستغرق بضع دقائق.',
+        'intake.cta' => 'املأه الآن',
+        // WHIT-1442 (AP.23).
+        'offer.subject' => 'موعد متاح: %s، %s',
+        'offer.heading' => 'موعد كنت تريده أصبح متاحًا',
+        'offer.hello' => 'مرحبًا %s، أصبح موعد طلبته في قائمة الانتظار متاحًا الآن.',
+        'offer.lead' => 'أصبح موعد طلبته في قائمة الانتظار متاحًا الآن.',
+        'offer.first' => 'أُبلغ آخرون في قائمة الانتظار أيضًا: من يحجزه أولًا يحصل عليه.',
+        'offer.until' => 'يمكنك حجزه حتى %s.',
+        'offer.cta' => 'احجز هذا الموعد',
+        'offer.footnote' => 'إن حجزه أحد قبلك، تبقى في قائمة الانتظار.',
         'row.where' => 'أين',
         'row.with' => 'مع',
         'row.price' => 'السعر',
@@ -529,6 +718,10 @@ final class EmailBookingMessenger implements BookingMessenger
         'reminder.cta' => 'الاتجاهات',
         'reminder.line.before' => 'لن تستطيع الحضور؟ ',
         'reminder.line.after' => ' ليستفيد غيرك من الوقت.',
+        'reminder.ask' => 'هل ستحضر؟ أخبرنا بلمسة واحدة.',
+        'reminder.coming' => 'سأحضر',
+        'reminder.cantCome' => 'أخبرنا أنك لن تحضر',
+        'reminder.address' => 'العنوان: %s',
         'held.heading' => 'محجوز لك: %s',
         'held.lead' => 'موعدك محجوز ريثما تدفع، ويتأكد عند إتمام الدفع.',
         'held.until' => 'إذا لم يكتمل الدفع حتى الساعة %s يُلغى الحجز.',

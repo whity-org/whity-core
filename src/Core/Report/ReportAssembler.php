@@ -194,11 +194,21 @@ final class ReportAssembler
 
         return match ($column->type) {
             ReportColumn::TYPE_NUMBER => is_numeric($value) ? $this->number((float) $value, $language) : (string) $value,
+            ReportColumn::TYPE_AMOUNT => self::amount($value),
             ReportColumn::TYPE_DATE => $this->timestamp($value, 'Y-m-d'),
             ReportColumn::TYPE_DATETIME => $this->timestamp($value, 'Y-m-d H:i'),
             ReportColumn::TYPE_BOOLEAN => $this->boolean($value, $language),
-            default => is_scalar($value) ? (string) $value : '',
+            default => is_scalar($value) ? self::text((string) $value) : '',
         };
+    }
+
+    /**
+     * A phone number keeps its `+` in front on a page read from right to left:
+     * on its own there, the sign goes to the other end.
+     */
+    private static function text(string $value): string
+    {
+        return preg_match('/^\+[0-9][0-9 ()-]*$/D', $value) === 1 ? "\u{2066}" . $value . "\u{2069}" : $value;
     }
 
     /**
@@ -223,6 +233,21 @@ final class ReportAssembler
         unset($language);
 
         return number_format($value, $decimals, '.', ',');
+    }
+
+    /**
+     * An exact decimal string, grouped: `-1234567.500` reads `-1,234,567.500`.
+     * Anything that is not a plain decimal is printed as it came.
+     */
+    public static function amount(mixed $value): string
+    {
+        $text = is_int($value) ? (string) $value : (is_string($value) ? trim($value) : '');
+        if (preg_match('/^(-?)(\d+)(\.\d+)?$/', $text, $m) !== 1) {
+            return is_scalar($value) ? (string) $value : '';
+        }
+        $whole = strrev(implode(',', str_split(strrev($m[2]), 3)));
+
+        return $m[1] . $whole . ($m[3] ?? '');
     }
 
     /**

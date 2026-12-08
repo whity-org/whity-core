@@ -8,7 +8,8 @@
  * archiving can be undone, so it asks nothing and offers Restore.
  *
  * A supplier shows what they supply and their purchase orders (WHIT-1234).
- * Money (owes us, this year) and New invoice come with Front Office.
+ * A customer shows their money from the books: what they owe, their
+ * invoices, payments and statement, with New invoice (WHIT-1318).
  */
 
 import { use, useState } from 'react';
@@ -18,7 +19,12 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { ContactFormDialog } from '@/components/contacts/contact-form-dialog';
 import { CustomerActivity } from '@/components/contacts/customer-activity';
+import { TreatmentPlansCard } from '@/components/calendar/treatment-plans';
+import { CALENDAR_WRITE } from '@/lib/calendar/api';
 import { SupplierActivity } from '@/components/contacts/supplier-activity';
+import { ContactMoney } from '@/components/money/contact-money';
+import { ContactLoyalty } from '@/components/loyalty/contact-loyalty';
+import { CompanyPeople, ContactActivityTimeline, ContactDeals } from '@/components/crm/contact-deals';
 import { fieldLabel, isEditableHere } from '@/components/contacts/field-input';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -27,12 +33,14 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Avatar } from '@whity/ui/avatar';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { Icon } from '@whity/ui/icon';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import {
   CONTACTS_READ,
   CONTACTS_WRITE,
   FIELDS_MANAGE,
+  ContactRequestError,
   contactErrorText,
   contactsApi,
   customFieldsApi,
@@ -56,6 +64,9 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  /** WHIT-1534: where an invitation that was refused is fixed, shown under the reason. */
+  const [problemLink, setProblemLink] = useState<{ href: string; label: string } | null>(null);
 
   const [changed, setChanged] = useState<Contact | null>(null);
   const { data, loading, error, forbidden, refetch } = useFetch(async () => {
@@ -95,6 +106,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
   const archive = async (archived: boolean) => {
     setBusy(true);
     setProblem(null);
+    setProblemLink(null);
     try {
       const next = archived ? await contactsApi.archive(contact.id) : await contactsApi.restore(contact.id);
       setContact(next);
@@ -109,7 +121,50 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
     }
   };
 
+  // WHIT-1428 (design section 41 Q4): email the contact a link to their account.
+  const invite = async () => {
+    setBusy(true);
+    setProblem(null);
+    setProblemLink(null);
+    try {
+      const sent = await contactsApi.invite(contact.id);
+      toast.addToast(t('contacts.invite.sent', 'Invitation sent to {email}.', { email: sent.email }), 'success');
+    } catch (e) {
+      // WHIT-1534: say why, in the reader's language, and where to fix it.
+      const reason = e instanceof ContactRequestError && e.status === 409 ? e.reason : null;
+      switch (reason) {
+        case 'no_customer_role':
+          setProblem(t('contacts.invite.noCustomerRole', 'Choose the role customers get before you invite them. You do this in Settings › Sign-up.'));
+          setProblemLink({ href: '/admin/settings/customer-signup', label: t('contacts.invite.openSignup', 'Open Sign-up settings') });
+          break;
+        case 'customer_area_off':
+          setProblem(t('contacts.invite.areaOff', 'The customer area is off. Turn it on in Settings › Customer area first.'));
+          setProblemLink({ href: '/admin/settings/customer-area', label: t('contacts.invite.openArea', 'Open Customer area settings') });
+          break;
+        case 'no_email':
+          setProblem(t('contacts.invite.noEmail', 'Add an email address to this contact first.'));
+          break;
+        case 'has_account':
+          setProblem(t('contacts.invite.hasAccount', 'This contact already has an account.'));
+          break;
+        case 'already_member':
+          setProblem(t('contacts.invite.alreadyMember', 'This address already has an account here. Link the contact to them instead.'));
+          break;
+        case 'archived':
+          setProblem(t('contacts.invite.archived', 'This contact is archived. Restore it to invite them.'));
+          break;
+        default:
+          setProblem(e instanceof ContactRequestError && e.status === 409 && e.serverMessage !== null ? e.serverMessage : contactErrorText(e));
+      }
+    } finally {
+      setBusy(false);
+      setInviting(false);
+    }
+  };
+
   const details: { label: string; value: string; mono?: boolean }[] = [
+    { label: t('contacts.field.jobTitle', 'Job title'), value: contact.job_title ?? '' },
+    { label: t('contacts.field.website', 'Website'), value: contact.website ?? '', mono: true },
     { label: t('contacts.field.contactPerson', 'Contact person'), value: contact.contact_person },
     { label: t('contacts.field.mobile', 'Mobile'), value: contact.mobile, mono: true },
     { label: t('contacts.field.phone', 'Phone'), value: contact.phone, mono: true },
@@ -128,7 +183,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
           </Link>
         }
         title={contact.name}
-        description={kind}
+        description={contact.kind === 'company' ? `${t('contacts.kind.companyWord', 'Company')} · ${kind}` : kind}
         action={
           canWrite && !contact.archived ? (
             <Button onClick={() => setEditing(true)} data-testid="contact-edit">
@@ -138,6 +193,15 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
           ) : undefined
         }
       />
+
+      {contact.kind !== 'company' && contact.company_id ? (
+        <p className="text-sm">
+          {t('contacts.worksAt', 'Works at')}{' '}
+          <Link href={`/contacts/${contact.company_id}`} className="text-primary underline-offset-4 hover:underline" data-testid="contact-company-link">
+            {contact.company_name ?? ''}
+          </Link>
+        </p>
+      ) : null}
 
       {contact.archived && (
         <Alert>
@@ -153,8 +217,15 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
         </Alert>
       )}
       {problem && (
-        <Alert variant="destructive">
-          <AlertDescription>{problem}</AlertDescription>
+        <Alert variant="destructive" data-testid="contact-problem">
+          <AlertDescription className="space-y-1">
+            <span className="block">{problem}</span>
+            {problemLink && (
+              <Link href={problemLink.href} className="block font-medium underline" data-testid="contact-problem-link">
+                {problemLink.label}
+              </Link>
+            )}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -184,7 +255,33 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
             </a>
           </Button>
         )}
+        {/* WHIT-1428 (design section 41 Q4): their own account in the customer area. */}
+        {canWrite && !contact.archived && contact.email !== '' && contact.profile_id === null && (
+          <Button variant="outline" loading={busy} onClick={() => setInviting(true)} data-testid="contact-invite">
+            <Icon name="mail" />
+            {t('contacts.invite', 'Invite to their account')}
+          </Button>
+        )}
+        {contact.profile_id !== null && (
+          <span className="text-sm text-muted-foreground" data-testid="contact-has-account">
+            {t('contacts.hasAccount', 'Has an account')}
+          </span>
+        )}
       </div>
+      <ConfirmAction
+        open={inviting}
+        onOpenChange={setInviting}
+        title={t('contacts.invite.title', 'Invite {name} to their account?', { name: contact.name })}
+        description={t(
+          'contacts.invite.body',
+          'We email {email} a link to their account, where they see their bookings, bills and messages with you. The link works for 7 days.',
+          { email: contact.email }
+        )}
+        confirmLabel={t('contacts.invite.send', 'Send the invitation')}
+        cancelLabel={t('contacts.invite.cancel', 'Not now')}
+        variant="default"
+        onConfirm={invite}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-3 rounded-lg border border-border p-5">
@@ -248,7 +345,15 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
         </section>
       </div>
 
+      <CompanyPeople contact={contact} />
+      {contact.is_customer && <ContactLoyalty contactId={contact.id} />}
+      {contact.is_customer && <ContactDeals contactId={contact.id} />}
+      {contact.is_customer && <ContactActivityTimeline contactId={contact.id} />}
+      {contact.is_customer && <ContactMoney contactId={contact.id} />}
       {contact.is_customer && <CustomerActivity contactId={contact.id} />}
+      {/* WHIT-1444 (AP.22): their treatment plans, for people who see the calendar. */}
+      {contact.is_customer && <TreatmentPlansCard contactId={contact.id} canChange={has(CALENDAR_WRITE) && !contact.archived} />}
+      {contact.is_supplier && <ContactMoney contactId={contact.id} side="purchase" />}
       {contact.is_supplier && <SupplierActivity contactId={contact.id} />}
 
       {canWrite && !contact.archived && (

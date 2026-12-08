@@ -71,6 +71,7 @@ final class CoreJobs
                 $mailSettings,
                 entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo))
             ));
+            $coreSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             $transports ??= CoreTransports::make($logger, $coreSender, new \Whity\Core\Identity\ProfileEmailRepository($pdo));
             // WHIT-1074: web push to the devices a person turned on, and the
             // one digest push for a burst the rate limit held back.
@@ -183,6 +184,7 @@ final class CoreJobs
                 $calendarSettings,
                 entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo))
             ));
+            $summarySender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             $registry->register(
                 \Whity\Core\Notification\Jobs\AgentDailySummaryJob::NAME,
                 new \Whity\Core\Notification\Jobs\AgentDailySummaryJob(
@@ -207,10 +209,117 @@ final class CoreJobs
                     isset($GLOBALS['whity_services'][\Whity\Core\Hooks\HookManager::class]) ? \Whity\app(\Whity\Core\Hooks\HookManager::class) : null,
                 )
             ), false);
+            // WHIT-1484: once a month, the hourly rate and the usual hours looked at again. Internal.
+            $registry->register(\Whity\Core\Proposals\ProposalsMonthlyJob::NAME, new \Whity\Core\Proposals\ProposalsMonthlyJob(
+                static fn (): array => \Whity\Core\Proposals\ProposalsFactory::monthly(
+                    $pdo,
+                    $calendarSettings,
+                    isset($GLOBALS['whity_services'][\Whity\Core\Hooks\HookManager::class]) ? \Whity\app(\Whity\Core\Hooks\HookManager::class) : null,
+                )
+            ), false);
+            // WHIT-1486: the Taskaat project and tasks of accepted proposals, and the time codes of finished tasks. Internal.
+            $registry->register(\Whity\Core\Proposals\ProposalProjectsJob::NAME, new \Whity\Core\Proposals\ProposalProjectsJob(
+                static fn (): array => \Whity\Core\Proposals\ProposalsFactory::projects($pdo)
+            ), false);
+            // WHIT-1459: owners told, once, when a deal goes quiet. Internal: the scheduler queues it daily.
+            $registry->register(\Whity\Core\Crm\DealsQuietJob::NAME, new \Whity\Core\Crm\DealsQuietJob(
+                static function () use ($pdo, $calendarSettings): array {
+                    $db = new \Whity\Core\Inventory\InventoryDb($pdo);
+
+                    return [$db, new \Whity\Core\Crm\PipelineReports($db, new \Whity\Core\Crm\Pipelines($db), static function (int $tenantId) use ($calendarSettings): \DateTimeZone {
+                        try {
+                            return new \DateTimeZone((string) ($calendarSettings->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'));
+                        } catch (\Throwable) {
+                            return new \DateTimeZone('UTC');
+                        }
+                    })];
+                },
+                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger): void {
+                    (new NotificationDispatcher(
+                        new NotificationRepository($pdo),
+                        $transports,
+                        $calendarQueue,
+                        null,
+                        $calendarLogger,
+                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                    ))->dispatch($tenantId, $profileId, $kind, [
+                        'channels' => ['in_app'],
+                        'subject' => $message['subject'],
+                        'body' => $message['body'],
+                        'data' => ['subjectAr' => $message['subjectAr'], 'bodyAr' => $message['bodyAr'], 'url' => $message['url']],
+                    ]);
+                },
+            ), false);
+            // WHIT-1502: looks at a link somebody sent in Chat. Internal: sending queues it.
+            $chatLinks = static fn (): \Whity\Core\Chat\ChatLinks => new \Whity\Core\Chat\ChatLinks(
+                $pdo,
+                new \Whity\Core\Settings\TenantSettingsRepository($pdo),
+                null,
+                $calendarQueue,
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+                \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal($calendarSettings, $_ENV, getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage', $calendarLogger),
+            );
+            $registry->register(\Whity\Core\Chat\ChatLinkJob::NAME, new \Whity\Core\Chat\ChatLinkJob(
+                static fn (): array => [$chatLinks(), new \Whity\Core\Chat\LinkPage(), new \Whity\Core\Chat\ChatRepository($pdo)]
+            ), false);
+            // WHIT-1500: chat reminders and messages to send later. Internal: the scheduler queues it in a minute that has some.
+            $registry->register(\Whity\Core\Chat\ChatLaterJob::NAME, new \Whity\Core\Chat\ChatLaterJob(
+                static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings, $chatLinks): \Whity\Core\Chat\ChatLater {
+                    $notices = new NotificationDispatcher(
+                        new NotificationRepository($pdo),
+                        $transports,
+                        $calendarQueue,
+                        null,
+                        $calendarLogger,
+                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                    );
+                    $chats = new \Whity\Core\Chat\ChatRepository($pdo);
+                    $store = new \Whity\Core\Store\DatabaseSharedStore($pdo);
+                    $permissions = new \Whity\Core\RBAC\PermissionRegistry();
+                    $permissions->registerCorePermissions();
+                    $roles = new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $permissions, $calendarLogger);
+                    $chat = new \Whity\Core\Chat\ChatService(
+                        $chats,
+                        new \Whity\Core\Chat\ChatPushNotifier(
+                            $notices,
+                            $chats,
+                            new \Whity\Core\Notification\Push\PushSubscriptionRepository($pdo),
+                            $store,
+                            $calendarLogger,
+                            null,
+                            new \Whity\Core\Chat\ChatPersonal($pdo, new \Whity\Core\Delegation\AwayService($pdo)),
+                        ),
+                        $store,
+                        new \Whity\Core\Chat\ChatAttachments($pdo, \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal(
+                            $calendarSettings,
+                            $_ENV,
+                            getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage',
+                            $calendarLogger,
+                        )),
+                        isAdmin: static fn (int $tenantId, int $profileId): bool => $roles->hasPermissionForProfile($profileId, \Whity\Core\RBAC\CorePermissions::SETTINGS_WRITE, $tenantId),
+                        links: $chatLinks(),
+                    );
+
+                    return new \Whity\Core\Chat\ChatLater($pdo, $chat, $notices, $calendarLogger);
+                }
+            ), false);
             // WHIT-1339: settled audit rows into the hash chain. Internal: the scheduler queues it every five minutes.
             $registry->register(\Whity\Core\Audit\AuditSealJob::NAME, new \Whity\Core\Audit\AuditSealJob(new \Whity\Core\Audit\AuditSeals($pdo)), false);
             // WHIT-931: MCP idempotency keys older than a day. Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Mcp\Tools\McpCallKeysPruneJob::NAME, new \Whity\Mcp\Tools\McpCallKeysPruneJob(new \Whity\Mcp\Tools\McpCallKeys($pdo)), false);
+            // WHIT-1518: customers' payments nobody is waiting for. The kernel's own
+            // service, with the gateways plugins add. Internal: every five minutes.
+            $registry->register(
+                \Whity\Core\Payments\PaymentSweepJob::NAME,
+                new \Whity\Core\Payments\PaymentSweepJob(static fn (): \Whity\Core\Payments\PaymentIntents => \Whity\app(\Whity\Core\Payments\PaymentIntents::class)),
+                false
+            );
+            // WHIT-1505: the log of outgoing webhooks, kept 30 days. Internal: the scheduler queues it daily.
+            $registry->register(
+                \Whity\Core\Webhooks\WebhooksPruneJob::NAME,
+                new \Whity\Core\Webhooks\WebhooksPruneJob(new \Whity\Core\Webhooks\WebhookStore($pdo, static fn (): \Whity\Core\Security\EncryptedSecretStore => \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV))),
+                false
+            );
             // Section 33 §5: every workspace's snapshot meters into the usage ledger. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Usage\UsageSnapshotJob::NAME, new \Whity\Core\Usage\UsageSnapshotJob($pdo, \Whity\Core\Usage\UsageSnapshots::forDatabase($pdo)), false);
             // ADR 0018: reminders before events and meetings, through the same
@@ -233,20 +342,49 @@ final class CoreJobs
                 )),
                 false
             );
+            $reminderBookings = \Whity\Core\Calendar\CalendarServices::bookingService(
+                $pdo,
+                $calendarSettings,
+                null,
+                $coreSender,
+                \Whity\Core\Http\FrontendUrls::fromEnv(),
+                $calendarQueue,
+                $calendarLogger
+            );
             $registry->register(
                 \Whity\Core\Calendar\BookingReminderJob::NAME,
-                new \Whity\Core\Calendar\BookingReminderJob(
-                    \Whity\Core\Calendar\CalendarServices::bookingService(
-                        $pdo,
-                        $calendarSettings,
-                        null,
-                        $coreSender,
-                        \Whity\Core\Http\FrontendUrls::fromEnv(),
-                        $calendarQueue,
-                        $calendarLogger
-                    ),
-                    $calendarQueue
-                ),
+                new \Whity\Core\Calendar\BookingReminderJob($reminderBookings, $calendarQueue),
+                false
+            );
+            // WHIT-1427 (AP.4): end-of-day marking, once an hour, where a
+            // workspace turned it on. Internal: only schedule:run queues it.
+            $attendanceBookings = \Whity\Core\Calendar\CalendarServices::bookingService(
+                $pdo,
+                $calendarSettings,
+                null,
+                $coreSender,
+                \Whity\Core\Http\FrontendUrls::fromEnv(),
+                $calendarQueue,
+                $calendarLogger
+            );
+            $attendanceBookings->setAudit(new \Whity\Core\Audit\AuditLogger($pdo, $logger));
+            $registry->register(
+                \Whity\Core\Calendar\AttendanceAutoMarkJob::NAME,
+                new \Whity\Core\Calendar\AttendanceAutoMarkJob($attendanceBookings),
+                false
+            );
+            // WHIT-1440 (AP.17): once a day, external-calendar failures older
+            // than a week are deleted. Internal: only schedule:run queues it.
+            $registry->register(
+                \Whity\Core\Calendar\BusyCheckPruneJob::NAME,
+                new \Whity\Core\Calendar\BusyCheckPruneJob(new \Whity\Core\Calendar\BusyCheckFailures($pdo)),
+                false
+            );
+            // WHIT-1417 (AP.14): every 5 minutes, any due reminder the queue
+            // lost is queued again. Internal: only schedule:run queues it.
+            $registry->register(
+                \Whity\Core\Calendar\BookingReminderSweepJob::NAME,
+                new \Whity\Core\Calendar\BookingReminderSweepJob($reminderBookings, $calendarQueue),
                 false
             );
 
