@@ -107,6 +107,12 @@ class EnforceTenantIsolation
         '/api/v1/auth/password/reset',
         '/api/v1/auth/2fa-recovery/request',
         '/api/v1/auth/2fa-recovery/confirm',
+        // WHIT-1350: the one-time sign-in link `whity-cli auth operator-link`
+        // prints. Whoever opens it has no session by definition (it exists for
+        // an operator who cannot sign in), so it must be reachable without one.
+        // OperatorLinkHandler throttles per IP, checks the signed token, and
+        // lets each link work once.
+        '/api/v1/auth/operator-link',
         // WHIT-417: the public end of a tenant invitation. Unauthenticated by
         // construction — the invitee has no session and, in the case this
         // feature exists for, may have no account at all. The invitation names
