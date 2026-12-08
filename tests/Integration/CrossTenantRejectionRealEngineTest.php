@@ -3137,6 +3137,12 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         $invoices->issue(self::TENANT_A, $draft['id'], null);
         $payments->receive(self::TENANT_A, null, ['contact_id' => $customerA, 'amount_minor' => 100, 'method' => 'cash']);
         (new \Whity\Core\Contacts\ContactRepository($this->pdo))->delete(self::TENANT_A, $goneA);
+        // F3 (WHIT-1554): a bill with replaced lines, and a row in every CRM,
+        // calendar, quote and item table, all in Tenant A.
+        $this->pdo->exec("INSERT INTO contacts (tenant_id, name, is_customer, is_supplier) VALUES (1, 'Feed Mill', false, true)");
+        $bill = $invoices->create(self::TENANT_A, null, ['kind' => 'purchase', 'contact_id' => $idOf('Feed Mill'), 'lines' => [['description' => 'Flour', 'unit_price_minor' => 900, 'ou_id' => 10]]])['invoice'];
+        $invoices->update(self::TENANT_A, $bill['id'], ['lines' => [['description' => 'Sugar', 'unit_price_minor' => 400, 'ou_id' => 10]]]);
+        $this->seedFeedF3(self::TENANT_A, $customerA);
 
         $everything = static fn (string $permission, ?int $ou = null): bool => true;
         $reach = static fn (int $ou): bool => true;
@@ -3149,6 +3155,13 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         }
         foreach ($feed->all() as $dataset) {
             $set = $dataset->entitySet();
+            if ($set === 'Staff') {
+                // Alice (101) is a member of both workspaces: Tenant B sees its
+                // own members, and only them.
+                $staffB = $dataset->page(self::TENANT_B, 99, $everything, $reach, new \Whity\Core\Report\Feed\FeedQuery())->rows;
+                self::assertSame([101, 102], array_column($staffB, 'id'), "Tenant B's Staff are its own members");
+                continue;
+            }
             foreach ([
                 new \Whity\Core\Report\Feed\FeedQuery(),
                 new \Whity\Core\Report\Feed\FeedQuery([new \Whity\Core\Report\Feed\FeedFilter('deleted', 'eq', true)]),
@@ -3367,6 +3380,40 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
      * PDO::ATTR_STRINGIFY_FETCHES mirrors PostgreSQL's string fetches so int
      * comparisons that only pass natively would fail here too.
      */
+    /** One row in each table the F3 datasets read (WHIT-1554), in one workspace. */
+    private function seedFeedF3(int $tenantId, int $contactId): void
+    {
+        $this->pdo->exec("INSERT INTO crm_pipelines (id, tenant_id, name, is_default, currency) VALUES (7101, {$tenantId}, 'Sales', true, 'USD')");
+        $this->pdo->exec("INSERT INTO crm_stages (id, tenant_id, pipeline_id, name, probability_bp) VALUES (7102, {$tenantId}, 7101, 'Proposal', 5000)");
+        $this->pdo->exec("INSERT INTO crm_leads (id, tenant_id, name, currency, owner_profile_id) VALUES (7103, {$tenantId}, 'Feed Lead', 'USD', 101)");
+        $this->pdo->exec(
+            "INSERT INTO crm_deals (id, tenant_id, number, title, pipeline_id, stage_id, value_minor, currency, owner_profile_id, contact_id, lead_id)
+             VALUES (7104, {$tenantId}, 'D-1', 'Feed deal', 7101, 7102, 100000, 'USD', 101, {$contactId}, 7103)"
+        );
+        $this->pdo->exec("INSERT INTO crm_deal_moves (id, tenant_id, deal_id, to_pipeline_id, to_stage_id, to_status, value_minor, currency) VALUES (7105, {$tenantId}, 7104, 7101, 7102, 'open', 100000, 'USD')");
+        $this->pdo->exec(
+            "INSERT INTO crm_activities (id, tenant_id, kind, deal_id, subject, occurred_at) VALUES
+             (7106, {$tenantId}, 'call', 7104, 'Feed call', CURRENT_TIMESTAMP)"
+        );
+        $this->pdo->exec(
+            "INSERT INTO crm_activities (id, tenant_id, kind, deal_id, subject, occurred_at, deleted_at) VALUES
+             (7107, {$tenantId}, 'note', 7104, 'Feed note', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        );
+        \Whity\Core\Report\Feed\FeedDeletions::record($this->pdo, $tenantId, \Whity\Core\Report\Feed\FeedDeletions::ACTIVITIES, [7107]);
+        $this->pdo->exec("INSERT INTO calendar_services (id, tenant_id, name, duration_minutes, currency) VALUES (7108, {$tenantId}, 'Feed cut', 30, 'USD')");
+        $this->pdo->exec(
+            "INSERT INTO calendar_bookings (id, tenant_id, service_id, profile_id, customer_name, starts_at, ends_at, blocks_from, blocks_until, status, source, currency, contact_id)
+             VALUES (7109, {$tenantId}, 7108, 101, 'Feed Cafe', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'confirmed', 'staff', 'USD', {$contactId})"
+        );
+        $this->pdo->exec(
+            "INSERT INTO sales_quotes (id, tenant_id, number, status, contact_id, valid_until, currency, total_minor, deal_id)
+             VALUES (7110, {$tenantId}, 'Q-1', 'sent', {$contactId}, '2027-01-31', 'USD', 5000, 7104)"
+        );
+        $this->pdo->exec("INSERT INTO inv_units (id, tenant_id, code, name) VALUES (7111, {$tenantId}, 'feedpc', 'Piece')");
+        $this->pdo->exec("INSERT INTO inv_items (id, tenant_id, name, base_unit_id, sale_price_minor, currency) VALUES (7112, {$tenantId}, 'Feed loaf', 7111, 250, 'USD')");
+        $this->pdo->exec("INSERT INTO inv_variants (id, tenant_id, item_id, sku) VALUES (7113, {$tenantId}, 7112, 'FEED-LOAF')");
+    }
+
     private function makeSchema(): PDO
     {
         $pdo = SchemaFromMigrations::make(true);

@@ -178,6 +178,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
     private ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null;
 
+    private ?\Whity\Core\Report\Feed\FeedDatasetRegistry $feedDatasets = null;
+
     /** Where a plugin's licence seller goes (SDK 1.86); null means plugins cannot sell licences. */
     private ?HostLicenceSales $licenceSales = null;
 
@@ -557,6 +559,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setMessageChannels(MessageChannelRegistry $messageChannels): void
     {
         $this->messageChannels = $messageChannels;
+    }
+
+    /** Accept plugins' row-level data feed datasets (SDK 1.203, WHIT-1554). */
+    public function setFeedDatasets(\Whity\Core\Report\Feed\FeedDatasetRegistry $feedDatasets): void
+    {
+        $this->feedDatasets = $feedDatasets;
     }
 
     /** Accept plugins' loyalty card issuers (SDK 1.201, WHIT-1525). */
@@ -5589,6 +5597,31 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 }
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getWalletPassIssuers');
+            }
+        }
+
+        // 2a-quater-quater. Accept a plugin's DATA FEED DATASETS (SDK 1.203,
+        //     WHIT-1554): each an OData entity set under the plugin's namespace,
+        //     read only in a workspace where the plugin is on. A bad one is left
+        //     out with a logged reason; the plugin keeps loading.
+        $feedSlug = \Whity\Sdk\PluginNamespace::slug($plugin->getName());
+        if ($this->feedDatasets !== null && $feedSlug !== null && $plugin instanceof \Whity\Sdk\Contribute\FeedDatasets) {
+            try {
+                $coreNames = array_flip(\Whity\Core\RBAC\CorePermissions::all());
+                $refusedDatasets = $this->feedDatasets->registerPlugin(
+                    $feedSlug,
+                    $plugin->getFeedDatasets(),
+                    array_values(array_map('strval', $plugin->getPermissions())),
+                    static fn (string $permission): bool => isset($coreNames[$permission]),
+                    fn (int $tenantId): bool => !isset($this->administrativelyDisabled[$pluginKey])
+                        && ($this->lifecycles[$pluginKey] ?? null)?->isActive() === true
+                        && !$this->isOffForWorkspace($pluginKey, $tenantId),
+                );
+                foreach ($refusedDatasets as $refusedDataset) {
+                    $this->logWarning("Plugin {$pluginKey} offers a data feed dataset that was left out: {$refusedDataset}.");
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getFeedDatasets');
             }
         }
 

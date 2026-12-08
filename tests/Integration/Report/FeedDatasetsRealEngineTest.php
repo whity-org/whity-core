@@ -55,6 +55,8 @@ final class FeedDatasetsRealEngineTest extends TestCase
     private FeedDatasetRegistry $feed;
     /** @var list<string> */
     private array $granted = [];
+
+    private bool $pluginOn = false;
     private ?string $secret = null;
     private bool $feedOn = true;
     private int $rowsCounted = 0;
@@ -361,7 +363,271 @@ final class FeedDatasetsRealEngineTest extends TestCase
         self::assertSame(403, $handler->service($this->request('/odata/v1/'))->getStatusCode(), 'the workspace turned its feed off');
     }
 
+    public function testTheF3DatasetsAnswerTheirRows(): void
+    {
+        $this->issued(41, 100000);
+        $this->seedCrm(self::AMRO);
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, is_customer, is_supplier) VALUES (45, 1, 'Example Mill', false, true)");
+        $bill = $this->invoices->create(1, self::AMRO, ['kind' => 'purchase', 'contact_id' => 45, 'lines' => [['description' => 'Flour', 'unit_price_minor' => 9000, 'ou_id' => 10]]])['invoice'];
+        $replaced = array_column($this->rows('BillLines'), 'id');
+        $this->invoices->update(1, $bill['id'], ['lines' => [['description' => 'Sugar', 'unit_price_minor' => 4000, 'ou_id' => 10]]]);
+        $this->granted = array_merge($this->granted, [
+            CorePermissions::BILLS_READ, CorePermissions::DEALS_READ, CorePermissions::LEADS_READ, CorePermissions::CALENDAR_READ,
+            CorePermissions::QUOTES_READ, CorePermissions::INVENTORY_READ, CorePermissions::USERS_READ,
+        ]);
+
+        $bills = $this->rows('Bills');
+        self::assertCount(1, $bills);
+        self::assertSame('bill', $bills[0]['kind']);
+        self::assertSame('Example Mill', $bills[0]['supplier_name']);
+        self::assertSame('4.000', $bills[0]['net']);
+        $billLines = $this->rows('BillLines');
+        self::assertSame(['Sugar'], array_column(array_filter($billLines, static fn (array $r): bool => !$r['deleted']), 'description'));
+        self::assertSame($replaced, array_column(array_filter($billLines, static fn (array $r): bool => $r['deleted']), 'id'), 'the replaced lines are answered as deleted');
+        self::assertSame([], array_values(array_filter($this->rows('InvoiceLines'), static fn (array $r): bool => in_array($r['id'], $replaced, true))), 'a bill line is never an invoice line');
+
+        $journal = $this->rows('JournalLines');
+        self::assertNotSame([], $journal, 'issuing the invoice posted to the ledger');
+        self::assertSame('JOD', $journal[0]['currency']);
+        $debits = array_sum(array_map('floatval', array_column($journal, 'debit')));
+        self::assertEqualsWithDelta($debits, array_sum(array_map('floatval', array_column($journal, 'credit'))), 0.0001, 'the ledger balances');
+
+        $deal = $this->rows('Deals')[0];
+        self::assertSame('Feed deal', $deal['title']);
+        self::assertSame('Sales', $deal['pipeline_name']);
+        self::assertSame('Proposal', $deal['stage_name']);
+        self::assertSame('1000.000', $deal['value']);
+        self::assertSame('50.00', $deal['chance_percent'], 'the stage\'s chance when the deal has none');
+        self::assertSame('500.000', $deal['weighted_value']);
+        self::assertSame('Amro Saleh', $deal['owner_name']);
+        self::assertSame(['Proposal'], array_column($this->rows('DealMoves'), 'to_stage_name'));
+        self::assertSame(['Feed lead'], array_column($this->rows('Leads'), 'lead_name'));
+        self::assertArrayNotHasKey('email', $this->rows('Leads')[0], 'a lead\'s contact details stay out of the feed');
+        self::assertSame(['Sales'], array_column($this->rows('Pipelines'), 'name'));
+        self::assertSame(['50.00'], array_column($this->rows('Stages'), 'chance_percent'));
+
+        $activities = $this->rows('Activities');
+        self::assertSame([[7106, false], [7107, true]], array_map(static fn (array $r): array => [$r['id'], $r['deleted']], $activities), 'a deleted activity is answered as deleted');
+
+        $booking = $this->rows('Bookings')[0];
+        self::assertSame('Cut', $booking['service_name']);
+        self::assertSame('Amro Saleh', $booking['staff_name']);
+        self::assertFalse($booking['attended'], 'a no-show');
+        self::assertSame('5.000', $booking['price']);
+        self::assertArrayNotHasKey('customer_email', $booking);
+
+        self::assertSame(['Q-1'], array_column($this->rows('Quotes'), 'quote_number'));
+        $item = $this->rows('Items')[0];
+        self::assertSame(['LOAF', 'Loaf', '0.250'], [$item['sku'], $item['item_name'], $item['sale_price']]);
+        self::assertSame([[11, 'Amro Saleh']], array_map(static fn (array $r): array => [$r['id'], $r['name']], $this->rows('Staff')));
+    }
+
+    public function testSomeoneWhoSeesOnlyTheirOwnDealsReadsOnlyThose(): void
+    {
+        $this->seedCrm(12);
+        $this->pdo->exec(
+            "INSERT INTO crm_deals (id, tenant_id, number, title, pipeline_id, stage_id, value_minor, currency, owner_profile_id)
+             VALUES (7120, 1, 'D-2', 'My deal', 7101, 7102, 5000, 'JOD', 11)"
+        );
+        $this->pdo->exec("INSERT INTO crm_leads (id, tenant_id, name, currency, owner_profile_id) VALUES (7121, 1, 'My lead', 'JOD', 11)");
+        $this->granted = [CorePermissions::DEALS_READ, CorePermissions::LEADS_READ];
+        self::assertCount(2, $this->rows('Deals'), 'everyone sees every deal by default');
+
+        $this->pdo->exec("INSERT INTO tenant_settings (tenant_id, setting_key, value) VALUES (1, 'crm.own_deals_only', 'true')");
+        self::assertSame(['My deal'], array_column($this->rows('Deals'), 'title'));
+        self::assertSame(1, $this->dataset('Deals')->count(1, self::AMRO, $this->can(), static fn (int $o): bool => true, new FeedQuery()));
+        self::assertSame(['My lead'], array_column($this->rows('Leads'), 'lead_name'));
+        self::assertSame([], $this->rows('DealMoves'), 'the moves of someone else\'s deal');
+        // A deleted row is only its key and when it went (as in F1), whoever reads.
+        self::assertSame([], array_values(array_filter($this->rows('Activities'), static fn (array $r): bool => !$r['deleted'])),'the activities of someone else\'s deal');
+
+        $this->granted[] = CorePermissions::DEALS_MANAGE;
+        self::assertCount(2, $this->rows('Deals'), 'deals:manage sees everyone\'s');
+        self::assertCount(2, $this->rows('Leads'));
+    }
+
+    public function testF3FiltersArePushedDownOrRefused(): void
+    {
+        $this->seedCrm(self::AMRO);
+        $this->granted = [CorePermissions::DEALS_READ, CorePermissions::FEED_USE];
+        $handler = $this->handler();
+
+        $open = json_decode($handler->entitySet($this->request("/odata/v1/Deals?\$filter=status%20eq%20'open'%20and%20pipeline_id%20eq%207101"), ['set' => 'Deals'])->getBody(), true);
+        self::assertSame([7104], array_column($open['value'], 'id'));
+        $none = json_decode($handler->entitySet($this->request("/odata/v1/Deals?\$filter=status%20eq%20'won'"), ['set' => 'Deals'])->getBody(), true);
+        self::assertSame([], $none['value']);
+        self::assertSame(501, $handler->entitySet($this->request("/odata/v1/Deals?\$filter=title%20eq%20'x'"), ['set' => 'Deals'])->getStatusCode());
+        self::assertSame(404, $handler->entitySet($this->request('/odata/v1/Bookings'), ['set' => 'Bookings'])->getStatusCode(), 'calendar:read is not held');
+    }
+
+    public function testAReportIsInTheFeedFlattenedAndNeedsItsDates(): void
+    {
+        $reports = new class () implements \Whity\Sdk\Contribute\WorkspaceReports {
+            public ?\Whity\Sdk\Accounting\ReportQuery $asked = null;
+
+            public function keys(): array
+            {
+                return ['sales_by_month'];
+            }
+
+            public function label(string $key, string $language): string
+            {
+                return $language === 'ar' ? 'المبيعات حسب الشهر' : 'Sales by month';
+            }
+
+            public function permission(string $key): string
+            {
+                return CorePermissions::INVOICES_READ;
+            }
+
+            public function queryKeys(string $key): array
+            {
+                return ['from', 'to', 'ou_id'];
+            }
+
+            public function sheet(string $key, \Whity\Sdk\Accounting\ReportQuery $query, string $language): \Whity\Sdk\Accounting\ReportSheet
+            {
+                $this->asked = $query;
+
+                return new \Whity\Sdk\Accounting\ReportSheet('Sales', [
+                    ['key' => 'month', 'label' => 'Month', 'type' => 'text'],
+                    ['key' => 'total', 'label' => 'Total', 'type' => 'amount'],
+                ], [
+                    ['month' => 'January', 'total' => '116.000'],
+                    ['month' => 'February', 'total' => '58.000'],
+                ], 'JOD');
+            }
+        };
+        self::assertSame([], $this->feed->registerReports($reports, 'Report'));
+        $this->granted = [CorePermissions::INVOICES_READ, CorePermissions::FEED_USE];
+        $handler = $this->handler();
+
+        $service = json_decode($handler->service($this->request('/odata/v1/'))->getBody(), true);
+        self::assertContains('ReportSalesByMonth', array_column($service['value'], 'name'));
+
+        $missing = $handler->entitySet($this->request('/odata/v1/ReportSalesByMonth'), ['set' => 'ReportSalesByMonth']);
+        self::assertSame(400, $missing->getStatusCode());
+        self::assertStringContainsString('from and to', (string) json_decode($missing->getBody(), true)['error']['message']);
+
+        $body = json_decode($handler->entitySet($this->request('/odata/v1/ReportSalesByMonth?from=2026-01-01&to=2026-12-31&$filter=figure%20eq%20%27total%27'), ['set' => 'ReportSalesByMonth'])->getBody(), true);
+        self::assertSame([[1, 'January', 116.0, 'JOD', '2026-01-01'], [2, 'February', 58.0, 'JOD', '2026-01-01']], array_map(
+            static fn (array $r): array => [$r['line'], $r['row_label'], $r['amount'], $r['currency'], $r['from']],
+            $body['value']
+        ));
+        self::assertSame('2026-12-31', $reports->asked?->to);
+        self::assertArrayHasKey('@odata.context', $body);
+
+        $byFilter = $handler->entitySet($this->request('/odata/v1/ReportSalesByMonth?$filter=from%20eq%202026-01-01%20and%20to%20eq%202026-03-31'), ['set' => 'ReportSalesByMonth']);
+        self::assertSame(200, $byFilter->getStatusCode());
+        self::assertCount(4, json_decode($byFilter->getBody(), true)['value'], 'one row per cell');
+        self::assertSame(501, $handler->entitySet($this->request('/odata/v1/ReportSalesByMonth?$filter=from%20ge%202026-01-01%20and%20to%20eq%202026-03-31'), ['set' => 'ReportSalesByMonth'])->getStatusCode());
+        self::assertSame(400, $handler->entitySet($this->request('/odata/v1/ReportSalesByMonth?from=2026-01-01&to=2025-01-01'), ['set' => 'ReportSalesByMonth'])->getStatusCode());
+    }
+
+    public function testAPluginDatasetIsReadWhileThePluginIsOn(): void
+    {
+        $rewards = new \Tests\Support\FakeRewardsDataset();
+        $first = $rewards->add(1, 'Free coffee', '2026-12-01 09:00:00');
+        $rewards->add(1, 'Free cake', '2026-12-02 09:00:00', '3.000');
+        $rewards->add(2, 'Other bakery\'s coffee', '2026-12-01 09:00:00');
+        $this->pluginOn = true;
+        $bad = new class () implements \Whity\Sdk\Feed\Dataset {
+            public function name(): string
+            {
+                return 'Secrets';
+            }
+
+            public function label(): array
+            {
+                return ['en' => 'Secrets', 'ar' => 'أسرار'];
+            }
+
+            public function permission(): string
+            {
+                return 'someone_else:read';
+            }
+
+            public function fields(): array
+            {
+                return [];
+            }
+
+            public function rows(\Whity\Sdk\Feed\Request $request): array
+            {
+                return [];
+            }
+
+            public function count(\Whity\Sdk\Feed\Request $request): int
+            {
+                return 0;
+            }
+        };
+        $refused = $this->feed->registerPlugin(
+            'loyalty_plus',
+            [$rewards, $bad],
+            ['loyalty_plus:read'],
+            static fn (string $p): bool => in_array($p, CorePermissions::all(), true),
+            function (int $tenantId): bool {
+                return $this->pluginOn && $tenantId === 1;
+            },
+        );
+        self::assertCount(1, $refused, 'a dataset gated on another plugin\'s permission is left out');
+        self::assertNull($this->feed->get('loyalty_plus_Secrets'));
+
+        $this->granted = [CorePermissions::FEED_USE, 'loyalty_plus:read'];
+        $handler = $this->handler(pageSize: 1);
+        self::assertSame(['loyalty_plus_Rewards'], array_column(json_decode($handler->service($this->request('/odata/v1/'))->getBody(), true)['value'], 'name'));
+        self::assertStringContainsString('Name="loyalty_plus_Rewards"', $handler->metadata($this->request('/odata/v1/$metadata'))->getBody());
+
+        $page = json_decode($handler->entitySet($this->request('/odata/v1/loyalty_plus_Rewards?$count=true'), ['set' => 'loyalty_plus_Rewards'])->getBody(), true);
+        self::assertSame(2, $page['@odata.count'], 'only this workspace\'s rows');
+        self::assertSame([['id' => $first, 'reward_name' => 'Free coffee', 'contact_id' => 41, 'value' => 1.5, 'currency' => 'JOD', 'handed_at' => '2026-12-01T09:00:00Z', 'updated_at' => '2026-12-01T09:00:00Z', 'deleted' => false]], $page['value']);
+        self::assertArrayHasKey('@odata.nextLink', $page);
+        $next = json_decode($handler->entitySet($this->request((string) substr($page['@odata.nextLink'], strlen('https://localhost'))), ['set' => 'loyalty_plus_Rewards'])->getBody(), true);
+        self::assertSame(['Free cake'], array_column($next['value'], 'reward_name'));
+
+        $changed = json_decode($handler->entitySet($this->request('/odata/v1/loyalty_plus_Rewards?$filter=updated_at%20gt%202026-12-01T12:00:00Z'), ['set' => 'loyalty_plus_Rewards'])->getBody(), true);
+        self::assertSame(['Free cake'], array_column($changed['value'], 'reward_name'));
+        self::assertSame(501, $handler->entitySet($this->request('/odata/v1/loyalty_plus_Rewards?$filter=value%20gt%201'), ['set' => 'loyalty_plus_Rewards'])->getStatusCode());
+
+        $this->pluginOn = false;
+        self::assertSame([], json_decode($handler->service($this->request('/odata/v1/'))->getBody(), true)['value'], 'off in the workspace: not listed');
+        self::assertSame(404, $handler->entitySet($this->request('/odata/v1/loyalty_plus_Rewards'), ['set' => 'loyalty_plus_Rewards'])->getStatusCode());
+    }
+
     // ── helpers ────────────────────────────────────────────────────────
+
+    /** A pipeline, a deal owned by someone, its move, a lead, activities, a booking, a quote and an item, in workspace 1. */
+    private function seedCrm(int $ownerId): void
+    {
+        $this->pdo->exec(
+            "INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+             VALUES (12, 'Awss Haddad', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        );
+        $this->pdo->exec("INSERT INTO crm_pipelines (id, tenant_id, name, is_default, currency) VALUES (7101, 1, 'Sales', true, 'JOD')");
+        $this->pdo->exec("INSERT INTO crm_stages (id, tenant_id, pipeline_id, name, probability_bp) VALUES (7102, 1, 7101, 'Proposal', 5000)");
+        $this->pdo->exec("INSERT INTO crm_leads (id, tenant_id, name, email, currency, owner_profile_id) VALUES (7103, 1, 'Feed lead', 'lead@example.com', 'JOD', {$ownerId})");
+        $this->pdo->exec(
+            "INSERT INTO crm_deals (id, tenant_id, number, title, pipeline_id, stage_id, value_minor, currency, owner_profile_id, contact_id, lead_id)
+             VALUES (7104, 1, 'D-1', 'Feed deal', 7101, 7102, 1000000, 'JOD', {$ownerId}, 41, 7103)"
+        );
+        $this->pdo->exec("INSERT INTO crm_deal_moves (id, tenant_id, deal_id, to_pipeline_id, to_stage_id, to_status, value_minor, currency) VALUES (7105, 1, 7104, 7101, 7102, 'open', 1000000, 'JOD')");
+        $this->pdo->exec("INSERT INTO crm_activities (id, tenant_id, kind, deal_id, subject, occurred_at) VALUES (7106, 1, 'call', 7104, 'Feed call', CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO crm_activities (id, tenant_id, kind, deal_id, subject, occurred_at, deleted_at) VALUES (7107, 1, 'note', 7104, 'Feed note', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+        \Whity\Core\Report\Feed\FeedDeletions::record($this->pdo, 1, \Whity\Core\Report\Feed\FeedDeletions::ACTIVITIES, [7107]);
+        $this->pdo->exec("INSERT INTO calendar_services (id, tenant_id, name, duration_minutes, price_minor, currency) VALUES (7108, 1, '{\"en\":\"Cut\",\"ar\":\"قص\"}', 30, 5000, 'JOD')");
+        $this->pdo->exec(
+            "INSERT INTO calendar_bookings (id, tenant_id, service_id, profile_id, customer_name, customer_email, starts_at, ends_at, blocks_from, blocks_until, status, source, price_minor, currency, contact_id, attendance)
+             VALUES (7109, 1, 7108, 11, 'Example Cafe', 'cafe@example.com', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'confirmed', 'staff', 5000, 'JOD', 41, 'no_show')"
+        );
+        $this->pdo->exec(
+            "INSERT INTO sales_quotes (id, tenant_id, number, status, contact_id, valid_until, currency, total_minor, deal_id)
+             VALUES (7110, 1, 'Q-1', 'sent', 41, '2027-01-31', 'JOD', 5000, 7104)"
+        );
+        $this->pdo->exec("INSERT INTO inv_units (id, tenant_id, code, name) VALUES (7111, 1, 'feedpc', 'Piece')");
+        $this->pdo->exec("INSERT INTO inv_items (id, tenant_id, name, base_unit_id, sale_price_minor, currency) VALUES (7112, 1, 'Loaf', 7111, 250, 'JOD')");
+        $this->pdo->exec("INSERT INTO inv_variants (id, tenant_id, item_id, sku) VALUES (7113, 1, 7112, 'LOAF')");
+    }
 
     /** @return array<string, mixed> */
     private function issued(int $contactId, int $priceMinor): array
