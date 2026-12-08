@@ -10,7 +10,7 @@ use Whity\Sdk\Promotions\IssuedCoupon;
 use Whity\Sdk\Promotions\NewCoupon;
 use Whity\Sdk\Promotions\PromotionRejected;
 
-/** Coupons given to one customer, for plugins and core features (SDK 1.203, WHIT-1552), in the workspace the call runs in. */
+/** Coupons given to one customer, for plugins and core features (SDK 1.204, WHIT-1552), in the workspace the call runs in. */
 final class HostCouponIssuer implements CouponIssuer
 {
     /** @var \Closure(): ?int */

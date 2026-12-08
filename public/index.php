@@ -6650,7 +6650,7 @@ $router->register('POST',   '/api/catalogue/promotions',                        
 $router->register('GET',    '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'show'],   null, null, CorePermissions::PROMOTIONS_READ);
 $router->register('PATCH',  '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'update'], null, null, CorePermissions::PROMOTIONS_WRITE);
 $router->register('DELETE', '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'delete'], null, null, CorePermissions::PROMOTIONS_WRITE);
-// WHIT-1552 (SDK 1.203): coupons a plugin or a core feature gives one customer.
+// WHIT-1552 (SDK 1.204): coupons a plugin or a core feature gives one customer.
 $issuedCoupons = new \Whity\Core\Catalogue\IssuedCoupons($inventoryDb, $inventoryItems->currencyFor(...));
 \Whity\register_service(\Whity\Core\Catalogue\IssuedCoupons::class, $issuedCoupons); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Promotions\CouponIssuer::class, new \Whity\Core\Catalogue\HostCouponIssuer($issuedCoupons)); // @phpstan-ignore-line

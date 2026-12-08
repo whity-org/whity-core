@@ -6,7 +6,7 @@ namespace Whity\Sdk\Promotions;
 
 /**
  * A coupon to give one customer, for something that happened in your plugin
- * or a core feature: a referral, an apology, a birthday (SDK 1.203, WHIT-1552).
+ * or a core feature: a referral, an apology, a birthday (SDK 1.204, WHIT-1552).
  * Hand it to {@see CouponIssuer::issue()}.
  *
  * THE SOURCE makes it once: `(sourceType, sourceId)` is what earned it, in

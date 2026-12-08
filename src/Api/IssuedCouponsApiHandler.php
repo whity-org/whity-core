@@ -15,7 +15,7 @@ use Whity\Sdk\Promotions\NewCoupon;
 
 /**
  * Coupons given to one customer by a plugin or a core feature (WHIT-1552, SDK
- * 1.203), for the people who keep coupons: who has which, what earned it, and
+ * 1.204), for the people who keep coupons: who has which, what earned it, and
  * whether it was used. Reading only, on `promotions:issued:read`; pausing or
  * removing one is the coupon's own PATCH and DELETE. Ids from another
  * workspace answer 404.

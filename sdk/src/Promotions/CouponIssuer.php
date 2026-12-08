@@ -6,7 +6,7 @@ namespace Whity\Sdk\Promotions;
 
 /**
  * Give one customer a coupon of their own, from a plugin or a core feature
- * (SDK 1.203, WHIT-1552): a referral's thank-you, an apology, a birthday.
+ * (SDK 1.204, WHIT-1552): a referral's thank-you, an apology, a birthday.
  *
  * A host service, resolved from the container:
  *
@@ -25,7 +25,7 @@ namespace Whity\Sdk\Promotions;
  * is permission-checked: you decide when somebody has earned one.
  *
  * In tests use {@see \Whity\Sdk\Testing\FakeCouponIssuer}. Absent (null from
- * the container) on a host older than 1.203.
+ * the container) on a host older than 1.204.
  */
 interface CouponIssuer
 {

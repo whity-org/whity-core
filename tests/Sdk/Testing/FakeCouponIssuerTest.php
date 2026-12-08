@@ -12,7 +12,7 @@ use Whity\Sdk\Promotions\Promotions;
 use Whity\Sdk\Testing\FakeCouponIssuer;
 use Whity\Sdk\Testing\FakePromotions;
 
-/** The fake keeps the host's promises (SDK 1.203, WHIT-1552), and a new coupon says what doesn't add up. */
+/** The fake keeps the host's promises (SDK 1.204, WHIT-1552), and a new coupon says what doesn't add up. */
 final class FakeCouponIssuerTest extends TestCase
 {
     use CouponIssuerContract;

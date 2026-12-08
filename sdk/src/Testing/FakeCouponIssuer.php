@@ -11,7 +11,7 @@ use Whity\Sdk\Promotions\Promotion;
 use Whity\Sdk\Promotions\PromotionRejected;
 
 /**
- * Coupons given to customers, in memory, for a plugin's tests (SDK 1.203).
+ * Coupons given to customers, in memory, for a plugin's tests (SDK 1.204).
  * Once per source, as the host does. Hand it your {@see FakePromotions} and
  * each coupon takes money off there too, for its customer only, until revoked:
  *

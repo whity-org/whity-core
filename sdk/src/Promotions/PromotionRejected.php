@@ -39,7 +39,7 @@ final class PromotionRejected extends \RuntimeException implements SdkException
     public const CONDITION = 'condition';
     /** Another promotion takes more off, and only one counts. */
     public const BETTER_OFFER = 'better_offer';
-    /** A coupon was to be given to somebody who isn't a customer or member of this workspace (SDK 1.203). */
+    /** A coupon was to be given to somebody who isn't a customer or member of this workspace (SDK 1.204). */
     public const NOT_A_CUSTOMER = 'not_a_customer';
 
     public function __construct(

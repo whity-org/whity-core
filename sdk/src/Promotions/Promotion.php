@@ -28,7 +28,7 @@ final class Promotion
      * @param list<string> $conditions keys of {@see PromotionCondition}s that must all hold
      * @param \DateTimeImmutable|null $endsAt the first moment it no longer counts
      * @param int|null $forProfileId only this person may use it: a coupon given
-     *        to one customer (SDK 1.203, {@see CouponIssuer})
+     *        to one customer (SDK 1.204, {@see CouponIssuer})
      */
     public function __construct(
         public readonly int $id,

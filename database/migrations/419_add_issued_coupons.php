@@ -10,7 +10,7 @@ use Whity\Database\Migration\SafeIndex;
 
 /**
  * Coupons given to one customer by a plugin or a core feature (WHIT-1552, SDK
- * 1.203): a referral's thank-you, an apology. Each is a `code` promotion in
+ * 1.204): a referral's thank-you, an apology. Each is a `code` promotion in
  * `promo_rules` (migration 410) with the person it is for and what earned it,
  * so it takes money off exactly as any other coupon does.
  *

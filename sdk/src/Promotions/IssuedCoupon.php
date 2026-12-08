@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Sdk\Promotions;
 
-/** A coupon given to one customer, as it stands (SDK 1.203, WHIT-1552). */
+/** A coupon given to one customer, as it stands (SDK 1.204, WHIT-1552). */
 final class IssuedCoupon
 {
     /** It can be used. */

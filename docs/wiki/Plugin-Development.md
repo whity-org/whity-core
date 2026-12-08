@@ -2386,7 +2386,7 @@ Only give a `guestKey` you confirmed, such as a phone number that got a code: wi
 
 **A condition of your own.** Implement `Contribute\PromotionConditionsInterface` on your main class and return, say, `rentals.members` with a label in both languages. People tick it on a coupon, and core asks your `holds()` each time it prices a basket. Keep it quick and change nothing in it. While your plugin is off, or when `holds()` throws, the coupon doesn't count.
 
-**A coupon for one customer (SDK 1.203).** When somebody earned a discount in your plugin, give them a coupon of their own. Name what earned it: the same source never makes two, so a retried job is safe.
+**A coupon for one customer (SDK 1.204).** When somebody earned a discount in your plugin, give them a coupon of their own. Name what earned it: the same source never makes two, so a retried job is safe.
 
 ```php
 $coupons = \Whity\app(\Whity\Sdk\Promotions\CouponIssuer::class);

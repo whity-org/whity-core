@@ -14,7 +14,7 @@ use Whity\Sdk\Promotions\PromotionRejected;
 use Whity\Sdk\Promotions\Promotions;
 
 /**
- * What {@see CouponIssuer} promises a plugin (SDK 1.203, WHIT-1552), asked of
+ * What {@see CouponIssuer} promises a plugin (SDK 1.204, WHIT-1552), asked of
  * the host on a real database and of the fake a plugin tests with. The time is
  * 2027-01-10 12:00 UTC, the workspace's currency USD; profiles 7 and 8 are its
  * customers, 99 is nobody's here.

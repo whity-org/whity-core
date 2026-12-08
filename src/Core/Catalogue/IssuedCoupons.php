@@ -13,7 +13,7 @@ use Whity\Sdk\Promotions\PromotionRejected;
 
 /**
  * Coupons given to one customer by a plugin or a core feature (WHIT-1552, SDK
- * 1.203, migration 419). Each is a `code` row of `promo_rules` with the person
+ * 1.204, migration 419). Each is a `code` row of `promo_rules` with the person
  * it is for, so {@see Promotions} takes it off like any coupon and
  * {@see \Whity\Sdk\Promotions\PromotionRules} keeps it theirs alone.
  *

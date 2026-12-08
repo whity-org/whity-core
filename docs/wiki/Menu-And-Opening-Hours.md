@@ -79,7 +79,7 @@ A coupon's kind and currency never change after it is made. Removing one leaves 
 
 ### Coupons given to one customer
 
-A plugin or a core feature can give one person a coupon of their own: a referral's thank-you, an apology, a birthday (SDK 1.203, WHIT-1552). It is a code coupon like any other, with three differences:
+A plugin or a core feature can give one person a coupon of their own: a referral's thank-you, an apology, a birthday (SDK 1.204, WHIT-1552). It is a code coupon like any other, with three differences:
 
 - **Only its customer can use it.** For anybody else its code answers as one that doesn't exist.
 - **What earned it makes one at most.** The same referral never gives two coupons, even after the first was taken back.

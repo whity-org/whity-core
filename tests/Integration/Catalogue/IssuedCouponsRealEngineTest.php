@@ -27,7 +27,7 @@ use Whity\Sdk\Promotions\PromotionRejected;
 use Whity\Sdk\Promotions\Promotions as SdkPromotions;
 
 /**
- * Coupons given to one customer, on a real database (WHIT-1552, SDK 1.203):
+ * Coupons given to one customer, on a real database (WHIT-1552, SDK 1.204):
  * the SDK's promises, the routes that read them, and workspaces apart.
  *
  * Example Bakery (1): Amro (7) is a member, Ahmad (8) a contact who signed
