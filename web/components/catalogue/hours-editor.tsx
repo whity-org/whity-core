@@ -191,7 +191,11 @@ function FromTheCalendar({ hours }: { hours: Hours }) {
                 <span className="block truncate">{label(closure.titles)}</span>
                 <small className="block text-xs text-muted-foreground">{day(closure.date)}</small>
               </span>
-              <Link href={`/calendar?date=${closure.date}`} className="text-sm text-primary underline-offset-4 hover:underline">
+              <Link
+                // @date-display-ignore: a calendar day in a link's address, not a date shown to the reader
+                href={`/calendar?date=${closure.date}`}
+                className="text-sm text-primary underline-offset-4 hover:underline"
+              >
                 {t('catalogue.hours.openInCalendar', 'Open in the calendar')}
               </Link>
             </li>

@@ -209,7 +209,11 @@ function UpcomingClosures() {
                     {when(event)} · {event.ou?.name ?? t('shared.workspace', 'Workspace calendar')}
                   </small>
                 </span>
-                <Link href={`/calendar?date=${event.start_date}`} className="text-sm text-primary underline-offset-4 hover:underline">
+                <Link
+                  // @date-display-ignore: a calendar day in a link's address, not a date shown to the reader
+                  href={`/calendar?date=${event.start_date}`}
+                  className="text-sm text-primary underline-offset-4 hover:underline"
+                >
                   {t('sharedPage.open', 'Open in the calendar')}
                 </Link>
               </li>
