@@ -146,7 +146,7 @@ Typing codes at the counter is limited to 60 an hour for each person, and openin
 
 Under `/api/v1/loyalty/referrals`: `settings` (GET, PATCH), the list (`?status=waiting` for those that wait), `summary`, one referral, `approve`, `reject`, `contacts/{id}/code` and `attach` for the counter. The customer area has `GET /referral` and the public `POST /referral/open`. The report `loyalty_referrals` gives a row a month and saves as PDF and Excel.
 
-Plugins read referrals through `Whity\Sdk\Loyalty\Referrals` and hear `referral.qualified` when a friend buys (SDK 1.205). Core still decides who qualifies and gives the perks.
+Plugins read referrals through `Whity\Sdk\Loyalty\Referrals` and hear `referral.qualified` when a friend buys (SDK 1.211). Core still decides who qualifies and gives the perks.
 
 ## The card in a phone's wallet
 

@@ -6641,7 +6641,14 @@ $customFieldRecordTypes->register(new \Whity\Core\CustomFields\CustomFieldRecord
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
 ));
-$cataloguePromotions = new \Whity\Core\Catalogue\Promotions($inventoryDb, $catalogueListings, $catalogueCategories, $inventoryItems->currencyFor(...), $pluginLoader->getPromotionConditions(...));
+// WHIT-1578 (SDK 1.208): a plugin makes the menu's sections and add-on groups.
+$catalogueHostCalls = new \Whity\Core\Catalogue\HostCatalogueCalls(
+    $inventoryDb,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+);
+\Whity\register_service(\Whity\Sdk\Catalogue\Sections::class, new \Whity\Core\Catalogue\HostSections($catalogueCategories, $catalogueHostCalls)); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Catalogue\AddOnGroups::class, new \Whity\Core\Catalogue\HostAddOnGroups($catalogueAddOns, $catalogueHostCalls)); // @phpstan-ignore-line
+$cataloguePromotions =new \Whity\Core\Catalogue\Promotions($inventoryDb, $catalogueListings, $catalogueCategories, $inventoryItems->currencyFor(...), $pluginLoader->getPromotionConditions(...));
 \Whity\register_service(\Whity\Core\Catalogue\Promotions::class, $cataloguePromotions); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Promotions\Promotions::class, new \Whity\Core\Catalogue\HostPromotions($cataloguePromotions)); // @phpstan-ignore-line
 $cataloguePromotionsHandler = new \Whity\Api\CataloguePromotionsApiHandler($cataloguePromotions);

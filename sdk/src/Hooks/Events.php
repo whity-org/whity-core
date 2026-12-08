@@ -747,7 +747,7 @@ final class Events
     public const PLATFORM_RULE_CHANGED = 'platform.rule.changed';
     public const PLATFORM_RULE_CHANGED_ASYNC = 'platform.rule.changed.async';
 
-    // ---- customer referrals (SDK 1.205, WHIT-1551) ----
+    // ---- customer referrals (SDK 1.211, WHIT-1551) ----
     /**
      * A friend a customer invited bought for the first time, at or above the
      * least amount, in time. Fired after it is saved, the return value ignored;

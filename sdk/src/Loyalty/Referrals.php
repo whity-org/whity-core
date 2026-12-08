@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Loyalty;
 
 /**
- * Customer referrals, to read (SDK 1.205, WHIT-1551): a customer's code and who
+ * Customer referrals, to read (SDK 1.211, WHIT-1551): a customer's code and who
  * they invited. A host service, resolved from the container:
  *
  *     $referrals = \Whity\app(\Whity\Sdk\Loyalty\Referrals::class);
@@ -17,7 +17,7 @@ namespace Whity\Sdk\Loyalty;
  * `referral.qualified` to add your own.
  *
  * In tests use {@see \Whity\Sdk\Testing\FakeReferrals}. Absent (null from the
- * container) on a host older than 1.205.
+ * container) on a host older than 1.211.
  */
 interface Referrals
 {

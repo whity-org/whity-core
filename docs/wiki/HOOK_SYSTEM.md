@@ -478,8 +478,8 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 
 | Event | Constant | Kind | Since | Payload | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `referral.qualified` | `REFERRAL_QUALIFIED` | observe | 1.205 | `tenant_id`, `attribution_id`, `referrer_contact_id`, `friend_contact_id`, `source`, `status`, `awaiting_approval`, `subject_type`, `subject_id`, `amount_minor`, `currency` | A friend a customer invited bought for the first time; core gives the perks or waits for a person. |
-| `referral.qualified.async` | `REFERRAL_QUALIFIED_ASYNC` | queued | 1.205 |  |  |
+| `referral.qualified` | `REFERRAL_QUALIFIED` | observe | 1.211 | `tenant_id`, `attribution_id`, `referrer_contact_id`, `friend_contact_id`, `source`, `status`, `awaiting_approval`, `subject_type`, `subject_id`, `amount_minor`, `currency` | A friend a customer invited bought for the first time; core gives the perks or waits for a person. |
+| `referral.qualified.async` | `REFERRAL_QUALIFIED_ASYNC` | queued | 1.211 |  |  |
 
 ### Time log
 

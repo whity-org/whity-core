@@ -8,7 +8,7 @@ use Whity\Sdk\Loyalty\Referral;
 use Whity\Sdk\Loyalty\Referrals;
 
 /**
- * Customer referrals in memory, for a plugin's tests (SDK 1.205):
+ * Customer referrals in memory, for a plugin's tests (SDK 1.211):
  *
  *     $referrals = new FakeReferrals(codes: [7 => 'K7Q2MX9D']);
  *     $referrals->add(new Referral(1, 7, 9, 'link', Referral::QUALIFIED, false, null, 'invoice', 40, 5000, 'USD', $now));

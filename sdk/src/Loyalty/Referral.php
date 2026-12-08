@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Loyalty;
 
 /**
- * Who invited whom, as it stands (SDK 1.205, WHIT-1551). Read it through
+ * Who invited whom, as it stands (SDK 1.211, WHIT-1551). Read it through
  * {@see Referrals}; `referral.qualified` tells you when a friend bought.
  *
  * The people are contacts of the workspace, as in loyalty. `status` goes

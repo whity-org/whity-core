@@ -6,11 +6,16 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
-## 1.205
+## 1.211
 
 CUSTOMER REFERRALS (design section 45 §11): `Loyalty\Referrals`, a host service with which a plugin reads a customer's referral code (`codeFor()`), who they invited and who invited them (`forContact()`, `find()`, as `Loyalty\Referral`) and whether the workspace runs referrals (`enabled()`). New event `referral.qualified`, with its `.async` twin, when a friend a customer invited buys for the first time; core then gives both perks or waits for a person. `Testing\FakeReferrals` stands in for it. Core: invite a friend by link, WhatsApp or QR code, perks as loyalty entries or coupons, fraud guards and a report (migrations 420 and 421, WHIT-1551).
 
 Purely additive: one new host service, one new event and new classes.
+## 1.208
+
+A MENU BROUGHT IN WITH ITS SECTIONS AND ADD-ONS (design section 45 §6.8): two host services beside `Catalogue\Listings`, so a plugin that imports a menu from a till no longer brings it in flat. `Catalogue\Sections` lists, makes, renames, moves and deletes the menu's headings (`Catalogue\Section`); `Catalogue\AddOnGroups` does the same for the shared groups of choices (`Catalogue\AddOnGroup` with its `Catalogue\AddOn`s), whose `choices` are replaced as a whole list. Writes act as a person with `catalogue:write` and do what the routes do; refusals are `CatalogueRejected`. A listing is attached as before, with `category_id` and `addon_group_ids` on `Listings::create()` and `update()`. `Testing\FakeSections` and `Testing\FakeAddOnGroups` keep them in memory, and `Testing\FakeListings::useSections()` and `useAddOnGroups()` make a fake listing's ids count as on the host (WHIT-1578).
+
+Purely additive: two new host services, new value classes, fakes and two new methods on a fake.
 
 ## 1.204
 

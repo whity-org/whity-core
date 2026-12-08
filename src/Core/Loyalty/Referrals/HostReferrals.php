@@ -11,7 +11,7 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Loyalty\Referral;
 use Whity\Sdk\Loyalty\Referrals as SdkReferrals;
 
-/** Customer referrals for plugins (SDK 1.205, WHIT-1551), in the workspace the call runs in. */
+/** Customer referrals for plugins (SDK 1.211, WHIT-1551), in the workspace the call runs in. */
 final class HostReferrals implements SdkReferrals
 {
     /** @var \Closure(): ?int */

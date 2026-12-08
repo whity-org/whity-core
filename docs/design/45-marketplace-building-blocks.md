@@ -305,6 +305,27 @@ Add order states and transitions; add checkout fee lines; add fulfilment kinds (
 
 4: catalogue (`cat_*`, `opening_hours`); promotions (`promo_*`); cart (`cart_*`); orders (`ord_*`).
 
+### 6.8 Sections and add-on groups from plugins (WHIT-1578, SDK 1.208)
+
+**The gap.** `Catalogue\Listings` (SDK 1.196) makes and changes listings, and a listing already takes `category_id` and `addon_group_ids`. But a plugin can't make the sections or the add-on groups those ids point at, so a menu brought in from a till (Foodics, from the Almolakhas modules) arrives flat: every listing without a section and without its choices. The tables and the routes are there since MK3 (`cat_categories`, `cat_addon_groups`, `cat_addons`, `cat_listing_groups`; `/api/catalogue/categories`, `/api/catalogue/addon-groups`); only the SDK is missing.
+
+**What is added.** Two host services, resolved from the container like `Listings`, in the workspace the call runs in:
+
+| Service | Calls | Does what |
+| --- | --- | --- |
+| `Catalogue\Sections` | `list()`, `get(id)`, `create(data, actingProfileId)`, `update(id, changes, actingProfileId)`, `delete(id, actingProfileId)` | The menu's headings, in order. `data`: `name` (text or by language). `changes`: `name`, `position` (0 first; the others move along). Deleting keeps its listings, without a section. |
+| `Catalogue\AddOnGroups` | the same five | Shared groups of choices. `data`: `name`, `min_choices`, `max_choices` (null: no limit), `choices` [{`name`, `price_minor`, `variant_id`, `variant_quantity`, `is_default`, `available`}]. In `changes`, `choices` is the whole list: one with an `id` changes, one without is added, one left out goes. Deleting takes it off every listing. |
+
+Each returns value classes, `Catalogue\Section` and `Catalogue\AddOnGroup` with its `Catalogue\AddOn` choices, in the API's form. **Attaching a listing** stays where it is: `Listings::create()` and `update()` with `category_id` and `addon_group_ids` (the whole list, in order). Nothing new there.
+
+**Rules, the same as the routes.** Reads are not permission-checked (show a person only what `catalogue:read` lets them see). Every write acts as `$actingProfileId`, an active member who holds `catalogue:write`, and calls the very service the routes call, so limits and checks can't differ (50 choices, 20 groups per listing, prices from 0, an add-on group's currency is the workspace's). Refusals are `CatalogueRejected` with the reasons it has (`no_workspace`, `forbidden`, `not_found`, `invalid` and its `field`); an id from another workspace is `not_found`. Absent (null from the container) on a host older than 1.208.
+
+**Bringing a menu in again.** There is no "ref" column for a till's own ids: the plugin keeps its own map from the till's ids to ours, as it already does for listings, and calls `update()` for what it has seen before. That keeps the change additive (no migration) and leaves one place, the plugin, that knows the till. If a second importer needs the same map, a `ref` per plugin on `cat_categories` and `cat_addon_groups` is the next step, as its own ticket.
+
+**For tests.** `Testing\FakeSections` and `Testing\FakeAddOnGroups` keep them in memory. `Testing\FakeListings::useAddOnGroups()` lets a fake listing's `addon_group_ids` turn into its `addOns`, so an importer can be tested end to end without a host. A contract test runs the fakes and core's own services against the same promises.
+
+**Not in this step.** Photos and opening hours from a plugin, events when a section or a group changes, and agents: they already reach both through the `core.catalogue` MCP tools.
+
 ## 7. Payments
 
 ### 7.1 The gateway interface and payment intents
