@@ -34,10 +34,12 @@ jest.mock('@/hooks/useCapabilities', () => ({
 const mockGet = jest.fn();
 jest.mock('@/lib/api/client', () => ({ api: { GET: (...args: unknown[]) => mockGet(...args) } }));
 
+let mockTenantId = 1;
 jest.mock('@/lib/auth-context', () => ({
   useAuth: () => ({
-    user: { tenant_id: 1, role: 'admin' },
+    user: { tenant_id: mockTenantId, role: 'admin' },
     memberships: [
+      { tenant_id: 0, tenant_name: 'System', role: 'admin' },
       { tenant_id: 1, tenant_name: 'Example Bakery', role: 'admin' },
       { tenant_id: 2, tenant_name: 'Amman Coffee Co.', role: 'member' },
     ],
@@ -65,6 +67,7 @@ function tabs(ids: string[]) {
 }
 
 beforeEach(() => {
+  mockTenantId = 1;
   mockPathname = '/admin/settings';
   mockNavItems = [];
   mockCaps = [];
@@ -128,6 +131,23 @@ describe('SettingsArea', () => {
     await waitFor(() => expect(within(nav).getByText('Workspace')).toBeInTheDocument());
 
     expect(workspaceHrefs(nav)).toEqual(['/admin/settings']);
+  });
+
+  it('lists the install-wide pages in its own Platform group for the system tenant', async () => {
+    mockTenantId = 0;
+    mockPathname = '/admin/settings/email';
+    mockGet.mockResolvedValue(tabs(['general', 'email', 'storage', 'feature-flags']));
+    render(<SettingsArea>page</SettingsArea>);
+    const nav = await screen.findByTestId('settings-area-nav');
+    await waitFor(() => expect(within(nav).getByText('Platform')).toBeInTheDocument());
+
+    expect(screen.getByTestId('settings-area-link-email')).toHaveAttribute('aria-current', 'page');
+    expect(workspaceHrefs(nav)).toEqual([
+      '/admin/settings',
+      '/admin/settings/email',
+      '/admin/settings/storage',
+      '/admin/settings/feature-flags',
+    ]);
   });
 
   it('leaves out a group with nothing the person may open', async () => {

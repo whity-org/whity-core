@@ -6860,6 +6860,7 @@
         "settingsArea.group.email": "الرسائل والإشعارات",
         "settingsArea.group.here": "أنت في {workspace}",
         "settingsArea.group.hereNoName": "أنت في مساحة العمل هذه",
+        "settingsArea.group.platform": "المنصة",
         "settingsArea.group.security": "الأمان",
         "settingsArea.group.workspace": "مساحة العمل",
         "settingsArea.import": "الاستيراد",

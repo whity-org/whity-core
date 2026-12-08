@@ -6859,6 +6859,7 @@
         "settingsArea.group.email": "Messages and notifications",
         "settingsArea.group.here": "You in {workspace}",
         "settingsArea.group.hereNoName": "You in this workspace",
+        "settingsArea.group.platform": "Platform",
         "settingsArea.group.security": "Security",
         "settingsArea.group.workspace": "Workspace",
         "settingsArea.import": "Import",

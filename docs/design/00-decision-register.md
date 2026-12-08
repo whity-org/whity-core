@@ -523,7 +523,7 @@ The Settings area, a person's account, billing, the audit log, and the operators
 | # | Decision | Locked value |
 | --- | --- | --- |
 | W.1 | Settings | One Settings entry in the sidebar; each settings page has a grouped sub-nav beside it (Workspace, Sign-in and security, Email, Data, Advanced) and keeps its own address, as built. |
-| W.2 | Operators | Install-wide pages (Tenants, Plans and pricing, Promotions, System, Errors, Notification delivery, and the install's email, storage, feature flags and languages) live in the sidebar's **Platform** group, shown only to the system tenant. Workspace admins never see them. |
+| W.2 | Operators | Install-wide pages (Tenants, Plans and pricing, Promotions, System, Errors, Notification delivery, and the install's email, storage, feature flags and languages) live in the sidebar's **Platform** group, shown only to the system tenant. Workspace admins never see them. Email, storage and feature flags are also listed in the Settings sub-nav's own Platform group for the system tenant (owner, 8 Dec 2026), so the page you're on is always in the sub-nav. |
 | W.3 | Account | A person's own settings in tabs: Profile, Sign-in and security, Sessions and devices, Preferences (language, theme, **text size** Standard or Larger, Show technical details). |
 | W.4 | Audit log | Sentences grouped by day ("Amro Saleh changed Ahmad Khalil's unit to Abdoun"), with filters for person, agent, area and date; raw details behind Show technical details. |
 
