@@ -144,13 +144,13 @@ final class SharedCalendarsRealEngineTest extends TestCase
 
     public function testAWorkspaceStartsWithSevenCategoriesMadeOnce(): void
     {
-        $first = $this->ok('categories');
-        $again = $this->ok('categories');
+        $first = $this->rows('categories');
+        $again = $this->rows('categories');
         self::assertSame($first, $again);
         self::assertSame(['holiday', 'term', 'exam', 'deadline', 'meeting', 'ceremony', 'registration'], array_column($first, 'key'));
         self::assertSame(['ar' => 'عطلة أو إغلاق', 'en' => 'Holiday or closure'], $first[0]['names']);
         self::assertSame([true, false], [$first[0]['closes'], $first[1]['closes']]);
-        self::assertSame(7, (int) $this->pdo->query('SELECT COUNT(*) FROM calendar_shared_categories WHERE tenant_id = 1')->fetchColumn());
+        self::assertSame(7, (int) $this->scalar('SELECT COUNT(*) FROM calendar_shared_categories WHERE tenant_id = 1'));
     }
 
     public function testOnlyThoseWhoManageChangeCategories(): void
@@ -203,7 +203,7 @@ final class SharedCalendarsRealEngineTest extends TestCase
         self::assertSame([], $this->titles('2026-12-01', '2026-12-31'));
         self::assertSame(['units' => [], 'may_post' => false], array_intersect_key($this->ok('calendars'), ['units' => 0, 'may_post' => 0]));
         // A unit someone doesn't see is not found, not refused.
-        $id = (int) $this->pdo->query("SELECT id FROM calendar_shared_events WHERE titles LIKE '%Electrical%'")->fetchColumn();
+        $id = (int) $this->scalar("SELECT id FROM calendar_shared_events WHERE titles LIKE '%Electrical%'");
         $this->actor = self::AWSS;
         self::assertSame(404, $this->call('event', [], ['id' => $id])['status']);
     }
@@ -279,7 +279,7 @@ final class SharedCalendarsRealEngineTest extends TestCase
     public function testACategoryThatStopsClosingOpensItsDays(): void
     {
         $this->post(null, 'holiday', 'Founders day', '2026-12-16');
-        $holiday = $this->ok('categories')[0];
+        $holiday = $this->rows('categories')[0];
         self::assertCount(1, $this->closures->days(1, null, '2026-12-16', '2026-12-16'));
         $this->ok('updateCategory', ['closes' => false], ['id' => $holiday['id']]);
         self::assertSame([], $this->closures->days(1, null, '2026-12-16', '2026-12-16'));
@@ -414,6 +414,23 @@ final class SharedCalendarsRealEngineTest extends TestCase
         sort($titles);
 
         return $titles;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rows(string $method): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->ok($method);
+
+        return $rows;
+    }
+
+    private function scalar(string $sql): mixed
+    {
+        $stmt = $this->pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return $stmt->fetchColumn();
     }
 
     /**
