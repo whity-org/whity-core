@@ -98,6 +98,11 @@ final class ViewPreferences
                 $out[$key] = array_slice($ids, 0, self::MAX_IDS);
             }
         }
+        // WHIT-1565: shared calendars unticked in the panel; 0 is the workspace's.
+        if (is_array($in['hidden_calendars'] ?? null)) {
+            $ids = array_values(array_unique(array_filter($in['hidden_calendars'], static fn (mixed $v): bool => is_int($v) && $v >= 0)));
+            $out['hidden_calendars'] = array_slice($ids, 0, self::MAX_IDS);
+        }
         if (is_array($in['also_show'] ?? null)) {
             $out['also_show'] = array_values(array_intersect(self::ALSO_SHOW, $in['also_show']));
         }
