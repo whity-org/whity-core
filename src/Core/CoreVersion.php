@@ -22,7 +22,7 @@ namespace Whity\Core;
  */
 final class CoreVersion
 {
-    public const VERSION = '0.2.33';
+    public const VERSION = '0.2.34';
 
     private function __construct()
     {
