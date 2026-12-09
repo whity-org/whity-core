@@ -7,13 +7,14 @@
  */
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { WeeklyHoursFields } from '@/components/calendar/weekly-hours-fields';
 import { FieldSelect } from '@/components/field-select';
 import { LoadProblem } from '@/components/load-problem';
 import { Input } from '@/components/ui/input';
 import { useFetch } from '@/hooks/useFetch';
 import { weekOrder } from '@/lib/calendar/hours';
-import { isoWeekdayOf } from '@/lib/calendar/layout';
+import { isoWeekdayOf, labelInstant, parseDateKey } from '@/lib/calendar/layout';
 import { timeOptions } from '@/lib/calendar/times';
 import { catalogueApi, catalogueErrorText, type Hours } from '@/lib/catalogue/api';
 import { draftOf, pastMidnight, requestOf, type HoursDate } from '@/lib/catalogue/hours';
@@ -25,7 +26,7 @@ import { Icon } from '@whity/ui/icon';
 import { SaveBar } from '@whity/ui/save-bar';
 import { Skeleton } from '@whity/ui/skeleton';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { Field } from './bits';
 import { WordsInput } from './fields';
 import { SwitchRow } from './switch-row';
@@ -131,6 +132,8 @@ function Form({ loaded, type, id, weekStart, canWrite }: { loaded: Hours; type: 
         </CardContent>
       </Card>
 
+      <FromTheCalendar hours={hours} />
+
       {problem && (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
@@ -149,6 +152,57 @@ function Form({ loaded, type, id, weekStart, canWrite }: { loaded: Hours; type: 
         onSave={() => void save()}
       />
     </div>
+  );
+}
+
+/**
+ * WHIT-1565 (section 49 §5): the days the shared calendars close here, so
+ * nobody types the same holiday twice. They are closed in the hours in force,
+ * over anything typed for that day; each links to its day in the calendar.
+ */
+function FromTheCalendar({ hours }: { hours: Hours }) {
+  const t = useTranslation('admin');
+  const language = useLanguageCode();
+  const zone = hours.in_force.time_zone;
+  const dates = useDateDisplay({ timeZone: zone });
+  const closures = hours.closures ?? [];
+  if (closures.length === 0) return null;
+  const label = (titles: { en?: string; ar?: string }) => (language === 'ar' ? titles.ar : titles.en) ?? titles.en ?? titles.ar ?? '';
+  const day = (key: string) => {
+    const date = parseDateKey(key);
+    return date === null ? key : (dates.calendarLabel(labelInstant(date, zone), 'fullDate') ?? key);
+  };
+  return (
+    <Card data-testid="hours-from-calendar">
+      <CardHeader>
+        <CardTitle>{t('catalogue.hours.fromCalendar', 'From the calendar')}</CardTitle>
+        <CardDescription>
+          {hours.in_force.is_set
+            ? t('catalogue.hours.fromCalendarHint', 'Closures in the shared calendars. These days are closed whatever the hours say; change them in the calendar.')
+            : t('catalogue.hours.fromCalendarUnset', 'Closures in the shared calendars. They close these days once opening hours are set.')}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="p-0">
+        <ul className="m-0 list-none p-0">
+          {closures.map((closure) => (
+            <li key={`${closure.date}-${closure.event_id}`} className="flex min-h-12 items-center gap-3 border-t border-divider px-6 py-2" data-testid="hours-closure">
+              <Icon name="calendar" className="text-muted-foreground" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{label(closure.titles)}</span>
+                <small className="block text-xs text-muted-foreground">{day(closure.date)}</small>
+              </span>
+              <Link
+                // @date-display-ignore: a calendar day in a link's address, not a date shown to the reader
+                href={`/calendar?date=${closure.date}`}
+                className="text-sm text-primary underline-offset-4 hover:underline"
+              >
+                {t('catalogue.hours.openInCalendar', 'Open in the calendar')}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 

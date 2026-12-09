@@ -585,3 +585,21 @@ Paid stays where TH.25 puts it: extra usage and users, and plugins that integrat
     - template themes;
     - per-component overrides;
     - Studio's importers. *(Since TH.25: the editor and importers, free in core.)*
+
+## 15. Flexibility for client brands (WHIT-1553, 8 Dec 2026)
+
+A client's brand (a navy panel beside blue buttons, a gold accent kept exact, crisp corners, outlined cards, a two-line lockup) needed choices schema v1 didn't have. All of them are **optional keys inside schema v1**: a theme without them compiles exactly as before, and `ThemeSnapshotTest` holds every existing theme's compiled output to a snapshot taken before they existed. Nothing names a client.
+
+| Key | Values | What it does |
+|---|---|---|
+| `type.family: "source-sans"` | a pair | Source Sans 3 with Noto Sans Arabic, both OFL, 400–600. |
+| `type.faces.latin`, `type.faces.arabic` | a vetted face id | One face in place of the pair's, for Latin or Arabic on its own. The list is `ThemeFonts::LATIN_FACES` and `ARABIC_FACES`: OFL faces the web app already self-hosts with 400, 500 and 600. Adding a face is a line in `ThemeFonts` and one in `web/app/layout.tsx`, never a new pair. A workspace's font tweak (TH.15) replaces the faces with its pair. |
+| `colour.seeds.highlight` | `#rrggbb` | The `highlight` role: the open tab's underline, the open page's marker in the sidebar, small dividers. Unset, it is the primary, and the sidebar marker doesn't show. On dark, the seed's hue lightened as 2.8b does. Checked at 3:1 (4.5:1 with higher contrast) against the page, cards and the sidebar. |
+| `heading` role (in `colour.overrides`) | `#rrggbb` | h1–h4, page titles and card titles. Unset, headings keep the text colour. Checked at 4.5:1 (7:1) against the page and cards. A colour set for light only doesn't reach dark mode. |
+| `brand` role (existing) | `#rrggbb` | Now fills the sign-in brand panel, which was the primary. It starts as the primary, so nothing changes unless a theme sets it. |
+| `colour.exactSeeds` | `true` | In light mode the primary (and brand), tertiary and highlight seeds stay exactly as given. The tonal scheme still builds containers and on-colours around them; the guard rails change a seed's label, never the seed. A pair that still falls short says `seed-kept` in `adjustments`. A person's Higher contrast still moves them. |
+| `colour.darkPrimary` | `lighter` (default), `keep` | `keep` keeps the light primary and brand (or the theme's dark override of them) in dark mode, with a light label, instead of lightening the hue (2.8b). The focus ring still lightens so it shows on the dark page. |
+
+**The installation's own themes.** A theme the system workspace imports is the installation's: the operator makes it the install default (the global `branding_theme`), used on sign-in and every page with no workspace, and every workspace can choose it, listed as "Added for every workspace" and changed only as a copy. A workspace's own theme with the same id wins. Removing it puts the installation back on Whity's.
+
+**Logos (branding, not the theme).** Two more uploads, `logo_wide_dark` and `logo_square_dark` (`branding_logo_wide_dark`, `branding_logo_square_dark`), each falling back to its light logo, shown in dark mode. And `branding_logo_wide_size` (`standard`, `large`, `larger`): how tall the wide logo shows, as the size tokens `--logo-wide-h` and `--logo-wide-h-sign-in` (sign-in 56, 72 or 96px; never inline pixels), so two- and three-line lockups can be read. Stored as settings: no migration.

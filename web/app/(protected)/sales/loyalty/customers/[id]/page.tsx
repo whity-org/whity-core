@@ -12,6 +12,8 @@
  * - What happened, the newest first. Undo is offered for your own entries for
  *   24 hours, and for anyone's to people who manage loyalty, who can also
  *   correct a balance with a reason.
+ * - Referrals (WHIT-1551): their code to share, who invited them, and a box
+ *   for a friend's code before their first purchase.
  */
 
 import Link from 'next/link';
@@ -22,6 +24,7 @@ import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
 import { CorrectBalanceDialog } from '@/components/loyalty/correct-balance-dialog';
 import { FindCustomerDialog } from '@/components/loyalty/find-customer-dialog';
+import { ReferralCounter } from '@/components/loyalty/referral-counter';
 import { ProgramStatus, useLoyaltyError } from '@/components/loyalty/staff-bits';
 import { StampRow } from '@/components/loyalty/stamp-row';
 import { countText, nextReward, useCount, useEntryWords } from '@/components/loyalty/words';
@@ -32,6 +35,7 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useAuth } from '@/lib/auth-context';
+import { REFERRALS_VIEW } from '@/lib/loyalty/referrals';
 import { LOYALTY_MANAGE, LOYALTY_READ, LOYALTY_WRITE, loyaltyApi, newRef, type LoyaltyContact, type LoyaltyEntry, type LoyaltyWritten } from '@/lib/loyalty/api';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -109,6 +113,8 @@ export default function LoyaltyCustomerPage({ params }: { params: Promise<{ id: 
       {programs.map((card) => (
         <ProgramCard key={`${id}-${card.program.id}`} contactId={id} customer={contact.name} card={card} primary={card.program.id === main} onChanged={customer.refetchSilent} />
       ))}
+
+      {has(REFERRALS_VIEW) && <ReferralCounter contactId={id} customer={contact.name} canWrite={has(LOYALTY_WRITE)} />}
 
       {finding && (
         <FindCustomerDialog

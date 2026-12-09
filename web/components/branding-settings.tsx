@@ -31,6 +31,8 @@ import {
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@whity/ui/card';
 import { Switch } from '@whity/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
+import { LOGO_WIDE_SIZES, parseLogoWideSize, type LogoWideSize } from '@/lib/logo-size';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { Input } from '@/components/ui/input';
@@ -43,7 +45,7 @@ import { deriveTenantTheme, isHexColour, tenantThemeStyle } from '@/lib/tenant-t
 import { useTranslation } from '@whity/features/i18n';
 import { IconPhoto, IconSend, IconTrash, IconUpload } from '@tabler/icons-react';
 
-type AssetKey = 'logo_wide' | 'logo_square' | 'favicon';
+type AssetKey = 'logo_wide' | 'logo_square' | 'favicon' | 'logo_wide_dark' | 'logo_square_dark';
 type Scope = 'tenant' | 'global';
 
 interface AssetMeta {
@@ -51,7 +53,7 @@ interface AssetMeta {
   labelKey: string;
   label: string;
   accept: string;
-  urlField: 'logoWideUrl' | 'logoSquareUrl' | 'faviconUrl';
+  urlField: 'logoWideUrl' | 'logoSquareUrl' | 'faviconUrl' | 'logoWideDarkUrl' | 'logoSquareDarkUrl';
   descriptionKey: string;
   description: string;
 }
@@ -69,6 +71,10 @@ interface AssetMeta {
  *   branding.asset.logoSquare.description = Shown in the collapsed sidebar. PNG, WebP or SVG, max 2 MB.
  *   branding.asset.favicon.label = Favicon
  *   branding.asset.favicon.description = Browser tab icon. ICO or PNG, max 256 KB.
+ *   branding.asset.logoWideDark.label = Wide logo for dark mode
+ *   branding.asset.logoWideDark.description = Shown in dark mode instead of the wide logo. Leave empty to use the wide logo. PNG, WebP or SVG, max 2 MB.
+ *   branding.asset.logoSquareDark.label = Square logo for dark mode
+ *   branding.asset.logoSquareDark.description = Shown in dark mode instead of the square logo. Leave empty to use the square logo. PNG, WebP or SVG, max 2 MB.
  */
 export const ASSET_META: AssetMeta[] = [
   {
@@ -88,6 +94,25 @@ export const ASSET_META: AssetMeta[] = [
     urlField: 'logoSquareUrl',
     descriptionKey: 'branding.asset.logoSquare.description',
     description: 'Shown in the collapsed sidebar. PNG, WebP or SVG, max 2 MB.',
+  },
+  // WHIT-1553: the logos for dark mode, each falling back to its light one.
+  {
+    key: 'logo_wide_dark',
+    labelKey: 'branding.asset.logoWideDark.label',
+    label: 'Wide logo for dark mode',
+    accept: 'image/png,image/webp,image/svg+xml',
+    urlField: 'logoWideDarkUrl',
+    descriptionKey: 'branding.asset.logoWideDark.description',
+    description: 'Shown in dark mode instead of the wide logo. Leave empty to use the wide logo. PNG, WebP or SVG, max 2 MB.',
+  },
+  {
+    key: 'logo_square_dark',
+    labelKey: 'branding.asset.logoSquareDark.label',
+    label: 'Square logo for dark mode',
+    accept: 'image/png,image/webp,image/svg+xml',
+    urlField: 'logoSquareDarkUrl',
+    descriptionKey: 'branding.asset.logoSquareDark.description',
+    description: 'Shown in dark mode instead of the square logo. Leave empty to use the square logo. PNG, WebP or SVG, max 2 MB.',
   },
   {
     key: 'favicon',
@@ -249,7 +274,7 @@ function BrandPreview({
 
   return (
     <section className="min-w-0 space-y-3 @2xl:sticky @2xl:top-4" aria-labelledby="branding-preview-title">
-      <h2 id="branding-preview-title" className="text-base font-semibold text-foreground">
+      <h2 id="branding-preview-title" className="text-base font-semibold text-heading">
         {t('branding.preview.title', 'Preview')}
       </h2>
       {/* A picture of the result, not controls: nothing in it can be focused or pressed. */}
@@ -335,6 +360,7 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
   const [nameDraft, setNameDraft] = useState<string | undefined>(undefined);
   const [colourDraft, setColourDraft] = useState<string | null | undefined>(undefined);
   const [hostDraft, setHostDraft] = useState<string | undefined>(undefined);
+  const [sizeDraft, setSizeDraft] = useState<LogoWideSize | undefined>(undefined);
   const [saving, setSaving] = useState(false);
 
   const savedName = branding?.siteName ?? '';
@@ -345,7 +371,10 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
   const colourChanged = colourDraft !== undefined && colourDraft !== savedColour;
   const host = hostDraft ?? savedHost;
   const hostChanged = scope === 'global' && hostDraft !== undefined && hostDraft.trim() !== savedHost;
-  const dirty = nameChanged || colourChanged || hostChanged;
+  const savedSize = parseLogoWideSize(branding?.logoWideSize);
+  const size = sizeDraft ?? savedSize;
+  const sizeChanged = sizeDraft !== undefined && sizeDraft !== savedSize;
+  const dirty = nameChanged || colourChanged || hostChanged || sizeChanged;
 
   const handleSave = async () => {
     if (scope === 'global' && name.trim() === '') {
@@ -357,6 +386,7 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
       const settings: Record<string, string> = {};
       if (nameChanged) settings.site_name = name.trim();
       if (colourChanged) settings.branding_main_color = colour ?? '';
+      if (sizeChanged) settings.branding_logo_wide_size = size;
       if (Object.keys(settings).length > 0) {
         const { error } =
           scope === 'global'
@@ -371,6 +401,7 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
       setNameDraft(undefined);
       setColourDraft(undefined);
       setHostDraft(undefined);
+      setSizeDraft(undefined);
       setAfterAsset(null);
       refetch();
       refetchHost();
@@ -531,6 +562,32 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
                     onError={showError}
                   />
                 ))}
+
+                {/* WHIT-1553: two- and three-line lockups need a taller slot on sign-in. */}
+                <div className="grid gap-1.5" data-testid="branding-logo-size">
+                  <span className="text-sm font-medium" id={`branding-logo-size-${scope}`}>
+                    {t('branding.logoSize.label', 'Wide logo size on sign-in')}
+                  </span>
+                  <Select value={size} disabled={!canWrite || saving} onValueChange={(value) => setSizeDraft(parseLogoWideSize(value))}>
+                    <SelectTrigger aria-labelledby={`branding-logo-size-${scope}`} className="sm:max-w-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LOGO_WIDE_SIZES.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          {option === 'standard'
+                            ? t('branding.logoSize.standard', 'Standard')
+                            : option === 'large'
+                              ? t('branding.logoSize.large', 'Large, for two lines')
+                              : t('branding.logoSize.larger', 'Larger, for three lines')}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">
+                    {t('branding.logoSize.help', 'How tall your wide logo shows on the sign-in page.')}
+                  </p>
+                </div>
 
                 <div className="flex items-start gap-3">
                   <Switch

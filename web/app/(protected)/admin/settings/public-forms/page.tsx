@@ -26,8 +26,11 @@ import { cn } from '@/lib/utils';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { SETTINGS_MANAGE, SYSTEM_TENANT_ID } from '../settings-shared';
 
-/** What a key opens: a form takes submissions, a read shows something. Null: its plugin isn't loaded. */
-type RouteKind = 'form' | 'read' | null;
+/**
+ * What a key opens: a form takes submissions, a read shows something, a webhook takes an
+ * outside service's calls for this workspace (WHIT-1579). Null: its plugin isn't loaded.
+ */
+type RouteKind = 'form' | 'read' | 'webhook' | null;
 
 interface FormKey {
   id: number;
@@ -113,10 +116,18 @@ function readError(parsed: unknown, fallback: string, t: TranslateFn): string {
 }
 
 /** A key's kind in words, on its card and in the list of what a key can open. */
-function kindLabel(t: TranslateFn, kind: 'form' | 'read'): string {
+function kindLabel(t: TranslateFn, kind: 'form' | 'read' | 'webhook'): string {
+  if (kind === 'webhook') return t('settings.publicForms.kind.webhook', 'Address for another service');
   return kind === 'read'
     ? t('settings.publicForms.kind.read', 'Read-only link')
     : t('settings.publicForms.kind.form', 'Form');
+}
+
+/** The path segment each kind of key is served under; a webhook's is `webhooks` (WHIT-1579). */
+function segmentFor(kind: RouteKind): string {
+  if (kind === 'read') return 'public';
+  if (kind === 'webhook') return 'webhooks';
+  return 'forms';
 }
 
 
@@ -178,9 +189,11 @@ export default function PublicFormsPage() {
       return;
     }
     addToast(
-      revoking.kind === 'read'
-        ? t('settings.publicForms.revoke.doneRead', 'Key revoked. Its link no longer works.')
-        : t('settings.publicForms.revoke.done', 'Key revoked. Its form no longer takes submissions.'),
+      revoking.kind === 'webhook'
+        ? t('settings.publicForms.revoke.doneWebhook', 'Key revoked. The other service’s calls to its address are refused.')
+        : revoking.kind === 'read'
+          ? t('settings.publicForms.revoke.doneRead', 'Key revoked. Its link no longer works.')
+          : t('settings.publicForms.revoke.done', 'Key revoked. Its form no longer takes submissions.'),
       'success'
     );
     setRevoking(null);
@@ -334,15 +347,20 @@ export default function PublicFormsPage() {
         }}
         title={t('settings.publicForms.revoke.title', 'Revoke {{label}}?').replace('{{label}}', revoking?.label ?? '')}
         description={
-          revoking?.kind === 'read'
+          revoking?.kind === 'webhook'
             ? t(
-                'settings.publicForms.revoke.descriptionRead',
-                'Its link stops working straight away, on every site using this key. This can’t be undone: to share it again you’ll issue a new key and update those sites.'
+                'settings.publicForms.revoke.descriptionWebhook',
+                'The other service’s calls to this address are refused straight away. This can’t be undone: to connect it again you’ll issue a new key and give the service the new address.'
               )
-            : t(
-                'settings.publicForms.revoke.description',
-                'Its form stops taking submissions straight away, on every site using this key. This can’t be undone: to open the form again you’ll issue a new key and update those sites.'
-              )
+            : revoking?.kind === 'read'
+              ? t(
+                  'settings.publicForms.revoke.descriptionRead',
+                  'Its link stops working straight away, on every site using this key. This can’t be undone: to share it again you’ll issue a new key and update those sites.'
+                )
+              : t(
+                  'settings.publicForms.revoke.description',
+                  'Its form stops taking submissions straight away, on every site using this key. This can’t be undone: to open the form again you’ll issue a new key and update those sites.'
+                )
         }
         confirmLabel={t('settings.publicForms.revoke.action', 'Revoke key')}
         cancelLabel={t('settings.publicForms.cancel', 'Cancel')}
@@ -386,7 +404,11 @@ function KeyRow({
         </code>
       </td>
       <td className="px-4 py-3">
-        {formKey.allowed_origins.length === 0 ? (
+        {formKey.kind === 'webhook' ? (
+          <span className="text-xs text-muted-foreground">
+            {t('settings.publicForms.origins.webhook', 'Any server holding the address')}
+          </span>
+        ) : formKey.allowed_origins.length === 0 ? (
           <span className="text-xs text-muted-foreground">
             {t('settings.publicForms.origins.instanceOnly', 'Only this instance’s own allowed sites')}
           </span>
@@ -524,11 +546,13 @@ function IssueDialog({
       return;
     }
     const body = issued as unknown as { data: { key: string; plugin: string; form: string; kind: RouteKind } };
-    const segment = body.data.kind === 'read' ? 'public' : 'forms';
+    const segment = segmentFor(body.data.kind);
+    const path = `/api/v1/${body.data.plugin}/${segment}/${body.data.form}/${body.data.key}`;
     reset();
     onIssued({
       key: body.data.key,
-      path: `/api/v1/${body.data.plugin}/${segment}/${body.data.form}/${body.data.key}`,
+      // Another service needs the whole address; the web app serves /api on its own origin.
+      path: body.data.kind === 'webhook' ? `${window.location.origin}${path}` : path,
       kind: body.data.kind,
     });
   };
@@ -564,15 +588,24 @@ function IssueDialog({
           >
             <Input id="public-form-label" value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
           </FieldRow>
-          <OriginsField
-            values={origins}
-            input={originInput}
-            onChange={(values, input) => {
-              setOrigins(values);
-              setOriginInput(input);
-            }}
-            isRead={chosen?.kind === 'read'}
-          />
+          {chosen?.kind === 'webhook' ? (
+            <p className="text-sm text-muted-foreground" data-testid="public-forms-webhook-hint">
+              {t(
+                'settings.publicForms.webhook.hint',
+                'You’ll get an address for this workspace only. Paste it into the other service where it asks where to send its updates.'
+              )}
+            </p>
+          ) : (
+            <OriginsField
+              values={origins}
+              input={originInput}
+              onChange={(values, input) => {
+                setOrigins(values);
+                setOriginInput(input);
+              }}
+              isRead={chosen?.kind === 'read'}
+            />
+          )}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel}>
@@ -606,12 +639,21 @@ function IssuedCard({ issued, onDone }: { issued: IssuedKey; onDone: () => void 
     <Card className="border border-border bg-card shadow-sm" data-testid="public-forms-issued">
       <CardContent className="space-y-3 py-4">
         <Alert variant="warning">
-          <AlertTitle>{t('settings.publicForms.issued.titleNow', 'Copy the key now')}</AlertTitle>
+          <AlertTitle>
+            {issued.kind === 'webhook'
+              ? t('settings.publicForms.issued.titleNowWebhook', 'Copy the address now')
+              : t('settings.publicForms.issued.titleNow', 'Copy the key now')}
+          </AlertTitle>
           <AlertDescription>
-            {t(
-              'settings.publicForms.issued.once',
-              'You’ll only see it once. Paste it into the form’s snippet on your site. If it’s lost, revoke it and issue another.'
-            )}
+            {issued.kind === 'webhook'
+              ? t(
+                  'settings.publicForms.issued.onceWebhook',
+                  'You’ll only see it once. Paste the whole address into the other service. If it’s lost, revoke the key and issue another.'
+                )
+              : t(
+                  'settings.publicForms.issued.once',
+                  'You’ll only see it once. Paste it into the form’s snippet on your site. If it’s lost, revoke it and issue another.'
+                )}
           </AlertDescription>
         </Alert>
         <div className="flex items-center gap-3 rounded-lg bg-muted px-4 py-3">
@@ -625,9 +667,11 @@ function IssuedCard({ issued, onDone }: { issued: IssuedKey; onDone: () => void 
         </div>
         <div className="space-y-1 rounded-lg border border-border px-4 py-3">
           <p className="text-xs text-muted-foreground">
-            {issued.kind === 'read'
-              ? t('settings.publicForms.issued.pathRead', 'Address to read it from')
-              : t('settings.publicForms.issued.path', 'Address to send the form to')}
+            {issued.kind === 'webhook'
+              ? t('settings.publicForms.issued.pathWebhook', 'Address for the other service')
+              : issued.kind === 'read'
+                ? t('settings.publicForms.issued.pathRead', 'Address to read it from')
+                : t('settings.publicForms.issued.path', 'Address to send the form to')}
           </p>
           <div className="flex items-center gap-2">
             <code dir="ltr" className="min-w-0 flex-1 break-all font-mono text-sm text-foreground">
@@ -687,15 +731,17 @@ function EditCard({
         <FieldRow id="public-form-label" label={t('settings.publicForms.label', 'Name')}>
           <Input id="public-form-label" value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
         </FieldRow>
-        <OriginsField
-          values={origins}
-          input={originInput}
-          onChange={(values, input) => {
-            setOrigins(values);
-            setOriginInput(input);
-          }}
-          isRead={formKey.kind === 'read'}
-        />
+        {formKey.kind !== 'webhook' && (
+          <OriginsField
+            values={origins}
+            input={originInput}
+            onChange={(values, input) => {
+              setOrigins(values);
+              setOriginInput(input);
+            }}
+            isRead={formKey.kind === 'read'}
+          />
+        )}
         <div className="flex items-center gap-2">
           <Button variant="outline" disabled={busy || label.trim() === ''} onClick={() => void save()}>
             {t('settings.publicForms.save', 'Save')}

@@ -221,7 +221,7 @@ export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelPro
   return (
     <div className="space-y-4" data-slot="sign-panel">
       <div>
-        <h4 className="text-sm font-semibold text-foreground">
+        <h4 className="text-sm font-semibold text-heading">
           {t('signing.heading', 'Your signature on this route')}
         </h4>
         <p className="mt-1 text-sm text-muted-foreground">

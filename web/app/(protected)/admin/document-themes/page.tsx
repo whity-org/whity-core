@@ -320,7 +320,7 @@ export default function DocumentThemesPage() {
             <div className="grid min-w-0 gap-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="grid gap-0.5">
-                  <h2 className="text-lg font-semibold text-foreground">{themeName(theme, ar)}</h2>
+                  <h2 className="text-lg font-semibold text-heading">{themeName(theme, ar)}</h2>
                   <p className="text-sm text-muted-foreground">
                     {theme.scope === 'system'
                       ? t('themes.standardBody', 'Whity’s own theme. Make a theme of your own to change how documents print.')

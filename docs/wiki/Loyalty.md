@@ -11,6 +11,8 @@ Related: [PERMISSION_SYSTEM](PERMISSION_SYSTEM.md) · [AUDIT_TRAIL](AUDIT_TRAIL.
 | `loyalty:read` | See programmes, who collects and what they have | `contacts:read` |
 | `loyalty:write` | Add stamps and points, hand over rewards, undo their own entries for 24 hours | `contacts:read` |
 | `loyalty:manage` | Set up programmes and rewards, correct a balance, undo anyone's entry | `settings:write` |
+| `loyalty:referrals:view` | See referrals, their figures and the referral report | `loyalty:read` |
+| `loyalty:referrals:manage` | Change the referral rules, give or refuse perks that wait | `loyalty:manage` |
 
 ## A programme
 
@@ -110,6 +112,42 @@ Send your own `external_ref` with every write: the same one again answers 200 wi
 | `archived` | The contact is archived and isn't collecting yet |
 | `external_ref` | The reference was used for something else |
 
+## Referrals
+
+A customer invites a friend; when the friend buys for the first time, both get a perk (WHIT-1551, design section 45 §11). It is off until someone with `loyalty:referrals:manage` sets it up in Sales › Loyalty › Referrals.
+
+- **What each side gets.** Stamps or points in the chosen programme (they must match what it collects), a loyalty reward's worth of them, a discount coupon (a percentage or an amount, through the [coupon SDK](Plugin-SDK-Reference.md), only for someone with a sign-in), or nothing.
+- **The code.** Each customer has one code, shown under Rewards in their area with Share, Copy link and a QR code, and on their loyalty page at the counter. The link is `/@handle/r/CODE`. A code can last for ever or for set days; a new one is made when it runs out.
+- **Joining.** The friend opens the link, then joins the area with Whity ID or signs up by email: the code goes along. At the counter, staff type the code on the new customer's loyalty page.
+- **Qualifying.** The friend's first paid sale invoice at or above the least amount, in the settings' currency, within the days allowed after joining. Later purchases give nothing more.
+- **Giving.** *Give both perks at once*, *Ask someone here first* (the referral waits in the Inbox and on the Referrals page, with Give perks and Refuse), or *Only record it*. Each perk is written once: the ledger entries carry the referral as their subject and the workspace as the one who pays.
+- **Taking back.** A credit note that leaves the invoice under the least amount, or a bounced cheque, takes both perks back: what is left of the points, and both coupons.
+
+### What it refuses
+
+Every refusal is logged with its reason and shown in plain words. An unknown, an expired and a revoked code all answer `bad_code`, so nobody learns which codes exist.
+
+| Reason | When |
+| --- | --- |
+| `off` | Referrals are off |
+| `bad_code` | No such live code here |
+| `self` | The same contact, sign-in, email or mobile as the customer who invited |
+| `staff` | The code belongs to someone who works here |
+| `phone_taken` | Another customer already has the friend's mobile |
+| `already_customer` | The friend has a paid sale invoice already |
+| `already_referred` | Someone else invited them first |
+| `too_late` | They bought after the days allowed |
+| `monthly_cap` | The customer who invited reached the most for this month (counted in the workspace's time zone) |
+| `declined` | A person refused it |
+
+Typing codes at the counter is limited to 60 an hour for each person, and opening links to 30 an hour for each address.
+
+### API and plugins
+
+Under `/api/v1/loyalty/referrals`: `settings` (GET, PATCH), the list (`?status=waiting` for those that wait), `summary`, one referral, `approve`, `reject`, `contacts/{id}/code` and `attach` for the counter. The customer area has `GET /referral` and the public `POST /referral/open`. The report `loyalty_referrals` gives a row a month and saves as PDF and Excel.
+
+Plugins read referrals through `Whity\Sdk\Loyalty\Referrals` and hear `referral.qualified` when a friend buys (SDK 1.211). Core still decides who qualifies and gives the perks.
+
 ## The card in a phone's wallet
 
 A customer can keep their card in Apple Wallet or Google Wallet, where it shows what they have now. Core has no wallet of its own: a plugin makes the cards, with the workspace's own Apple certificate and Google account. Without one set up, customers see no button.
@@ -121,6 +159,23 @@ A customer can keep their card in Apple Wallet or Google Wallet, where it shows 
 
 For the plugin's side see `Whity\Sdk\Loyalty\WalletPassIssuer` in the [SDK reference](Plugin-SDK-Reference.md). Core sends no shop locations yet, so a phone doesn't show the card by itself near a shop.
 
+## Plugins
+
+A plugin that scans a customer's code, or a till connection that gives stamps for a sale, uses the host service `Whity\Sdk\Loyalty\Accounts` (SDK 1.212). It writes the same ledger as the counter, with the same checks:
+
+```php
+$loyalty = \Whity\app(\Whity\Sdk\Loyalty\Accounts::class);
+$account = $loyalty?->find($scanned);            // the code as the customer shows it
+$loyalty?->earnForSpend($account->id, 5099, 'till-2-000187');
+$loyalty?->reverse('till-2-000187');             // the sale was refunded
+```
+
+- **Every write carries the plugin's own reference** and counts once: sending it again answers the same entry, and undoing again answers the same reversal.
+- **A person given as acting** must hold `loyalty:write`, and undoes their own for a day, anyone's with `loyalty:manage`. Without one the plugin acts as itself.
+- **Events.** After every entry, whoever wrote it, plugins hear `loyalty.earned`, `loyalty.redeemed`, `loyalty.reversed` and `loyalty.tier.changed`, each with its `.async` twin, with the balance and lifetime after it. A repeated reference tells nothing. The [hook system](HOOK_SYSTEM.md) lists what each one carries.
+
+Design section 45 §11.1 has the whole contract. In tests, `Whity\Sdk\Testing\FakeLoyaltyAccounts`.
+
 ## What is not here yet
 
-Rewards as a promotion on an order, programmes across a platform's vendors, birthday and other offers, and referrals.
+Rewards as a promotion on an order, programmes across a platform's vendors, and birthday and other offers. For referrals, a friend who joins with a sign-in button on the `/join` page isn't linked yet: the code goes along with the area's Join and with the email form, and staff can still type it at the counter.

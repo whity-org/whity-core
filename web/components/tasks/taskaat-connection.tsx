@@ -116,7 +116,7 @@ export function TaskaatConnection() {
 
       {connection?.connected && !lapsed && (
         <section className="space-y-4 rounded-lg border border-border p-6" aria-labelledby="taskaat-connected">
-          <h2 id="taskaat-connected" className="text-lg font-semibold text-foreground">
+          <h2 id="taskaat-connected" className="text-lg font-semibold text-heading">
             {t('connected.title', 'Connected to Taskaat')}
           </h2>
           <p className="text-muted-foreground">

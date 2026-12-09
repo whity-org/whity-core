@@ -43,6 +43,9 @@ final class ThemeCompiler
         ['secondary-container', 'on-secondary-container'],
         ['tertiary', 'tertiary-foreground'],
         ['tertiary-container', 'on-tertiary-container'],
+        // WHIT-1553: headings, only once a theme sets their colour.
+        ['background', 'heading'],
+        ['card', 'heading'],
     ];
 
     /** Non-text pairs: 3:1, or 4.5:1 with higher contrast (2.6, 4.6b). */
@@ -50,6 +53,10 @@ final class ThemeCompiler
         ['card', 'input'],
         ['background', 'ring'],
         ['card', 'ring'],
+        // WHIT-1553: the highlight sits on the page, on cards and in the sidebar.
+        ['background', 'highlight'],
+        ['card', 'highlight'],
+        ['sidebar', 'highlight'],
     ];
 
     /** Labels on a filled colour: white or near-black first (2.8a). */
@@ -151,6 +158,9 @@ final class ThemeCompiler
             'primary-container', 'on-primary-container', 'secondary-container', 'on-secondary-container',
             'tertiary', 'tertiary-foreground', 'tertiary-container', 'on-tertiary-container',
             'surface-1', 'surface-2', 'surface-3', 'surface-4', 'surface-5',
+            // WHIT-1553: active indicators and headings. Unset, they follow
+            // the primary and the foreground (web/app/globals.css).
+            'highlight', 'heading',
         ];
     }
 
@@ -162,6 +172,7 @@ final class ThemeCompiler
      * @return array{
      *   light: array<string, string>, dark: array<string, string>, vars: array<string, string>,
      *   fonts: array{body: string, heading: string},
+     *   faces?: array{latin?: string, arabic?: string},
      *   adjustments: list<array{mode: string, role: string, change: string}>
      * }
      */
@@ -189,7 +200,13 @@ final class ThemeCompiler
         $out = ['light' => [], 'dark' => []];
         $hasSeed = isset($seeds['primary']) || isset($seeds['secondary']) || isset($seeds['tertiary']);
         $neutral = self::neutral($colour['neutral'] ?? null, $scheme, $seeds['primary'] ?? TenantTheme::whityBlue());
-        $colourChanged = $hasSeed || $scheme !== 'calm' || $neutral[1] > 0.0 || $high || $merged['light'] !== [] || $merged['dark'] !== [];
+        // WHIT-1553: the seeds kept exactly in light mode, the primary kept in
+        // dark mode, and the highlight seed. Each only when the theme asks.
+        $exact = ($colour['exactSeeds'] ?? false) === true && $scheme !== 'monochrome';
+        $keepDark = ($colour['darkPrimary'] ?? null) === 'keep' && $scheme !== 'monochrome';
+        $highlight = is_string($seeds['highlight'] ?? null) && preg_match(ThemeValidator::HEX_RE, $seeds['highlight']) === 1 ? strtolower($seeds['highlight']) : null;
+        $colourChanged = $hasSeed || $scheme !== 'calm' || $neutral[1] > 0.0 || $high || $merged['light'] !== [] || $merged['dark'] !== []
+            || $keepDark || $highlight !== null;
 
         if ($colourChanged) {
             $primary = strtolower($seeds['primary'] ?? TenantTheme::whityBlue());
@@ -197,6 +214,12 @@ final class ThemeCompiler
             [, $pc, $ph] = TenantTheme::toOklch($derived['color']);
             $secondary = self::seed($seeds['secondary'] ?? null, $pc, $ph, ['calm' => [0, 0.05], 'tonal' => [0, 0.05], 'monochrome' => [0, 0.0], 'vibrant' => [60, 0.12], 'expressive' => [45, 0.14]][$scheme]);
             $tertiary = self::seed($seeds['tertiary'] ?? null, $pc, $ph, ['calm' => [60, 0.08], 'tonal' => [60, 0.08], 'monochrome' => [0, 0.0], 'vibrant' => [120, 0.14], 'expressive' => [180, 0.16]][$scheme]);
+            $exactPrimary = $exact && isset($seeds['primary']);
+            $exactTertiary = $exact && is_string($seeds['tertiary'] ?? null) ? strtolower($seeds['tertiary']) : null;
+            // What dark mode keeps with `darkPrimary: keep`: the light primary
+            // and brand as the theme set them.
+            $lightPrimary = $merged['light']['primary'] ?? ($exactPrimary ? $primary : $derived['color']);
+            $lightBrand = $merged['light']['brand'] ?? $lightPrimary;
 
             foreach (['light', 'dark'] as $mode) {
                 $dark = $mode === 'dark';
@@ -243,14 +266,49 @@ final class ThemeCompiler
                         $adjustments[] = ['mode' => $mode, 'role' => 'chart-2', 'change' => 'chart-colours-kept'];
                     }
                 }
+                // WHIT-1553: roles the guard rails may relabel but never move.
+                $protected = [];
+                if (!$dark && $exactPrimary) {
+                    $label = self::bestLabel($primary);
+                    $tokens = array_merge($tokens, ['primary' => $primary, 'brand' => $primary, 'chart-1' => $primary, 'primary-foreground' => $label, 'brand-foreground' => $label]);
+                }
+                if (!$dark && $exactTertiary !== null) {
+                    $tokens['tertiary'] = $exactTertiary;
+                    $tokens['tertiary-foreground'] = self::bestLabel($exactTertiary);
+                }
+                if (!$dark && $exact) {
+                    $protected = [...($exactPrimary ? ['primary', 'brand'] : []), ...($exactTertiary !== null ? ['tertiary'] : []), ...($highlight !== null ? ['highlight'] : [])];
+                }
+                if ($dark && $keepDark) {
+                    $keptPrimary = $merged['dark']['primary'] ?? $lightPrimary;
+                    $keptBrand = $merged['dark']['brand'] ?? $lightBrand;
+                    $tokens = array_merge($tokens, [
+                        'primary' => $keptPrimary, 'brand' => $keptBrand, 'chart-1' => $keptPrimary,
+                        'primary-foreground' => self::bestLabel($keptPrimary), 'brand-foreground' => self::bestLabel($keptBrand),
+                    ]);
+                    $protected = ['primary', 'brand'];
+                }
+                if ($highlight !== null) {
+                    $tokens['highlight'] = $dark ? TenantTheme::onDark($highlight) : $highlight;
+                }
+                // Heading and highlight have no default colour of their own
+                // (the web falls back to the foreground and the primary), so a
+                // colour set for light mode only must not reach dark mode.
+                if ($dark && isset($merged['light']['heading']) && !isset($merged['dark']['heading'])) {
+                    $tokens['heading'] = $tokens['foreground'] ?? self::base('dark')['foreground'];
+                }
+                if ($dark && $highlight === null && isset($merged['light']['highlight']) && !isset($merged['dark']['highlight'])) {
+                    $tokens['highlight'] = $tokens['primary'];
+                }
                 if ($high) {
                     $tokens['muted-foreground'] = TenantTheme::oklchHex($dark ? 0.82 : 0.40, $neutral[1] * 0.6, $neutral[0]);
                     $tokens['input'] = TenantTheme::oklchHex($dark ? 0.70 : 0.45, $neutral[1] * 0.6, $neutral[0]);
                 }
 
                 $generated = $tokens;
-                $tokens = array_merge($tokens, $merged[$mode]);
-                $tokens = self::guard($tokens, $generated, array_keys($merged[$mode]), $mode, $high, $adjustments);
+                $tokens = array_merge($tokens, $keepDark && $dark ? array_diff_key($merged[$mode], array_flip(['primary', 'brand'])) : $merged[$mode]);
+                // Higher contrast is the person's own choice: it may still move a kept seed.
+                $tokens = self::guard($tokens, $generated, array_keys($merged[$mode]), $mode, $high, $adjustments, $high ? [] : $protected);
 
                 // The plane follows the final primary (4.3, TH.9).
                 $tokens = array_merge($tokens, self::elevation($theme, $tokens['primary'], $tokens['plane-deep'], $mode));
@@ -267,14 +325,38 @@ final class ThemeCompiler
         $type = is_array($theme['type'] ?? null) ? $theme['type'] : [];
         $body = in_array($type['family'] ?? null, ThemeFonts::ids(), true) ? $type['family'] : ThemeFonts::DEFAULT;
         $heading = in_array($type['headingFamily'] ?? null, ThemeFonts::ids(), true) ? $type['headingFamily'] : $body;
+        $faces = self::faces($type['faces'] ?? null);
 
-        return [
+        $compiled = [
             'light' => $out['light'],
             'dark' => $out['dark'],
-            'vars' => self::vars($theme, $body, $heading),
+            'vars' => self::vars($theme, $body, $heading, $faces),
             'fonts' => ['body' => $body, 'heading' => $heading],
             'adjustments' => $adjustments,
         ];
+        if ($faces !== []) {
+            $compiled['faces'] = $faces;
+        }
+
+        return $compiled;
+    }
+
+    /**
+     * The theme's own vetted faces (`type.faces`, WHIT-1553), only those on the list.
+     *
+     * @return array{latin?: string, arabic?: string}
+     */
+    public static function faces(mixed $faces): array
+    {
+        $out = [];
+        if (is_array($faces) && in_array($faces['latin'] ?? null, ThemeFonts::LATIN_FACES, true)) {
+            $out['latin'] = (string) $faces['latin'];
+        }
+        if (is_array($faces) && in_array($faces['arabic'] ?? null, ThemeFonts::ARABIC_FACES, true)) {
+            $out['arabic'] = (string) $faces['arabic'];
+        }
+
+        return $out;
     }
 
     /**
@@ -287,9 +369,10 @@ final class ThemeCompiler
      * @param array<string, string> $generated
      * @param list<string> $overridden
      * @param list<array{mode: string, role: string, change: string}> $adjustments
+     * @param list<string> $protected Roles kept as the theme set them (WHIT-1553): their labels change instead, and a pair that still falls short says `seed-kept`.
      * @return array<string, string>
      */
-    private static function guard(array $tokens, array $generated, array $overridden, string $mode, bool $high, array &$adjustments): array
+    private static function guard(array $tokens, array $generated, array $overridden, string $mode, bool $high, array &$adjustments, array $protected = []): array
     {
         $base = self::base($mode);
         $pairs = [];
@@ -306,7 +389,16 @@ final class ThemeCompiler
             if ($bg === null || $fg === null || TenantTheme::contrast($bg, $fg) >= $min) {
                 continue;
             }
+            if (in_array($fgRole, $protected, true)) {
+                // A kept seed on a shared surface (the highlight on the page):
+                // neither is moved for the other.
+                $adjustments[] = ['mode' => $mode, 'role' => $fgRole, 'change' => 'seed-kept'];
+                continue;
+            }
             foreach ([$fgRole, $bgRole] as $role) {
+                if (in_array($role, $protected, true)) {
+                    continue;
+                }
                 if (in_array($role, $overridden, true) && ($tokens[$role] ?? null) !== ($generated[$role] ?? null)) {
                     if (isset($generated[$role])) {
                         $tokens[$role] = $generated[$role];
@@ -316,9 +408,11 @@ final class ThemeCompiler
                     $adjustments[] = ['mode' => $mode, 'role' => $role, 'change' => 'override-dropped'];
                 }
             }
-            $bg = $tokens[$bgRole] ?? $base[$bgRole];
-            $fg = $tokens[$fgRole] ?? $base[$fgRole];
-            if (TenantTheme::contrast($bg, $fg) >= $min) {
+            $bg = $tokens[$bgRole] ?? $base[$bgRole] ?? null;
+            $fg = $tokens[$fgRole] ?? $base[$fgRole] ?? null;
+            // A dropped override of a role with no default (heading,
+            // highlight) leaves nothing to check: the page's own colour shows.
+            if ($bg === null || $fg === null || TenantTheme::contrast($bg, $fg) >= $min) {
                 continue;
             }
             if (in_array($fgRole, self::LABELS, true) && TenantTheme::contrast($bg, self::bestLabel($bg)) >= $min) {
@@ -333,6 +427,10 @@ final class ThemeCompiler
                 continue;
             }
             $tokens[$fgRole] = self::bestLabel($bg);
+            if (in_array($bgRole, $protected, true)) {
+                $adjustments[] = ['mode' => $mode, 'role' => $bgRole, 'change' => 'seed-kept'];
+                continue;
+            }
             $movedBg = self::moveAway($bg, $tokens[$fgRole], $min);
             if (TenantTheme::contrast($movedBg, $tokens[$fgRole]) < $min) {
                 $movedBg = self::lightness($tokens[$fgRole]) > 0.5 ? self::NEAR_BLACK : self::WHITE;
@@ -464,16 +562,17 @@ final class ThemeCompiler
      * same in light and dark.
      *
      * @param array<string, mixed> $theme
+     * @param array{latin?: string, arabic?: string} $faces
      * @return array<string, string>
      */
-    private static function vars(array $theme, string $body, string $heading): array
+    private static function vars(array $theme, string $body, string $heading, array $faces = []): array
     {
         $vars = [];
-        if ($body !== ThemeFonts::DEFAULT) {
-            $vars['font-sans'] = ThemeFonts::stack($body);
+        if ($body !== ThemeFonts::DEFAULT || $faces !== []) {
+            $vars['font-sans'] = ThemeFonts::stack($body, false, $faces);
         }
-        if ($heading !== $body || $body !== ThemeFonts::DEFAULT) {
-            $vars['font-heading'] = ThemeFonts::stack($heading, true);
+        if ($heading !== $body || $body !== ThemeFonts::DEFAULT || $faces !== []) {
+            $vars['font-heading'] = ThemeFonts::stack($heading, true, $faces);
         }
         $scale = self::SCALES[$theme['type']['scale'] ?? 'standard'] ?? null;
         foreach ($scale ?? [] as $step => $px) {

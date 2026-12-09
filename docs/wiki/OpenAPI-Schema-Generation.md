@@ -48,6 +48,10 @@ or response-less operations (exit 1 with the errors listed).
 
 ## The two documents: published vs live
 
+The published document is rendered at
+[docs.whity.dev/api](https://docs.whity.dev/api/) whenever the docs site is
+built; [REST API reference](REST-API-Reference.md) is the map that goes with it.
+
 A deployment serves the OpenAPI document at **two** URLs, and they do not carry
 the same set of routes. Pick deliberately:
 

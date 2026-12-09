@@ -68,7 +68,7 @@ export function LockedCard({
           <Icon name="lock" size={16} />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-medium text-foreground">{name}</h3>
+          <h3 className="truncate font-medium text-heading">{name}</h3>
           <p className="text-xs text-muted-foreground">{t('dashboard.locked.status', 'Not on yet · free to try')}</p>
         </div>
         <DropdownMenu>

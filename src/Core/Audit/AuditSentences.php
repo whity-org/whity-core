@@ -65,6 +65,11 @@ final class AuditSentences
      *   audit.sentence.auth_2fa_enabled = {actor} turned on two-step sign-in
      *   audit.sentence.calendar_attendance_marked = {actor} marked whether a customer came
      *   audit.sentence.calendar_attendance_reset = {actor} started a customer's count again
+     *   audit.sentence.calendar_shared_category_changed = {actor} changed shared calendar category {target}
+     *   audit.sentence.calendar_shared_category_created = {actor} added shared calendar category {target}
+     *   audit.sentence.calendar_shared_event_changed = {actor} changed {target} in a shared calendar
+     *   audit.sentence.calendar_shared_event_created = {actor} added {target} to a shared calendar
+     *   audit.sentence.calendar_shared_event_deleted = {actor} removed {target} from a shared calendar
      *   audit.sentence.chat_events_changed = {actor} changed what Whity posts in a channel
      *   audit.sentence.chat_webhook_created = {actor} let a program post to a channel
      *   audit.sentence.chat_webhook_deleted = {actor} stopped a program posting to a channel
@@ -115,6 +120,10 @@ final class AuditSentences
      *   audit.sentence.loyalty_program_created = {actor} made loyalty programme {target}
      *   audit.sentence.loyalty_reward_changed = {actor} changed loyalty reward {target}
      *   audit.sentence.loyalty_reward_created = {actor} added loyalty reward {target}
+     *   audit.sentence.loyalty_referral_approved = {actor} gave the referral perks of {target}
+     *   audit.sentence.loyalty_referral_attached = {actor} added who invited {target}
+     *   audit.sentence.loyalty_referral_declined = {actor} refused the referral perks of {target}
+     *   audit.sentence.loyalty_referrals_changed = {actor} changed how referrals work
      *   audit.sentence.mcp_connection_created = {actor} connected an AI app
      *   audit.sentence.mcp_connection_revoked = {actor} disconnected an AI app
      *   audit.sentence.mcp_resources_read = {actor} read data through a connected AI app
@@ -244,6 +253,12 @@ final class AuditSentences
         'auth.2fa.disabled' => '{actor} turned off two-step sign-in',
         'calendar.attendance.marked' => '{actor} marked whether a customer came',
         'calendar.attendance.reset' => '{actor} started a customer\'s count again',
+        // WHIT-1565 (SH.4): the shared calendars.
+        'calendar.shared_category.changed' => '{actor} changed shared calendar category {target}',
+        'calendar.shared_category.created' => '{actor} added shared calendar category {target}',
+        'calendar.shared_event.changed' => '{actor} changed {target} in a shared calendar',
+        'calendar.shared_event.created' => '{actor} added {target} to a shared calendar',
+        'calendar.shared_event.deleted' => '{actor} removed {target} from a shared calendar',
         'chat.events.changed' => '{actor} changed what Whity posts in a channel',
         'chat.webhook.created' => '{actor} let a program post to a channel',
         'chat.webhook.deleted' => '{actor} stopped a program posting to a channel',
@@ -304,6 +319,10 @@ final class AuditSentences
         'loyalty.program.created' => '{actor} made loyalty programme {target}',
         'loyalty.reward.changed' => '{actor} changed loyalty reward {target}',
         'loyalty.reward.created' => '{actor} added loyalty reward {target}',
+        'loyalty.referral.approved' => '{actor} gave the referral perks of {target}',
+        'loyalty.referral.attached' => '{actor} added who invited {target}',
+        'loyalty.referral.declined' => '{actor} refused the referral perks of {target}',
+        'loyalty.referrals.changed' => '{actor} changed how referrals work',
         'mcp.connection.created' => '{actor} connected an AI app',
         'mcp.connection.revoked' => '{actor} disconnected an AI app',
         'mcp.resources.read' => '{actor} read data through a connected AI app',

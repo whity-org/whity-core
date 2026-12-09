@@ -376,7 +376,7 @@ function TenantSettingsSection({
             {companyEntries.length > 0 && (
               <div className="space-y-6 border-t border-border pt-6" data-testid="tenant-company-settings">
                 <div>
-                  <h3 className="text-sm font-medium text-foreground">{t('settings.company.title', 'Company')}</h3>
+                  <h3 className="text-sm font-medium text-heading">{t('settings.company.title', 'Company')}</h3>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {t('settings.company.description', 'What your documents, letterheads and invoices print.')}
                   </p>
@@ -397,7 +397,7 @@ function TenantSettingsSection({
             {documentCheckEntries.length > 0 && (
               <div className="space-y-6 border-t border-border pt-6" data-testid="tenant-document-check-settings">
                 <div>
-                  <h3 className="text-sm font-medium text-foreground">
+                  <h3 className="text-sm font-medium text-heading">
                     {t('settings.documentCheck.title', 'Checking a document')}
                   </h3>
                   <p className="mt-0.5 text-xs text-muted-foreground">

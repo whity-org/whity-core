@@ -156,6 +156,9 @@ final class TenantOwnedTables
         // Design 3.5: each person's own calendar view choices (CV.2, CV.4).
         'calendar_view_preferences' => '278_create_calendar_view_preferences.php',
         'calendar_event_people' => '284_extend_calendar_events.php',
+        // Shared calendars (WHIT-1565, design section 49). Every query binds tenant_id.
+        'calendar_shared_categories' => '422_create_shared_calendars.php',
+        'calendar_shared_events' => '422_create_shared_calendars.php',
 
         // WHIT-953 — contacts and their spreadsheet imports (design 3.3 A8).
         // Every query binds tenant_id.
@@ -736,6 +739,11 @@ final class TenantOwnedTables
         'loy_rewards' => '412_create_loyalty.php',
         'loy_accounts' => '412_create_loyalty.php',
         'loy_entries' => '412_create_loyalty.php',
+        // Referrals (WHIT-1551). Every query binds tenant_id.
+        'referral_settings' => '420_create_referrals.php',
+        'referral_codes' => '420_create_referrals.php',
+        'referral_attributions' => '420_create_referrals.php',
+        'referral_events' => '420_create_referrals.php',
         // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
         'time_codes' => '381_create_time_log.php',
         'time_entries' => '381_create_time_log.php',

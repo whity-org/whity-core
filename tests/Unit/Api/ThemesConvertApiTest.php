@@ -65,10 +65,12 @@ final class ThemesConvertApiTest extends TestCase
         self::assertSame(422, $this->convert(['format' => 'sketch', 'source' => ':root{}'])[0]);
     }
 
-    public function testConvertingNeedsAWorkspace(): void
+    public function testConvertingNeedsAWorkspaceOrTheSystemOne(): void
     {
         TenantContext::reset();
-        TenantContext::setTenantId(0);
         self::assertSame(403, $this->convert(['format' => 'tailwind', 'source' => '@theme { --color-primary: #0b6e74; }'])[0]);
+        // WHIT-1553: the system workspace works on the installation's themes.
+        TenantContext::setTenantId(0);
+        self::assertSame(200, $this->convert(['format' => 'tailwind', 'source' => '@theme { --color-primary: #0b6e74; }'])[0]);
     }
 }

@@ -188,6 +188,8 @@ final class CoreApiSchemas
             CatalogueApiSchemas::routes(),
             PlatformApiSchemas::routes(),
             LoyaltyApiSchemas::routes(),
+            ReferralsApiSchemas::routes(),
+            SharedCalendarApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             PaymentsApiSchemas::routes(),
@@ -4443,7 +4445,7 @@ final class CoreApiSchemas
                                 'type' => 'string',
                                 'format' => 'binary',
                                 'description' => 'The asset bytes. The TYPE is decided by magic bytes, not by '
-                                    . 'filename or Content-Type: `logo_wide` and `logo_square` accept PNG, WebP '
+                                    . 'filename or Content-Type: `logo_wide`, `logo_square` and their `_dark` versions accept PNG, WebP '
                                     . 'or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG '
                                     . '(max 1 MiB). Anything else is a 422.',
                             ],
@@ -12019,6 +12021,7 @@ final class CoreApiSchemas
                 'hidden_people' => ['type' => 'array', 'items' => self::int(), 'description' => 'Staff profile ids unticked in the panel.'],
                 'hidden_rooms' => ['type' => 'array', 'items' => self::int(), 'description' => 'Room ids unticked in the panel.'],
                 'hidden_services' => ['type' => 'array', 'items' => self::int(), 'description' => 'Service ids unticked in the panel.'],
+                'hidden_calendars' => ['type' => 'array', 'items' => self::int(), 'description' => 'Shared calendars unticked in the panel: unit ids, and 0 for the workspace calendar.'],
                 'also_show' => ['type' => 'array', 'items' => self::str() + ['enum' => ['team_events', 'time_off', 'cancelled', 'meetings', 'tasks_due']], 'description' => 'What else the calendar shows besides bookings.'],
                 'sidebar_open' => self::bool() + ['description' => 'The person opened the app\'s sidebar on the calendar, so it stays open there.'],
             ], []),
@@ -13403,6 +13406,10 @@ final class CoreApiSchemas
                     'properties' => ['label' => self::str(), 'url' => self::str(true)],
                     'required' => ['label', 'url'],
                 ],
+                // WHIT-1553: the dark-mode logos and the wide logo's size on sign-in.
+                'logoWideDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The wide logo for dark mode and dark surfaces, or null to show the light one.'],
+                'logoSquareDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The square logo for dark mode and dark surfaces, or null to show the light one.'],
+                'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
             ], ['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable']),
             // GET /api/branding — the standard data envelope around Branding.
             'BrandingResponse' => self::dataEnvelope(SchemaBuilder::ref('Branding')),
@@ -13733,6 +13740,7 @@ final class CoreApiSchemas
                 'email' => self::str(),
                 'display_name' => self::str(),
                 'bot_token' => self::str(),
+                'referral_code' => self::str() + ['description' => 'The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up.'],
             ], ['email', 'display_name']),
             'PublicSignupAcceptedResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['check_email']],
@@ -14189,7 +14197,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**

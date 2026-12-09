@@ -297,7 +297,7 @@ function ItemHeader({ icon, name, href, onHide }: { icon?: string | null; name: 
       <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-card bg-muted text-muted-foreground">
         <Icon name={iconNames.includes(icon as IconName) ? (icon as IconName) : 'plugin'} size={16} />
       </span>
-      <h3 className="min-w-0 flex-1 truncate font-medium text-foreground">
+      <h3 className="min-w-0 flex-1 truncate font-medium text-heading">
         {href ? (
           <Link href={href} className="underline-offset-2 hover:underline">
             {name}

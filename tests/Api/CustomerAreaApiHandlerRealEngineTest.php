@@ -20,6 +20,7 @@ use Whity\Core\Calendar\BookingRepository;
 use Whity\Core\Calendar\BookingService;
 use Whity\Core\Calendar\CalendarRepository;
 use Whity\Core\Calendar\ServiceRepository;
+use Whity\Core\Catalogue\IssuedCoupons;
 use Whity\Core\CustomerArea\CustomerRecords;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\CustomerSafeRole;
@@ -46,6 +47,7 @@ use Whity\Core\Signup\CustomerSignupService;
 use Whity\Core\Signup\WorkspaceSignupSettings;
 use Whity\Core\Store\DatabaseSharedStore;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\Promotions\NewCoupon;
 
 /**
  * The customer area against a real schema (WHIT-1416, design section 41 §6
@@ -473,6 +475,28 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertNotContains('loyalty', array_column($this->call('area', 'other-bakery')['body']['data']['tabs'], 'id'));
     }
 
+    public function testCouponsShowOnlyTheirOwnWithTheCodeToType(): void
+    {
+        $coupons = $this->coupons(new InventoryDb($this->pdo), static fn (): DateTimeImmutable => new DateTimeImmutable(self::NOW, new DateTimeZone('UTC')));
+        $mine = $coupons->issue(1, new NewCoupon(31, 'referrals.attribution', 5, ['en' => 'Thanks for the friend'], percentBp: 1000));
+        $used = $coupons->issue(1, new NewCoupon(31, 'referrals.attribution', 6, ['en' => 'Sorry for the wait'], amountMinor: 500));
+        $this->pdo->exec("INSERT INTO promo_redemptions (tenant_id, rule_id, subject_type, subject_id, profile_id, amount_minor, currency) VALUES (1, {$used->id}, 'order', 1, 31, 500, 'USD')");
+        $coupons->issue(1, new NewCoupon(31, 'referrals.attribution', 7, ['en' => 'Taken back'], percentBp: 500));
+        $coupons->revoke(1, 'referrals.attribution', 7);
+        $coupons->issue(1, new NewCoupon(32, 'referrals.attribution', 8, ['en' => 'For Ibrahim'], percentBp: 2000));
+        $coupons->issue(2, new NewCoupon(41, 'referrals.attribution', 5, ['en' => 'From Other Bakery'], percentBp: 3000));
+
+        $this->as(31);
+        self::assertSame(1, array_column($this->call('area', 'example-bakery')['body']['data']['tabs'], 'count', 'id')['loyalty'] ?? null, 'Rewards shows with no programme, counting the coupon they can use');
+        $page = $this->call('coupons', 'example-bakery')['body']['data']['coupons'];
+        self::assertSame([[$mine->code, 'live', 1000], [$used->code, 'used', null]], array_map(static fn (array $c): array => [$c['code'], $c['state'], $c['percent_bp']], $page));
+        self::assertSame([], array_diff(array_keys($page[0]), ['code', 'names', 'percent_bp', 'amount_minor', 'currency', 'min_subtotal_minor', 'expires_at', 'single_use', 'state']));
+
+        $this->as(41);
+        self::assertSame(404, $this->call('coupons', 'example-bakery')['status']);
+        self::assertSame([3000], array_column($this->call('coupons', 'other-bakery')['body']['data']['coupons'], 'percent_bp'));
+    }
+
     public function testACustomerJoinsALiveProgrammeOnce(): void
     {
         [$card, , $programs] = $this->coffeeCard();
@@ -627,6 +651,13 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
                 return ['bytes' => "%PDF-1.4 {$invoiceId} %%EOF", 'content_type' => 'application/pdf', 'number' => 'INV-0001'];
             },
             \Whity\Core\Loyalty\Loyalty::of($db, static fn (int $t): string => 'UTC', $wallets, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($pdo)))->wallets,
+            $this->coupons($db, $clock),
         );
+    }
+
+    /** @param \Closure(): DateTimeImmutable $clock */
+    private function coupons(InventoryDb $db, \Closure $clock): IssuedCoupons
+    {
+        return new IssuedCoupons($db, static fn (int $t): string => 'USD', $clock);
     }
 }

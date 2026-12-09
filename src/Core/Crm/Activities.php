@@ -233,6 +233,8 @@ final class Activities
         $row = $this->writable($tenantId, $viewer, $id, $actor);
         $this->db->transaction(function () use ($tenantId, $id, $row): void {
             $this->db->run('UPDATE crm_activities SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
+            // Gone from the data feed's Activities, answered as deleted for 90 days (WHIT-1554).
+            \Whity\Core\Report\Feed\FeedDeletions::record($this->db->pdo, $tenantId, \Whity\Core\Report\Feed\FeedDeletions::ACTIVITIES, [$id]);
             if ($row['deal_id'] !== null) {
                 $this->project($tenantId, (int) $row['deal_id']);
             }

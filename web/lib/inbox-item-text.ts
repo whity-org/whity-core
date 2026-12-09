@@ -43,6 +43,11 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             subtitle: part('about') ? t('inbox.item.nextStepOn', 'Next step on {about}', { about: part('about') }) : t('inbox.item.nextStep', 'Next step'),
           };
         }
+        case 'referral_waiting':
+          return {
+            title: t('inbox.item.referralWaiting', '{referrer} invited {friend}', { referrer: part('referrer'), friend: part('friend') }),
+            subtitle: t('inbox.item.referralWaitingHint', 'Their friend bought. Give both their perks?'),
+          };
         case 'quote_accepted':
           return {
             title: t('inbox.item.quoteAccepted', 'Quote accepted: mark {deal} as won?', { deal: part('deal_title') }),

@@ -13,7 +13,6 @@
  * the Whity patterns.
  */
 
-import Image from 'next/image';
 import { Mark } from '@whity/ui/mark';
 import { Lockup } from '@whity/ui/lockup';
 import { TenantLogo } from '@whity/ui/tenant-logo';
@@ -75,14 +74,17 @@ export function AuthShell({
                   <TenantLogo
                     name={branding.siteName}
                     src={branding.logoWideUrl ?? branding.logoSquareUrl}
+                    darkSrc={branding.logoWideUrl ? branding.logoWideDarkUrl : branding.logoSquareDarkUrl}
                     shape={branding.logoWideUrl ? 'wide' : 'square'}
                     size={branding.logoWideUrl ? 40 : 32}
+                    // WHIT-1553: a larger slot on sign-in, set by the workspace's logo size.
+                    height="sign-in"
                   />
                 ) : (
                   <Lockup size={32} />
                 )}
                 <div className="space-y-1">
-                  <h1 className="text-2xl font-semibold text-foreground">{title}</h1>
+                  <h1 className="text-2xl font-semibold text-heading">{title}</h1>
                   {subtitle ? <p className="text-muted-foreground">{subtitle}</p> : null}
                 </div>
               </div>
@@ -107,12 +109,12 @@ export function AuthShell({
       <div className="w-full max-w-md space-y-5 rounded-card border border-border bg-card p-6 shadow-sm sm:p-8">
         <div className="flex flex-col items-center gap-4 text-center">
           {branding.logoWideUrl ? (
-            <Image
+            <TenantLogo
+              name={branding.siteName}
               src={branding.logoWideUrl}
-              alt={branding.siteName}
-              width={220}
-              height={40}
-              className="h-10 w-auto max-w-[220px] object-contain"
+              darkSrc={branding.logoWideDarkUrl}
+              shape="wide"
+              height="sign-in"
             />
           ) : (
             <span className="flex items-center gap-2 text-lg font-semibold text-foreground">
@@ -122,7 +124,7 @@ export function AuthShell({
           )}
           {icon}
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold text-foreground">{title}</h1>
+            <h1 className="text-xl font-semibold text-heading">{title}</h1>
             {subtitle ? <p className="text-sm text-muted-foreground">{subtitle}</p> : null}
           </div>
         </div>

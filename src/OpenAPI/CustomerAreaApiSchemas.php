@@ -46,8 +46,9 @@ final class CustomerAreaApiSchemas
             ]),
             $route('POST', '/join', [
                 'summary' => 'Join the workspace as a customer with the identity already proved',
-                'description' => 'Under the workspace\'s sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. Takes no body.',
+                'description' => 'Under the workspace\'s sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. `referral_code` is the code of who invited them (WHIT-1551).',
                 'parameters' => [$handle],
+                'request' => 'CustomerAreaJoinRequest',
                 'responses' => [200 => self::json('What happened', self::data(self::object(['result' => self::str() + ['enum' => ['joined', 'pending', 'closed']]], ['result'])))] + $common + $refused,
             ]),
             $route('GET', '/home', [
@@ -168,6 +169,12 @@ final class CustomerAreaApiSchemas
                 'request' => 'CustomerAreaLoyaltyWallet',
                 'responses' => [200 => self::json('The address', self::data(SchemaBuilder::ref('CustomerAreaLoyaltyWalletLink')))] + $common + [503 => self::error('The card can\'t be made now')],
             ]),
+            $route('GET', '/coupons', [
+                'summary' => 'The coupons the workspace gave the customer',
+                'description' => 'The ones they can use first, then those used or ended in the last 90 days. They type the code when they pay (WHIT-1552).',
+                'parameters' => [$handle],
+                'responses' => [200 => self::json('The coupons', self::data(self::object(['coupons' => ['type' => 'array', 'items' => SchemaBuilder::ref('CustomerAreaCoupon')]], ['coupons'])))] + $common,
+            ]),
             $route('GET', '/messages', [
                 'summary' => 'The customer\'s conversations with the workspace',
                 'parameters' => [$handle],
@@ -287,6 +294,17 @@ final class CustomerAreaApiSchemas
 
         return [
             'CustomerAreaText' => self::object(['en' => self::str(), 'ar' => self::str()], ['en', 'ar']),
+            'CustomerAreaCoupon' => self::object([
+                'code' => self::str() + ['description' => 'What they type when they pay.'],
+                'names' => $named,
+                'percent_bp' => self::int(true) + ['description' => 'Hundredths of a percent: 1000 is 10%.'],
+                'amount_minor' => self::int(true) + ['description' => 'In `currency`\'s smallest unit.'],
+                'currency' => self::str(),
+                'min_subtotal_minor' => self::int(true) + ['description' => 'What the order must come to at least, in `currency`.'],
+                'expires_at' => self::str(true) + ['description' => 'The first moment it no longer counts; null never ends.'],
+                'single_use' => self::bool(),
+                'state' => self::str() + ['enum' => ['live', 'used', 'expired']],
+            ], ['code', 'names', 'percent_bp', 'amount_minor', 'currency', 'min_subtotal_minor', 'expires_at', 'single_use', 'state']),
             'CustomerArea' => self::object([
                 'workspace' => self::object(['name' => self::str(), 'handle' => self::str(), 'brand' => ['type' => 'object']], ['name', 'handle', 'brand']),
                 'enabled' => self::bool(),

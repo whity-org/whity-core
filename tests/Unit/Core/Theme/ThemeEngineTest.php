@@ -482,7 +482,11 @@ final class ThemeEngineTest extends TestCase
                 }
             }
         }
-        self::assertSame(['noto', 'plex', 'readex', 'cairo', 'kufi', 'rubik', 'alexandria', 'naskh', 'ibm-kufi'], ThemeFonts::ids());
+        self::assertSame(['noto', 'plex', 'readex', 'cairo', 'kufi', 'rubik', 'alexandria', 'naskh', 'ibm-kufi', 'source-sans'], ThemeFonts::ids());
+        // WHIT-1553: every face a theme may name on its own is loaded too.
+        foreach ([...ThemeFonts::LATIN_FACES, ...ThemeFonts::ARABIC_FACES] as $face) {
+            self::assertStringContainsString("variable: \"--font-{$face}\"", $layout, "{$face} needs --font-{$face} in web/app/layout.tsx");
+        }
 
         $vars = ThemeCompiler::compile(self::theme(['type' => ['family' => 'ibm-kufi']]))['vars'];
         self::assertStringContainsString('--font-ibm-plex-sans-arabic', $vars['font-sans']);

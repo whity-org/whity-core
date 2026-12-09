@@ -289,7 +289,7 @@ export function RouteFanout({
 
       {/* ---- per step ---- */}
       <section>
-        <h4 className="mb-2 text-sm font-semibold text-foreground">
+        <h4 className="mb-2 text-sm font-semibold text-heading">
           {t('routing.fanout.steps.heading', 'Steps, and who each one reached')}
         </h4>
         <ol className="space-y-2">
@@ -421,7 +421,7 @@ export function RouteFanout({
 
       {/* ---- per chain ---- */}
       <section>
-        <h4 className="mb-2 text-sm font-semibold text-foreground">
+        <h4 className="mb-2 text-sm font-semibold text-heading">
           {t('routing.fanout.chains.heading', 'Branches')}
         </h4>
         {chains.length === 0 ? (

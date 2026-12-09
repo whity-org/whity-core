@@ -826,7 +826,7 @@ export default function PluginsPage() {
 
       {(workspacePlugins ?? []).length > 0 ? (
         <section className="space-y-3" aria-labelledby="plugins-in-workspace">
-          <h2 id="plugins-in-workspace" className="text-base font-semibold text-foreground">
+          <h2 id="plugins-in-workspace" className="text-base font-semibold text-heading">
             {t('plugins.workspace.title', 'In this workspace')}
           </h2>
           <ul className="divide-y divide-border rounded-card border border-border">
@@ -860,7 +860,7 @@ export default function PluginsPage() {
 
       {isOperator && (removed ?? []).length > 0 ? (
         <section className="space-y-3" aria-labelledby="plugins-recently-removed">
-          <h2 id="plugins-recently-removed" className="text-base font-semibold text-foreground">
+          <h2 id="plugins-recently-removed" className="text-base font-semibold text-heading">
             {t('plugins.removed.title', 'Recently removed')}
           </h2>
           <ul className="divide-y divide-border rounded-card border border-border">

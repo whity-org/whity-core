@@ -305,6 +305,27 @@ Add order states and transitions; add checkout fee lines; add fulfilment kinds (
 
 4: catalogue (`cat_*`, `opening_hours`); promotions (`promo_*`); cart (`cart_*`); orders (`ord_*`).
 
+### 6.8 Sections and add-on groups from plugins (WHIT-1578, SDK 1.208)
+
+**The gap.** `Catalogue\Listings` (SDK 1.196) makes and changes listings, and a listing already takes `category_id` and `addon_group_ids`. But a plugin can't make the sections or the add-on groups those ids point at, so a menu brought in from a till (Foodics, from the Almolakhas modules) arrives flat: every listing without a section and without its choices. The tables and the routes are there since MK3 (`cat_categories`, `cat_addon_groups`, `cat_addons`, `cat_listing_groups`; `/api/catalogue/categories`, `/api/catalogue/addon-groups`); only the SDK is missing.
+
+**What is added.** Two host services, resolved from the container like `Listings`, in the workspace the call runs in:
+
+| Service | Calls | Does what |
+| --- | --- | --- |
+| `Catalogue\Sections` | `list()`, `get(id)`, `create(data, actingProfileId)`, `update(id, changes, actingProfileId)`, `delete(id, actingProfileId)` | The menu's headings, in order. `data`: `name` (text or by language). `changes`: `name`, `position` (0 first; the others move along). Deleting keeps its listings, without a section. |
+| `Catalogue\AddOnGroups` | the same five | Shared groups of choices. `data`: `name`, `min_choices`, `max_choices` (null: no limit), `choices` [{`name`, `price_minor`, `variant_id`, `variant_quantity`, `is_default`, `available`}]. In `changes`, `choices` is the whole list: one with an `id` changes, one without is added, one left out goes. Deleting takes it off every listing. |
+
+Each returns value classes, `Catalogue\Section` and `Catalogue\AddOnGroup` with its `Catalogue\AddOn` choices, in the API's form. **Attaching a listing** stays where it is: `Listings::create()` and `update()` with `category_id` and `addon_group_ids` (the whole list, in order). Nothing new there.
+
+**Rules, the same as the routes.** Reads are not permission-checked (show a person only what `catalogue:read` lets them see). Every write acts as `$actingProfileId`, an active member who holds `catalogue:write`, and calls the very service the routes call, so limits and checks can't differ (50 choices, 20 groups per listing, prices from 0, an add-on group's currency is the workspace's). Refusals are `CatalogueRejected` with the reasons it has (`no_workspace`, `forbidden`, `not_found`, `invalid` and its `field`); an id from another workspace is `not_found`. Absent (null from the container) on a host older than 1.208.
+
+**Bringing a menu in again.** There is no "ref" column for a till's own ids: the plugin keeps its own map from the till's ids to ours, as it already does for listings, and calls `update()` for what it has seen before. That keeps the change additive (no migration) and leaves one place, the plugin, that knows the till. If a second importer needs the same map, a `ref` per plugin on `cat_categories` and `cat_addon_groups` is the next step, as its own ticket.
+
+**For tests.** `Testing\FakeSections` and `Testing\FakeAddOnGroups` keep them in memory. `Testing\FakeListings::useAddOnGroups()` lets a fake listing's `addon_group_ids` turn into its `addOns`, so an importer can be tested end to end without a host. A contract test runs the fakes and core's own services against the same promises.
+
+**Not in this step.** Photos and opening hours from a plugin, events when a section or a group changes, and agents: they already reach both through the `core.catalogue` MCP tools.
+
 ## 7. Payments
 
 ### 7.1 The gateway interface and payment intents
@@ -536,6 +557,42 @@ A platform programme spans vendors; **who pays for a redeemed point** is a ledge
 **Campaigns** use `Audience` extended to customers (a segment is rules over orders, visits, points and consent), send through the notification centre and messaging channels, and require marketing consent (section 5.3). **Journeys** (birthday, lapsed for 60 days) are flows of the flows engine (L2) with a customer trigger; until L2 exists, core ships these two as fixed scheduled campaigns.
 
 **Wallet passes** are an adapter, `Whity\Sdk\Loyalty\WalletPassIssuer` (Apple and Google, with location alerts), paid.
+
+### 11.1 Loyalty for plugins (WHIT-1576, WHIT-1577, SDK 1.212)
+
+A plugin that scans a customer's code, or a till connection that gives stamps for a sale, does what the counter does, through one host service, and hears what changed through events. Nothing new is stored: it writes the same `loy_entries`, through the same lock and checks as the counter (WHIT-1522), so no migration.
+
+**`Whity\Sdk\Loyalty\Accounts`**, a host service from the container, in the workspace the call runs in:
+
+| Method | What it does |
+| --- | --- |
+| `find(string $code): ?Account` | The account a customer's code belongs to, as they say or show it (any case, spaces and dashes dropped); null when it is nobody's here |
+| `get(int $accountId): ?Account` | One account as it stands |
+| `forContact(int $contactId): list<Account>` | A contact's accounts, one per programme they joined |
+| `join(int $programId, int $contactId): Account` | Start collecting in a live programme; the same account when they already do |
+| `earn(int $accountId, int $points, string $externalRef, ?int $actingProfileId = null, string $note = '')` | Add so many stamps or points |
+| `earnForSpend(int $accountId, int $amountMinor, string $externalRef, ...)` | Add what a purchase earns by the programme's rule, with what the tier adds |
+| `redeem(int $accountId, int $rewardId, string $externalRef, ...)` | Hand over a reward; no order is needed |
+| `reverse(string $externalRef, ?int $actingProfileId = null, string $note = ''): ?Entry` | Undo the entry that reference wrote, with a new entry; null when no entry has it |
+
+- **Every write carries the caller's `externalRef`** (up to 128 characters; a sale's or a scan's own id). The same reference again answers the entry it made, `Entry::$repeated` true, and counts nothing: a retried job or a second tap never counts twice. A reference already used for another account or kind is refused (`external_ref`). `reverse()` is idempotent too: undoing again answers the same reversal. The ledger stays append-only; nothing is changed or deleted.
+- **Who acted.** `actingProfileId` null means the plugin itself (a till, a job): the entry has no person, and it may undo any entry. A person given must hold `loyalty:write` in the workspace (`not_allowed` otherwise), the entry is theirs and in their branch, and undoing follows the counter's rule: their own for a day, anyone's with `loyalty:manage`.
+- **Refusals** throw `Loyalty\LoyaltyRefused` with a stable `reason`, the same codes the API answers (`not_enough`, `not_live`, `not_given`, `undone`, `used`, `expired`, `not_undone`, `not_yours`, `archived`, `external_ref`), plus `no_workspace`, `not_found`, `not_allowed` and `invalid` (with the `field`).
+- **Values**: `Account` (id, programme, kind `stamps` or `points`, contact, code, balance, lifetime, `Tier` or null, the programme's `Reward`s with whether each is ready) and `Entry` (id, account, kind, points, balance after, reference, what it undoes, when, repeated).
+- `Testing\FakeLoyaltyAccounts` keeps the same promises in memory; one contract test runs against it and against core on a real database.
+
+**Events** (in `Hooks\Events` and the event catalogue, each with its `.async` twin), told after the entry is saved, for every write (the counter, the API, agents and plugins), never for a repeated reference:
+
+| Event | When | Payload |
+| --- | --- | --- |
+| `loyalty.earned` | Stamps or points were added | `tenant_id`, `account_id`, `program_id`, `contact_id`, `entry_id`, `points`, `balance`, `lifetime`, `external_ref`, `acting_profile_id` |
+| `loyalty.redeemed` | A reward was handed over | the same, with `reward_id`; `points` is what it cost, below 0 |
+| `loyalty.reversed` | An entry was undone | the same, with `reverses_entry_id`, `reversed_kind` and `reversed_external_ref` |
+| `loyalty.tier.changed` | What was collected over time moved the customer to another tier, up or down | `tenant_id`, `account_id`, `program_id`, `contact_id`, `entry_id`, `lifetime`, `tier` and `previous_tier` (each `{from, names}` or null), `acting_profile_id` |
+
+Listeners observe: what they return is ignored, and one that fails is logged and never undoes the entry. A correction by a manager and points running out are not told in 1.212; a plugin that mirrors a balance reads `balance` from the next event or calls `get()`.
+
+**Not in this step**: programmes and rewards written by a plugin (the API as a person does that), the events in the webhook list people choose from (`PublicEvents`), and a platform's programmes across vendors (MK14).
 
 Migrations: 2 (`loy_*` and `referral_codes`; `camp_campaigns` and `camp_sends`).
 

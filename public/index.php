@@ -6601,7 +6601,7 @@ $openingHours = new \Whity\Core\Hours\OpeningHours($inventoryDb, $workspaceZone,
     \Whity\Sdk\Hours\OpeningHours::WORKSPACE => static fn (int $tenantId, int $id): bool => $id === 0,
     \Whity\Sdk\Hours\OpeningHours::BRANCH => static fn (int $tenantId, int $id): bool => $inventoryDb->one('SELECT id FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]) !== null,
     \Whity\Sdk\Hours\OpeningHours::LISTING => static fn (int $tenantId, int $id): bool => $inventoryDb->one('SELECT id FROM cat_listings WHERE tenant_id = :tenant_id AND id = :id AND archived_at IS NULL', [':tenant_id' => $tenantId, ':id' => $id]) !== null,
-]);
+], new \Whity\Core\Calendar\Shared\Closures($inventoryDb)); // WHIT-1565: closures close the hours in force (SH.10)
 $catalogueCategories = new \Whity\Core\Catalogue\Categories($inventoryDb);
 $catalogueAddOns = new \Whity\Core\Catalogue\AddOns($inventoryDb, $inventoryItems);
 $catalogueMedia = new \Whity\Core\Catalogue\ListingMedia($inventoryDb, $storageDriver);
@@ -6641,7 +6641,14 @@ $customFieldRecordTypes->register(new \Whity\Core\CustomFields\CustomFieldRecord
     $inventoryDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
 ));
-$cataloguePromotions = new \Whity\Core\Catalogue\Promotions($inventoryDb, $catalogueListings, $catalogueCategories, $inventoryItems->currencyFor(...), $pluginLoader->getPromotionConditions(...));
+// WHIT-1578 (SDK 1.208): a plugin makes the menu's sections and add-on groups.
+$catalogueHostCalls = new \Whity\Core\Catalogue\HostCatalogueCalls(
+    $inventoryDb,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+);
+\Whity\register_service(\Whity\Sdk\Catalogue\Sections::class, new \Whity\Core\Catalogue\HostSections($catalogueCategories, $catalogueHostCalls)); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Catalogue\AddOnGroups::class, new \Whity\Core\Catalogue\HostAddOnGroups($catalogueAddOns, $catalogueHostCalls)); // @phpstan-ignore-line
+$cataloguePromotions =new \Whity\Core\Catalogue\Promotions($inventoryDb, $catalogueListings, $catalogueCategories, $inventoryItems->currencyFor(...), $pluginLoader->getPromotionConditions(...));
 \Whity\register_service(\Whity\Core\Catalogue\Promotions::class, $cataloguePromotions); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Promotions\Promotions::class, new \Whity\Core\Catalogue\HostPromotions($cataloguePromotions)); // @phpstan-ignore-line
 $cataloguePromotionsHandler = new \Whity\Api\CataloguePromotionsApiHandler($cataloguePromotions);
@@ -6650,6 +6657,13 @@ $router->register('POST',   '/api/catalogue/promotions',                        
 $router->register('GET',    '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'show'],   null, null, CorePermissions::PROMOTIONS_READ);
 $router->register('PATCH',  '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'update'], null, null, CorePermissions::PROMOTIONS_WRITE);
 $router->register('DELETE', '/api/catalogue/promotions/{id:\d+}',                         [$cataloguePromotionsHandler, 'delete'], null, null, CorePermissions::PROMOTIONS_WRITE);
+// WHIT-1552 (SDK 1.204): coupons a plugin or a core feature gives one customer.
+$issuedCoupons = new \Whity\Core\Catalogue\IssuedCoupons($inventoryDb, $inventoryItems->currencyFor(...));
+\Whity\register_service(\Whity\Core\Catalogue\IssuedCoupons::class, $issuedCoupons); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Promotions\CouponIssuer::class, new \Whity\Core\Catalogue\HostCouponIssuer($issuedCoupons)); // @phpstan-ignore-line
+$issuedCouponsHandler = new \Whity\Api\IssuedCouponsApiHandler($issuedCoupons);
+$router->register('GET',    '/api/catalogue/promotions/issued',                           [$issuedCouponsHandler, 'list'],         null, null, CorePermissions::PROMOTIONS_ISSUED_READ);
+$router->register('GET',    '/api/catalogue/promotions/issued/{id:\d+}',                  [$issuedCouponsHandler, 'show'],         null, null, CorePermissions::PROMOTIONS_ISSUED_READ);
 $catalogueHandler = new \Whity\Api\CatalogueApiHandler(
     $catalogueListings,
     $catalogueCategories,
@@ -6686,14 +6700,44 @@ $router->register('GET',    '/api/catalogue/settings',                          
 $router->register('PATCH',  '/api/catalogue/settings',                                    [$catalogueHandler, 'updateSettings'],   null, null, CorePermissions::SETTINGS_WRITE);
 $router->register('GET',    '/api/opening-hours/{type:[a-z_]+}/{id:\d+}',                 [$catalogueHandler, 'openingHours'],     null, null, CorePermissions::CATALOGUE_READ);
 $router->register('PUT',    '/api/opening-hours/{type:[a-z_]+}/{id:\d+}',                 [$catalogueHandler, 'replaceOpeningHours'], null, null, CorePermissions::CATALOGUE_WRITE);
+// WHIT-1565: the shared calendars (design section 49, SH.1–SH.11): the
+// workspace's calendar and each unit's, categories, closures and working days.
+$sharedClosures = new \Whity\Core\Calendar\Shared\Closures($inventoryDb);
+$sharedCategories = new \Whity\Core\Calendar\Shared\SharedCategories($inventoryDb);
+$sharedEvents = new \Whity\Core\Calendar\Shared\SharedEvents($inventoryDb, $sharedCategories, $workspaceZone);
+$workingDays = new \Whity\Core\Calendar\Shared\WorkingDays(
+    $sharedClosures,
+    static fn (int $tenantId): array => \Whity\Core\Calendar\CalendarSettings::fromSettings($settingsService->effective($tenantId))->weekendDays,
+);
+\Whity\register_service(\Whity\Core\Calendar\Shared\Closures::class, $sharedClosures); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Core\Calendar\Shared\WorkingDays::class, $workingDays); // @phpstan-ignore-line
+$sharedCalendarHandler = new \Whity\Api\SharedCalendarApiHandler($inventoryDb, $sharedCategories, $sharedEvents, $sharedClosures, $workingDays, $ouReachResolver, $roleChecker, $auditLogger);
+$router->register('GET',    '/api/calendar/shared/calendars',             [$sharedCalendarHandler, 'calendars'],      null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/shared/events',                [$sharedCalendarHandler, 'events'],         null, null, CorePermissions::CALENDAR_READ);
+$router->register('POST',   '/api/calendar/shared/events',                [$sharedCalendarHandler, 'createEvent'],    null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/shared/events/{id:\d+}',       [$sharedCalendarHandler, 'event'],          null, null, CorePermissions::CALENDAR_READ);
+$router->register('PATCH',  '/api/calendar/shared/events/{id:\d+}',       [$sharedCalendarHandler, 'updateEvent'],    null, null, CorePermissions::CALENDAR_READ);
+$router->register('DELETE', '/api/calendar/shared/events/{id:\d+}',       [$sharedCalendarHandler, 'deleteEvent'],    null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/shared/categories',            [$sharedCalendarHandler, 'categories'],     null, null, CorePermissions::CALENDAR_READ);
+$router->register('POST',   '/api/calendar/shared/categories',            [$sharedCalendarHandler, 'createCategory'], null, null, CorePermissions::CALENDAR_SHARED_MANAGE);
+$router->register('PATCH',  '/api/calendar/shared/categories/{id:\d+}',   [$sharedCalendarHandler, 'updateCategory'], null, null, CorePermissions::CALENDAR_SHARED_MANAGE);
+$router->register('GET',    '/api/calendar/shared/closed-days',           [$sharedCalendarHandler, 'closedDays'],     null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/working-days',                 [$sharedCalendarHandler, 'workingDays'],    null, null, CorePermissions::CALENDAR_READ);
+$router->register('GET',    '/api/calendar/working-days/add',             [$sharedCalendarHandler, 'addWorkingDays'], null, null, CorePermissions::CALENDAR_READ);
 // WHIT-1522: loyalty (design section 45 §11, MK.29): stamps, points and tiers,
 // and rewards handed over at the counter, with no order.
 $loyaltyZone = static fn (int $tenantId): string => (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC');
 // WHIT-1525: the plugins that put a customer's card in their phone's wallet.
 $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
 \Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);
-$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())));
+$loyalty = \Whity\Core\Loyalty\Loyalty::of($inventoryDb, $loyaltyZone, $walletIssuers, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())), null, $hookManager);
 [$loyaltyPrograms, $loyaltyAccounts] = [$loyalty->programs, $loyalty->accounts];
+// WHIT-1576 (SDK 1.212): plugins read and add to what customers collect; WHIT-1577: every entry is told as loyalty.* events.
+\Whity\register_service(\Whity\Sdk\Loyalty\Accounts::class, new \Whity\Core\Loyalty\HostLoyaltyAccounts( // @phpstan-ignore-line
+    $loyaltyAccounts,
+    $loyaltyPrograms,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+));
 $walletCardsHandler = new \Whity\Api\WalletCardsApiHandler($walletIssuers, new DatabaseSharedStore($db->getPdo()));
 $router->register('GET',    '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
 $router->register('POST',   '/api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}', [$walletCardsHandler, 'answer'], null);
@@ -6717,6 +6761,74 @@ $router->register('GET',   '/api/loyalty/contacts/{id:\d+}',                    
 $router->register('POST',  '/api/loyalty/earn',                                 [$loyaltyHandler, 'earn'],           null, null, CorePermissions::LOYALTY_WRITE);
 $router->register('POST',  '/api/loyalty/redeem',                               [$loyaltyHandler, 'redeem'],         null, null, CorePermissions::LOYALTY_WRITE);
 $router->register('POST',  '/api/loyalty/entries/{id:\d+}/reverse',             [$loyaltyHandler, 'reverse'],        null, null, CorePermissions::LOYALTY_WRITE);
+// WHIT-1551: customer referrals. A friend qualifies on their first paid invoice;
+// a credit or a bounced payment takes the perks back. A listener never stops
+// the payment: whatever goes wrong here is only logged.
+$referrals = new \Whity\Core\Loyalty\Referrals\Referrals(
+    $inventoryDb,
+    new \Whity\Core\Loyalty\Referrals\ReferralSettings($inventoryDb, $loyaltyPrograms, $inventoryItems->currencyFor(...)),
+    $loyaltyAccounts,
+    $issuedCoupons,
+    $loyaltyZone,
+    static function (int $tenantId, array $payload) use ($hookManager): void {
+        $hookManager->dispatch(\Whity\Sdk\Hooks\Events::REFERRAL_QUALIFIED, $payload);
+        try {
+            $hookManager->dispatchAsync(\Whity\Sdk\Hooks\Events::REFERRAL_QUALIFIED_ASYNC, $payload);
+        } catch (\Throwable $e) {
+            error_log('[referrals] referral.qualified.async could not be queued: ' . $e->getMessage());
+        }
+    },
+);
+\Whity\register_service(\Whity\Core\Loyalty\Referrals\Referrals::class, $referrals); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Loyalty\Referrals::class, new \Whity\Core\Loyalty\Referrals\HostReferrals($referrals)); // @phpstan-ignore-line
+$referralListener = static fn (string $what, \Closure $work): \Closure => static function (array $data) use ($what, $work): void {
+    try {
+        if (is_int($data['tenant_id'] ?? null)) {
+            $work((int) $data['tenant_id'], $data);
+        }
+    } catch (\Throwable $e) {
+        error_log('[referrals] ' . $what . ' could not be handled: ' . $e->getMessage());
+    }
+};
+$hookManager->listen(\Whity\Sdk\Hooks\Events::ACCOUNTING_INVOICE_PAID, $referralListener('a paid invoice', static function (int $tenantId, array $data) use ($referrals): void {
+    $referrals->invoicePaid($tenantId, $data);
+}));
+$hookManager->listen(\Whity\Sdk\Hooks\Events::ACCOUNTING_INVOICE_CREDITED, $referralListener('a credited invoice', static function (int $tenantId, array $data) use ($referrals): void {
+    if (is_int($data['invoice_id'] ?? null)) {
+        $referrals->invoiceCredited($tenantId, $data['invoice_id']);
+    }
+}));
+$hookManager->listen(\Whity\Sdk\Hooks\Events::ACCOUNTING_CHEQUE_BOUNCED, $referralListener('a bounced cheque', static function (int $tenantId, array $data) use ($referrals): void {
+    foreach (is_array($data['reopened_invoice_ids'] ?? null) ? $data['reopened_invoice_ids'] : [] as $invoiceId) {
+        if (is_int($invoiceId)) {
+            $referrals->invoiceUnpaid($tenantId, $invoiceId);
+        }
+    }
+}));
+$reportSourceRegistry->registerCoreSource(\Whity\Core\Loyalty\Referrals\ReferralsReportSource::KEY, new \Whity\Core\Loyalty\Referrals\ReferralsReportSource($referrals, $serverLabels, $loyaltyZone));
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Loyalty\Referrals\ReferralsInboxSource::KEY,
+    new \Whity\Core\Loyalty\Referrals\ReferralsInboxSource(
+        $referrals,
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
+);
+$referralsHandler = new \Whity\Api\ReferralsApiHandler(
+    $referrals,
+    new DatabaseSharedStore($db->getPdo()),
+    $loyaltyZone,
+    static fn (int $tenantId): ?string => (new \Whity\Core\Branding\TenantHostRepository($db->getPdo()))->findSlugById($tenantId),
+    $auditLogger,
+);
+$router->register('GET',   '/api/loyalty/referrals/settings',                   [$referralsHandler, 'settings'],       null, null, CorePermissions::LOYALTY_REFERRALS_VIEW);
+$router->register('PATCH', '/api/loyalty/referrals/settings',                   [$referralsHandler, 'updateSettings'], null, null, CorePermissions::LOYALTY_REFERRALS_MANAGE);
+$router->register('GET',   '/api/loyalty/referrals',                            [$referralsHandler, 'list'],           null, null, CorePermissions::LOYALTY_REFERRALS_VIEW);
+$router->register('GET',   '/api/loyalty/referrals/summary',                    [$referralsHandler, 'summary'],        null, null, CorePermissions::LOYALTY_REFERRALS_VIEW);
+$router->register('GET',   '/api/loyalty/referrals/{id:\d+}',                   [$referralsHandler, 'show'],           null, null, CorePermissions::LOYALTY_REFERRALS_VIEW);
+$router->register('POST',  '/api/loyalty/referrals/{id:\d+}/approve',           [$referralsHandler, 'approve'],        null, null, CorePermissions::LOYALTY_REFERRALS_MANAGE);
+$router->register('POST',  '/api/loyalty/referrals/{id:\d+}/reject',            [$referralsHandler, 'reject'],         null, null, CorePermissions::LOYALTY_REFERRALS_MANAGE);
+$router->register('GET',   '/api/loyalty/referrals/contacts/{id:\d+}/code',     [$referralsHandler, 'code'],           null, null, CorePermissions::LOYALTY_REFERRALS_VIEW);
+$router->register('POST',  '/api/loyalty/referrals/attach',                     [$referralsHandler, 'attach'],         null, null, CorePermissions::LOYALTY_WRITE);
 // WHIT-1466: the time log (design section 44 §6): codes, entries, the timer.
 $timeLog = new \Whity\Core\TimeLog\TimeLog($inventoryDb, $hookManager, null, static function (int $tenantId) use ($settingsService): \DateTimeZone {
     try {
@@ -7264,6 +7376,11 @@ $router->register('GET',    '/api/accounting/branches',                         
 // printed to PDF by the report document and written to Excel.
 $moneyReports = new \Whity\Core\Accounting\MoneyReports($accountingFinancial, $accountingReceivables, $accountingReports, $serverLabels);
 $moneyBranchExists = static fn (int $tenantId, int $ouId): bool => $accountingFinancial->isBranch($tenantId, $ouId);
+// WHIT-1554 (design section 43 §4.3): the money reports in the data feed too,
+// flattened, as MoneyProfitAndLoss and so on.
+foreach ($feedDatasets->registerReports($moneyReports, 'Money', $moneyBranchExists) as $feedReportRefused) {
+    error_log('[ODataFeed] money report left out: ' . $feedReportRefused);
+}
 foreach ($moneyReports->keys() as $moneyReportKey) {
     $reportSourceRegistry->registerCoreSource(
         'money_' . $moneyReportKey,
@@ -7645,6 +7762,10 @@ $customerSignupRoutes = new \Whity\Core\Signup\CustomerSignupRoutes(
 $customerSignupService->whenPending(static function (int $tenantId, int $signupId) use ($customerSignupRoutes): void {
     $customerSignupRoutes->issue($tenantId, $signupId);
 });
+// WHIT-1551: a sign-up that came with a friend's code links the two.
+$customerSignupService->whenReferred(static function (int $tenantId, int $contactId, ?int $profileId, string $code, string $source) use ($referrals): void {
+    $referrals->attribute($tenantId, $code, $contactId, $profileId, $source === 'signup' ? 'signup' : 'link');
+});
 $joinProviders = new \Whity\Core\Signup\JoinProviders(
     new \Whity\Core\Identity\IdentityProviderRepository($db->getPdo()),
     $settingsService
@@ -7961,6 +8082,8 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
             : null,
     ),
     $loyalty->wallets,
+    $issuedCoupons,
+    $referrals,
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
@@ -7995,6 +8118,9 @@ $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/m
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty',                            [$customerAreaHandler, 'loyalty'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/{id:\d+}/join',             [$customerAreaHandler, 'joinLoyalty'],       null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/wallet',                     [$customerAreaHandler, 'loyaltyWallet'],     null);
+$router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/coupons',                            [$customerAreaHandler, 'coupons'],           null);
+$router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral',                           [$customerAreaHandler, 'referral'],          null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral/open',                      [$customerAreaHandler, 'openReferral'],      null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/account',                            [$customerAreaHandler, 'account'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/leave',                              [$customerAreaHandler, 'leave'],             null);
 // Invite to their account (WHIT-1428, design section 41 Q4): staff invite a
@@ -8997,6 +9123,8 @@ $inboxSourceRegistry->setWorkspaceGate($pluginLoader);
 $messageChannelRegistry->setWorkspaceGate($pluginLoader);
 // A plugin's loyalty card issuers (SDK 1.201, WHIT-1525).
 $pluginLoader->setWalletIssuers($walletIssuers);
+// WHIT-1554: plugins' row-level datasets in the data feed (SDK 1.202).
+$pluginLoader->setFeedDatasets($feedDatasets);
 $walletIssuers->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the
 // trusted issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER) for a client on
@@ -9024,6 +9152,10 @@ $boundWorkspaceReports = $GLOBALS['whity_services'][\Whity\Sdk\Contribute\Worksp
 if ($boundWorkspaceReports instanceof \Whity\Sdk\Contribute\WorkspaceReports) {
     foreach (\Whity\Core\Report\WorkspaceReportsRegistration::register($reportSourceRegistry, $boundWorkspaceReports, $moneyBranchExists) as $workspaceReportRefused) {
         error_log('[WorkspaceReports] report left out: ' . $workspaceReportRefused);
+    }
+    // WHIT-1554: and in the data feed, flattened, as Report<Name>.
+    foreach ($feedDatasets->registerReports($boundWorkspaceReports, 'Report', $moneyBranchExists) as $workspaceReportRefused) {
+        error_log('[ODataFeed] report left out: ' . $workspaceReportRefused);
     }
 }
 $pluginLoader->collectMcpPrompts($promptRegistry, $agentContextGrantedNow());

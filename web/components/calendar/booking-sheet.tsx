@@ -657,7 +657,7 @@ function MovePanel({
 
   return (
     <div className="space-y-4" data-testid="booking-move-panel">
-      <h3 className="text-base font-semibold text-foreground">
+      <h3 className="text-base font-semibold text-heading">
         {suggest ? t('request.suggestTitle', 'Suggest another time') : t('booking.move.title', 'Move to another time')}
       </h3>
       {suggest && (

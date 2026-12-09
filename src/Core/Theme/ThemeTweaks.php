@@ -43,7 +43,7 @@ final class ThemeTweaks
         $font = $overrides['font'] ?? null;
         if (is_string($font) && in_array($font, ThemeFonts::ids(), true)) {
             $type = is_array($theme['type'] ?? null) ? $theme['type'] : [];
-            unset($type['headingFamily']);
+            unset($type['headingFamily'], $type['faces']);
             $type['family'] = $font;
             $theme['type'] = $type;
         }
@@ -130,8 +130,14 @@ final class ThemeTweaks
             'colour.scheme' => ['colour', 'scheme'],
             'colour.neutral' => ['colour', 'neutral'],
             'colour.contrast' => ['colour', 'contrast'],
+            // WHIT-1553.
+            'colour.highlight' => ['colour', 'seeds', 'highlight'],
+            'colour.exactSeeds' => ['colour', 'exactSeeds'],
+            'colour.darkPrimary' => ['colour', 'darkPrimary'],
             'type.family' => ['type', 'family'],
             'type.headingFamily' => ['type', 'headingFamily'],
+            'type.faces.latin' => ['type', 'faces', 'latin'],
+            'type.faces.arabic' => ['type', 'faces', 'arabic'],
             'type.scale' => ['type', 'scale'],
             'type.titleWeight' => ['type', 'titleWeight'],
             'shape.preset' => ['shape', 'preset'],
@@ -177,6 +183,10 @@ final class ThemeTweaks
                 return null;
             }
             $value = $value[$key];
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'on' : 'off';
         }
 
         return is_string($value) || is_int($value) ? (string) $value : null;

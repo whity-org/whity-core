@@ -37,6 +37,14 @@ final class FakePromotions implements Promotions
         return $this;
     }
 
+    /** Gone, as a revoked coupon is (SDK 1.204). */
+    public function remove(int $promotionId): self
+    {
+        unset($this->promotions[$promotionId]);
+
+        return $this;
+    }
+
     public function condition(PromotionCondition $condition): self
     {
         $this->conditions[] = $condition;

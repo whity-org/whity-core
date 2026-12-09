@@ -7,6 +7,7 @@ namespace Whity\Core\Plugin;
 use Whity\Core\Router;
 use Whity\Sdk\Http\PublicForm;
 use Whity\Sdk\Http\PublicRead;
+use Whity\Sdk\Http\PublicWebhook;
 use Whity\Sdk\PluginNamespace;
 
 /**
@@ -58,6 +59,15 @@ use Whity\Sdk\PluginNamespace;
  * {@see \Whity\Http\Middleware\PublicFormGate} has passed it, and the gate passes
  * reads only when the operator has switched them on.
  *
+ * A WORKSPACE WEBHOOK (WHIT-1579) is the fourth: `'public' => 'webhook'` on POST
+ * `/api/<slug>/webhooks/<name>/{key}`, for an outside service calling for ONE
+ * workspace. {@see self::webhookRefusal()} decides the shape. It uses the same
+ * keys and the same one-name-one-route rule as forms and reads, so the key in
+ * the path, and nothing the caller says, names the workspace. It is admitted
+ * only once {@see \Whity\Http\Middleware\PublicFormGate} has resolved that key.
+ * The keyless webhook above stays for a provider that sends every workspace's
+ * calls to one address and names the workspace inside a signed body.
+ *
  * PER PROCESS. Every FrankenPHP worker loads plugins at boot and fills its own
  * copy; a disabled, reloaded or uninstalled plugin's routes are removed with
  * its other routes.
@@ -77,6 +87,7 @@ final class PluginPublicRoutes
 
     public const KIND_FORM = 'form';
     public const KIND_READ = 'read';
+    public const KIND_WEBHOOK = 'webhook';
 
     /** @var array<string, array{owner: string, plugin: string, form: string, kind: string}> served path => the keyed route */
     private static array $forms = [];
@@ -164,6 +175,34 @@ final class PluginPublicRoutes
     }
 
     /**
+     * Why a declared workspace WEBHOOK route is refused, or null when it is
+     * acceptable (WHIT-1579).
+     */
+    public static function webhookRefusal(
+        string $pluginName,
+        string $method,
+        string $path,
+        mixed $requiredPermission,
+        mixed $requiredRole,
+    ): ?string {
+        if (strtoupper($method) !== self::METHOD) {
+            return 'a workspace webhook route must be POST';
+        }
+        $slug = PluginNamespace::slug($pluginName);
+        if ($slug === null) {
+            return 'the plugin name yields no namespace slug';
+        }
+        $shape = '#^/api/' . preg_quote($slug, '#') . '/webhooks/' . self::NAME_PATTERN . '/\{key\}$#D';
+        if (preg_match($shape, $path) !== 1) {
+            return "a workspace webhook route must be exactly /api/{$slug}/webhooks/<name>/{key}, <name> matching " . self::NAME_PATTERN;
+        }
+        if ($requiredPermission !== null || $requiredRole !== null) {
+            return 'a workspace webhook route cannot also require a permission or a role';
+        }
+        return null;
+    }
+
+    /**
      * Record a served form route (the router's /api/v1/... pattern).
      *
      * @return bool False when the plugin already has a read with that name.
@@ -181,6 +220,16 @@ final class PluginPublicRoutes
     public static function addRead(string $owner, string $pluginName, string $servedPath, string $declaredPath): bool
     {
         return self::addKeyed(self::KIND_READ, $owner, $pluginName, $servedPath, $declaredPath);
+    }
+
+    /**
+     * Record a served workspace webhook route (WHIT-1579).
+     *
+     * @return bool False when the plugin already has a form or a read with that name.
+     */
+    public static function addWebhook(string $owner, string $pluginName, string $servedPath, string $declaredPath): bool
+    {
+        return self::addKeyed(self::KIND_WEBHOOK, $owner, $pluginName, $servedPath, $declaredPath);
     }
 
     private static function addKeyed(string $kind, string $owner, string $pluginName, string $servedPath, string $declaredPath): bool
@@ -229,6 +278,22 @@ final class PluginPublicRoutes
         }
 
         return self::keyedFor(self::KIND_READ, self::READ_METHOD, $request, $router);
+    }
+
+    /**
+     * The workspace webhook route a request is for, or null (WHIT-1579). The
+     * same rules as {@see self::formFor()}: this plugin's own route, the key
+     * from the path alone.
+     *
+     * @return array{owner: string, plugin: string, form: string, key: string}|null
+     */
+    public static function webhookFor(\Whity\Sdk\Http\Request $request, ?Router $router): ?array
+    {
+        if (!str_contains($request->getPath(), '/webhooks/')) {
+            return null;
+        }
+
+        return self::keyedFor(self::KIND_WEBHOOK, self::METHOD, $request, $router);
     }
 
     /** @return array{owner: string, plugin: string, form: string, key: string}|null */
@@ -328,6 +393,13 @@ final class PluginPublicRoutes
         if ($request->hasAttribute(PublicRead::ATTRIBUTE)
             && strtoupper($request->getMethod()) === self::READ_METHOD
             && self::readFor($request, $router) !== null
+        ) {
+            return true;
+        }
+        // A workspace webhook (WHIT-1579): the same, once the gate has resolved its key.
+        if ($request->hasAttribute(PublicWebhook::ATTRIBUTE)
+            && strtoupper($request->getMethod()) === self::METHOD
+            && self::webhookFor($request, $router) !== null
         ) {
             return true;
         }

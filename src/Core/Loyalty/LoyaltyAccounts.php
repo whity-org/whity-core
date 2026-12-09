@@ -6,8 +6,11 @@ namespace Whity\Core\Loyalty;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Inventory\InventoryDb;
+use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Sdk\Hooks\Events;
 
 /**
  * What each customer collects, and the ledger it comes from (WHIT-1522, design
@@ -22,12 +25,16 @@ use Whity\Core\Inventory\InventoryDb;
  * A reward is something handed over at the counter: never cash, store credit or
  * a balance of money. Undoing is a new entry too.
  *
+ * After each new entry, plugins are told `loyalty.earned`, `loyalty.redeemed`,
+ * `loyalty.reversed` and `loyalty.tier.changed` (WHIT-1577, SDK 1.212); a
+ * repeated `external_ref` tells nothing.
+ *
  * TENANT-OWNED: every statement binds `tenant_id`, except {@see due()}.
  *
  * @phpstan-import-type Program from LoyaltyPrograms
  * @phpstan-import-type Entry from LoyaltyBalance
  * @phpstan-type Written array{account: array<string, mixed>, entry: array<string, mixed>, repeated: bool}
- * @phpstan-type Write array{points: int, expires_at?: ?string, reward_id?: int, reward_names?: string, reverses_entry_id?: int}
+ * @phpstan-type Write array{points: int, expires_at?: ?string, reward_id?: int, reward_names?: string, reverses_entry_id?: int, subject_type?: string, subject_id?: int, funded_by_tenant_id?: ?int}
  */
 final class LoyaltyAccounts
 {
@@ -45,6 +52,7 @@ final class LoyaltyAccounts
      * @param (\Closure(int): string)|null $zone the workspace's time zone: points last to the end of a day there
      * @param (\Closure(): DateTimeImmutable)|null $clock in UTC
      * @param (\Closure(int, int): void)|null $changed told the workspace and the account after what it has changed
+     * @param HookManager|null $hooks tells plugins what was written (WHIT-1577)
      */
     public function __construct(
         private readonly InventoryDb $db,
@@ -52,6 +60,7 @@ final class LoyaltyAccounts
         private readonly ?\Closure $zone = null,
         private readonly ?\Closure $clock = null,
         private readonly ?\Closure $changed = null,
+        private readonly ?HookManager $hooks = null,
     ) {
     }
 
@@ -177,6 +186,57 @@ final class LoyaltyAccounts
         );
 
         return ['entries' => array_map(fn (array $r): array => $this->presentEntry($tenantId, $r), array_slice($rows, 0, $limit)), 'more' => count($rows) > $limit];
+    }
+
+    /** The account a code belongs to, as someone says or shows it (WHIT-1576). */
+    public function idForCode(int $tenantId, string $code): ?int
+    {
+        $code = strtoupper(preg_replace('/[\s-]+/', '', $code) ?? '');
+        if ($code === '' || strlen($code) > 12) {
+            return null;
+        }
+
+        return InventoryDb::int($this->db->one('SELECT id FROM loy_accounts WHERE tenant_id = :tenant_id AND code = :code', [':tenant_id' => $tenantId, ':code' => $code])['id'] ?? null);
+    }
+
+    /**
+     * A contact's accounts, the oldest first (WHIT-1576).
+     *
+     * @return list<int>
+     */
+    public function idsForContact(int $tenantId, int $contactId): array
+    {
+        return array_map(
+            static fn (array $r): int => (int) $r['id'],
+            $this->db->all('SELECT id FROM loy_accounts WHERE tenant_id = :tenant_id AND contact_id = :contact_id ORDER BY id', [':tenant_id' => $tenantId, ':contact_id' => $contactId])
+        );
+    }
+
+    /**
+     * The entry an `external_ref` wrote, with the one that undid it (WHIT-1576).
+     *
+     * @return array{id: int, account_id: int, kind: string, reversed_by: ?int}|null
+     */
+    public function entryForRef(int $tenantId, string $ref): ?array
+    {
+        $row = $this->db->one(
+            'SELECT e.id, e.account_id, e.kind, r.id AS reversed_by FROM loy_entries e
+               LEFT JOIN loy_entries r ON r.tenant_id = e.tenant_id AND r.reverses_entry_id = e.id
+              WHERE e.tenant_id = :tenant_id AND e.external_ref = :ref',
+            [':tenant_id' => $tenantId, ':ref' => $ref]
+        );
+
+        return $row === null ? null : ['id' => (int) $row['id'], 'account_id' => (int) $row['account_id'], 'kind' => (string) $row['kind'], 'reversed_by' => InventoryDb::int($row['reversed_by'])];
+    }
+
+    /**
+     * One entry as {@see entries()} shows it.
+     *
+     * @return array<string, mixed>
+     */
+    public function entry(int $tenantId, int $accountId, int $entryId): array
+    {
+        return $this->entries($tenantId, $accountId, $entryId + 1, 1)['entries'][0] ?? throw LoyaltyRejectedException::notFound('Entry');
     }
 
     // ── writing ──────────────────────────────────────────────────────────
@@ -319,6 +379,104 @@ final class LoyaltyAccounts
         });
     }
 
+    /**
+     * Stamps or points earned on something else, such as a referral (WHIT-1551):
+     * an `earn` entry whose subject is what earned it, and who pays for it
+     * (`$fundedBy`, the workspace that runs the programme). `$ref` makes it
+     * count once however often it is asked. Only while the programme is live.
+     *
+     * @return Written
+     */
+    public function grant(int $tenantId, int $programId, int $contactId, int $points, string $subjectType, int $subjectId, string $note, string $ref, ?int $fundedBy): array
+    {
+        $program = $this->programs->get($tenantId, $programId);
+        if ($program['status'] !== 'live') {
+            throw LoyaltyRejectedException::conflict('not_live', 'This programme is not live, so nothing can be added.');
+        }
+        $points = LoyaltyPrograms::whole($points, 'points', 'Say how many to add', 1, LoyaltyPrograms::MOST_POINTS);
+
+        return $this->write($tenantId, $program, $contactId, 'earn', ['note' => $note, 'external_ref' => $ref], null, fn (LoyaltyBalance $has): array => [
+            'points' => $points,
+            'expires_at' => $this->endOfLastDay($tenantId, $program['expire_days']),
+            'subject_type' => $subjectType,
+            'subject_id' => $subjectId,
+            'funded_by_tenant_id' => $fundedBy,
+        ]);
+    }
+
+    /**
+     * The entries earned on one subject that nobody undid yet: what to take
+     * back when it is refunded.
+     *
+     * @return list<array{id: int, account_id: int, points: int}>
+     */
+    public function earnedOn(int $tenantId, string $subjectType, int $subjectId): array
+    {
+        return array_map(
+            static fn (array $r): array => ['id' => (int) $r['id'], 'account_id' => (int) $r['account_id'], 'points' => (int) $r['points']],
+            $this->db->all(
+                'SELECT e.id, e.account_id, e.points FROM loy_entries e
+                  WHERE e.tenant_id = :tenant_id AND e.subject_type = :type AND e.subject_id = :id AND e.kind = :earn
+                    AND NOT EXISTS (SELECT 1 FROM loy_entries r WHERE r.tenant_id = e.tenant_id AND r.reverses_entry_id = e.id)
+                  ORDER BY e.id',
+                [':tenant_id' => $tenantId, ':type' => $subjectType, ':id' => $subjectId, ':earn' => 'earn']
+            )
+        );
+    }
+
+    /**
+     * Take back an entry earned on a subject that was refunded: undo it, or,
+     * when some of it was used or expired, take away what is left of it. How
+     * many were taken back.
+     */
+    public function takeBack(int $tenantId, int $entryId, string $note): int
+    {
+        $entry = $this->db->one('SELECT account_id, points FROM loy_entries WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $entryId])
+            ?? throw LoyaltyRejectedException::notFound('Entry');
+        try {
+            return -(int) $this->reverse($tenantId, $entryId, ['note' => $note, 'external_ref' => 'take-back:' . $entryId], null, true)['entry']['points'];
+        } catch (LoyaltyRejectedException $e) {
+            if (!in_array($e->extra['code'] ?? null, ['used', 'expired'], true)) {
+                throw $e;
+            }
+        }
+        $left = min((int) $entry['points'], (int) $this->get($tenantId, (int) $entry['account_id'])['balance']);
+        if ($left < 1) {
+            return 0;
+        }
+        $this->adjust($tenantId, (int) $entry['account_id'], ['points' => -$left, 'note' => $note, 'external_ref' => 'take-back:' . $entryId], null);
+
+        return $left;
+    }
+
+    /**
+     * Undo the entry an `external_ref` wrote, once: undoing again answers the
+     * same reversal as repeated (WHIT-1576). Null when no entry has it.
+     *
+     * @return Written|null
+     */
+    public function reverseByRef(int $tenantId, string $ref, string $note, ?int $actor, bool $any): ?array
+    {
+        $entry = $this->entryForRef($tenantId, $ref);
+        if ($entry === null) {
+            return null;
+        }
+        if ($entry['reversed_by'] === null) {
+            try {
+                return $this->reverse($tenantId, $entry['id'], ['note' => $note], $actor, $any);
+            } catch (LoyaltyRejectedException $e) {
+                // Undone by someone else at the same moment: theirs is the answer.
+                if (($e->extra['code'] ?? null) !== 'undone') {
+                    throw $e;
+                }
+                $entry = $this->entryForRef($tenantId, $ref) ?? throw $e;
+            }
+        }
+        $by = $entry['reversed_by'] ?? throw LoyaltyRejectedException::conflict('undone', 'This was already undone.');
+
+        return ['account' => $this->get($tenantId, $entry['account_id']), 'entry' => $this->entry($tenantId, $entry['account_id'], $by), 'repeated' => true];
+    }
+
     // ── expiry ───────────────────────────────────────────────────────────
 
     /**
@@ -373,22 +531,24 @@ final class LoyaltyAccounts
         }
         $refUsed = LoyaltyRejectedException::conflict('external_ref', 'This external_ref was used for something else.');
         try {
-            [$accountId, $entryId, $repeated] = $this->db->transaction(function () use ($tenantId, $program, $contactId, $kind, $note, $ref, $refUsed, $actor, $decide): array {
+            [$accountId, $entryId, $repeated, $lifetimes, $written] = $this->db->transaction(function () use ($tenantId, $program, $contactId, $kind, $note, $ref, $refUsed, $actor, $decide): array {
                 $accountId = $this->locked($tenantId, $program['id'], $contactId, $kind === 'earn');
                 if ($ref !== null) {
                     $done = $this->db->one('SELECT id, account_id, kind FROM loy_entries WHERE tenant_id = :tenant_id AND external_ref = :ref', [':tenant_id' => $tenantId, ':ref' => $ref]);
                     if ($done !== null) {
-                        return (int) $done['account_id'] === $accountId && $done['kind'] === $kind ? [$accountId, (int) $done['id'], true] : throw $refUsed;
+                        return (int) $done['account_id'] === $accountId && $done['kind'] === $kind ? [$accountId, (int) $done['id'], true, [0, 0], ['points' => 0]] : throw $refUsed;
                     }
                 }
                 $entries = $this->ledger($tenantId, $accountId);
                 $this->writeExpired($tenantId, $accountId, $entries);
-                $entryId = $this->append($tenantId, $accountId, $kind, $decide(LoyaltyBalance::of($entries, self::utc($this->now()))), $note, $ref, $actor, $entries);
+                $has = LoyaltyBalance::of($entries, self::utc($this->now()));
+                $written = $decide($has);
+                $entryId = $this->append($tenantId, $accountId, $kind, $written, $note, $ref, $actor, $entries);
                 // Undoing a reward gives back what it cost with the last day it had, which may be past.
                 $this->writeExpired($tenantId, $accountId, $entries);
                 $this->project($tenantId, $accountId, $entries, self::utc($this->now()));
 
-                return [$accountId, $entryId, false];
+                return [$accountId, $entryId, false, [$has->lifetime, LoyaltyBalance::of($entries, self::utc($this->now()))->lifetime], $written];
             });
         } catch (\PDOException $e) {
             // The same reference, sent for two customers at the same moment.
@@ -397,12 +557,63 @@ final class LoyaltyAccounts
         if (!$repeated) {
             $this->changed($tenantId, $accountId);
         }
+        $account = $this->get($tenantId, $accountId);
+        if (!$repeated) {
+            $this->tell($tenantId, $program, $account, $kind, $entryId, $written, $ref, $actor, $lifetimes);
+        }
 
         return [
-            'account' => $this->get($tenantId, $accountId),
-            'entry' => $this->entries($tenantId, $accountId, $entryId + 1, 1)['entries'][0],
+            'account' => $account,
+            'entry' => $this->entry($tenantId, $accountId, $entryId),
             'repeated' => $repeated,
         ];
+    }
+
+    /**
+     * Tell plugins what was written, once it is saved (WHIT-1577, SDK 1.212). A
+     * listener that fails is logged; the entry stays.
+     *
+     * @param Program $program
+     * @param array<string, mixed> $account
+     * @param Write $written
+     * @param array{0: int, 1: int} $lifetimes before and after
+     */
+    private function tell(int $tenantId, array $program, array $account, string $kind, int $entryId, array $written, ?string $ref, ?int $actor, array $lifetimes): void
+    {
+        $hooks = $this->hooks;
+        if ($hooks === null) {
+            return;
+        }
+        $who = ['tenant_id' => $tenantId, 'account_id' => $account['id'], 'program_id' => $program['id'], 'contact_id' => $account['contact']['id'], 'entry_id' => $entryId];
+        $base = $who + ['points' => $written['points'], 'balance' => $account['balance'], 'lifetime' => $account['lifetime'], 'external_ref' => $ref, 'acting_profile_id' => $actor];
+        $told = [];
+        if ($kind === 'earn') {
+            $told[Events::LOYALTY_EARNED] = $base;
+        } elseif ($kind === 'redeem') {
+            $told[Events::LOYALTY_REDEEMED] = $base + ['reward_id' => $written['reward_id'] ?? null];
+        } elseif ($kind === 'reverse') {
+            $undone = $this->db->one('SELECT kind, external_ref FROM loy_entries WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $written['reverses_entry_id'] ?? 0]);
+            $told[Events::LOYALTY_REVERSED] = $base + [
+                'reverses_entry_id' => $written['reverses_entry_id'] ?? null,
+                'reversed_kind' => $undone['kind'] ?? null,
+                'reversed_external_ref' => $undone['external_ref'] ?? null,
+            ];
+        }
+        [$was, $is] = [LoyaltyPrograms::tier($program, $lifetimes[0])['now'], LoyaltyPrograms::tier($program, $lifetimes[1])['now']];
+        if (($was['from'] ?? null) !== ($is['from'] ?? null)) {
+            $tier = static fn (?array $t): ?array => $t === null ? null : ['from' => $t['from'], 'names' => $t['names']];
+            $told[Events::LOYALTY_TIER_CHANGED] = $who + ['lifetime' => $lifetimes[1], 'tier' => $tier($is), 'previous_tier' => $tier($was), 'acting_profile_id' => $actor];
+        }
+        foreach ($told as $event => $payload) {
+            // Apart, so a listener that throws doesn't keep the queued one from being told.
+            foreach ([fn () => $hooks->dispatch($event, $payload), fn () => $hooks->dispatchAsync($event . '.async', $payload)] as $say) {
+                try {
+                    $say();
+                } catch (\Throwable $e) {
+                    ScrubbedErrorLog::failure('[Loyalty] ' . $event . ' could not be told', $e);
+                }
+            }
+        }
     }
 
     private function changed(int $tenantId, int $accountId): void
@@ -421,12 +632,13 @@ final class LoyaltyAccounts
         $expiresAt = $write['expires_at'] ?? null;
         $reverses = $write['reverses_entry_id'] ?? null;
         $id = $this->db->insert(
-            'INSERT INTO loy_entries (tenant_id, account_id, kind, points, reward_id, reward_names, reverses_entry_id, expires_at, note, external_ref, ou_id, created_by_profile_id, created_at)
-             VALUES (:tenant_id, :account_id, :kind, :points, :reward_id, :reward_names, :reverses, :expires_at, :note, :ref, :ou_id, :actor, :now)',
+            'INSERT INTO loy_entries (tenant_id, account_id, kind, points, reward_id, reward_names, reverses_entry_id, expires_at, note, subject_type, subject_id, funded_by_tenant_id, external_ref, ou_id, created_by_profile_id, created_at)
+             VALUES (:tenant_id, :account_id, :kind, :points, :reward_id, :reward_names, :reverses, :expires_at, :note, :subject_type, :subject_id, :funded_by, :ref, :ou_id, :actor, :now)',
             [
                 ':tenant_id' => $tenantId, ':account_id' => $accountId, ':kind' => $kind, ':points' => $write['points'],
                 ':reward_id' => $write['reward_id'] ?? null, ':reward_names' => $write['reward_names'] ?? null, ':reverses' => $reverses,
-                ':expires_at' => $expiresAt, ':note' => $note, ':ref' => $ref, ':ou_id' => $this->branchOf($tenantId, $actor), ':actor' => $actor, ':now' => self::utc($this->now()),
+                ':expires_at' => $expiresAt, ':note' => $note, ':ref' => $ref,
+                ':subject_type' => $write['subject_type'] ?? null, ':subject_id' => $write['subject_id'] ?? null, ':funded_by' => $write['funded_by_tenant_id'] ?? null, ':ou_id' => $this->branchOf($tenantId, $actor), ':actor' => $actor, ':now' => self::utc($this->now()),
             ]
         );
         $entries[] = ['id' => $id, 'kind' => $kind, 'points' => $write['points'], 'expires_at' => $expiresAt, 'reverses_entry_id' => $reverses];

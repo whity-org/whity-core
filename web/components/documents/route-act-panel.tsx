@@ -588,7 +588,7 @@ export function RouteActPanel({
       data-delivered={wasDeliveredTo ? 'true' : 'false'}
     >
       <div>
-        <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+        <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-heading">
           {wasDeliveredTo
             ? // "Your action on this route" over a panel with no action is the
               // heading equivalent of the sentence below it — confidently wrong.

@@ -321,7 +321,7 @@ function BookingPolicy({
 
 function SectionTitle({ n, children, id }: { n: number; children: string; id?: string }) {
   return (
-    <h2 id={id} className="flex items-center gap-2 text-base font-semibold text-foreground">
+    <h2 id={id} className="flex items-center gap-2 text-base font-semibold text-heading">
       <span
         aria-hidden="true"
         className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-tint text-sm text-primary-tint-foreground tabular-nums"

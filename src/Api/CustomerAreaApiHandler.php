@@ -20,6 +20,7 @@ use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Loyalty\LoyaltyAccounts;
 use Whity\Core\Loyalty\LoyaltyRejectedException;
 use Whity\Core\Loyalty\LoyaltyWallets;
+use Whity\Core\Loyalty\Referrals\Referrals;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
@@ -109,6 +110,8 @@ final class CustomerAreaApiHandler
         /** @var (\Closure(int, int, string): (array{bytes: string, content_type: string, number: string}|null))|null workspace, invoice, language => its PDF (WHIT-1542) */
         private readonly ?\Closure $invoicePdf = null,
         private readonly ?LoyaltyWallets $wallets = null,
+        private readonly ?\Whity\Core\Catalogue\IssuedCoupons $coupons = null,
+        private readonly ?Referrals $referrals = null,
     ) {
     }
 
@@ -191,7 +194,7 @@ final class CustomerAreaApiHandler
      */
     public function join(Request $request, array $params): Response
     {
-        return $this->write($request, $params, function (array $ws, array $me): Response {
+        return $this->write($request, $params, function (array $ws, array $me) use ($request): Response {
             if ($me['state'] === 'customer') {
                 return Response::json(['data' => ['result' => 'joined']]);
             }
@@ -199,7 +202,9 @@ final class CustomerAreaApiHandler
             if ($email === null) {
                 return Response::error('Confirm your email address first, then try again.', 409);
             }
-            $out = $this->signup->joinVerified($ws['id'], $me['profile_id'], $email, $me['name']);
+            // WHIT-1551: the code of who invited them, from their link. A bad one never stops joining.
+            $code = JsonBody::parsed($request)['referral_code'] ?? null;
+            $out = $this->signup->joinVerified($ws['id'], $me['profile_id'], $email, $me['name'], is_string($code) ? $code : null);
             $result = match ($out['result']) {
                 CustomerSignupService::CONFIRM_JOINED, CustomerSignupService::CONFIRM_ALREADY_MEMBER => 'joined',
                 CustomerSignupService::CONFIRM_PENDING => 'pending',
@@ -604,6 +609,92 @@ final class CustomerAreaApiHandler
     public function loyalty(Request $request, array $params): Response
     {
         return $this->member($request, $params, fn (array $ws, array $me): Response => $this->loyaltyPage($ws['id'], $me['profile_id']));
+    }
+
+    /**
+     * Rewards: the loyalty cards, and the coupons given to them (WHIT-1552).
+     * Its count is what is ready to use: rewards, and live coupons.
+     *
+     * @return array{id: string, count: int}|null
+     */
+    private function rewardsTab(int $tenantId, int $profileId): ?array
+    {
+        $cards = $this->loyaltyCards($tenantId, $profileId);
+        $coupons = count(array_filter($this->coupons?->forCustomer($tenantId, $profileId) ?? [], static fn (array $c): bool => $c['state'] === 'live'));
+        if ($cards === [] && $coupons === 0) {
+            return null;
+        }
+
+        return ['id' => 'loyalty', 'count' => count(array_filter(array_merge([], ...array_column($cards, 'rewards')), static fn (array $r): bool => $r['ready'] === true)) + $coupons];
+    }
+
+    /**
+     * The coupons the workspace gave them, such as a referral's thank-you
+     * (WHIT-1552): theirs alone, with the code to type when they pay.
+     *
+     * @param array<string, string> $params
+     */
+    public function coupons(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, fn (array $ws, array $me): Response => Response::json(['data' => [
+            'coupons' => $this->coupons?->forCustomer($ws['id'], $me['profile_id']) ?? [],
+        ]]));
+    }
+
+    /**
+     * The customer's own referral code and link (WHIT-1551), what each side
+     * gets, and how many friends joined and bought. Staff see that they don't
+     * earn. Never a friend's name.
+     *
+     * @param array<string, string> $params
+     */
+    public function referral(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, function (array $ws, array $me): Response {
+            $settings = $this->referrals?->settings()->get($ws['id']);
+            $data = [
+                'enabled' => $settings !== null && $settings['enabled'], 'staff' => $me['staff'] === true, 'code' => null, 'link' => null, 'expires_at' => null,
+                'joined' => 0, 'rewarded' => 0,
+                'referrer_perk' => $settings['referrer_perk'] ?? ['kind' => 'none'], 'friend_perk' => $settings['friend_perk'] ?? ['kind' => 'none'],
+                'min_amount_minor' => $settings['min_amount_minor'] ?? 0, 'currency' => $settings['currency'] ?? '', 'qualify_days' => $settings['qualify_days'] ?? 30,
+                'program_kind' => null,
+            ];
+            if ($this->referrals === null || $settings === null || !$data['enabled'] || $data['staff']) {
+                return Response::json(['data' => $data]);
+            }
+            if ($settings['program_id'] !== null && $this->loyalty !== null) {
+                foreach ($this->loyaltyCards($ws['id'], $me['profile_id']) as $card) {
+                    if ($card['program']['id'] === $settings['program_id']) {
+                        $data['program_kind'] = $card['program']['kind'];
+                    }
+                }
+            }
+            $mine = $this->referrals->forCustomer($ws['id'], $this->ownContact($ws['id'], $me), $me['profile_id']);
+
+            return Response::json(['data' => [
+                'code' => $mine['code'], 'link' => '/@' . $ws['handle'] . '/r/' . $mine['code'], 'expires_at' => $mine['expires_at'],
+                'joined' => $mine['joined'], 'rewarded' => $mine['rewarded'],
+            ] + $data]);
+        });
+    }
+
+    /**
+     * A friend opened a customer's link (WHIT-1551). Public, and limited for
+     * each address. The answer is the same for every code, so it says nothing
+     * about which exist.
+     *
+     * @param array<string, string> $params
+     */
+    public function openReferral(Request $request, array $params): Response
+    {
+        return $this->run($request, $params, RateLimits::referralOpenPerAddress(), function (array $ws) use ($request): Response {
+            $code = JsonBody::parsed($request)['code'] ?? null;
+            if ($this->referrals !== null && $ws['enabled'] && is_string($code) && strlen($code) <= 20) {
+                $this->referrals->opened($ws['id'], $code);
+            }
+
+            return Response::json(['data' => ['ok' => true]]);
+        }, true);
     }
 
     /**
@@ -1081,9 +1172,7 @@ final class CustomerAreaApiHandler
                 'bills' => ($bills = $this->records->bills($tenantId, $profileId)) !== []
                     ? ['id' => 'bills', 'count' => count(array_filter($bills, static fn (array $b): bool => $b['waiting'] === true))]
                     : null,
-                'loyalty' => ($cards = $this->loyaltyCards($tenantId, $profileId)) !== []
-                    ? ['id' => 'loyalty', 'count' => count(array_filter(array_merge(...array_column($cards, 'rewards')), static fn (array $r): bool => $r['ready'] === true))]
-                    : null,
+                'loyalty' => $this->rewardsTab($tenantId, $profileId),
                 'messages' => $chatOn || $this->messaging->conversations()->listForCustomer($tenantId, $profileId, 1) !== []
                     ? ['id' => 'messages', 'count' => 0]
                     : null,

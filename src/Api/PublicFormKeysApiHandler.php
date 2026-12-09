@@ -92,6 +92,12 @@ final class PublicFormKeysApiHandler
             return $fields;
         }
 
+        // A workspace webhook (WHIT-1579) is called by a server, never a page, so
+        // it keeps no list of sites: one would only suggest a check that isn't made.
+        if (PluginPublicRoutes::kindOf($plugin, $form) === PluginPublicRoutes::KIND_WEBHOOK) {
+            $fields['origins'] = [];
+        }
+
         try {
             $actor = self::actor($request);
             $row = $this->keys->issue($tenantId, $plugin, $form, $fields['label'], $fields['origins'], $actor);
@@ -306,7 +312,8 @@ final class PublicFormKeysApiHandler
             'id' => $row['id'],
             'plugin' => $row['plugin'],
             'form' => $row['form_name'],
-            // A form takes submissions, a read shows something: one key table, two jobs.
+            // A form takes submissions, a read shows something, a webhook takes an
+            // outside service's calls for this workspace: one key table, three jobs.
             'kind' => PluginPublicRoutes::kindOf((string) $row['plugin'], (string) $row['form_name']),
             'label' => $row['label'],
             'key_hint' => $row['key_hint'],

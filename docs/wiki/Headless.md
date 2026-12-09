@@ -116,6 +116,10 @@ including routes added by plugins. Generate a client from it, or browse it in an
 OpenAPI viewer. [OpenAPI-Schema-Generation](OpenAPI-Schema-Generation.md) covers
 how the schema is built.
 
+The published contract is rendered at [docs.whity.dev/api](https://docs.whity.dev/api/),
+and [REST API reference](REST-API-Reference.md) maps its areas, the ways to sign
+in, and the keys, webhooks and data feed for connecting other systems.
+
 ## 5. Use MCP
 
 The same capabilities are exposed to AI agents at `POST /mcp` (JSON-RPC over

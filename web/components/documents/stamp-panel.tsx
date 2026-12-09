@@ -204,7 +204,7 @@ export function StampPanel({ documentId, route, onActed, onStamped }: StampPanel
   return (
     <div className="space-y-4" data-slot="stamp-panel" data-holder={context.is_holder ? 'true' : 'false'}>
       <div>
-        <h4 className="text-sm font-semibold text-foreground">
+        <h4 className="text-sm font-semibold text-heading">
           {t('stamping.heading', 'The company stamp on this route')}
         </h4>
         <p className="mt-1 text-sm text-muted-foreground">

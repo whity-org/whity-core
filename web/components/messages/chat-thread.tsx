@@ -256,7 +256,7 @@ export function ChatHeader({ name, logo, line }: { name: string; logo: ReactNode
     <header className="flex items-center gap-3 border-b border-border bg-card px-4 py-4">
       {logo}
       <div className="min-w-0">
-        <h1 className="truncate text-base font-semibold text-foreground">{name}</h1>
+        <h1 className="truncate text-base font-semibold text-heading">{name}</h1>
         {line && <p className="truncate text-sm text-muted-foreground">{line}</p>}
       </div>
     </header>

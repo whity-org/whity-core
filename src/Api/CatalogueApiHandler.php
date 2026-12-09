@@ -287,6 +287,8 @@ final class CatalogueApiHandler
             'subject_id' => $id,
             'own' => OpeningHours::present($this->hours->own($tenantId, $type, $id), $now),
             'in_force' => OpeningHours::present($this->hours->of($tenantId, $type, $id), $now),
+            // WHIT-1565 (SH.10): the days the shared calendars close, shown "From the calendar".
+            'closures' => $this->hours->closures($tenantId, $type, $id),
         ]]);
     }
 

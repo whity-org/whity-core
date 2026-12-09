@@ -56,11 +56,12 @@ final class ApiKeyScopes
             'read' => [
                 CorePermissions::QUOTES_READ, CorePermissions::DEALS_READ, CorePermissions::DEALS_REPORTS,
                 CorePermissions::LEADS_READ, CorePermissions::PROPOSALS_READ, CorePermissions::LOYALTY_READ,
+                CorePermissions::LOYALTY_REFERRALS_VIEW,
             ],
             'write' => [
                 CorePermissions::QUOTES_WRITE, CorePermissions::DEALS_WRITE, CorePermissions::DEALS_MANAGE,
                 CorePermissions::LEADS_WRITE, CorePermissions::PROPOSALS_WRITE, CorePermissions::PROPOSALS_CATALOG,
-                CorePermissions::LOYALTY_WRITE, CorePermissions::LOYALTY_MANAGE,
+                CorePermissions::LOYALTY_WRITE, CorePermissions::LOYALTY_MANAGE, CorePermissions::LOYALTY_REFERRALS_MANAGE,
             ],
         ],
         'money' => [
@@ -93,7 +94,7 @@ final class ApiKeyScopes
             'ar' => 'القائمة وأوقات العمل',
             'paths' => '#^/(?:catalogue|opening-hours)(?:/|$)#',
             'except' => null,
-            'read' => [CorePermissions::CATALOGUE_READ, CorePermissions::PROMOTIONS_READ],
+            'read' => [CorePermissions::CATALOGUE_READ, CorePermissions::PROMOTIONS_READ, CorePermissions::PROMOTIONS_ISSUED_READ],
             'write' => [CorePermissions::CATALOGUE_WRITE, CorePermissions::PROMOTIONS_WRITE],
         ],
         'calendar' => [
@@ -103,7 +104,7 @@ final class ApiKeyScopes
             // A calendar feed address is a credential of its own.
             'except' => '#^/calendar/staff/[^/]+/feed(?:/|$)#',
             'read' => [CorePermissions::CALENDAR_READ, CorePermissions::CALENDAR_FRONT_DESK, CorePermissions::CALENDAR_REPORTS],
-            'write' => [CorePermissions::CALENDAR_WRITE],
+            'write' => [CorePermissions::CALENDAR_WRITE, CorePermissions::CALENDAR_SHARED_MANAGE, CorePermissions::CALENDAR_UNIT_POST],
         ],
         'documents' => [
             'en' => 'Documents',

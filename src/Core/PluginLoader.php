@@ -178,6 +178,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
     private ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null;
 
+    private ?\Whity\Core\Report\Feed\FeedDatasetRegistry $feedDatasets = null;
+
     /** Where a plugin's licence seller goes (SDK 1.86); null means plugins cannot sell licences. */
     private ?HostLicenceSales $licenceSales = null;
 
@@ -557,6 +559,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setMessageChannels(MessageChannelRegistry $messageChannels): void
     {
         $this->messageChannels = $messageChannels;
+    }
+
+    /** Accept plugins' row-level data feed datasets (SDK 1.202, WHIT-1554). */
+    public function setFeedDatasets(\Whity\Core\Report\Feed\FeedDatasetRegistry $feedDatasets): void
+    {
+        $this->feedDatasets = $feedDatasets;
     }
 
     /** Accept plugins' loyalty card issuers (SDK 1.201, WHIT-1525). */
@@ -5143,6 +5151,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $wantsPublicForm = $wantsPublic && $declared['public'] === 'form';
             // A public READ (WHIT-704): `'public' => 'read'` on a keyed GET.
             $wantsPublicRead = $wantsPublic && $declared['public'] === 'read';
+            // A WORKSPACE WEBHOOK (WHIT-1579): `'public' => 'webhook'` on a keyed POST.
+            $wantsPublicWebhook = $wantsPublic && $declared['public'] === 'webhook';
             // A SERVICE route (SDK 1.84, WHIT-1011): called server to server with
             // the trusted issuer's token for this scope, never by a person.
             $wantsService = array_key_exists('service', $declared);
@@ -5201,7 +5211,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                         $requiredPermission,
                         $requiredRole,
                     ),
-                    default => "'public' must be the boolean true, 'form' or 'read'",
+                    $wantsPublicWebhook => \Whity\Core\Plugin\PluginPublicRoutes::webhookRefusal(
+                        $plugin->getName(),
+                        (string) $method,
+                        (string) $path,
+                        $requiredPermission,
+                        $requiredRole,
+                    ),
+                    default => "'public' must be the boolean true, 'form', 'read' or 'webhook'",
                 };
                 if ($refusal !== null) {
                     $this->logWarning(
@@ -5217,7 +5234,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 // OpenAPI declaration through to the router/generator.
                 $schema = isset($route['schema']) && is_array($route['schema']) ? $route['schema'] : null;
 
-                $wrappedHandler = $this->wrapHandler($pluginKey, $handler, $wantsPublic, $wantsPublicForm, $wantsPublicRead, $wantsService, $wantsCustomer);
+                $wrappedHandler = $this->wrapHandler($pluginKey, $handler, $wantsPublic, $wantsPublicForm, $wantsPublicRead, $wantsService, $wantsCustomer, $wantsPublicWebhook);
                 $accepted = $this->router->register(
                     $method,
                     $path,
@@ -5302,10 +5319,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                     $probeMethod = $wantsPublicRead ? 'GET' : 'POST';
                     $resolved = $this->router->match(new \Whity\Core\Request($probeMethod, $probe, [], ''));
                     if ($resolved !== null && ($resolved['namespacePrefix'] ?? null) === $namespacePrefix) {
-                        if ($wantsPublicForm || $wantsPublicRead) {
-                            $recorded = $wantsPublicRead
-                                ? \Whity\Core\Plugin\PluginPublicRoutes::addRead($namespacePrefix, $plugin->getName(), (string) $resolved['path'], (string) $path)
-                                : \Whity\Core\Plugin\PluginPublicRoutes::addForm($namespacePrefix, $plugin->getName(), (string) $resolved['path'], (string) $path);
+                        if ($wantsPublicForm || $wantsPublicRead || $wantsPublicWebhook) {
+                            $recorded = match (true) {
+                                $wantsPublicRead => \Whity\Core\Plugin\PluginPublicRoutes::addRead($namespacePrefix, $plugin->getName(), (string) $resolved['path'], (string) $path),
+                                $wantsPublicWebhook => \Whity\Core\Plugin\PluginPublicRoutes::addWebhook($namespacePrefix, $plugin->getName(), (string) $resolved['path'], (string) $path),
+                                default => \Whity\Core\Plugin\PluginPublicRoutes::addForm($namespacePrefix, $plugin->getName(), (string) $resolved['path'], (string) $path),
+                            };
                             if (!$recorded) {
                                 // Registered, but never public: the wrapper refuses it
                                 // without the gate's result, which it can't get.
@@ -5589,6 +5608,31 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 }
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getWalletPassIssuers');
+            }
+        }
+
+        // 2a-quater-quater. Accept a plugin's DATA FEED DATASETS (SDK 1.202,
+        //     WHIT-1554): each an OData entity set under the plugin's namespace,
+        //     read only in a workspace where the plugin is on. A bad one is left
+        //     out with a logged reason; the plugin keeps loading.
+        $feedSlug = \Whity\Sdk\PluginNamespace::slug($plugin->getName());
+        if ($this->feedDatasets !== null && $feedSlug !== null && $plugin instanceof \Whity\Sdk\Contribute\FeedDatasets) {
+            try {
+                $coreNames = array_flip(\Whity\Core\RBAC\CorePermissions::all());
+                $refusedDatasets = $this->feedDatasets->registerPlugin(
+                    $feedSlug,
+                    $plugin->getFeedDatasets(),
+                    array_values(array_map('strval', $plugin->getPermissions())),
+                    static fn (string $permission): bool => isset($coreNames[$permission]),
+                    fn (int $tenantId): bool => !isset($this->administrativelyDisabled[$pluginKey])
+                        && ($this->lifecycles[$pluginKey] ?? null)?->isActive() === true
+                        && !$this->isOffForWorkspace($pluginKey, $tenantId),
+                );
+                foreach ($refusedDatasets as $refusedDataset) {
+                    $this->logWarning("Plugin {$pluginKey} offers a data feed dataset that was left out: {$refusedDataset}.");
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getFeedDatasets');
             }
         }
 
@@ -7156,9 +7200,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * @param callable $handler The raw plugin route handler.
      * @return callable(Request, array<string, string>): Response
      */
-    private function wrapHandler(string $pluginKey, callable $handler, bool $public = false, bool $publicForm = false, bool $publicRead = false, bool $service = false, bool $customer = false): callable
+    private function wrapHandler(string $pluginKey, callable $handler, bool $public = false, bool $publicForm = false, bool $publicRead = false, bool $service = false, bool $customer = false, bool $publicWebhook = false): callable
     {
-        return function (Request $request, array $params = []) use ($pluginKey, $handler, $public, $publicForm, $publicRead, $service, $customer): Response {
+        return function (Request $request, array $params = []) use ($pluginKey, $handler, $public, $publicForm, $publicRead, $service, $customer, $publicWebhook): Response {
             // SDK 1.174 (WHIT-1424): the customer area's token opens only
             // customer routes; on one, who the customer is goes on the request.
             if ($request instanceof \Whity\Core\Request) {
@@ -7180,6 +7224,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             // The same for a public read (WHIT-704), which also covers reads the
             // operator hasn't switched on: the gate then passes nothing.
             if ($publicRead && \Whity\Sdk\Http\PublicRead::from($request) === null) {
+                return Response::error('Not Found', 404);
+            }
+            // And for a workspace webhook (WHIT-1579): without the gate's resolved
+            // key there is no workspace to run it for, so it never runs.
+            if ($publicWebhook && \Whity\Sdk\Http\PublicWebhook::from($request) === null) {
                 return Response::error('Not Found', 404);
             }
 

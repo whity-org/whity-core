@@ -6,6 +6,38 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.213
+
+WORKSPACE WEBHOOKS (WHIT-1579): `'public' => 'webhook'` on POST `/api/<slug>/webhooks/<name>/{key}` gives an outside service (a point-of-sale, a delivery app) an address of its own for ONE workspace. A workspace admin issues the key in Settings › Public forms and pastes the whole address into the outside service; the host resolves the workspace from that key alone before the handler runs and refuses a wrong, revoked or other plugin's key with the same 404. The handler reads the workspace from `Http\PublicWebhook::from($request)` and still verifies the sender's signature with that workspace's own secret. The keyless `'public' => true` webhook (WHIT-671) stays for a provider that sends every workspace's calls to one address.
+
+Purely additive: one new value for `'public'` and one new class.
+
+## 1.212
+
+LOYALTY FOR PLUGINS (design section 45 §11.1): `Loyalty\Accounts`, a host service with which a plugin that scans a customer's code, or a till connection, does what the counter does: `find()` an account by its code however it is typed, `get()`, `forContact()`, `join()`, `earn()` stamps or points, `earnForSpend()` by the programme's rule and tier, `redeem()` a reward and `reverse()` by the caller's `externalRef`. Every write carries that reference and counts once: the same one again answers the entry it made with `Entry::$repeated`, and undoing again answers the same reversal. The ledger stays append-only. A person given as acting must hold `loyalty:write`; refusals throw `Loyalty\LoyaltyRefused` with the API's codes. `Loyalty\Account`, `Entry`, `Tier` and `Reward` are what it answers; `Testing\FakeLoyaltyAccounts` keeps the same promises in memory (WHIT-1576). New events `loyalty.earned`, `loyalty.redeemed`, `loyalty.reversed` and `loyalty.tier.changed`, each with its `.async` twin, told after every entry wherever it was written, never for a repeated reference (WHIT-1577).
+
+Purely additive: one new host service, new classes and eight new event names.
+## 1.211
+
+CUSTOMER REFERRALS (design section 45 §11): `Loyalty\Referrals`, a host service with which a plugin reads a customer's referral code (`codeFor()`), who they invited and who invited them (`forContact()`, `find()`, as `Loyalty\Referral`) and whether the workspace runs referrals (`enabled()`). New event `referral.qualified`, with its `.async` twin, when a friend a customer invited buys for the first time; core then gives both perks or waits for a person. `Testing\FakeReferrals` stands in for it. Core: invite a friend by link, WhatsApp or QR code, perks as loyalty entries or coupons, fraud guards and a report (migrations 420 and 421, WHIT-1551).
+
+Purely additive: one new host service, one new event and new classes.
+## 1.208
+
+A MENU BROUGHT IN WITH ITS SECTIONS AND ADD-ONS (design section 45 §6.8): two host services beside `Catalogue\Listings`, so a plugin that imports a menu from a till no longer brings it in flat. `Catalogue\Sections` lists, makes, renames, moves and deletes the menu's headings (`Catalogue\Section`); `Catalogue\AddOnGroups` does the same for the shared groups of choices (`Catalogue\AddOnGroup` with its `Catalogue\AddOn`s), whose `choices` are replaced as a whole list. Writes act as a person with `catalogue:write` and do what the routes do; refusals are `CatalogueRejected`. A listing is attached as before, with `category_id` and `addon_group_ids` on `Listings::create()` and `update()`. `Testing\FakeSections` and `Testing\FakeAddOnGroups` keep them in memory, and `Testing\FakeListings::useSections()` and `useAddOnGroups()` make a fake listing's ids count as on the host (WHIT-1578).
+
+Purely additive: two new host services, new value classes, fakes and two new methods on a fake.
+## 1.204
+
+COUPONS FOR ONE CUSTOMER (design section 45 §6.2): `Promotions\CouponIssuer`, a host service with which a plugin or a core feature gives one person a coupon of their own, for a referral, an apology or a birthday: `issue(NewCoupon)`, `revoke()` for a refund and `find()`, each by what earned it (`sourceType`, `sourceId`), which makes one coupon at most. `Promotions\NewCoupon` says how much comes off, until when and whether once; `Promotions\IssuedCoupon` is the coupon as it stands. It takes money off through `Promotions\Promotions` like any coupon, for its customer only: `Promotion::$forProfileId` and `Promotion::isFor()`, and `PromotionRejected::NOT_A_CUSTOMER`. `Testing\FakeCouponIssuer` works with `Testing\FakePromotions`, which gains `remove()`. Core: the customer sees theirs in their area, and people with `promotions:issued:read` see who was given which (migration 419, WHIT-1552).
+
+Purely additive: one new host service, new classes, one new constant and one new field with a default.
+
+## 1.202
+
+ROW-LEVEL DATASETS IN THE DATA FEED (design section 43 §4.4, DF.4): `Contribute\FeedDatasets` offers core a plugin's `Feed\Dataset`s, each an OData entity set that Power BI, Excel and other BI tools read through the workspace's feed, named under the plugin's namespace (`loyalty_plus_Rewards`). A dataset declares its name, labels, permission and typed `Feed\Field`s; core adds `id`, `updated_at` and `deleted`, parses `$filter` into `Feed\Condition`s, and asks for one keyset page at a time with a `Feed\Request`. `Testing\FeedDatasetContractTestCase` checks yours. A plugin's `WorkspaceReports` reports are in the feed already, flattened (WHIT-1554).
+
+Purely additive: one new optional interface, one interface a plugin's dataset implements, three value classes and a test kit.
 ## 1.201
 
 A PLUGIN'S LOYALTY CARDS REACH CUSTOMERS' WALLETS (design section 45 §11, MK.29): `Contribute\PluginWalletPassIssuersInterface` offers core a plugin's `Loyalty\WalletPassIssuer`. Core shows customers the wallets a workspace has set up, and tells the issuer from a background job when a balance, a programme or its rewards change. `Loyalty\WalletPassServer` is an issuer whose wallet calls back: core gives it a public address under `WalletPassServer::PATH`, where a phone fetches its card and asks for the latest one. `Loyalty\WalletPass::$programId` says which cards belong to the same programme (WHIT-1525).

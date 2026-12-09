@@ -202,7 +202,7 @@ function WhatThisAdds({ templateKey, examples, theme }: { templateKey: string; e
 
   return (
     <section className="space-y-2" aria-live="polite">
-      <h3 className="text-sm font-semibold text-foreground">{t('templates.plan.title', 'What this adds')}</h3>
+      <h3 className="text-sm font-semibold text-heading">{t('templates.plan.title', 'What this adds')}</h3>
       {loading ? (
         <p className="text-sm text-muted-foreground">{t('templates.plan.loading', 'Working out what it adds…')}</p>
       ) : error || !data ? (

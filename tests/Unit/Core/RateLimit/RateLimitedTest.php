@@ -115,12 +115,16 @@ final class RateLimitedTest extends TestCase
         self::assertSame(PublicFormGate::READ_IP_MAX, RateLimits::pluginFormReadPerAddress()->limit);
         self::assertSame(PublicFormGate::READ_ROUTE_IP_MAX, RateLimits::pluginReadPerAddress()->limit);
         self::assertSame(PublicFormGate::READ_ROUTE_MAX, RateLimits::pluginReadPerRead()->limit);
+        self::assertSame(PublicFormGate::WEBHOOK_IP_MAX, RateLimits::pluginWebhookPerAddress()->limit);
+        self::assertSame(PublicFormGate::WEBHOOK_MAX, RateLimits::pluginWebhookPerWebhook()->limit);
         foreach ([
             RateLimits::pluginFormPerAddress(),
             RateLimits::pluginFormPerForm(),
             RateLimits::pluginFormReadPerAddress(),
             RateLimits::pluginReadPerAddress(),
             RateLimits::pluginReadPerRead(),
+            RateLimits::pluginWebhookPerAddress(),
+            RateLimits::pluginWebhookPerWebhook(),
         ] as $rule) {
             self::assertSame(PublicFormGate::WINDOW_SECONDS, $rule->window, $rule->name);
         }

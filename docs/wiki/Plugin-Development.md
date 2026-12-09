@@ -1852,6 +1852,12 @@ Declare `'public' => 'read'` on GET `/api/<your slug>/public/<name>/{key}` for s
 
 See [Public reads](Plugin-Public-Forms.md#public-reads-sdk-169).
 
+## Step 12d-1 — Take an outside service's calls for one workspace (SDK 1.213)
+
+Declare `'public' => 'webhook'` on POST `/api/<your slug>/webhooks/<name>/{key}`. A workspace admin issues the key in **Settings → Public forms** and pastes the whole address into the outside service. The host resolves the workspace from the key before your handler runs, and your handler reads it from `Whity\Sdk\Http\PublicWebhook::from($request)`. It still verifies the sender's signature with that workspace's own secret.
+
+See [Workspace webhooks](Plugin-Public-Forms.md#workspace-webhooks-sdk-1213).
+
 ## Step 12d-2 — Keep a field in Arabic and English (SDK 1.93)
 
 Declare the property with `Whity\Sdk\I18n\LocalizedText::schema()` and a `crud` screen shows the reader's language in lists and both languages in forms. See [Translatable fields for plugins](Plugin-Localized-Text.md) and `plugins/Glossary`.
@@ -2358,6 +2364,21 @@ $schedule?->isOpen(new \DateTimeImmutable());   // true when no hours are set
 $schedule?->nextOpening(new \DateTimeImmutable());
 ```
 
+**Bring a whole menu in (SDK 1.208).** An importer from a till makes the sections and the add-on groups first, then puts each listing in its section with the groups it asks. Every write acts as a person who holds `catalogue:write`:
+
+```php
+$sections = \Whity\app(\Whity\Sdk\Catalogue\Sections::class);
+$groups = \Whity\app(\Whity\Sdk\Catalogue\AddOnGroups::class);
+$drinks = $sections?->create(['name' => ['en' => 'Drinks', 'ar' => 'مشروبات']], $profileId);
+$milk = $groups?->create([
+    'name' => ['en' => 'Milk', 'ar' => 'الحليب'], 'min_choices' => 1, 'max_choices' => 1,
+    'choices' => [['name' => 'Whole', 'is_default' => true], ['name' => 'Oat', 'price_minor' => 500]],
+], $profileId);
+$listings?->create(['name' => 'Latte', 'price_minor' => 3500, 'category_id' => $drinks->id, 'addon_group_ids' => [$milk->id]], $profileId);
+```
+
+Keep your own map from the till's ids to ours, and call `update()` for what you have seen before. In a group's `update()`, `choices` is the whole list: keep a choice's `id` to change it, leave one out to remove it. In tests, hand `Testing\FakeSections` and `Testing\FakeAddOnGroups` to `Testing\FakeListings::useSections()` and `useAddOnGroups()`.
+
 ## Step 12o — Coupons and offers (SDK 1.197)
 
 If your plugin sells something, let the workspace's coupons count on it ([Coupons and offers](Menu-And-Opening-Hours.md#coupons-and-offers)). Ask what comes off each time the basket changes; nothing is kept:
@@ -2385,6 +2406,21 @@ try {
 Only give a `guestKey` you confirmed, such as a phone number that got a code: without that, a limit per customer is a limit per phone number somebody typed.
 
 **A condition of your own.** Implement `Contribute\PromotionConditionsInterface` on your main class and return, say, `rentals.members` with a label in both languages. People tick it on a coupon, and core asks your `holds()` each time it prices a basket. Keep it quick and change nothing in it. While your plugin is off, or when `holds()` throws, the coupon doesn't count.
+
+**A coupon for one customer (SDK 1.204).** When somebody earned a discount in your plugin, give them a coupon of their own. Name what earned it: the same source never makes two, so a retried job is safe.
+
+```php
+$coupons = \Whity\app(\Whity\Sdk\Promotions\CouponIssuer::class);
+$coupon = $coupons?->issue(new NewCoupon(
+    $profileId, 'referrals.attribution', $attributionId,
+    ['en' => 'Thanks for the friend', 'ar' => 'شكراً على الصديق'],
+    percentBp: 1000, expiresAt: new \DateTimeImmutable('+90 days'), codePrefix: 'FRIEND',
+));
+// $coupon->code is in their area under Rewards; only they can use it.
+$coupons?->revoke('referrals.attribution', $attributionId); // a refund: it takes nothing off from now on
+```
+
+The person must be a member or a customer of the workspace (`PromotionRejected::NOT_A_CUSTOMER` otherwise). In tests, hand `Testing\FakeCouponIssuer` your `Testing\FakePromotions` and the coupon counts there too.
 ## Step 12p — Add to a marketplace (SDK 1.198)
 
 A workspace can run a **platform** that other workspaces, its **vendors**, sell on. A workspace is on one platform at most. What a vendor does stays in the vendor's workspace; the platform's own tables are the only ones its owner reads across vendors.

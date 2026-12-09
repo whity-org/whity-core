@@ -136,9 +136,11 @@ export interface QuickBookingProps {
   onMore: (date: CalendarDate, profileId: number | null) => void;
   /** Inside the phone's sheet: full width, no card of its own. */
   inSheet?: boolean;
+  /** WHIT-1565: Shared event, for people who may post to a shared calendar; it opens the shared event dialog at this slot. */
+  onShared?: (date: CalendarDate, startMinute: number, endMinute: number) => void;
 }
 
-export function QuickBooking({ draft, services, staff, timeZone, canEvent, me, onServiceLength, onClose, onSaved, onMore, inSheet = false }: QuickBookingProps) {
+export function QuickBooking({ draft, services, staff, timeZone, canEvent, me, onServiceLength, onClose, onSaved, onMore, inSheet = false, onShared }: QuickBookingProps) {
   const t = useTranslation('calendar');
   const words = useCalendarWords();
   const when = useWhen();
@@ -244,10 +246,12 @@ export function QuickBooking({ draft, services, staff, timeZone, canEvent, me, o
         value={kind}
         onChange={(value) => {
           if (value === 'booking' || value === 'event' || value === 'timeoff') setKind(value);
+          else if (value === 'shared' && onShared) onShared(draft.date, draft.startMinute, draft.endMinute);
         }}
         options={[
           ...(bookable.length > 0 ? [{ value: 'booking', label: t('quick.booking', 'Booking') }] : []),
           ...(canEvent ? [{ value: 'event', label: t('quick.event', 'Event') }, { value: 'timeoff', label: t('panel.timeOff', 'Time off') }] : []),
+          ...(onShared ? [{ value: 'shared', label: t('quick.shared', 'Shared event') }] : []),
         ]}
       />
       {kind === 'booking' && (

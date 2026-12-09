@@ -1114,3 +1114,62 @@ describe('LoginPage - returning from SSO with several workspaces (WHIT-848)', ()
     expect(screen.queryByRole('button', { name: /Example Bakery/ })).not.toBeInTheDocument();
   });
 });
+
+describe('LoginPage - two-step sign-in with several workspaces', () => {
+  const memberships = [
+    { tenant_id: 1, tenant_name: 'Example Bakery', role: 'admin' },
+    { tenant_id: 4, tenant_name: 'Example Clinic', role: 'admin' },
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (useRouter as jest.Mock).mockReturnValue(mockRouter);
+    // Answer by URL: the auth provider's own calls make queued mocks order-dependent.
+    (global.fetch as jest.Mock).mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/v1/login') {
+        return Promise.resolve({ ok: false, status: 202, json: async () => ({ requires_2fa: true }) });
+      }
+      if (url === '/api/v1/login/2fa') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ requires_tenant_selection: true, memberships }),
+        });
+      }
+      if (url === '/api/v1/auth/select-tenant' && init?.method === 'POST') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+      }
+      return Promise.resolve({ ok: false, status: 401, json: async () => ({}) });
+    });
+  });
+
+  test('a correct code shows the workspace picker instead of leaving without a session', async () => {
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <LoginPage />
+        </ToastProvider>
+      </AuthProvider>
+    );
+
+    fireEvent.change(await screen.findByPlaceholderText('Enter your email'), {
+      target: { value: 'amro@example.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'password123' } });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    await screen.findByText(/Enter the 6-digit code/i);
+    fireEvent.change(codeBoxes()[0], { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: /verify/i }));
+
+    fireEvent.click(await screen.findByRole('button', { name: /Example Clinic/ }));
+    expect(mockRouter.push).not.toHaveBeenCalledWith('/login');
+
+    await waitFor(() => {
+      const post = (global.fetch as jest.Mock).mock.calls.find(
+        ([url, init]) => url === '/api/v1/auth/select-tenant' && init?.method === 'POST'
+      );
+      expect(post?.[1]?.body).toBe(JSON.stringify({ tenant_id: 4 }));
+    });
+  });
+});

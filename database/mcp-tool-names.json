@@ -587,6 +587,14 @@
     "en": "Get a coupon or offer",
     "ar": "عرض قسيمة أو عرض"
   },
+  "get_api_catalogue_promotions_issued": {
+    "en": "List coupons given to customers",
+    "ar": "عرض القسائم الممنوحة للعملاء"
+  },
+  "get_api_catalogue_promotions_issued_id": {
+    "en": "Get a coupon given to a customer",
+    "ar": "عرض قسيمة ممنوحة لعميل"
+  },
   "get_api_catalogue_settings": {
     "en": "Show the menu’s settings",
     "ar": "عرض إعدادات القائمة"
@@ -3820,8 +3828,92 @@
     "en": "Undo a loyalty entry",
     "ar": "التراجع عن حركة ولاء"
   },
+  "get_api_loyalty_referrals_settings": {
+    "en": "Get the referral settings",
+    "ar": "عرض إعدادات دعوة الأصدقاء"
+  },
+  "patch_api_loyalty_referrals_settings": {
+    "en": "Change the referral settings",
+    "ar": "تعديل إعدادات دعوة الأصدقاء"
+  },
+  "get_api_loyalty_referrals": {
+    "en": "List who invited whom",
+    "ar": "عرض من دعا من"
+  },
+  "get_api_loyalty_referrals_summary": {
+    "en": "See how referrals are doing",
+    "ar": "عرض نتائج دعوة الأصدقاء"
+  },
+  "get_api_loyalty_referrals_id": {
+    "en": "Get a referral",
+    "ar": "عرض دعوة صديق"
+  },
+  "post_api_loyalty_referrals_id_approve": {
+    "en": "Give the perks of a referral",
+    "ar": "منح مكافآت دعوة صديق"
+  },
+  "post_api_loyalty_referrals_id_reject": {
+    "en": "Refuse the perks of a referral",
+    "ar": "رفض مكافآت دعوة صديق"
+  },
+  "get_api_loyalty_referrals_contacts_id_code": {
+    "en": "Get a customer's referral code",
+    "ar": "عرض رمز الدعوة الخاص بعميل"
+  },
+  "post_api_loyalty_referrals_attach": {
+    "en": "Enter a friend's referral code at the counter",
+    "ar": "إدخال رمز دعوة صديق عند الكاشير"
+  },
   "post_api_users_id_make_staff": {
     "en": "Make a customer staff, with a role",
     "ar": "نقل عميل إلى الفريق بدور محدد"
+  },
+  "get_api_calendar_shared_calendars": {
+    "en": "List the shared calendars you see",
+    "ar": "عرض التقاويم المشتركة التي تراها"
+  },
+  "get_api_calendar_shared_events": {
+    "en": "List shared calendar events",
+    "ar": "عرض أحداث التقاويم المشتركة"
+  },
+  "post_api_calendar_shared_events": {
+    "en": "Add an event to a shared calendar",
+    "ar": "إضافة حدث إلى تقويم مشترك"
+  },
+  "get_api_calendar_shared_events_id": {
+    "en": "Get a shared calendar event",
+    "ar": "عرض حدث في تقويم مشترك"
+  },
+  "patch_api_calendar_shared_events_id": {
+    "en": "Change a shared calendar event",
+    "ar": "تعديل حدث في تقويم مشترك"
+  },
+  "delete_api_calendar_shared_events_id": {
+    "en": "Delete a shared calendar event",
+    "ar": "حذف حدث من تقويم مشترك"
+  },
+  "get_api_calendar_shared_categories": {
+    "en": "List the shared calendars' categories",
+    "ar": "عرض فئات التقاويم المشتركة"
+  },
+  "post_api_calendar_shared_categories": {
+    "en": "Add a shared calendar category",
+    "ar": "إضافة فئة إلى التقاويم المشتركة"
+  },
+  "patch_api_calendar_shared_categories_id": {
+    "en": "Change or archive a shared calendar category",
+    "ar": "تعديل فئة في التقاويم المشتركة أو أرشفتها"
+  },
+  "get_api_calendar_shared_closed_days": {
+    "en": "List the days the shared calendars close",
+    "ar": "عرض أيام الإغلاق في التقاويم المشتركة"
+  },
+  "get_api_calendar_working_days": {
+    "en": "Count the working days between two days",
+    "ar": "حساب أيام العمل بين يومين"
+  },
+  "get_api_calendar_working_days_add": {
+    "en": "Find the day some working days after a day",
+    "ar": "معرفة اليوم بعد عدد من أيام العمل"
   }
 }

@@ -28,6 +28,7 @@ import type { WorkspaceBrand } from '@/lib/branding-context';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { ProviderIcon } from '@/components/sso-login-buttons';
 import { api } from '@/lib/api/client';
+import { friendCode } from '@/lib/loyalty/friend-code';
 
 interface JoinProvider {
   provider_key: string;
@@ -170,7 +171,8 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
     try {
       const { error: refusal, response: res } = await api.POST('/api/v1/public/signup/workspaces/{workspace}', {
         params: { path: { workspace } },
-        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '' } as never,
+        // A friend's code goes along when they came by an invite link (WHIT-1551).
+        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '', ...(friendCode(workspace) !== null && { referral_code: friendCode(workspace) }) } as never,
       });
 
       if (res.status === 202) {

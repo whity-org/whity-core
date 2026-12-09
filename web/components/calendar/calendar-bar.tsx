@@ -67,6 +67,8 @@ export function CalendarSetupMenu() {
     { href: '/calendar/services', label: t('nav.services', 'Services'), icon: 'tool' as const },
     { href: '/calendar/rooms', label: t('nav.rooms', 'Rooms and branches'), icon: 'branch' as const },
     { href: '/calendar/hours', label: t('nav.hours', 'Hours and time off'), icon: 'clock' as const },
+    // WHIT-1565: categories and coming closures.
+    { href: '/calendar/shared', label: t('nav.shared', 'Shared calendars'), icon: 'calendar' as const },
     ...(access.canManage ? [{ href: '/calendar/settings', label: t('nav.settings', 'Settings'), icon: 'settings' as const }] : []),
   ];
   return (
@@ -154,7 +156,7 @@ export function CalendarBar({ title, view, views, onView, colourBy, onColourBy, 
       >
         <Icon name="chevron-right" className="rtl:-scale-x-100" />
       </Button>
-      <h2 className="mx-2 text-xl leading-tight font-semibold whitespace-nowrap text-foreground" data-testid="calendar-title" aria-live="polite">
+      <h2 className="mx-2 text-xl leading-tight font-semibold whitespace-nowrap text-heading" data-testid="calendar-title" aria-live="polite">
         {title}
       </h2>
       <span className="flex-1" />

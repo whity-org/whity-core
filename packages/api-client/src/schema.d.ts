@@ -3824,6 +3824,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/shared/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the shared calendars you see
+         * @description The workspace's calendar, and the units whose calendars you see: yours, those below them, and those above them. Says where you may post.
+         */
+        get: operations["get_api_v1_calendar_shared_calendars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the shared calendars' categories
+         * @description In their order, archived ones last. A workspace starts with seven.
+         */
+        get: operations["get_api_v1_calendar_shared_categories"];
+        put?: never;
+        /** Add a category to the shared calendars */
+        post: operations["post_api_v1_calendar_shared_categories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change, archive or bring back a shared calendar category
+         * @description What you leave out stays as it is. Archived categories keep their events.
+         */
+        patch: operations["patch_api_v1_calendar_shared_categories_id"];
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/closed-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the days the shared calendars close
+         * @description A day is closed for a unit when the workspace, that unit or a unit above it has a closure that day.
+         */
+        get: operations["get_api_v1_calendar_shared_closed_days"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List shared calendar events between two days
+         * @description Events of the workspace's calendar and of the units you see that touch the days asked for.
+         */
+        get: operations["get_api_v1_calendar_shared_events"];
+        put?: never;
+        /**
+         * Add an event to a shared calendar
+         * @description The workspace's calendar needs calendar:shared_manage; a unit's needs that, or calendar:unit_post for one of your units or a unit below them. An event in a category that closes is a closure: it must be all day, and it closes those days for bookings, opening hours and working days.
+         */
+        post: operations["post_api_v1_calendar_shared_events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/shared/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a shared calendar event */
+        get: operations["get_api_v1_calendar_shared_events_id"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a shared calendar event
+         * @description Deleting a closure opens those days again.
+         */
+        delete: operations["delete_api_v1_calendar_shared_events_id"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a shared calendar event
+         * @description What you leave out stays as it is. Moving it to another calendar needs the right to post to both.
+         */
+        patch: operations["patch_api_v1_calendar_shared_events_id"];
+        trace?: never;
+    };
     "/api/v1/calendar/staff": {
         parameters: {
             query?: never;
@@ -4151,6 +4281,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/working-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the working days between two days
+         * @description A working day is not a weekend day and not closed for that unit. Both days count. At most 1,100 days.
+         */
+        get: operations["get_api_v1_calendar_working_days"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/working-days/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find the day a number of working days after a day
+         * @description Not counting `from` itself, so 1 is the next working day; 0 is `from` when it is a working day.
+         */
+        get: operations["get_api_v1_calendar_working_days_add"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalogue/addon-groups": {
         parameters: {
             query?: never;
@@ -4403,6 +4573,46 @@ export interface paths {
          * @description A `code` people type, an `automatic` offer everybody gets, or `free_delivery` with a code or without. On one order at most one takes money off and one pays for delivery: whichever takes most off.
          */
         post: operations["post_api_v1_catalogue_promotions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/promotions/issued": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List coupons given to customers
+         * @description Coupons a plugin or a core feature gave one customer, such as a referral's thank-you: newest first, with who has each, what earned it and whether it was used. They are not in the list of coupons and offers.
+         */
+        get: operations["get_api_v1_catalogue_promotions_issued"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogue/promotions/issued/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a coupon given to a customer
+         * @description To pause or remove it, change it as a coupon: PATCH or DELETE /api/catalogue/promotions/{id}.
+         */
+        get: operations["get_api_v1_catalogue_promotions_issued_id"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7298,6 +7508,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-area/{handle}/coupons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The coupons the workspace gave the customer
+         * @description The ones they can use first, then those used or ended in the last 90 days. They type the code when they pay (WHIT-1552).
+         */
+        get: operations["get_api_v1_customer_area_handle_coupons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-area/{handle}/home": {
         parameters: {
             query?: never;
@@ -7326,7 +7556,7 @@ export interface paths {
         put?: never;
         /**
          * Join the workspace as a customer with the identity already proved
-         * @description Under the workspace's sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. Takes no body.
+         * @description Under the workspace's sign-up rules: `joined` when open, `pending` when it needs approval, `closed` otherwise. `referral_code` is the code of who invited them (WHIT-1551).
          */
         post: operations["post_api_v1_customer_area_handle_join"];
         delete?: never;
@@ -7445,6 +7675,46 @@ export interface paths {
         put?: never;
         /** Reply in a conversation */
         post: operations["post_api_v1_customer_area_handle_messages_id"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The customer's own referral code and link, and how their friends are doing
+         * @description `enabled` false when the workspace doesn't run referrals; `staff` true when they work there, who never earn.
+         */
+        get: operations["get_api_v1_customer_area_handle_referral"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/referral/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a friend opening a customer's link
+         * @description Public, behind a limit for each address. The answer is the same for every code, good or not.
+         */
+        post: operations["post_api_v1_customer_area_handle_referral_open"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11776,6 +12046,164 @@ export interface paths {
          * @description Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few.
          */
         post: operations["post_api_v1_loyalty_redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who invited whom
+         * @description The latest first. `status` `waiting` lists the perks that wait for a person.
+         */
+        get: operations["get_api_v1_loyalty_referrals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add the code of who invited a customer, at the counter
+         * @description Only before the customer's first paid invoice. `joined` links them; `rejected` says why in `reason`. An unknown and an expired code get the same `bad_code`.
+         */
+        post: operations["post_api_v1_loyalty_referrals_attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/contacts/{id}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a customer's referral code and link
+         * @description Made the first time it is asked for.
+         */
+        get: operations["get_api_v1_loyalty_referrals_contacts_id_code"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get how referrals work here
+         * @description Off until someone turns it on. A perk is points, stamps, a loyalty reward or a discount.
+         */
+        get: operations["get_api_v1_loyalty_referrals_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change how referrals work here
+         * @description What you leave out stays as it is. Points or stamps go to the chosen loyalty programme and must match what it collects.
+         */
+        patch: operations["patch_api_v1_loyalty_referrals_settings"];
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How referrals are doing between two days
+         * @description Invites (links opened and codes typed), joins, qualified friends, perks given and their cost, and the latest refusals with why. This month when the days are left out. The same figures are the report `loyalty_referrals`, which prints and saves as Excel.
+         */
+        get: operations["get_api_v1_loyalty_referrals_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one referral */
+        get: operations["get_api_v1_loyalty_referrals_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give the perks of a referral that waits for you
+         * @description Refused with `not_waiting` when it doesn't. The monthly cap is checked now: over it, the referral is refused with `monthly_cap`.
+         */
+        post: operations["post_api_v1_loyalty_referrals_id_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loyalty/referrals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse the perks of a referral that waits for you */
+        post: operations["post_api_v1_loyalty_referrals_id_reject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -22738,6 +23166,15 @@ export interface components {
                 label: string;
                 url: string | null;
             } | null;
+            /** @description The wide logo for dark mode and dark surfaces, or null to show the light one. */
+            logoWideDarkUrl?: string | null;
+            /** @description The square logo for dark mode and dark surfaces, or null to show the light one. */
+            logoSquareDarkUrl?: string | null;
+            /**
+             * @description How tall the wide logo shows on sign-in (branding_logo_wide_size).
+             * @enum {string}
+             */
+            logoWideSize?: "standard" | "large" | "larger";
         };
         BrandingHostReadResponse: {
             data: {
@@ -23848,6 +24285,8 @@ export interface components {
             hidden_rooms?: number[];
             /** @description Service ids unticked in the panel. */
             hidden_services?: number[];
+            /** @description Shared calendars unticked in the panel: unit ids, and 0 for the workspace calendar. */
+            hidden_calendars?: number[];
             /** @description What else the calendar shows besides bookings. */
             also_show?: ("team_events" | "time_off" | "cancelled" | "meetings" | "tasks_due")[];
             /** @description The person opened the app's sidebar on the calendar, so it stays open there. */
@@ -26725,6 +27164,26 @@ export interface components {
             /** @description Why, optional. */
             reason?: string;
         };
+        CustomerAreaCoupon: {
+            /** @description What they type when they pay. */
+            code: string;
+            /** @description A name in each language, such as {"en": "Haircut", "ar": "قص شعر"}. */
+            names: {
+                [key: string]: string;
+            };
+            /** @description Hundredths of a percent: 1000 is 10%. */
+            percent_bp: number | null;
+            /** @description In `currency`'s smallest unit. */
+            amount_minor: number | null;
+            currency: string;
+            /** @description What the order must come to at least, in `currency`. */
+            min_subtotal_minor: number | null;
+            /** @description The first moment it no longer counts; null never ends. */
+            expires_at: string | null;
+            single_use: boolean;
+            /** @enum {string} */
+            state: "live" | "used" | "expired";
+        };
         CustomerAreaHome: {
             /** @description Home cards from plugins (placement home, SDK 1.174). */
             cards: {
@@ -26769,6 +27228,10 @@ export interface components {
                 total_minor: number;
             }[];
             how_to_pay: components["schemas"]["CustomerAreaText"];
+        };
+        CustomerAreaJoinRequest: {
+            /** @description The code of who invited them. A bad one never stops joining. */
+            referral_code?: string;
         };
         CustomerAreaLoyalty: {
             /** @description The phone wallets a card can be added to here. */
@@ -26877,6 +27340,25 @@ export interface components {
             total_minor: number;
             method?: string;
             reference?: string;
+        };
+        CustomerAreaReferral: {
+            enabled: boolean;
+            staff: boolean;
+            code: string | null;
+            link: string | null;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** @description Friends who joined with their code. */
+            joined: number;
+            /** @description Friends who bought, so both earned. */
+            rewarded: number;
+            referrer_perk: components["schemas"]["ReferralPerk"];
+            friend_perk: components["schemas"]["ReferralPerk"];
+            min_amount_minor: number;
+            currency: string;
+            qualify_days: number;
+            /** @enum {string|null} */
+            program_kind: "stamps" | "points" | null;
         };
         CustomerAreaScreen: {
             id: string;
@@ -31227,6 +31709,37 @@ export interface components {
         InvoiceResponse: {
             data: components["schemas"]["Invoice"];
         };
+        IssuedCoupon: {
+            /** @description The coupon's id as a promotion. */
+            id: number;
+            /** @description What the customer types; they see it in their area. */
+            code: string;
+            profile: {
+                id: number;
+                name: string;
+            };
+            /** @description What earned it, such as referrals.attribution. */
+            source_type: string;
+            source_id: number;
+            /** @description By language: {"en": …, "ar": …}. */
+            names: {
+                [key: string]: string;
+            };
+            /** @description Hundredths of a percent: 1000 is 10%. */
+            percent_bp: number | null;
+            /** @description In `currency`'s smallest unit. */
+            amount_minor: number | null;
+            currency: string;
+            min_subtotal_minor: number | null;
+            /** @description The first moment it no longer counts; null never ends. */
+            expires_at: string | null;
+            single_use: boolean;
+            used_count: number;
+            /** @enum {string} */
+            state: "live" | "used" | "expired" | "revoked";
+            issued_at: string;
+            revoked_at: string | null;
+        };
         Language: {
             id: number;
             code: string;
@@ -32393,6 +32906,16 @@ export interface components {
                  */
                 opens_at: string | null;
             };
+            /** @description The days the shared calendars close here, from yesterday to a year ahead. They are closed in `in_force`, over any hours typed for that day. */
+            closures?: {
+                date: string;
+                /** @description The closure in the shared calendar. */
+                event_id: number;
+                /** @description By language: {"en": …, "ar": …}. */
+                titles: {
+                    [key: string]: string;
+                };
+            }[];
         };
         OpeningHoursRequest: {
             /** @description The hours of an ordinary week, several ranges a day if need be; replaces them. */
@@ -36232,6 +36755,8 @@ export interface components {
             email: string;
             display_name: string;
             bot_token?: string;
+            /** @description The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up. */
+            referral_code?: string;
         };
         PublicWaitlistJoined: {
             id: number;
@@ -36410,6 +36935,157 @@ export interface components {
             /** @enum {string} */
             state: "read-only" | "editable";
             denial: components["schemas"]["RecordSectionDenial"];
+        };
+        Referral: {
+            id: number;
+            code: string;
+            referrer: {
+                contact_id: number;
+                name: string;
+            };
+            friend: {
+                contact_id: number;
+                name: string;
+            };
+            /** @enum {string} */
+            source: "link" | "counter" | "signup";
+            /** @enum {string} */
+            status: "joined" | "qualified" | "rewarded" | "rejected" | "reversed";
+            /** @description Qualified, and the perks wait for a person. */
+            awaiting_approval: boolean;
+            reject_reason: string | null;
+            /** @description What the friend bought: an invoice. */
+            subject: {
+                type: string;
+                id: number;
+            } | null;
+            amount_minor: number | null;
+            currency: string | null;
+            /** @description What the perks were worth when given. */
+            cost_minor: number;
+            /** Format: date-time */
+            joined_at: string;
+            /** Format: date-time */
+            qualified_at: string | null;
+            /** Format: date-time */
+            rewarded_at: string | null;
+            /** Format: date-time */
+            rejected_at: string | null;
+            /** Format: date-time */
+            reversed_at: string | null;
+        };
+        ReferralAttachRequest: {
+            /** @description The friend: the id of a contact. */
+            contact_id: number;
+            /** @description The referral code of the customer who invited them. */
+            code: string;
+        };
+        ReferralCode: {
+            code: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** @description The path to share, such as /@example-bakery/r/7KQ2MX9D. */
+            link: string;
+        };
+        ReferralOpenRequest: {
+            code: string;
+        };
+        ReferralOutcome: {
+            /** @enum {string} */
+            result: "joined" | "rejected";
+            /** @description Why not: off, bad_code, self, staff, phone_taken, already_customer or already_referred. */
+            reason: string | null;
+            attribution_id: number | null;
+        };
+        ReferralPerk: {
+            /** @enum {string} */
+            kind: "none" | "points" | "stamps" | "loyalty_reward" | "discount";
+            /** @description How many points or stamps. */
+            value?: number;
+            /** @description The loyalty reward, for `loyalty_reward`. */
+            reward_id?: number;
+            /** @description For a discount: hundredths of a percent, 1000 is 10%. */
+            percent_bp?: number;
+            /** @description For a discount: an amount in the currency's smallest unit. */
+            amount_minor?: number;
+            /** @description For a discount: how many days the coupon lasts; null for ever. */
+            valid_days?: number | null;
+        };
+        ReferralSettings: {
+            /** @description Whether customers can invite friends. */
+            enabled: boolean;
+            /** @description The loyalty programme points, stamps and rewards go to. */
+            program_id: number | null;
+            /** @description What the customer who invited gets when the friend buys. */
+            referrer_perk: components["schemas"]["ReferralPerk"];
+            /** @description What the friend gets when they buy. */
+            friend_perk: components["schemas"]["ReferralPerk"];
+            /** @description The least the friend's first paid invoice comes to, in `currency`'s smallest unit. */
+            min_amount_minor: number;
+            /** @description Three letters, such as USD. */
+            currency: string;
+            /** @description Within how many days of joining the friend must buy. */
+            qualify_days: number;
+            /** @description The most perks one customer earns in a month; null for no limit. */
+            monthly_cap: number | null;
+            /** @description How many days a code lasts; null for ever. */
+            code_valid_days: number | null;
+            /** @description What one stamp or point is worth, for the cost in the report. */
+            point_value_minor: number;
+            /**
+             * @description Off: recorded, nobody gets anything. Ask first: waits for a person. Allowed: given at once.
+             * @enum {string}
+             */
+            approval: "off" | "ask_first" | "allowed";
+            updated_at: string | null;
+        };
+        ReferralSettingsRequest: {
+            /** @description Whether customers can invite friends. */
+            enabled?: boolean;
+            /** @description The loyalty programme points, stamps and rewards go to. */
+            program_id?: number | null;
+            /** @description What the customer who invited gets when the friend buys. */
+            referrer_perk?: components["schemas"]["ReferralPerk"];
+            /** @description What the friend gets when they buy. */
+            friend_perk?: components["schemas"]["ReferralPerk"];
+            /** @description The least the friend's first paid invoice comes to, in `currency`'s smallest unit. */
+            min_amount_minor?: number;
+            /** @description Three letters, such as USD. */
+            currency?: string;
+            /** @description Within how many days of joining the friend must buy. */
+            qualify_days?: number;
+            /** @description The most perks one customer earns in a month; null for no limit. */
+            monthly_cap?: number | null;
+            /** @description How many days a code lasts; null for ever. */
+            code_valid_days?: number | null;
+            /** @description What one stamp or point is worth, for the cost in the report. */
+            point_value_minor?: number;
+            /**
+             * @description Off: recorded, nobody gets anything. Ask first: waits for a person. Allowed: given at once.
+             * @enum {string}
+             */
+            approval?: "off" | "ask_first" | "allowed";
+        };
+        ReferralSummary: {
+            from: string;
+            to: string;
+            invites: number;
+            opened: number;
+            entered: number;
+            joins: number;
+            qualified: number;
+            rewarded: number;
+            perks: number;
+            rejected: number;
+            reversed: number;
+            cost_minor: number;
+            currency: string;
+            refusals: {
+                /** Format: date-time */
+                at: string;
+                reason: string;
+                code: string | null;
+            }[];
         };
         RefreshResponse: {
             status?: string;
@@ -37363,6 +38039,173 @@ export interface components {
                 done: number;
                 total: number;
             };
+        };
+        SharedCalendarCategory: {
+            id: number;
+            /** @description For the seven a workspace starts with: holiday, term, exam, deadline, meeting, ceremony, registration. */
+            key: string | null;
+            names: components["schemas"]["SharedCalendarText"];
+            /** @description A colour of the categorical series, 1 to 6. */
+            colour: number;
+            closes: boolean;
+            position: number;
+            archived: boolean;
+        };
+        SharedCalendarCategoryRequest: {
+            /** @description What it is called, up to 60 characters. A string, or one per language: {en, ar}. */
+            names: string | components["schemas"]["SharedCalendarText"];
+            /** @description A colour of the categorical series, 1 to 6. */
+            colour?: number;
+            /** @description Whether its all-day events close the day for bookings, opening hours and working days. */
+            closes?: boolean;
+        };
+        SharedCalendarCategoryUpdateRequest: {
+            /** @description What it is called, up to 60 characters. A string, or one per language: {en, ar}. */
+            names?: string | components["schemas"]["SharedCalendarText"];
+            /** @description A colour of the categorical series, 1 to 6. */
+            colour?: number;
+            /** @description Whether its all-day events close the day for bookings, opening hours and working days. */
+            closes?: boolean;
+            /** @description Where it comes in the list. */
+            position?: number;
+            /** @description True archives it, false brings it back. */
+            archived?: boolean;
+        };
+        SharedCalendarClosedDay: {
+            /** Format: date */
+            date: string;
+            event_id: number;
+            ou_id: number | null;
+            titles: components["schemas"]["SharedCalendarText"];
+        };
+        SharedCalendarEvent: {
+            id: number;
+            /** @description The unit whose calendar it is in; null for the workspace calendar. */
+            ou: {
+                id: number;
+                name: string;
+            } | null;
+            category: {
+                id: number;
+                names: components["schemas"]["SharedCalendarText"];
+                /** @description A colour of the categorical series, 1 to 6. */
+                colour: number;
+                closes: boolean;
+            };
+            titles: components["schemas"]["SharedCalendarText"];
+            notes: components["schemas"]["SharedCalendarText"];
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date: string;
+            all_day: boolean;
+            start_time: string | null;
+            end_time: string | null;
+            time_zone: string;
+            /**
+             * Format: date-time
+             * @description For an event with times: when it starts.
+             */
+            starts_at: string | null;
+            /** Format: date-time */
+            ends_at: string | null;
+            /** @description An all-day event in a category that closes. */
+            is_closure: boolean;
+            /** @description Whether you may change or delete it. */
+            may_edit: boolean;
+            created_by_profile_id: number | null;
+            updated_at: string;
+        };
+        SharedCalendarEventRequest: {
+            /** @description The unit whose calendar it is in; null for the workspace calendar. */
+            ou_id?: number | null;
+            /** @description One of the workspace's categories. */
+            category_id: number;
+            /** @description What it is, up to 200 characters. A string, or one per language: {en, ar}. */
+            titles: string | components["schemas"]["SharedCalendarText"];
+            /** @description More about it, up to 2,000 characters. A string, or one per language: {en, ar}. */
+            notes?: (string | components["schemas"]["SharedCalendarText"]) | null;
+            /**
+             * Format: date
+             * @description The first day.
+             */
+            start_date: string;
+            /**
+             * Format: date
+             * @description The last day, at most 366 days in all. The first day when left out.
+             */
+            end_date?: string | null;
+            /** @description True (the default) for whole days; false with start_time and end_time. */
+            all_day?: boolean;
+            /** @description The start on the first day, such as 09:00, in the unit's or the workspace's zone. */
+            start_time?: string | null;
+            /** @description The end on the last day, such as 11:30. */
+            end_time?: string | null;
+        };
+        SharedCalendarEventUpdateRequest: {
+            /** @description The unit whose calendar it is in; null for the workspace calendar. */
+            ou_id?: number | null;
+            /** @description One of the workspace's categories. */
+            category_id?: number;
+            /** @description What it is, up to 200 characters. A string, or one per language: {en, ar}. */
+            titles?: string | components["schemas"]["SharedCalendarText"];
+            /** @description More about it, up to 2,000 characters. A string, or one per language: {en, ar}. */
+            notes?: (string | components["schemas"]["SharedCalendarText"]) | null;
+            /**
+             * Format: date
+             * @description The first day.
+             */
+            start_date?: string;
+            /**
+             * Format: date
+             * @description The last day, at most 366 days in all. The first day when left out.
+             */
+            end_date?: string | null;
+            /** @description True (the default) for whole days; false with start_time and end_time. */
+            all_day?: boolean;
+            /** @description The start on the first day, such as 09:00, in the unit's or the workspace's zone. */
+            start_time?: string | null;
+            /** @description The end on the last day, such as 11:30. */
+            end_time?: string | null;
+        };
+        SharedCalendarList: {
+            workspace: {
+                may_post: boolean;
+            };
+            /** @description The units whose calendars you see. */
+            units: {
+                id: number;
+                name: string;
+                parent_id: number | null;
+                may_post: boolean;
+            }[];
+            /** @description Whether you may post to any of them. */
+            may_post: boolean;
+            /** @description Whether you may post everywhere and change the categories. */
+            may_manage: boolean;
+        };
+        SharedCalendarText: {
+            en?: string;
+            ar?: string;
+        };
+        SharedCalendarWorkingDays: {
+            working_days: number;
+            /** @description Each day, in order. */
+            days: {
+                /** Format: date */
+                date: string;
+                working: boolean;
+                /**
+                 * @description Why it is not a working day.
+                 * @enum {string|null}
+                 */
+                why: "weekend" | "closed" | null;
+                closure: {
+                    event_id: number;
+                    ou_id: number | null;
+                    titles: components["schemas"]["SharedCalendarText"];
+                } | null;
+            }[];
         };
         SignRequest: {
             /** @description The `subject.content_hash` the signer was shown. Refused (409) when the content changed since. */
@@ -53061,7 +53904,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The asset bytes. The TYPE is decided by magic bytes, not by filename or Content-Type: `logo_wide` and `logo_square` accept PNG, WebP or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG (max 1 MiB). Anything else is a 422.
+                     * @description The asset bytes. The TYPE is decided by magic bytes, not by filename or Content-Type: `logo_wide`, `logo_square` and their `_dark` versions accept PNG, WebP or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG (max 1 MiB). Anything else is a 422.
                      */
                     file: string;
                 };
@@ -53223,7 +54066,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description The asset bytes. The TYPE is decided by magic bytes, not by filename or Content-Type: `logo_wide` and `logo_square` accept PNG, WebP or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG (max 1 MiB). Anything else is a 422.
+                     * @description The asset bytes. The TYPE is decided by magic bytes, not by filename or Content-Type: `logo_wide`, `logo_square` and their `_dark` versions accept PNG, WebP or SVG (max 2 MiB, SVG stored sanitized), `favicon` accepts ICO or PNG (max 1 MiB). Anything else is a 422.
                      */
                     file: string;
                 };
@@ -59407,6 +60250,861 @@ export interface operations {
             };
         };
     };
+    get_api_v1_calendar_shared_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarList"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_shared_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The categories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarCategory"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_calendar_shared_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCalendarCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarCategory"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_calendar_shared_categories_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCalendarCategoryUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarCategory"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_shared_closed_days: {
+        parameters: {
+            query: {
+                /** @description The first day, such as 2026-09-01. */
+                from: string;
+                /** @description The last day, such as 2026-12-31. At most 400 days after `from`. */
+                to: string;
+                /** @description A unit you see; leave out for the workspace. */
+                ou_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The closed days */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarClosedDay"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_shared_events: {
+        parameters: {
+            query: {
+                /** @description The first day, such as 2026-09-01. */
+                from: string;
+                /** @description The last day, such as 2026-12-31. At most 400 days after `from`. */
+                to: string;
+                /** @description Only one calendar: `workspace`, or a unit's id. */
+                calendar?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarEvent"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_calendar_shared_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCalendarEventRequest"];
+            };
+        };
+        responses: {
+            /** @description The event */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarEvent"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_shared_events_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarEvent"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_calendar_shared_events_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: number;
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_calendar_shared_events_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCalendarEventUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarEvent"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_calendar_staff: {
         parameters: {
             query?: never;
@@ -61305,6 +63003,196 @@ export interface operations {
             };
         };
     };
+    get_api_v1_calendar_working_days: {
+        parameters: {
+            query: {
+                /** @description The first day, such as 2026-09-01. */
+                from: string;
+                /** @description The last day, such as 2026-12-31. At most 400 days after `from`. */
+                to: string;
+                /** @description A unit you see; leave out for the workspace. */
+                ou_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count, and each day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SharedCalendarWorkingDays"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_calendar_working_days_add: {
+        parameters: {
+            query: {
+                /** @description The day to count from, such as 2026-12-08. */
+                from: string;
+                /** @description How many working days, 0 to 750. */
+                days: number;
+                /** @description A unit you see; leave out for the workspace. */
+                ou_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: date */
+                            from: string;
+                            days: number;
+                            /** Format: date */
+                            date: string;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such record in this workspace, or not one you see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_catalogue_addon_groups: {
         parameters: {
             query?: never;
@@ -62966,6 +64854,163 @@ export interface operations {
             };
             /** @description A value that doesn't look right */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_promotions_issued: {
+        parameters: {
+            query?: {
+                /** @description Only this person's. */
+                profile_id?: number;
+                /** @description Only those earned by this, such as referrals.attribution. */
+                source_type?: string;
+                /** @description live, used, expired or revoked. */
+                state?: string;
+                /** @description From 1. */
+                page?: number;
+                /** @description 50 by default, up to 200. */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupons */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IssuedCoupon"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_catalogue_promotions_issued_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupon */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IssuedCoupon"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -78278,6 +80323,78 @@ export interface operations {
             };
         };
     };
+    get_api_v1_customer_area_handle_coupons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coupons */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            coupons: components["schemas"]["CustomerAreaCoupon"][];
+                        };
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_customer_area_handle_home: {
         parameters: {
             query?: never;
@@ -78358,7 +80475,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerAreaJoinRequest"];
+            };
+        };
         responses: {
             /** @description What happened */
             200: {
@@ -78372,6 +80493,15 @@ export interface operations {
                             result: "joined" | "pending" | "closed";
                         };
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Not signed in */
@@ -79116,6 +81246,152 @@ export interface operations {
             };
             /** @description A value that doesn't look right */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_customer_area_handle_referral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CustomerAreaReferral"];
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_customer_area_handle_referral_open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralOpenRequest"];
+            };
+        };
+        responses: {
+            /** @description Noted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            ok: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -102599,6 +104875,752 @@ export interface operations {
                 };
             };
             /** @description No such record in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals: {
+        parameters: {
+            query?: {
+                /** @description `joined`, `qualified`, `rewarded`, `rejected`, `reversed` or `waiting`. */
+                status?: string;
+                /** @description Only those this customer invited or was invited to. */
+                contact_id?: number;
+                /** @description How many, up to 200; 50 when left out. */
+                limit?: number;
+                /** @description How many to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The referrals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Referral"][];
+                        meta: {
+                            total: number;
+                            limit: number;
+                            offset: number;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_referrals_attach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralAttachRequest"];
+            };
+        };
+        responses: {
+            /** @description What happened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralOutcome"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such contact */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many codes typed: try again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals_contacts_id_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralCode"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such contact */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralSettings"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_loyalty_referrals_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralSettings"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals_summary: {
+        parameters: {
+            query?: {
+                /** @description The first day, YYYY-MM-DD. */
+                from?: string;
+                /** @description The last day, YYYY-MM-DD. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ReferralSummary"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_loyalty_referrals_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The referral */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Referral"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such referral in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_referrals_id_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The referral */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Referral"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such referral in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now: `code` says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_loyalty_referrals_id_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The referral */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Referral"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such referral in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;

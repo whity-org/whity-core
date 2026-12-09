@@ -507,6 +507,12 @@ final class CorePermissions
     // grants it to the roles that need it. The treating staff member always
     // sees their own visits; an agent only through a grant of this.
     public const CALENDAR_VISIT_NOTES = 'calendar:visit_notes';
+    // WHIT-1565 (design section 49 §6, SH.4, migration 422): the shared
+    // calendars. shared_manage posts to the workspace's and every unit's and
+    // changes their categories (roles holding settings:write); unit_post posts
+    // to the units in the person's reach (no role: an admin grants it).
+    public const CALENDAR_SHARED_MANAGE = 'calendar:shared_manage';
+    public const CALENDAR_UNIT_POST = 'calendar:unit_post';
 
     // CONTACTS (migrations 261 and 262, design 3.3 A8). Customers and
     // suppliers as one record, with tags and spreadsheet import. Read and
@@ -556,12 +562,19 @@ final class CorePermissions
     // promotions on plans are plans:manage.
     public const PROMOTIONS_READ = 'promotions:read';
     public const PROMOTIONS_WRITE = 'promotions:write';
+    // Coupons given to one customer by a plugin or core (migration 419,
+    // WHIT-1552): a customer's name next to money off, so its own read.
+    public const PROMOTIONS_ISSUED_READ = 'promotions:issued:read';
     // Loyalty (migration 412, WHIT-1522, design section 45 §11, MK.29). Read and
     // write go to every staff role that sees customers (anchor contacts:read);
     // manage to the roles that run the workspace.
     public const LOYALTY_READ = 'loyalty:read';
     public const LOYALTY_WRITE = 'loyalty:write';
     public const LOYALTY_MANAGE = 'loyalty:manage';
+    // Referrals (migration 420, WHIT-1551): view goes with loyalty:read, manage
+    // (settings, approving a perk) with loyalty:manage.
+    public const LOYALTY_REFERRALS_VIEW = 'loyalty:referrals:view';
+    public const LOYALTY_REFERRALS_MANAGE = 'loyalty:referrals:manage';
     // Time log (WHIT-1466, design section 44 §6, PQ.10).
     public const TIME_LOG = 'time:log';
     public const TIME_READ_ALL = 'time:read:all';
@@ -768,6 +781,8 @@ final class CorePermissions
             self::CALENDAR_COMMISSION,
             self::CALENDAR_REPORTS,
             self::CALENDAR_VISIT_NOTES,
+            self::CALENDAR_SHARED_MANAGE,
+            self::CALENDAR_UNIT_POST,
             self::CONTACTS_READ,
             self::CONTACTS_WRITE,
             self::CONTACTS_IMPORT,
@@ -791,9 +806,12 @@ final class CorePermissions
             self::CATALOGUE_WRITE,
             self::PROMOTIONS_READ,
             self::PROMOTIONS_WRITE,
+            self::PROMOTIONS_ISSUED_READ,
             self::LOYALTY_READ,
             self::LOYALTY_WRITE,
             self::LOYALTY_MANAGE,
+            self::LOYALTY_REFERRALS_VIEW,
+            self::LOYALTY_REFERRALS_MANAGE,
             self::TIME_LOG,
             self::TIME_READ_ALL,
             self::PROPOSALS_READ,

@@ -204,6 +204,28 @@ final class CatalogueApiSchemas
                 'tags' => $tags,
                 'responses' => $deleted + $notFound + self::auth(),
             ]),
+            self::route('GET', '/api/catalogue/promotions/issued', 'promotions:issued:read', [
+                'summary' => 'List coupons given to customers',
+                'description' => 'Coupons a plugin or a core feature gave one customer, such as a referral\'s thank-you: newest first, with who has each, what earned it and whether it was used. They are not in the list of coupons and offers.',
+                'tags' => $tags,
+                'parameters' => [
+                    self::param('profile_id', 'integer', 'Only this person\'s.'),
+                    self::param('source_type', 'string', 'Only those earned by this, such as referrals.attribution.'),
+                    self::param('state', 'string', 'live, used, expired or revoked.'),
+                    self::param('page', 'integer', 'From 1.'),
+                    self::param('per_page', 'integer', '50 by default, up to 200.'),
+                ],
+                'responses' => [200 => self::json('The coupons', self::object([
+                    'data' => self::listOf('IssuedCoupon'),
+                    'pagination' => SchemaBuilder::ref('Pagination'),
+                ], ['data', 'pagination']))] + $bad + self::auth(),
+            ]),
+            self::route('GET', '/api/catalogue/promotions/issued/{id:\d+}', 'promotions:issued:read', [
+                'summary' => 'Get a coupon given to a customer',
+                'description' => 'To pause or remove it, change it as a coupon: PATCH or DELETE /api/catalogue/promotions/{id}.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The coupon', self::data(SchemaBuilder::ref('IssuedCoupon')))] + $notFound + self::auth(),
+            ]),
             self::route('GET', '/api/opening-hours/{type:[a-z_]+}/{id:\d+}', 'catalogue:read', [
                 'summary' => 'Opening hours',
                 'description' => 'Of the `workspace` (id 0), a branch (`ou`) or something sold (`listing`): its `own`, and the ones `in_force`, which for a branch with none are the workspace\'s. With no hours at all it is always open.',
@@ -370,6 +392,24 @@ final class CatalogueApiSchemas
                 'name' => $textIn('What you call it, such as Welcome.'),
             ] + $promotionFields, ['kind', 'name']),
             'CataloguePromotionUpdateRequest' => self::object(['name' => $textIn('What you call it.')] + $promotionFields, []),
+            'IssuedCoupon' => self::object([
+                'id' => self::int() + ['description' => 'The coupon\'s id as a promotion.'],
+                'code' => self::str() + ['description' => 'What the customer types; they see it in their area.'],
+                'profile' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']),
+                'source_type' => self::str() + ['description' => 'What earned it, such as referrals.attribution.'],
+                'source_id' => self::int(),
+                'names' => $text,
+                'percent_bp' => self::int(true) + ['description' => 'Hundredths of a percent: 1000 is 10%.'],
+                'amount_minor' => self::int(true) + ['description' => 'In `currency`\'s smallest unit.'],
+                'currency' => self::str(),
+                'min_subtotal_minor' => self::int(true),
+                'expires_at' => self::str(true) + ['description' => 'The first moment it no longer counts; null never ends.'],
+                'single_use' => self::bool(),
+                'used_count' => self::int(),
+                'state' => self::str() + ['enum' => ['live', 'used', 'expired', 'revoked']],
+                'issued_at' => self::str(),
+                'revoked_at' => self::str(true),
+            ], ['id', 'code', 'profile', 'source_type', 'source_id', 'names', 'percent_bp', 'amount_minor', 'currency', 'min_subtotal_minor', 'expires_at', 'single_use', 'used_count', 'state', 'issued_at', 'revoked_at']),
             'CatalogueSettings' => self::object([
                 'menu_page_enabled' => self::bool() + ['description' => 'Whether anyone can read the menu at /menu/ and the workspace\'s handle.'],
                 'menu_page_url' => self::str(true) + ['description' => 'The address to give customers; null when the workspace has no handle.'],
@@ -379,7 +419,17 @@ final class CatalogueApiSchemas
                 'states' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => $text], ['key', 'label']), 'description' => 'The states a listing can be in, those of plugins too.'],
             ], ['menu_page_enabled', 'menu_page_url', 'week_start', 'currency', 'pricing_rules', 'states']),
             'CatalogueSettingsRequest' => self::object(['menu_page_enabled' => self::bool() + ['description' => 'True to let anyone read the menu; false to close the page.']], ['menu_page_enabled']),
-            'OpeningHours' => self::object(['subject_type' => self::str(), 'subject_id' => self::int(), 'own' => $hoursNow, 'in_force' => $hoursNow], ['subject_type', 'subject_id', 'own', 'in_force']),
+            'OpeningHours' => self::object([
+                'subject_type' => self::str(),
+                'subject_id' => self::int(),
+                'own' => $hoursNow,
+                'in_force' => $hoursNow,
+                'closures' => ['type' => 'array', 'description' => 'The days the shared calendars close here, from yesterday to a year ahead. They are closed in `in_force`, over any hours typed for that day.', 'items' => self::object([
+                    'date' => self::str(),
+                    'event_id' => self::int() + ['description' => 'The closure in the shared calendar.'],
+                    'titles' => $text,
+                ], ['date', 'event_id', 'titles'])],
+            ], ['subject_type', 'subject_id', 'own', 'in_force']),
             'OpeningHoursRequest' => self::object([
                 'weekly' => $weekly + ['description' => 'The hours of an ordinary week, several ranges a day if need be; replaces them.'],
                 'dates' => ['type' => 'array', 'description' => 'Days with other hours, such as a holiday; replaces them.', 'items' => self::object([

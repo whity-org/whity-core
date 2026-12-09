@@ -37,7 +37,9 @@ export function SignInBrandPanel() {
     return (
       <aside
         data-testid="sign-in-brand-panel"
-        className="flex flex-col justify-center px-4 pb-10 sm:px-10 lg:bg-primary lg:px-16 lg:py-16 lg:text-primary-foreground"
+        // WHIT-1553: the theme's brand colour, which starts as the main colour,
+        // so a theme can have a navy panel beside blue buttons.
+        className="flex flex-col justify-center px-4 pb-10 sm:px-10 lg:bg-brand lg:px-16 lg:py-16 lg:text-brand-foreground"
       >
         <div className="mx-auto w-full max-w-sm space-y-6 lg:max-w-md">
           <div className="hidden space-y-5 lg:block">
@@ -45,12 +47,13 @@ export function SignInBrandPanel() {
               <TenantLogo
                 name={site}
                 src={branding.logoSquareUrl ?? branding.logoWideUrl}
+                darkSrc={branding.logoSquareUrl ? branding.logoSquareDarkUrl : branding.logoWideDarkUrl}
                 shape={!branding.logoSquareUrl && branding.logoWideUrl ? 'wide' : 'square'}
                 showName={false}
                 size={48}
               />
             </span>
-            <h2 className="text-3xl leading-tight font-semibold text-balance">{site}</h2>
+            <h2 className="text-3xl leading-tight font-semibold text-balance lg:text-brand-foreground">{site}</h2>
             <p className="text-lg opacity-90">
               {t(
                 'login.panel.partner.body',

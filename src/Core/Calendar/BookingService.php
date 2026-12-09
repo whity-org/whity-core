@@ -65,6 +65,9 @@ final class BookingService
 
     private ?CalendarInvites $invites = null;
 
+    /** Closed days from the shared calendars (WHIT-1565, design section 49 §5, SH.9). */
+    private ?Shared\Closures $closures = null;
+
     private ?EventReminders $reminders = null;
 
     /** @var list<ExternalBusySource> */
@@ -105,6 +108,12 @@ final class BookingService
         private BookingMessenger $messenger = new NullBookingMessenger(),
         private readonly ?\Closure $clock = null,
     ) {
+    }
+
+    /** Closed days from the shared calendars close a person's day too (WHIT-1565, SH.9). */
+    public function setClosures(Shared\Closures $closures): void
+    {
+        $this->closures = $closures;
     }
 
     public function setInvites(CalendarInvites $invites): void
@@ -273,7 +282,7 @@ final class BookingService
                 $zone = $this->zoneOf($tenantId, $person, $settings);
                 $windows[$person] = Availability::openWindows(
                     $this->calendar->hours($tenantId, $person),
-                    $this->calendar->exceptions($tenantId, $person, $wideFrom, $wideTo),
+                    $this->exceptionsFor($tenantId, $person, $wideFrom, $wideTo, $zone),
                     $zone,
                     $earliest->setTimezone($zone)->setTime(0, 0),
                     $latest->modify('+' . $total . ' minutes'),
@@ -1086,7 +1095,7 @@ final class BookingService
         ));
         $windows = Availability::openWindows(
             $this->calendar->hours($tenantId, $profileId),
-            $this->calendar->exceptions($tenantId, $profileId, $now->modify('-1 day'), $endOfDay->modify('+1 day')),
+            $this->exceptionsFor($tenantId, $profileId, $now->modify('-1 day'), $endOfDay->modify('+1 day'), $zone),
             $zone,
             $now->modify('-1 day'),
             $endOfDay->modify('+1 day'),
@@ -2408,7 +2417,7 @@ final class BookingService
         $dayStart = $earliest->setTimezone($zone)->setTime(0, 0);
         $windows = Availability::openWindows(
             $this->calendar->hours($tenantId, $profileId),
-            $this->calendar->exceptions($tenantId, $profileId, $from, $to),
+            $this->exceptionsFor($tenantId, $profileId, $from, $to, $zone),
             $zone,
             $dayStart,
             $latest->modify('+' . $service['duration_minutes'] . ' minutes'),
@@ -2475,10 +2484,11 @@ final class BookingService
         if (!$enforceHours) {
             return null;
         }
+        $zone = $this->zoneOf($tenantId, $profileId, $settings);
         $windows = Availability::openWindows(
             $this->calendar->hours($tenantId, $profileId),
-            $this->calendar->exceptions($tenantId, $profileId, $block->start->modify('-1 day'), $block->end->modify('+1 day')),
-            $this->zoneOf($tenantId, $profileId, $settings),
+            $this->exceptionsFor($tenantId, $profileId, $block->start->modify('-1 day'), $block->end->modify('+1 day'), $zone),
+            $zone,
             $start->modify('-1 day'),
             $start->modify('+2 days'),
         );
@@ -2729,6 +2739,24 @@ final class BookingService
     }
 
     /** WHIT-1440 (AP.16): the zone of the person's branch, or the workspace's. */
+    /**
+     * A person's time off and extra hours, with their branch's closed days
+     * (or the workspace's) as time off (WHIT-1565, design section 49 §5). The
+     * one place closures reach bookings: free times, the public page, moves
+     * and the `closed` answer all come through here.
+     *
+     * @return list<array{kind: string, interval: Interval}>
+     */
+    private function exceptionsFor(int $tenantId, int $profileId, DateTimeImmutable $from, DateTimeImmutable $to, DateTimeZone $zone): array
+    {
+        $exceptions = $this->calendar->exceptions($tenantId, $profileId, $from, $to);
+        foreach ($this->closures?->forPerson($tenantId, $profileId, $zone, $from, $to) ?? [] as $closed) {
+            $exceptions[] = ['kind' => 'off', 'interval' => $closed];
+        }
+
+        return $exceptions;
+    }
+
     private function zoneOf(int $tenantId, int $profileId, CalendarSettings $settings): DateTimeZone
     {
         return ($this->zones ??= new BranchZones($this->db))->forPerson($tenantId, $profileId, $settings->zone);

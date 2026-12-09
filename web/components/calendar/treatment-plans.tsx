@@ -53,7 +53,7 @@ export function BookingPlanSection({ booking, canChange }: { booking: CalendarBo
 
   return (
     <section className="space-y-2 rounded-card border border-border px-4 py-3" data-testid="booking-plan">
-      <h3 className="m-0 text-sm font-semibold text-foreground">{t('plans.title', 'Treatment plan')}</h3>
+      <h3 className="m-0 text-sm font-semibold text-heading">{t('plans.title', 'Treatment plan')}</h3>
       <p className="m-0 text-sm text-foreground">
         {data.title}
         {' · '}

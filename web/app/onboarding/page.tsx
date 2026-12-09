@@ -601,7 +601,7 @@ function OnboardingWizard() {
               <IconRocket className="h-5 w-5" />
             </span>
             <div>
-              <h1 className="text-2xl font-semibold text-foreground">
+              <h1 className="text-2xl font-semibold text-heading">
                 {t('title', 'Set up your instance')}
               </h1>
               <p className="text-sm text-muted-foreground">
@@ -750,7 +750,7 @@ function Stepper({ steps, current }: { steps: readonly WizardStep[]; current: nu
           <li key={step.id} className="flex flex-1 items-center gap-2">
             <span
               data-state={state}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=done]:border-primary data-[state=done]:bg-primary/15 data-[state=done]:text-primary data-[state=upcoming]:border-border data-[state=upcoming]:text-muted-foreground"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold data-[state=active]:border-highlight data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=done]:border-primary data-[state=done]:bg-primary/15 data-[state=done]:text-primary data-[state=upcoming]:border-border data-[state=upcoming]:text-muted-foreground"
             >
               {state === 'done' ? <IconCheck className="h-3.5 w-3.5" /> : i + 1}
             </span>

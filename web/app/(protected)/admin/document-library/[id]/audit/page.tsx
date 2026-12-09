@@ -215,7 +215,7 @@ export default function Page() {
     <div className="space-y-6" data-testid="document-audit">
       <div className="space-y-1">
         {back}
-        <h1 className="text-xl font-semibold text-foreground">{t('audit.title', 'Audit trail and signatures')}</h1>
+        <h1 className="text-xl font-semibold text-heading">{t('audit.title', 'Audit trail and signatures')}</h1>
         <p className="text-sm text-muted-foreground">
           {t(
             'audit.intro',
@@ -256,7 +256,7 @@ export default function Page() {
       </Alert>
 
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-foreground">
+        <h2 className="text-base font-semibold text-heading">
           {t('audit.signatures.headingWithStamps', 'Signatures and stamps')}
         </h2>
         {data.signatures.length === 0 ? (
@@ -397,7 +397,7 @@ export default function Page() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-foreground">{t('audit.events.heading', 'Every act')}</h2>
+        <h2 className="text-base font-semibold text-heading">{t('audit.events.heading', 'Every act')}</h2>
         {data.events.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('audit.events.none', 'Nothing has happened on this document’s routes yet.')}</p>
         ) : (
@@ -429,7 +429,7 @@ export default function Page() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-base font-semibold text-foreground">{t('audit.keys.heading', 'Published keys')}</h2>
+        <h2 className="text-base font-semibold text-heading">{t('audit.keys.heading', 'Published keys')}</h2>
         <p className="text-sm text-muted-foreground">
           {t('audit.keys.intro', 'Each signature record is sealed with one of this site’s keys. Anyone can check a seal with the public key.')}
         </p>

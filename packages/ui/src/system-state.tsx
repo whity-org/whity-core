@@ -44,7 +44,7 @@ function SystemState({ icon, code, title, description, actions, moment, classNam
             {code}
           </span>
         ) : null}
-        <h1 className="text-lg font-semibold text-foreground">{title}</h1>
+        <h1 className="text-lg font-semibold text-heading">{title}</h1>
         <p className="text-sm text-muted-foreground">{description}</p>
         {actions ? <div className="mt-2 flex flex-wrap items-center justify-center gap-2">{actions}</div> : null}
       </div>

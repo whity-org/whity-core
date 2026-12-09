@@ -117,7 +117,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn("font-heading text-sm font-medium tracking-tight text-foreground", className)}
+      className={cn("font-heading text-sm font-medium tracking-tight text-heading", className)}
       {...props}
     />
   )

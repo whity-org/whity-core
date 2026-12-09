@@ -407,11 +407,21 @@ export default function LoginPage() {
     setTwoFactorError(null);
 
     try {
-      const { error: twoFactorFailure, response } = await api.POST('/api/v1/login/2fa', {
+      const { data: twoFactorBody, error: twoFactorFailure, response } = await api.POST('/api/v1/login/2fa', {
         body: { code: twoFactorCode } as never,
       });
 
       if (response.ok) {
+        const data = ((twoFactorBody ?? {}) as unknown) as { requires_tenant_selection?: boolean; memberships?: unknown[] };
+        if (data.requires_tenant_selection && Array.isArray(data.memberships)) {
+          // Several workspaces: the code was right but no session exists yet.
+          // Show the picker, the same as a sign-in without two-step.
+          setPendingMemberships(oneEntryPerWorkspace(data.memberships as never));
+          setRequires2fa(false);
+          setBackupCodeMode(false);
+          setTwoFactorCode('');
+          return;
+        }
         // 2FA successful - refresh auth state and redirect
         await refreshAuth();
         router.push((await continueSignupPlugin()) ?? returnTo.next ?? homePath);

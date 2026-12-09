@@ -184,6 +184,34 @@ final class JoinRequestsOnRoutesRealEngineTest extends TestCase
         self::assertNull($this->recipients->findOpenForProfile($this->tenant, (int) $route['id'], self::AMRO));
     }
 
+    public function testAFriendsCodeTravelsWithTheJoinAndIsHandedToReferrals(): void
+    {
+        $heard = [];
+        $this->signups->whenReferred(static function (int $tenantId, int $contactId, ?int $profileId, string $code, string $source) use (&$heard): void {
+            $heard[] = [$tenantId, $profileId, $code, $source, $contactId > 0];
+        });
+        $result = $this->signups->joinVerified($this->tenant, self::IBRAHIM, 'ibrahim@example.com', 'Ibrahim Mansour', ' k7q2mx9d ');
+        self::assertSame(CustomerSignupService::CONFIRM_PENDING, $result['result']);
+        self::assertSame('k7q2mx9d', $this->q("SELECT referral_code FROM customer_signups WHERE profile_id = " . self::IBRAHIM)->fetchColumn());
+        self::assertSame([[$this->tenant, self::IBRAHIM, 'k7q2mx9d', 'link', true]], $heard);
+
+        // A listener that fails never stops the join.
+        $this->signups->whenReferred(static function (): void {
+            throw new \RuntimeException('referrals are down');
+        });
+        self::assertSame(CustomerSignupService::CONFIRM_PENDING, $this->signups->joinVerified($this->tenant, self::IBRAHIM, 'ibrahim@example.com', 'Ibrahim Mansour', 'K7Q2MX9D')['result']);
+    }
+
+    public function testSomethingThatIsNotACodeIsDropped(): void
+    {
+        $heard = 0;
+        $this->signups->whenReferred(static function () use (&$heard): void {
+            $heard++;
+        });
+        $this->signups->joinVerified($this->tenant, self::IBRAHIM, 'ibrahim@example.com', 'Ibrahim Mansour', "<script>'");
+        self::assertSame([0, null], [$heard, $this->q("SELECT referral_code FROM customer_signups WHERE profile_id = " . self::IBRAHIM)->fetchColumn() ?: null]);
+    }
+
     private function ask(): int
     {
         $result = $this->signups->joinVerified($this->tenant, self::IBRAHIM, 'ibrahim@example.com', 'Ibrahim Mansour');

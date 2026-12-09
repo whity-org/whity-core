@@ -52,7 +52,8 @@ final class PromotionRules
      */
     public static function refusal(Promotion $promotion, array $uses, Customer $customer, \DateTimeImmutable $at): ?string
     {
-        if ($promotion->paused) {
+        // Somebody else's coupon answers as one that doesn't exist.
+        if ($promotion->paused || !$promotion->isFor($customer)) {
             return PromotionRejected::NOT_FOUND;
         }
 
@@ -145,7 +146,7 @@ final class PromotionRules
      */
     private static function judge(Promotion $p, Basket $basket, \Closure $uses, array $known, \DateTimeImmutable $at): Discount|PromotionRejected
     {
-        $why = $p->paused ? PromotionRejected::NOT_FOUND : self::outsideWindow($p->startsAt?->getTimestamp(), $p->endsAt?->getTimestamp(), $at->getTimestamp());
+        $why = $p->paused || !$p->isFor($basket->customer) ? PromotionRejected::NOT_FOUND : self::outsideWindow($p->startsAt?->getTimestamp(), $p->endsAt?->getTimestamp(), $at->getTimestamp());
         $needsCurrency = $p->amountMinor !== null || $p->minSubtotalMinor !== null;
         if ($why === null && $needsCurrency && $p->currency !== $basket->currency) {
             $why = PromotionRejected::CURRENCY;
