@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Import\Sources;
+
+/**
+ * What one kind of record does with the rows of a "Bring in from…" import
+ * (WHIT-1585): contacts, deals, items, accounts or invoices.
+ *
+ * {@see plan()} works a row out and changes nothing. It answers `create`
+ * with the record's `data`, `update` when the record is already in Whity
+ * (found by email, SKU, number or name: the row is linked to it and fills
+ * only what it lacks) or `skip` with a reason. `key` names what the row is
+ * in Whity's own terms (an email, a SKU), so two rows of one file never
+ * make the same record. `$memory` lasts one plan, for what earlier rows hold.
+ *
+ * {@see apply()} writes a planned row and answers the record's id and, for
+ * an update, its values before. {@see undo()} puts that back.
+ */
+interface SourceWriter
+{
+    /** The `import_job_changes.entity_type`: `contact`, `crm.deal`, … */
+    public function entityType(): string;
+
+    /**
+     * @param array<string, string> $cells target => the trimmed cell
+     * @param array<string, mixed> $options the import's choices (`dates`, `country_code`, `tax`)
+     * @param array<string, mixed> $memory
+     * @return array{action: string, name: string, reason?: string, entity_id?: int, data?: array<string, mixed>, changes?: list<string>, key?: string}
+     */
+    public function plan(int $tenantId, SourceFile $file, array $cells, array $options, array &$memory): array;
+
+    /** Whether the record a link points at is still there. */
+    public function exists(int $tenantId, int $id): bool;
+
+    /**
+     * @param array<string, mixed> $row a planned `create` or `update`
+     * @return array{entity_id: int, before: ?array<string, mixed>}
+     */
+    public function apply(int $tenantId, ?int $actor, SourceFile $file, array $row): array;
+
+    /**
+     * @param string $action `created` or `linked`
+     * @param array<string, mixed>|null $before
+     * @throws SourceImportRejectedException when the record has moved on and can't be undone
+     */
+    public function undo(int $tenantId, string $action, int $entityId, ?array $before): void;
+}

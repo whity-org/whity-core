@@ -99,6 +99,7 @@ final class CoreTables
         'calendar_working_hours' => '247_create_calendar.php',
         'import_job_changes' => '331_create_import_jobs.php',
         'import_jobs' => '331_create_import_jobs.php',
+        'import_source_links' => '430_create_import_source_links.php',
         'contacts' => '261_create_contacts.php',
         'convening_bodies' => '130_create_convening.php',
         'convening_body_members' => '130_create_convening.php',

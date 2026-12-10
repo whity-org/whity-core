@@ -165,6 +165,8 @@ final class TenantOwnedTables
         'contacts' => '261_create_contacts.php',
         'import_jobs' => '331_create_import_jobs.php',
         'import_job_changes' => '331_create_import_jobs.php',
+        // WHIT-1585: what a Bring in from… import already brought in.
+        'import_source_links' => '430_create_import_source_links.php',
 
         // WHIT-954 — the workspace's own fields and their values (A9).
         'custom_field_definitions' => '263_create_custom_fields.php',

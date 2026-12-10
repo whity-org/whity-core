@@ -1,0 +1,4 @@
+Record ID,First Name,Last Name,Email,Phone Number,Mobile Phone Number,Company Name,Job Title,Lifecycle Stage,Create Date
+2001,Ahmad,Khalil,ahmad@examplecafe.com,,+962 79 555 0101,Example Cafe,Owner,customer,2026-03-01 10:00
+2002,Ibrahim,Mansour,ibrahim@examplebakerysupplies.com,,,Example Bakery Supplies,Buyer,lead,2026-04-11 09:30
+2003,Emad,Nasser,not-an-email,,,,,lead,2026-05-02 08:00
