@@ -53016,7 +53016,7 @@
         "/api/v1/customer-area/{handle}/bills": {
             "get": {
                 "operationId": "get_api_v1_customer_area_handle_bills",
-                "summary": "Quotes, invoices, credit notes and receipts, newest first",
+                "summary": "Quotes, sales orders, invoices, credit notes and receipts, newest first",
                 "tags": [
                     "customer-area"
                 ],
@@ -53042,7 +53042,7 @@
                         "name": "kind",
                         "in": "query",
                         "required": false,
-                        "description": "`quote`, `invoice`, `credit_note` or `receipt`; all when left out.",
+                        "description": "`quote`, `order`, `invoice`, `credit_note` or `receipt`; all when left out.",
                         "schema": {
                             "type": "string"
                         }
@@ -53300,6 +53300,120 @@
                                 "schema": {
                                     "type": "string",
                                     "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not signed in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not here, not yours, or the area is off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/customer-area/{handle}/bills/orders/{id}": {
+            "get": {
+                "operationId": "get_api_v1_customer_area_handle_bills_orders_id",
+                "summary": "One of the customer's sales orders, with what has been delivered and invoiced",
+                "tags": [
+                    "customer-area"
+                ],
+                "parameters": [
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "handle",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The workspace's @handle."
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -131827,6 +131941,1076 @@
                 ]
             }
         },
+        "/api/v1/sales/orders": {
+            "get": {
+                "operationId": "get_api_v1_sales_orders",
+                "summary": "List sales orders, newest first",
+                "tags": [
+                    "sales"
+                ],
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "`open`, `partly_delivered`, `delivered`, `invoiced` or `cancelled`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "contact_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only this customer.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "deal_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only this deal.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "quote_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only the order made from this quote.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "At most 200. Default 50.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "description": "How many to skip.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sales orders, without their lines",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/SalesOrderSummary"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_sales_orders",
+                "summary": "Take a sales order directly",
+                "tags": [
+                    "sales"
+                ],
+                "description": "A customer (a contact marked as one) and lines: an item (its price, name and tax category fill in when left out) or a free line with a description. With a place to ship from (`location_id`; the workspace's only place when left out and it has one; null for no stock) every goods line is reserved there at once. An accepted quote becomes an order through POST /api/sales/quotes/{id}/convert with target `sales_order`.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SalesOrderRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The same key was sent before",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesOrder"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesOrder"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in the quote's state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/sales/orders/{id}": {
+            "get": {
+                "operationId": "get_api_v1_sales_orders_id",
+                "summary": "A sales order with its lines, stock held, deliveries and invoices",
+                "tags": [
+                    "sales"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesOrder"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_api_v1_sales_orders_id",
+                "summary": "Change a sales order",
+                "tags": [
+                    "sales"
+                ],
+                "description": "Any field; `lines` replaces every line and what is reserved follows. Only while nothing has been delivered or invoiced.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SalesOrderUpdateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesOrder"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in the quote's state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/sales/orders/{id}/cancel": {
+            "post": {
+                "operationId": "post_api_v1_sales_orders_id_cancel",
+                "summary": "Cancel a sales order",
+                "tags": [
+                    "sales"
+                ],
+                "description": "Only while nothing has been delivered or invoiced; what it reserved is released.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SalesOrderCancelRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesOrder"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in the quote's state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/sales/orders/{id}/deliveries": {
+            "post": {
+                "operationId": "post_api_v1_sales_orders_id_deliveries",
+                "summary": "Deliver some or all of a sales order",
+                "tags": [
+                    "sales"
+                ],
+                "description": "A delivery note (`DN-0001`). With no `lines`, everything left of every goods line. Goods from a place leave stock (`place \u2192 customer`) and use what was reserved. More than is left to deliver is refused (409, `over_delivery`).",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SalesOrderDeliverRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The same key was sent before",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesOrder"
+                                        },
+                                        "delivery": {
+                                            "$ref": "#/components/schemas/SalesDelivery"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "delivery"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The order and the delivery",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesOrder"
+                                        },
+                                        "delivery": {
+                                            "$ref": "#/components/schemas/SalesDelivery"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "delivery"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in the quote's state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/sales/orders/{id}/deliveries/{deliveryId}": {
+            "get": {
+                "operationId": "get_api_v1_sales_orders_id_deliveries_deliveryid",
+                "summary": "One delivery note of a sales order, ready to print",
+                "tags": [
+                    "sales"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "deliveryId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The delivery note",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesDelivery"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/sales/orders/{id}/invoices": {
+            "post": {
+                "operationId": "post_api_v1_sales_orders_id_invoices",
+                "summary": "Make a draft invoice from a sales order",
+                "tags": [
+                    "sales"
+                ],
+                "description": "Also needs `invoices:write`. With no `lines`: what is delivered and not yet invoiced of each goods line, and what is not yet invoiced of the rest. The invoice is a draft to check and issue in Money. Cancelling the draft gives its lines back to the order. More than is left is refused (409, `over_invoice`).",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SalesOrderInvoiceRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The same key was sent before",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesOrder"
+                                        },
+                                        "invoice": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "invoice"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The order and the draft invoice",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SalesOrder"
+                                        },
+                                        "invoice": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "invoice"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible in the quote's state, or a rule refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/sales/quotes": {
             "get": {
                 "operationId": "get_api_v1_sales_quotes",
@@ -172021,6 +173205,7 @@
                         "type": "string",
                         "enum": [
                             "quote",
+                            "order",
                             "invoice",
                             "credit_note",
                             "receipt"
@@ -208555,6 +209740,699 @@
                 "required": [
                     "data"
                 ]
+            },
+            "SalesDelivery": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "order_id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "string"
+                    },
+                    "location_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "delivered_on": {
+                        "type": "string"
+                    },
+                    "batch_key": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The stock batch it posted; null when nothing moved."
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "document_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "created_by_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "order_line_id": {
+                                    "type": "integer"
+                                },
+                                "description": {
+                                    "type": "string"
+                                },
+                                "quantity": {
+                                    "type": "string"
+                                },
+                                "unit": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "order_line_id",
+                                "description",
+                                "quantity"
+                            ]
+                        }
+                    },
+                    "order": {
+                        "type": "object",
+                        "description": "On GET of one delivery: the order as the customer reads it."
+                    }
+                },
+                "required": [
+                    "id",
+                    "order_id",
+                    "number",
+                    "delivered_on",
+                    "lines"
+                ]
+            },
+            "SalesOrder": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "string",
+                        "description": "`SO-0042`."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "partly_delivered",
+                            "delivered",
+                            "invoiced",
+                            "cancelled"
+                        ]
+                    },
+                    "contact_id": {
+                        "type": "integer"
+                    },
+                    "contact_name": {
+                        "type": "string"
+                    },
+                    "deal_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "quote_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "location_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "order_date": {
+                        "type": "string"
+                    },
+                    "expected_on": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "prices_include_tax": {
+                        "type": "boolean"
+                    },
+                    "subtotal_minor": {
+                        "type": "integer"
+                    },
+                    "tax_minor": {
+                        "type": "integer"
+                    },
+                    "total_minor": {
+                        "type": "integer"
+                    },
+                    "customer_ref": {
+                        "type": "string"
+                    },
+                    "notes": {
+                        "type": "string"
+                    },
+                    "source_plugin": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "created_by_profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "created_by_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "agent_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "on_behalf_of_profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "cancelled_by_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "cancel_reason": {
+                        "type": "string"
+                    },
+                    "delivered_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "invoiced_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "cancelled_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "contact_email": {
+                        "type": "string"
+                    },
+                    "location_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "quote_number": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "deal_title": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "delivered_percent": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "invoiced_minor": {
+                        "type": "integer"
+                    },
+                    "can_change": {
+                        "type": "boolean",
+                        "description": "Whether it can still be changed or cancelled."
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalesOrderLine"
+                        }
+                    },
+                    "deliveries": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalesDelivery"
+                        }
+                    },
+                    "invoices": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "number": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "status": {
+                                    "type": "string"
+                                },
+                                "issue_date": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "currency": {
+                                    "type": "string"
+                                },
+                                "total_minor": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "status",
+                                "currency",
+                                "total_minor"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "number",
+                    "status",
+                    "contact_id",
+                    "contact_name",
+                    "order_date",
+                    "currency",
+                    "subtotal_minor",
+                    "tax_minor",
+                    "total_minor",
+                    "lines",
+                    "deliveries",
+                    "invoices"
+                ]
+            },
+            "SalesOrderCancelRequest": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "description": "Why it was cancelled, kept on the order. Optional."
+                    }
+                }
+            },
+            "SalesOrderDeliverRequest": {
+                "type": "object",
+                "properties": {
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "line_id": {
+                                    "type": "integer"
+                                },
+                                "quantity": {
+                                    "type": "string",
+                                    "pattern": "^\\d+(\\.\\d+)?$",
+                                    "description": "In the line's unit, such as \"2.5\"."
+                                }
+                            },
+                            "required": [
+                                "line_id",
+                                "quantity"
+                            ]
+                        },
+                        "description": "What goes now; everything left when left out."
+                    },
+                    "delivered_on": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Today when left out."
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "Printed on the delivery note, such as where it was left."
+                    },
+                    "idempotency_key": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "description": "Any unique text; sending the same key again makes no second delivery and answers the first."
+                    }
+                }
+            },
+            "SalesOrderInvoiceRequest": {
+                "type": "object",
+                "properties": {
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "line_id": {
+                                    "type": "integer"
+                                },
+                                "quantity": {
+                                    "type": "string",
+                                    "pattern": "^\\d+(\\.\\d+)?$",
+                                    "description": "In the line's unit, such as \"2.5\"."
+                                }
+                            },
+                            "required": [
+                                "line_id",
+                                "quantity"
+                            ]
+                        },
+                        "description": "What to bill; what is ready when left out."
+                    },
+                    "idempotency_key": {
+                        "type": "string",
+                        "maxLength": 100,
+                        "description": "Any unique text; sending the same key again makes no second invoice and answers the first."
+                    }
+                }
+            },
+            "SalesOrderLine": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "variant_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "item_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "sku": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "unit": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "quantity": {
+                        "type": "string"
+                    },
+                    "delivered": {
+                        "type": "string"
+                    },
+                    "invoiced": {
+                        "type": "string"
+                    },
+                    "to_deliver": {
+                        "type": "string"
+                    },
+                    "to_invoice": {
+                        "type": "string"
+                    },
+                    "needs_delivery": {
+                        "type": "boolean",
+                        "description": "True for goods; free and service lines need no delivery."
+                    },
+                    "price_minor": {
+                        "type": "integer"
+                    },
+                    "discount_bp": {
+                        "type": "integer"
+                    },
+                    "tax_category": {
+                        "type": "string"
+                    },
+                    "tax_bp": {
+                        "type": "integer"
+                    },
+                    "line_total_minor": {
+                        "type": "integer"
+                    },
+                    "stock": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "With a place: what this line holds there and what is available, in the base unit.",
+                        "properties": {
+                            "reserved": {
+                                "type": "string"
+                            },
+                            "available": {
+                                "type": "string"
+                            },
+                            "base_unit": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "description",
+                    "quantity",
+                    "delivered",
+                    "invoiced",
+                    "needs_delivery",
+                    "price_minor",
+                    "line_total_minor"
+                ]
+            },
+            "SalesOrderRequest": {
+                "type": "object",
+                "properties": {
+                    "contact_id": {
+                        "type": "integer",
+                        "description": "The customer: a contact marked as a customer."
+                    },
+                    "deal_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The deal it belongs to."
+                    },
+                    "location_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The place it ships from; null for no stock. The workspace's only place when left out and it has one."
+                    },
+                    "order_date": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Today when left out."
+                    },
+                    "expected_on": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date",
+                        "description": "When the customer expects it."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "description": "Three letters; the workspace's currency when left out."
+                    },
+                    "prices_include_tax": {
+                        "type": "boolean",
+                        "description": "True when the prices typed already include tax. False by default."
+                    },
+                    "customer_ref": {
+                        "type": "string",
+                        "description": "The customer's own order number, if they gave one."
+                    },
+                    "notes": {
+                        "type": "string",
+                        "description": "For the team; never shown to the customer."
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalesQuoteLineRequest"
+                        },
+                        "description": "The lines, 1 to 300, in order, as on a quote. On a change it replaces every line."
+                    },
+                    "idempotency_key": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "description": "Any unique text; sending the same key again makes nothing new and answers the first order."
+                    }
+                },
+                "required": [
+                    "contact_id",
+                    "lines"
+                ]
+            },
+            "SalesOrderSummary": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "string",
+                        "description": "`SO-0042`."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "partly_delivered",
+                            "delivered",
+                            "invoiced",
+                            "cancelled"
+                        ]
+                    },
+                    "contact_id": {
+                        "type": "integer"
+                    },
+                    "contact_name": {
+                        "type": "string"
+                    },
+                    "deal_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "quote_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "location_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "order_date": {
+                        "type": "string"
+                    },
+                    "expected_on": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "prices_include_tax": {
+                        "type": "boolean"
+                    },
+                    "subtotal_minor": {
+                        "type": "integer"
+                    },
+                    "tax_minor": {
+                        "type": "integer"
+                    },
+                    "total_minor": {
+                        "type": "integer"
+                    },
+                    "customer_ref": {
+                        "type": "string"
+                    },
+                    "notes": {
+                        "type": "string"
+                    },
+                    "source_plugin": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "created_by_profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "created_by_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "agent_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "on_behalf_of_profile_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "cancelled_by_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "cancel_reason": {
+                        "type": "string"
+                    },
+                    "delivered_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "invoiced_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "cancelled_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "line_count": {
+                        "type": "integer"
+                    },
+                    "delivered_percent": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Null when nothing on it needs delivering."
+                    },
+                    "invoiced_percent": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "number",
+                    "status",
+                    "contact_id",
+                    "contact_name",
+                    "currency",
+                    "total_minor"
+                ]
+            },
+            "SalesOrderUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "contact_id": {
+                        "type": "integer",
+                        "description": "The customer: a contact marked as a customer."
+                    },
+                    "deal_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The deal it belongs to."
+                    },
+                    "location_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The place it ships from; null for no stock. The workspace's only place when left out and it has one."
+                    },
+                    "order_date": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Today when left out."
+                    },
+                    "expected_on": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date",
+                        "description": "When the customer expects it."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "description": "Three letters; the workspace's currency when left out."
+                    },
+                    "prices_include_tax": {
+                        "type": "boolean",
+                        "description": "True when the prices typed already include tax. False by default."
+                    },
+                    "customer_ref": {
+                        "type": "string",
+                        "description": "The customer's own order number, if they gave one."
+                    },
+                    "notes": {
+                        "type": "string",
+                        "description": "For the team; never shown to the customer."
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SalesQuoteLineRequest"
+                        },
+                        "description": "The lines, 1 to 300, in order, as on a quote. On a change it replaces every line."
+                    }
+                }
             },
             "SalesQuote": {
                 "type": "object",

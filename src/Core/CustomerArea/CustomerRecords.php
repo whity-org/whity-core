@@ -35,6 +35,9 @@ final class CustomerRecords
     /** What a customer sees of a quote: sent and after, never drafts. */
     public const QUOTE_STATUSES = ['sent', 'accepted', 'declined', 'expired', 'converted'];
 
+    /** What a customer sees of a sales order: every one but a cancelled one (WHIT-1584). */
+    public const ORDER_STATUSES = ['open', 'partly_delivered', 'delivered', 'invoiced'];
+
     /** What a customer sees of an invoice: issued and after. */
     public const INVOICE_STATUSES = ['issued', 'partly_paid', 'paid', 'credited'];
 
@@ -173,9 +176,10 @@ final class CustomerRecords
     // ---- Bills: quotes, invoices, receipts ----
 
     /**
-     * Quotes, invoices and credit notes, and receipts, newest first (CA.15).
+     * Quotes, sales orders, invoices and credit notes, and receipts, newest
+     * first (CA.15, WHIT-1584).
      *
-     * @param ''|'quote'|'invoice'|'credit_note'|'receipt' $kind
+     * @param ''|'quote'|'order'|'invoice'|'credit_note'|'receipt' $kind
      * @return list<array<string, mixed>>
      */
     public function bills(int $tenantId, int $profileId, string $kind = ''): array
@@ -214,6 +218,30 @@ final class CustomerRecords
                     'proposal' => $r['proposal_id'] === null ? null : [
                         'id' => (int) $r['proposal_id'], 'number' => (string) $r['proposal_number'], 'title' => (string) $r['title'], 'phase' => (object) ProposalText::decode($r['names']),
                     ],
+                ];
+            }
+        }
+        if ($kind === '' || $kind === 'order') {
+            $stmt = $this->db->prepare(
+                'SELECT id, number, status, order_date, expected_on, currency, total_minor
+                   FROM sales_orders
+                  WHERE tenant_id = :tid AND contact_id IN (' . $in . ') AND status IN (' . self::quoted(self::ORDER_STATUSES) . ')
+                  ORDER BY order_date DESC, id DESC LIMIT ' . self::LIMIT
+            );
+            $stmt->execute([':tid' => $tenantId] + $bind);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $rows[] = [
+                    'kind' => 'order',
+                    'id' => (int) $r['id'],
+                    'number' => (string) $r['number'],
+                    'status' => (string) $r['status'],
+                    'date' => self::day($r['order_date']),
+                    'valid_until' => null,
+                    'due_date' => self::day($r['expected_on']),
+                    'currency' => (string) $r['currency'],
+                    'total_minor' => (int) $r['total_minor'],
+                    'due_minor' => 0,
+                    'waiting' => false,
                 ];
             }
         }
@@ -264,6 +292,12 @@ final class CustomerRecords
     public function ownsQuote(int $tenantId, int $profileId, int $quoteId): bool
     {
         return $this->owns('sales_quotes', $tenantId, $profileId, $quoteId, 'status IN (' . self::quoted(self::QUOTE_STATUSES) . ')');
+    }
+
+    /** Whether the sales order is the person's and a customer may see it (WHIT-1584). */
+    public function ownsOrder(int $tenantId, int $profileId, int $orderId): bool
+    {
+        return $this->owns('sales_orders', $tenantId, $profileId, $orderId, 'status IN (' . self::quoted(self::ORDER_STATUSES) . ')');
     }
 
     /** The proposal a quote is a phase of, or null. */

@@ -594,11 +594,13 @@ Planned: later.
 - Contribute\WorkspaceQuoteConversion: what an accepted quote turns into (a sales order, an invoice), read as a Sales\QuoteSnapshot; core's inventory and accounting implement it (SDK 1.132)
 - Events sales.quote.sending (filter, can veto) and sales.quote.created, sent, accepted, declined, expired, converted and cancelled (SDK 1.132)
 - Contribute\WorkspaceAccountingExport: each posted stock batch, as an Inventory\StockPosting with its moves, places, branches and values at core's moving average cost, goes to the one export bound in the container, inside the stock transaction (core accounting is the default) (SDK 1.159)
+- Sales\SalesOrders host service: list and read the workspace's sales orders with what is delivered and invoiced, and take a new one once per caller's externalRef as a person with sales_orders:write; core reserves the goods at the ship-from place; Testing\FakeSalesOrders (host)
+- Events sales.order.created, sales.order.delivered, sales.order.invoiced and sales.order.cancelled, each with its .async twin (host)
 
 **Missing**
 
 - Reorder levels and reasons as SDK services (they are on the API and MCP)
-- Sales orders and reservations (P5); supplier prices as an SDK service (they are on the API and MCP)
+- Delivering, invoicing and cancelling a sales order from a plugin, and reading reservations (they are on the API and MCP); supplier prices as an SDK service (they are on the API and MCP)
 - Scanning GS1 barcodes and batch labels (P4b)
 - A costing-method extension point (FIFO, standard cost): core keeps the moving average only
 

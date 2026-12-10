@@ -20,6 +20,7 @@ final class SalesApiSchemas
     {
         $tags = ['sales'];
         $quote = self::data(SchemaBuilder::ref('SalesQuote'));
+        $order = self::data(SchemaBuilder::ref('SalesOrder'));
         $notFound = [404 => self::error('Not found')];
         $refused = [409 => self::error('Not possible in the quote\'s state, or a rule refused it'), 422 => self::error('A value that doesn\'t look right')];
         $token = ['name' => 'token', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'The 64-character token from the customer\'s link.'];
@@ -145,6 +146,75 @@ final class SalesApiSchemas
                 'request' => 'SalesSettings',
                 'responses' => [200 => self::json('The settings', self::data(SchemaBuilder::ref('SalesSettings')))] + [422 => self::error('A value that doesn\'t look right')] + self::auth(),
             ]),
+            // ── sales orders (WHIT-1584) ──
+            self::route('GET', '/api/sales/orders', 'sales_orders:read', [
+                'summary' => 'List sales orders, newest first',
+                'tags' => $tags,
+                'parameters' => [
+                    self::param('status', 'string', '`open`, `partly_delivered`, `delivered`, `invoiced` or `cancelled`.'),
+                    self::param('contact_id', 'integer', 'Only this customer.'),
+                    self::param('deal_id', 'integer', 'Only this deal.'),
+                    self::param('quote_id', 'integer', 'Only the order made from this quote.'),
+                    self::param('limit', 'integer', 'At most 200. Default 50.'),
+                    self::param('offset', 'integer', 'How many to skip.'),
+                ],
+                'responses' => [200 => self::json('Sales orders, without their lines', self::list('SalesOrderSummary'))] + self::auth(),
+            ]),
+            self::route('POST', '/api/sales/orders', 'sales_orders:write', [
+                'summary' => 'Take a sales order directly',
+                'description' => 'A customer (a contact marked as one) and lines: an item (its price, name and tax category fill in when left out) or a free line with a description. '
+                    . 'With a place to ship from (`location_id`; the workspace\'s only place when left out and it has one; null for no stock) every goods line is reserved there at once. '
+                    . 'An accepted quote becomes an order through POST /api/sales/quotes/{id}/convert with target `sales_order`.',
+                'tags' => $tags,
+                'request' => 'SalesOrderRequest',
+                'responses' => [201 => self::json('The order', $order), 200 => self::json('The same key was sent before', $order)] + $refused + self::auth(),
+            ]),
+            self::route('GET', '/api/sales/orders/{id:\d+}', 'sales_orders:read', [
+                'summary' => 'A sales order with its lines, stock held, deliveries and invoices',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The order', $order)] + $notFound + self::auth(),
+            ]),
+            self::route('PATCH', '/api/sales/orders/{id:\d+}', 'sales_orders:write', [
+                'summary' => 'Change a sales order',
+                'description' => 'Any field; `lines` replaces every line and what is reserved follows. Only while nothing has been delivered or invoiced.',
+                'tags' => $tags,
+                'request' => 'SalesOrderUpdateRequest',
+                'responses' => [200 => self::json('The order', $order)] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/sales/orders/{id:\d+}/deliveries', 'sales_orders:write', [
+                'summary' => 'Deliver some or all of a sales order',
+                'description' => 'A delivery note (`DN-0001`). With no `lines`, everything left of every goods line. Goods from a place leave stock (`place → customer`) and use what was reserved. '
+                    . 'More than is left to deliver is refused (409, `over_delivery`).',
+                'tags' => $tags,
+                'request' => 'SalesOrderDeliverRequest',
+                'responses' => [
+                    201 => self::json('The order and the delivery', self::object(['data' => SchemaBuilder::ref('SalesOrder'), 'delivery' => SchemaBuilder::ref('SalesDelivery')], ['data', 'delivery'])),
+                    200 => self::json('The same key was sent before', self::object(['data' => SchemaBuilder::ref('SalesOrder'), 'delivery' => SchemaBuilder::ref('SalesDelivery')], ['data', 'delivery'])),
+                ] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('GET', '/api/sales/orders/{id:\d+}/deliveries/{deliveryId:\d+}', 'sales_orders:read', [
+                'summary' => 'One delivery note of a sales order, ready to print',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The delivery note', self::data(SchemaBuilder::ref('SalesDelivery')))] + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/sales/orders/{id:\d+}/invoices', 'sales_orders:write', [
+                'summary' => 'Make a draft invoice from a sales order',
+                'description' => 'Also needs `invoices:write`. With no `lines`: what is delivered and not yet invoiced of each goods line, and what is not yet invoiced of the rest. '
+                    . 'The invoice is a draft to check and issue in Money. Cancelling the draft gives its lines back to the order. More than is left is refused (409, `over_invoice`).',
+                'tags' => $tags,
+                'request' => 'SalesOrderInvoiceRequest',
+                'responses' => [
+                    201 => self::json('The order and the draft invoice', self::object(['data' => SchemaBuilder::ref('SalesOrder'), 'invoice' => ['type' => 'object']], ['data', 'invoice'])),
+                    200 => self::json('The same key was sent before', self::object(['data' => SchemaBuilder::ref('SalesOrder'), 'invoice' => ['type' => 'object']], ['data', 'invoice'])),
+                ] + $refused + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/sales/orders/{id:\d+}/cancel', 'sales_orders:write', [
+                'summary' => 'Cancel a sales order',
+                'description' => 'Only while nothing has been delivered or invoiced; what it reserved is released.',
+                'tags' => $tags,
+                'request' => 'SalesOrderCancelRequest',
+                'responses' => [200 => self::json('The order', $order)] + $refused + $notFound + self::auth(),
+            ]),
             $public('GET', '/api/public/quotes/{token:[a-f0-9]{64}}', [
                 'summary' => 'The customer\'s quote, by the link the business sent (public)',
                 'description' => 'No account needed. When a newer revision has gone out, the newest one with `replaced: true`. Sent `Cache-Control: no-store`.',
@@ -200,6 +270,34 @@ final class SalesApiSchemas
             'notes' => self::str() + ['description' => 'For the team; never shown to the customer.'],
             'terms' => self::str() + ['description' => 'Printed on the quote and shown to the customer.'],
             'lines' => ['type' => 'array', 'items' => SchemaBuilder::ref('SalesQuoteLineRequest'), 'description' => 'The lines, 1 to 300, in order. On a change it replaces every line.'],
+        ];
+        $orderHead = [
+            'contact_id' => self::int() + ['description' => 'The customer: a contact marked as a customer.'],
+            'deal_id' => self::int(true) + ['description' => 'The deal it belongs to.'],
+            'location_id' => self::int(true) + ['description' => 'The place it ships from; null for no stock. The workspace\'s only place when left out and it has one.'],
+            'order_date' => self::str() + ['format' => 'date', 'description' => 'Today when left out.'],
+            'expected_on' => self::str(true) + ['format' => 'date', 'description' => 'When the customer expects it.'],
+            'currency' => self::str() + ['description' => 'Three letters; the workspace\'s currency when left out.'],
+            'prices_include_tax' => self::bool() + ['description' => 'True when the prices typed already include tax. False by default.'],
+            'customer_ref' => self::str() + ['description' => 'The customer\'s own order number, if they gave one.'],
+            'notes' => self::str() + ['description' => 'For the team; never shown to the customer.'],
+            'lines' => ['type' => 'array', 'items' => SchemaBuilder::ref('SalesQuoteLineRequest'), 'description' => 'The lines, 1 to 300, in order, as on a quote. On a change it replaces every line.'],
+        ];
+        $pick = self::object([
+            'line_id' => self::int(),
+            'quantity' => ['type' => 'string', 'pattern' => '^\d+(\.\d+)?$', 'description' => 'In the line\'s unit, such as "2.5".'],
+        ], ['line_id', 'quantity']);
+        $orderView = [
+            'id' => self::int(), 'number' => self::str() + ['description' => '`SO-0042`.'],
+            'status' => self::str() + ['enum' => ['open', 'partly_delivered', 'delivered', 'invoiced', 'cancelled']],
+            'contact_id' => self::int(), 'contact_name' => self::str(), 'deal_id' => self::int(true), 'quote_id' => self::int(true),
+            'location_id' => self::int(true), 'order_date' => self::str(), 'expected_on' => self::str(true), 'currency' => self::str(),
+            'prices_include_tax' => self::bool(), 'subtotal_minor' => self::int(), 'tax_minor' => self::int(), 'total_minor' => self::int(),
+            'customer_ref' => self::str(), 'notes' => self::str(), 'source_plugin' => self::str(true),
+            'created_by_profile_id' => self::int(true), 'created_by_name' => self::str(true), 'agent_id' => self::int(true),
+            'on_behalf_of_profile_id' => self::int(true), 'cancelled_by_name' => self::str(true), 'cancel_reason' => self::str(),
+            'delivered_at' => self::str(true), 'invoiced_at' => self::str(true), 'cancelled_at' => self::str(true),
+            'created_at' => self::str(), 'updated_at' => self::str(),
         ];
         $publicLine = self::object([
             'description' => self::str(), 'quantity' => self::str(), 'unit' => self::str(true), 'price_minor' => self::int(),
@@ -292,6 +390,53 @@ final class SalesApiSchemas
                 'lines' => ['type' => 'array', 'items' => $publicLine],
                 'workspace' => self::object(['name' => self::str(), 'brand' => ['type' => 'object', 'nullable' => true]], ['name']),
             ], ['number', 'status', 'customer', 'valid_until', 'currency', 'total_minor', 'lines']),
+            'SalesOrderRequest' => self::object($orderHead + ['idempotency_key' => self::str() + ['maxLength' => 128, 'description' => 'Any unique text; sending the same key again makes nothing new and answers the first order.']], ['contact_id', 'lines']),
+            'SalesOrderUpdateRequest' => self::object($orderHead, []),
+            'SalesOrderDeliverRequest' => self::object([
+                'lines' => ['type' => 'array', 'items' => $pick, 'description' => 'What goes now; everything left when left out.'],
+                'delivered_on' => self::str() + ['format' => 'date', 'description' => 'Today when left out.'],
+                'note' => self::str() + ['description' => 'Printed on the delivery note, such as where it was left.'],
+                'idempotency_key' => self::str() + ['maxLength' => 128, 'description' => 'Any unique text; sending the same key again makes no second delivery and answers the first.'],
+            ], []),
+            'SalesOrderInvoiceRequest' => self::object([
+                'lines' => ['type' => 'array', 'items' => $pick, 'description' => 'What to bill; what is ready when left out.'],
+                'idempotency_key' => self::str() + ['maxLength' => 100, 'description' => 'Any unique text; sending the same key again makes no second invoice and answers the first.'],
+            ], []),
+            'SalesOrderCancelRequest' => self::object(['reason' => self::str() + ['description' => 'Why it was cancelled, kept on the order. Optional.']], []),
+            'SalesOrderSummary' => self::object($orderView + [
+                'line_count' => self::int(),
+                'delivered_percent' => self::int(true) + ['description' => 'Null when nothing on it needs delivering.'],
+                'invoiced_percent' => self::int(),
+            ], ['id', 'number', 'status', 'contact_id', 'contact_name', 'currency', 'total_minor']),
+            'SalesOrderLine' => self::object([
+                'id' => self::int(), 'variant_id' => self::int(true), 'item_id' => self::int(true), 'sku' => self::str(true), 'unit' => self::str(true),
+                'description' => self::str(), 'quantity' => self::str(), 'delivered' => self::str(), 'invoiced' => self::str(),
+                'to_deliver' => self::str(), 'to_invoice' => self::str(),
+                'needs_delivery' => self::bool() + ['description' => 'True for goods; free and service lines need no delivery.'],
+                'price_minor' => self::int(), 'discount_bp' => self::int(), 'tax_category' => self::str(), 'tax_bp' => self::int(), 'line_total_minor' => self::int(),
+                'stock' => ['type' => 'object', 'nullable' => true, 'description' => 'With a place: what this line holds there and what is available, in the base unit.', 'properties' => [
+                    'reserved' => self::str(), 'available' => self::str(), 'base_unit' => self::str(true),
+                ]],
+            ], ['id', 'description', 'quantity', 'delivered', 'invoiced', 'needs_delivery', 'price_minor', 'line_total_minor']),
+            'SalesDelivery' => self::object([
+                'id' => self::int(), 'order_id' => self::int(), 'number' => self::str(), 'location_id' => self::int(true), 'delivered_on' => self::str(),
+                'batch_key' => self::str(true) + ['description' => 'The stock batch it posted; null when nothing moved.'], 'note' => self::str(),
+                'document_id' => self::int(true), 'created_by_name' => self::str(true), 'created_at' => self::str(),
+                'lines' => ['type' => 'array', 'items' => self::object([
+                    'order_line_id' => self::int(), 'description' => self::str(), 'quantity' => self::str(), 'unit' => self::str(true),
+                ], ['order_line_id', 'description', 'quantity'])],
+                'order' => ['type' => 'object', 'description' => 'On GET of one delivery: the order as the customer reads it.'],
+            ], ['id', 'order_id', 'number', 'delivered_on', 'lines']),
+            'SalesOrder' => self::object($orderView + [
+                'contact_email' => self::str(), 'location_name' => self::str(true), 'quote_number' => self::str(true), 'deal_title' => self::str(true),
+                'delivered_percent' => self::int(true), 'invoiced_minor' => self::int(),
+                'can_change' => self::bool() + ['description' => 'Whether it can still be changed or cancelled.'],
+                'lines' => ['type' => 'array', 'items' => SchemaBuilder::ref('SalesOrderLine')],
+                'deliveries' => ['type' => 'array', 'items' => SchemaBuilder::ref('SalesDelivery')],
+                'invoices' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(), 'number' => self::str(true), 'status' => self::str(), 'issue_date' => self::str(true), 'currency' => self::str(), 'total_minor' => self::int(),
+                ], ['id', 'status', 'currency', 'total_minor'])],
+            ], ['id', 'number', 'status', 'contact_id', 'contact_name', 'order_date', 'currency', 'subtotal_minor', 'tax_minor', 'total_minor', 'lines', 'deliveries', 'invoices']),
             'PublicSalesQuoteAnswer' => self::object([
                 'name' => self::str() + ['description' => 'Your name. Required to accept.'],
                 'reason' => self::str() + ['description' => 'Why, if declining. Optional.'],

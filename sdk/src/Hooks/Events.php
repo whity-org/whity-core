@@ -606,6 +606,25 @@ final class Events
     public const SALES_QUOTE_CANCELLED = 'sales.quote.cancelled';
     public const SALES_QUOTE_CANCELLED_ASYNC = 'sales.quote.cancelled.async';
 
+    // ---- sales orders (SDK (working), WHIT-1584, design section 31 §3.8) ----
+    /**
+     * A sales order was taken: from an accepted quote or directly. This and
+     * every `sales.order.*` notification below carry `tenant_id`, `order_id`,
+     * `number`, `contact_id`, `deal_id`, `quote_id`, `status`, `total_minor`,
+     * `currency` and `acting_profile_id`.
+     */
+    public const SALES_ORDER_CREATED = 'sales.order.created';
+    public const SALES_ORDER_CREATED_ASYNC = 'sales.order.created.async';
+    /** Some or all of it was delivered. Also carries `delivery_id` and `delivery_number`. */
+    public const SALES_ORDER_DELIVERED = 'sales.order.delivered';
+    public const SALES_ORDER_DELIVERED_ASYNC = 'sales.order.delivered.async';
+    /** A draft invoice was made from it. Also carries `invoice_id`. */
+    public const SALES_ORDER_INVOICED = 'sales.order.invoiced';
+    public const SALES_ORDER_INVOICED_ASYNC = 'sales.order.invoiced.async';
+    /** Cancelled before anything was delivered or invoiced; what it held is released. */
+    public const SALES_ORDER_CANCELLED = 'sales.order.cancelled';
+    public const SALES_ORDER_CANCELLED_ASYNC = 'sales.order.cancelled.async';
+
     // ---- the sales pipeline (SDK 1.179, WHIT-1451, design section 42 §11.2) ----
     /**
      * FILTER hook, before an open deal moves to another stage (by a person,

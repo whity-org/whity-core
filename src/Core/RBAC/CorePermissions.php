@@ -542,6 +542,10 @@ final class CorePermissions
     // the target's own permission; approving is the route, never a permission.
     public const QUOTES_READ = 'quotes:read';
     public const QUOTES_WRITE = 'quotes:write';
+    // Sales orders, their deliveries and invoicing from them (migration 429,
+    // WHIT-1584): whoever holds the quote permissions.
+    public const SALES_ORDERS_READ = 'sales_orders:read';
+    public const SALES_ORDERS_WRITE = 'sales_orders:write';
     // The sales pipeline (migration 374, WHIT-1451, design section 42, CR.17).
     // Read and write go to every staff role that sees customers (anchor
     // contacts:read); manage and reports to the roles that run the workspace.
@@ -800,6 +804,8 @@ final class CorePermissions
             self::PURCHASES_WRITE,
             self::QUOTES_READ,
             self::QUOTES_WRITE,
+            self::SALES_ORDERS_READ,
+            self::SALES_ORDERS_WRITE,
             self::DEALS_READ,
             self::DEALS_WRITE,
             self::DEALS_MANAGE,

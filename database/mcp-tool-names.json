@@ -2976,6 +2976,38 @@
     "en": "Turn a quote into an order or an invoice",
     "ar": "تحويل عرض سعر إلى أمر بيع أو فاتورة"
   },
+  "get_api_sales_orders": {
+    "en": "List sales orders",
+    "ar": "عرض أوامر البيع"
+  },
+  "post_api_sales_orders": {
+    "en": "Take a sales order",
+    "ar": "تسجيل أمر بيع"
+  },
+  "get_api_sales_orders_id": {
+    "en": "Show a sales order",
+    "ar": "عرض أمر بيع"
+  },
+  "patch_api_sales_orders_id": {
+    "en": "Change a sales order",
+    "ar": "تعديل أمر بيع"
+  },
+  "post_api_sales_orders_id_deliveries": {
+    "en": "Deliver a sales order",
+    "ar": "تسليم أمر بيع"
+  },
+  "get_api_sales_orders_id_deliveries_deliveryid": {
+    "en": "Show a delivery note",
+    "ar": "عرض إشعار تسليم"
+  },
+  "post_api_sales_orders_id_invoices": {
+    "en": "Invoice a sales order",
+    "ar": "إصدار فاتورة لأمر بيع"
+  },
+  "post_api_sales_orders_id_cancel": {
+    "en": "Cancel a sales order",
+    "ar": "إلغاء أمر بيع"
+  },
   "get_api_sales_settings": {
     "en": "Show the sales settings",
     "ar": "عرض إعدادات المبيعات"

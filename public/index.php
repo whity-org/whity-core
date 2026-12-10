@@ -6337,6 +6337,37 @@ $router->register('POST',   '/api/sales/quotes/{id:\d+}/print',      [$salesQuot
 $router->register('GET',    '/api/sales/quotes/{id:\d+}/targets',    [$salesQuotesHandler, 'targets'],  null, null, CorePermissions::QUOTES_READ);
 $router->register('POST',   '/api/sales/quotes/{id:\d+}/convert',    [$salesQuotesHandler, 'convert'],  null, null, CorePermissions::QUOTES_WRITE);
 $router->register('GET',    '/api/sales/settings',                   [$salesQuotesHandler, 'showSettings'],   null, null, CorePermissions::QUOTES_READ);
+// WHIT-1584: sales orders between the quote and the invoice (design section
+// 31 §3.8). An accepted quote turns into one (QT.6, target sales_order); with
+// a place the goods are reserved at once, delivered in parts (DN-0001) and
+// invoiced in parts through core accounting, wired below once it is built.
+$salesOrders = new \Whity\Core\Sales\SalesOrders(
+    $inventoryDb,
+    $inventoryWorkspace,
+    $inventoryItems,
+    $inventoryUnits,
+    $inventoryLedger,
+    new \Whity\Core\Inventory\Reservations($inventoryDb),
+    new \Whity\Database\SequenceCounters($db->getPdo()),
+    $inventoryItems->currencyFor(...),
+    $hookManager,
+);
+\Whity\register_service(\Whity\Core\Sales\SalesOrders::class, $salesOrders); // @phpstan-ignore-line
+// SDK (working): plugins read the workspace's orders and take new ones.
+\Whity\register_service(\Whity\Sdk\Sales\SalesOrders::class, new \Whity\Core\Sales\HostSalesOrders( // @phpstan-ignore-line
+    $salesOrders,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+));
+$salesQuoteConversions->register(new \Whity\Core\Sales\SalesOrderQuoteConversion($salesOrders, null, $roleChecker));
+$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker);
+$router->register('GET',    '/api/sales/orders',                                         [$salesOrdersHandler, 'list'],     null, null, CorePermissions::SALES_ORDERS_READ);
+$router->register('POST',   '/api/sales/orders',                                         [$salesOrdersHandler, 'create'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
+$router->register('GET',    '/api/sales/orders/{id:\d+}',                                [$salesOrdersHandler, 'show'],     null, null, CorePermissions::SALES_ORDERS_READ);
+$router->register('PATCH',  '/api/sales/orders/{id:\d+}',                                [$salesOrdersHandler, 'update'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
+$router->register('POST',   '/api/sales/orders/{id:\d+}/deliveries',                     [$salesOrdersHandler, 'deliver'],  null, null, CorePermissions::SALES_ORDERS_WRITE);
+$router->register('GET',    '/api/sales/orders/{id:\d+}/deliveries/{deliveryId:\d+}',    [$salesOrdersHandler, 'delivery'], null, null, CorePermissions::SALES_ORDERS_READ);
+$router->register('POST',   '/api/sales/orders/{id:\d+}/invoices',                       [$salesOrdersHandler, 'invoice'],  null, null, CorePermissions::SALES_ORDERS_WRITE);
+$router->register('POST',   '/api/sales/orders/{id:\d+}/cancel',                         [$salesOrdersHandler, 'cancel'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
 $router->register('PATCH',  '/api/sales/settings',                   [$salesQuotesHandler, 'updateSettings'], null, null, CorePermissions::SETTINGS_WRITE);
 $router->register('GET',    '/api/public/quotes/{token:[a-f0-9]{64}}',         [$salesQuotesHandler, 'publicShow'],    null);
 $router->register('POST',   '/api/public/quotes/{token:[a-f0-9]{64}}/accept',  [$salesQuotesHandler, 'publicAccept'],  null);
@@ -7262,6 +7293,8 @@ $salesQuoteConversions->register(new \Whity\Core\Accounting\InvoiceQuoteConversi
     $roleChecker,
     static fn (int $tenantId, int $quoteId): ?array => \Whity\Core\Proposals\ProposalWork::parts($inventoryDb, $tenantId, $quoteId),
 ));
+// WHIT-1584: a sales order makes its draft invoices here.
+$salesOrders->useInvoices($accountingInvoices);
 // The invoices meter (invoices.per_month, BM.3) counts issued sales invoices.
 \Whity\register_service(\Whity\Core\Usage\InvoiceUsageCounter::class, new \Whity\Core\Accounting\InvoiceCounter($accountingInvoices)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard)); // @phpstan-ignore-line
@@ -8179,6 +8212,7 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     $loyalty->wallets,
     $issuedCoupons,
     $referrals,
+    $salesOrders,
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
@@ -8197,6 +8231,7 @@ $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/b
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bookings/{id:\d+}/cancel',           [$customerAreaHandler, 'cancelBooking'],     null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills',                              [$customerAreaHandler, 'bills'],             null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/quotes/{id:\d+}',              [$customerAreaHandler, 'quote'],             null);
+$router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/orders/{id:\d+}',              [$customerAreaHandler, 'order'],             null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/quotes/{id:\d+}/accept',       [$customerAreaHandler, 'acceptQuote'],       null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/quotes/{id:\d+}/decline',      [$customerAreaHandler, 'declineQuote'],      null);
 $router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/proposals/{id:\d+}', [$customerAreaHandler, 'proposal'], null);
