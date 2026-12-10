@@ -49,6 +49,8 @@ final class ProfileProvisioner
      */
     public function findOrCreate(string $email, string $passwordHash, ?string $displayName = null): int
     {
+        // WHIT-1590: one spelling, whatever the caller typed.
+        $email = EmailAddress::normalise($email);
         $profileId = $this->verifiedOwner($email);
         if ($profileId !== null) {
             return $profileId;
@@ -90,9 +92,13 @@ final class ProfileProvisioner
      */
     public function verifiedOwner(string $email): ?int
     {
-        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); UNIQUE(email)
-        $stmt = $this->db->prepare('SELECT profile_id, verified FROM profile_emails WHERE email = ? LIMIT 1');
-        $stmt->execute([$email]);
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); one
+        // address in any case is one row (WHIT-1590). A confirmed row first, in
+        // case an install still holds duplicates migration 432 left for the operator.
+        $stmt = $this->db->prepare(
+            'SELECT profile_id, verified FROM profile_emails WHERE ' . EmailAddress::MATCH . ' ORDER BY verified DESC, id ASC LIMIT 1'
+        );
+        $stmt->execute([EmailAddress::normalise($email)]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($row === false || !DbBool::of($row['verified'] ?? false)) {
@@ -119,8 +125,10 @@ final class ProfileProvisioner
     public function releaseUnconfirmedClaim(string $email): void
     {
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
-        $stmt = $this->db->prepare('SELECT id, verified, is_primary FROM profile_emails WHERE email = ? LIMIT 1');
-        $stmt->execute([$email]);
+        $stmt = $this->db->prepare(
+            'SELECT id, verified, is_primary FROM profile_emails WHERE ' . EmailAddress::MATCH . ' ORDER BY verified DESC, is_primary DESC, id ASC LIMIT 1'
+        );
+        $stmt->execute([EmailAddress::normalise($email)]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($row === false || DbBool::of($row['verified'] ?? false)) {
             return;

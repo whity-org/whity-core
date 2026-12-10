@@ -1403,7 +1403,7 @@ class AuthHandler
      */
     private static function normalizeEmail(string $email): string
     {
-        return strtolower(trim($email));
+        return \Whity\Core\Identity\EmailAddress::normalise($email);
     }
 
     /**
@@ -1751,7 +1751,7 @@ class AuthHandler
                 // Uniqueness: profile_emails.email is globally UNIQUE.
                 // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
                 $checkStmt = $this->db->prepare(
-                    'SELECT id FROM profile_emails WHERE email = ? AND profile_id != ? LIMIT 1'
+                    'SELECT id FROM profile_emails WHERE ' . \Whity\Core\Identity\EmailAddress::MATCH . ' AND profile_id != ? LIMIT 1'
                 );
                 $checkStmt->execute([$email, $profileId]);
                 if ($checkStmt->fetch()) {
@@ -1769,7 +1769,7 @@ class AuthHandler
                 // addresses (MeEmailsApiHandler), as any added address does.
                 // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
                 $ownStmt = $this->db->prepare(
-                    'SELECT verified FROM profile_emails WHERE profile_id = ? AND email = ? LIMIT 1'
+                    'SELECT verified FROM profile_emails WHERE profile_id = ? AND ' . \Whity\Core\Identity\EmailAddress::MATCH . ' LIMIT 1'
                 );
                 $ownStmt->execute([$profileId, $email]);
                 $own = $ownStmt->fetch(PDO::FETCH_ASSOC);

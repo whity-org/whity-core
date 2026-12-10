@@ -255,6 +255,54 @@ final class UsersApiHandlerRealEngineTest extends TestCase
     }
 
     /**
+     * WHIT-1590: the address typed in another case is the same person. It must
+     * reuse their profile and be stored in its canonical (lower-case) form.
+     */
+    public function testCreateWithTheAddressInAnotherCaseReusesTheProfile(): void
+    {
+        $this->seedProfile(501, 'shared@example.com');
+        $this->seedMembership(501, 2, 2);
+
+        MockRequestFactory::setTestTenant(1);
+        $response = $this->handler()->create($this->authedRequest('POST', '/api/users', [
+            'email' => 'Shared@Example.COM',
+            'password' => 'secret-123-long',
+            'role' => 'user',
+            'tenantId' => 1,
+        ]));
+
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertSame(
+            1,
+            $this->countRows("SELECT COUNT(*) FROM profile_emails WHERE LOWER(email) = 'shared@example.com'"),
+            'The address in another case must reuse its profile.'
+        );
+        $this->assertSame(
+            1,
+            $this->countRows("SELECT COUNT(*) FROM memberships WHERE profile_id = 501 AND tenant_id = 1 AND status = 'active'")
+        );
+    }
+
+    /**
+     * WHIT-1590: a new person typed in mixed case is stored in lower case, so a
+     * later sign-up in lower case finds them.
+     */
+    public function testCreateStoresANewAddressInLowerCase(): void
+    {
+        MockRequestFactory::setTestTenant(1);
+        $response = $this->handler()->create($this->authedRequest('POST', '/api/users', [
+            'email' => 'New.Person@Example.com',
+            'password' => 'secret-123-long',
+            'role' => 'user',
+            'tenantId' => 1,
+        ]));
+
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertSame(1, $this->countRows("SELECT COUNT(*) FROM profile_emails WHERE LOWER(email) = 'new.person@example.com'"));
+        $this->assertSame('new.person@example.com', $this->scalar("SELECT email FROM profile_emails WHERE LOWER(email) = 'new.person@example.com'"));
+    }
+
+    /**
      * Adding a person who ALREADY has an ACTIVE membership in this tenant is
      * rejected (409) and no second membership row is created.
      */
