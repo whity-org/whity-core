@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Sales\SalesOrders;
@@ -170,7 +171,7 @@ final class SalesOrdersApiHandler
         } catch (SalesRejectedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
-            error_log('[SalesOrdersApiHandler] ' . $area . ' failed: ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[SalesOrdersApiHandler] ' . $area . ' failed', $e);
 
             return Response::error('Something went wrong with sales orders. Try again.', 500);
         }

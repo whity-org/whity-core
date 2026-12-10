@@ -15,6 +15,7 @@ use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\Reservations;
 use Whity\Core\Inventory\StockLedger;
 use Whity\Core\Inventory\UnitCatalog;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Hooks\HookVetoException;
 use Whity\Sdk\Inventory\Quantity;
@@ -1232,7 +1233,7 @@ final class SalesOrders
         try {
             $this->hooks?->dispatchAsync($event . '.async', $payload);
         } catch (\Throwable $e) {
-            error_log('[sales] ' . $event . '.async could not be queued: ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[sales] ' . $event . '.async could not be queued', $e);
         }
     }
 
