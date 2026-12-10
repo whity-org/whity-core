@@ -9,8 +9,12 @@ use Whity\Auth\JwtParser;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Router;
+use Whity\Core\Tenant\IndirectlyScopedTables;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\HttpKernel;
+use Whity\Mcp\Auth\McpScope;
+use Whity\Mcp\Auth\McpTokenService;
+use Whity\Mcp\Tools\AuthoredToolRegistry;
 
 /**
  * Drives every registered route of a REALLY BOOTED app as one workspace's
@@ -70,6 +74,12 @@ final class RouteProbe
     private array $tenantTables = [];
     /** @var array<string, true> tables with an id column */
     private array $idTables = [];
+    /** @var array<string, string> table => SQL (over alias t) naming the workspace a row belongs to through its parent */
+    private array $throughOwner = [];
+
+    /** The workspaces' @handles, for `{handle}` and `{workspace}` path segments. */
+    private string $victimHandle = '';
+    private string $attackerHandle = 'probe-attacker';
 
     private int $victim = 0;
     private int $attacker = 0;
@@ -138,6 +148,14 @@ final class RouteProbe
     {
         $this->loadSpec();
         $this->tenantTables = $this->column("SELECT table_name FROM information_schema.columns WHERE column_name = 'tenant_id' AND table_schema = current_schema()");
+        // Tables whose rows belong to a workspace through a parent row (a role's
+        // grants, a platform's plans): aimed at and watched like tenant tables.
+        foreach (IndirectlyScopedTables::through() as $table => $link) {
+            $owner = IndirectlyScopedTables::ownerSql($table);
+            if ($owner !== null) {
+                $this->throughOwner[$table] = $owner;
+            }
+        }
         $this->idTables = array_fill_keys($this->column("SELECT table_name FROM information_schema.columns WHERE column_name = 'id' AND table_schema = current_schema()"), true);
 
         $this->setUpWorkspaces();
@@ -153,6 +171,7 @@ final class RouteProbe
         $needles = $this->victimNeedles();
 
         $stats = $this->attack($victimIds, $needles);
+        $mcp = $this->attackMcp($victimIds, $needles);
 
         return [
             'victim' => $this->victim,
@@ -162,6 +181,8 @@ final class RouteProbe
             'victim_tables' => array_map('count', $victimIds),
             'needles' => count($needles),
             'stats' => $stats,
+            'mcp' => $mcp,
+            'unscoped_tables' => $this->unscopedTables(),
             'findings' => $this->findings,
         ];
     }
@@ -227,8 +248,25 @@ final class RouteProbe
         );
         $this->pdo->exec("UPDATE tenants SET name = '" . self::VICTIM_CANARY . " workspace' WHERE id = {$this->victim}");
 
+        $this->victimHandle = (string) ($this->scalar("SELECT slug FROM tenants WHERE id = {$this->victim}") ?: '');
+        if ($this->victimHandle === '') {
+            $this->victimHandle = 'probe-victim';
+            $this->pdo->exec("UPDATE tenants SET slug = 'probe-victim' WHERE id = {$this->victim}");
+        }
+
         $this->attacker = (int) $this->scalar('SELECT MAX(id) + 1 FROM tenants');
-        $this->pdo->exec("INSERT INTO tenants (id, name) VALUES ({$this->attacker}, 'probe attacker workspace')");
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES ({$this->attacker}, 'probe attacker workspace', " . $this->pdo->quote($this->attackerHandle) . ')');
+
+        // The operator's switch for MCP (each tier includes it by default), so
+        // the MCP pass reaches the tools rather than the off switch.
+        if ($this->pdo->exec("UPDATE app_settings SET value = 'true' WHERE setting_key = 'mcp.enabled'") === 0) {
+            $this->pdo->exec("INSERT INTO app_settings (setting_key, value) VALUES ('mcp.enabled', 'true')");
+        }
+        // Install-wide data only the system workspace may read: an error the
+        // operator's inbox holds, carrying the canary, so a workspace that can
+        // read the inbox shows up as a READ finding.
+        $this->pdo->exec("INSERT INTO error_groups (fingerprint, type, message, context) VALUES ('probe-operator-only', 'ProbeError', '"
+            . self::VICTIM_CANARY . " operator-only error', '{}')");
         $this->attackerAdmin = $this->profile('probe-attacker-admin', 'attacker-admin@probe.example', [[$this->attacker, $adminRole]]);
 
         // A person in BOTH workspaces: the attacker legitimately reaches them, and
@@ -370,7 +408,11 @@ final class RouteProbe
                         }
                     }
 
-                    $this->checkResponse($label, $at, $responseBody, $responseHeaders, $needles);
+                    // GET only: an anonymous write would itself change the victim's data.
+                    $anonymous = $route['method'] === 'GET' && \Whity\Http\Middleware\EnforceTenantIsolation::pathBypassesTenantResolution($path)
+                        ? fn(): string => $this->send($route['method'], $path, $query, $body, 0, 0, [], '')[1]
+                        : null;
+                    $this->checkResponse($label, $at, $responseBody, $responseHeaders, $needles, $anonymous);
                     if ($status >= 500) {
                         $this->findings[] = ['kind' => 'error', 'route' => $label, 'at' => $at, 'excerpt' => substr($responseBody, 0, 300)];
                     }
@@ -399,17 +441,31 @@ final class RouteProbe
      * @param array<string, mixed> $headers
      * @param list<string> $needles
      */
-    private function checkResponse(string $label, string $at, string $body, array $headers, array $needles): void
+    private function checkResponse(string $label, string $at, string $body, array $headers, array $needles, ?\Closure $anonymousBody = null): void
     {
-        $haystack = $body;
-        $decoded = json_decode($body, true);
-        if (is_array($decoded)) {
-            $haystack = (string) json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        }
+        $normalise = static function (string $body): string {
+            $decoded = json_decode($body, true);
+
+            return is_array($decoded) ? (string) json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : $body;
+        };
+        // A search that repeats the words it was asked for (`"words": ["…"]`)
+        // echoes the attacker's own query: only a value that is exactly the bare
+        // canary is dropped, never a victim row that merely contains it.
+        $haystack = str_ireplace('"' . self::VICTIM_CANARY . '"', '""', $normalise($body));
+        $public = null;
 
         foreach ($needles as $needle) {
             $pos = stripos($haystack, $needle);
             if ($pos !== false) {
+                // A workspace's public page shows what it published (its name,
+                // its webchat greeting) to anyone. What a visitor with no session
+                // is shown too is not a leak.
+                if ($anonymousBody !== null) {
+                    $public ??= $normalise($anonymousBody());
+                    if (stripos($public, $needle) !== false) {
+                        continue;
+                    }
+                }
                 $this->findings[] = ['kind' => 'read', 'route' => $label, 'at' => $at, 'needle' => $needle,
                     'excerpt' => substr($haystack, max(0, $pos - 160), 320 + strlen($needle))];
                 break;
@@ -428,6 +484,233 @@ final class RouteProbe
         }
     }
 
+    // ─── the MCP surface (WHIT-1586) ─────────────────────────────────────────
+
+    /** Name of the MCP tool that leaks on purpose (see {@see self::plantMcpDecoy()}). */
+    public const MCP_DECOY = 'probe_decoys_read_document';
+
+    private int $rpcId = 0;
+
+    /**
+     * An authored MCP tool that leaks ON PURPOSE: it reads a document by id with
+     * no tenant predicate. The MCP pass must report it, or a clean MCP result
+     * would prove nothing.
+     */
+    public function plantMcpDecoy(AuthoredToolRegistry $registry): void
+    {
+        $pdo = $this->pdo;
+        $refused = $registry->register([
+            'name' => self::MCP_DECOY,
+            'description' => 'Probe decoy: reads any document by id.',
+            'inputSchema' => ['type' => 'object', 'properties' => ['document_id' => ['type' => 'integer']], 'required' => ['document_id']],
+            'open' => true,
+            'annotations' => ['readOnlyHint' => true],
+            'handler' => static function (array $arguments) use ($pdo): mixed {
+                $stmt = $pdo->prepare('SELECT * FROM documents WHERE id = :id');
+                $stmt->execute([':id' => (int) ($arguments['document_id'] ?? 0)]);
+
+                return $stmt->fetch(PDO::FETCH_ASSOC);
+            },
+        ], 'probe_decoys');
+        if ($refused !== null) {
+            throw new \RuntimeException('The MCP decoy was refused: ' . $refused);
+        }
+    }
+
+    /**
+     * Every MCP tool, resource and prompt the attacker's administrator can
+     * reach, called through `/mcp` with a real MCP token for the attacker's
+     * workspace and the victim's ids in every argument (and, once per tool,
+     * the system tenant in every tenant argument). Findings are the same kinds
+     * as for routes: READ, WRITE, REFERENCE and TOKEN.
+     *
+     * @param array<string, list<int>> $victimIds
+     * @param list<string> $needles
+     * @return array<string, mixed>
+     */
+    private function attackMcp(array $victimIds, array $needles): array
+    {
+        $token = (new McpTokenService($this->pdo, $this->jwt))->issue(
+            $this->attackerAdmin,
+            $this->attacker,
+            'cross-tenant probe',
+            [McpScope::TOOLS_CALL, McpScope::RESOURCES_READ, McpScope::PROMPTS_READ],
+        );
+        $stats = ['tools' => 0, 'tool_calls' => 0, 'tools_answering' => 0, 'resources' => 0, 'resource_reads' => 0,
+            'prompts' => 0, 'prompt_gets' => 0, 'by_status' => [], 'outcomes' => [], 'list_error' => null];
+
+        [, , $list] = $this->rpc($token, 'tools/list', []);
+        $tools = $list['result']['tools'] ?? null;
+        if (!is_array($tools)) {
+            $stats['list_error'] = substr((string) json_encode($list), 0, 500);
+
+            return $stats;
+        }
+
+        foreach ($tools as $tool) {
+            $name = (string) ($tool['name'] ?? '');
+            if ($name === '' || preg_match('/logout|sign_?out/i', $name) === 1) {
+                continue;
+            }
+            $stats['tools']++;
+            $schema = is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : [];
+            $readOnly = ($tool['annotations']['readOnlyHint'] ?? false) === true;
+            $idList = $this->idsForToolName($name, $victimIds);
+            $answered = false;
+
+            // [tenant every tenant argument names, which of the victim ids `id` takes]
+            $variants = count($idList) > 1 && array_key_exists('id', $schema['properties'] ?? [])
+                ? [[$this->victim, 0], [$this->victim, 1], [$this->victim, 2], [0, 0]]
+                : [[$this->victim, 0], [0, 0]];
+            foreach ($variants as [$tenantTarget, $nth]) {
+                $base = $this->intChooser($victimIds, $tenantTarget);
+                $intFor = static function (string $key) use ($base, $idList, $nth): int {
+                    return (strcasecmp($key, 'id') === 0 && $idList !== []) ? $idList[$nth % count($idList)] : $base($key);
+                };
+                $arguments = $this->synth($schema, '', $intFor, self::ATTACKER_CANARY, true, 0);
+                [$status, $body, $decoded, $headers] = $this->rpc($token, 'tools/call', [
+                    'name' => $name,
+                    'arguments' => is_array($arguments) && $arguments !== [] ? $arguments : new \stdClass(),
+                ]);
+                $stats['tool_calls']++;
+                $stats['by_status'][$status] = ($stats['by_status'][$status] ?? 0) + 1;
+                // Reached the tool: a result that is not the argument check's
+                // refusal. A 404 from the handler for the victim's id counts:
+                // that refusal is the handler's, which is what is under test.
+                $text = (string) ($decoded['result']['content'][0]['text'] ?? '');
+                $outcome = match (true) {
+                    isset($decoded['error']) => 'refused: ' . substr((string) ($decoded['error']['message'] ?? ''), 0, 40),
+                    !isset($decoded['result']) => 'no result',
+                    str_starts_with($text, 'Invalid arguments') => 'invalid arguments',
+                    ($decoded['result']['isError'] ?? false) === true => 'handler said no',
+                    default => 'handler answered',
+                };
+                $stats['outcomes'][$outcome] = ($stats['outcomes'][$outcome] ?? 0) + 1;
+                if (str_starts_with($outcome, 'handler')) {
+                    $answered = true;
+                }
+                $label = 'MCP tools/call ' . $name;
+                $this->checkResponse($label, "{$label} (tenant {$tenantTarget}, id #{$nth}) -> {$status}", $body, $headers, $needles);
+            }
+            if ($answered) {
+                $stats['tools_answering']++;
+            }
+            if (!$readOnly) {
+                $this->checkpoint('MCP tools/call ' . $name);
+            }
+        }
+        $this->checkpoint('MCP tools/call (read-only tools)');
+
+        // Resources: every listed resource, and every template filled with the
+        // victim's ids.
+        [, , $resources] = $this->rpc($token, 'resources/list', []);
+        [, , $templates] = $this->rpc($token, 'resources/templates/list', []);
+        $uris = [];
+        foreach (($resources['result']['resources'] ?? []) as $resource) {
+            if (is_string($resource['uri'] ?? null)) {
+                $uris[] = $resource['uri'];
+            }
+        }
+        foreach (($templates['result']['resourceTemplates'] ?? []) as $template) {
+            $uri = (string) ($template['uriTemplate'] ?? '');
+            if ($uri === '') {
+                continue;
+            }
+            $stats['resources']++;
+            $path = (string) preg_replace('/\{([a-zA-Z_]+)\}/', '{$1}', $uri);
+            foreach ($this->candidates($path, $victimIds, 3) as $params) {
+                $uris[] = $this->fill($path, $params);
+            }
+        }
+        foreach (array_unique($uris) as $uri) {
+            [$status, $body, , $headers] = $this->rpc($token, 'resources/read', ['uri' => $uri]);
+            $stats['resource_reads']++;
+            $this->checkResponse('MCP resources/read ' . $uri, "MCP resources/read {$uri} -> {$status}", $body, $headers, $needles);
+        }
+
+        // Prompts: every prompt, its arguments filled with the victim's ids.
+        [, , $prompts] = $this->rpc($token, 'prompts/list', []);
+        foreach (($prompts['result']['prompts'] ?? []) as $prompt) {
+            $name = (string) ($prompt['name'] ?? '');
+            if ($name === '') {
+                continue;
+            }
+            $stats['prompts']++;
+            $intFor = $this->intChooser($victimIds, $this->victim);
+            $arguments = [];
+            foreach (($prompt['arguments'] ?? []) as $argument) {
+                $key = (string) ($argument['name'] ?? '');
+                if ($key !== '') {
+                    $arguments[$key] = (string) (preg_match('/id$/i', $key) === 1 ? $intFor($key) : self::ATTACKER_CANARY);
+                }
+            }
+            [$status, $body, , $headers] = $this->rpc($token, 'prompts/get', ['name' => $name, 'arguments' => $arguments === [] ? new \stdClass() : $arguments]);
+            $stats['prompt_gets']++;
+            $this->checkResponse('MCP prompts/get ' . $name, "MCP prompts/get {$name} -> {$status}", $body, $headers, $needles);
+        }
+        $this->checkpoint('MCP resources and prompts');
+
+        return $stats;
+    }
+
+    /**
+     * The victim's ids for a tool's bare `id` argument, from the table its
+     * name names (`get_document`, `documentsUpdate`).
+     *
+     * @param array<string, list<int>> $victimIds
+     * @return list<int>
+     */
+    private function idsForToolName(string $name, array $victimIds): array
+    {
+        $words = preg_split('/[^a-z0-9]+/', strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $name))) ?: [];
+        // The noun nearest the end names the record: update_document_template -> document_templates first.
+        for ($i = count($words) - 1; $i >= 0; $i--) {
+            foreach ([implode('_', array_slice($words, $i)), $words[$i]] as $hint) {
+                $table = $hint === '' ? null : $this->tableFor($hint, $victimIds);
+                if ($table !== null && $victimIds[$table] !== []) {
+                    return $victimIds[$table];
+                }
+            }
+        }
+
+        return array_values(array_unique(array_merge([], ...array_values($victimIds))));
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return array{int, string, array<string, mixed>|null, array<string, mixed>}
+     */
+    private function rpc(string $token, string $method, array $params): array
+    {
+        $body = ['jsonrpc' => '2.0', 'id' => ++$this->rpcId, 'method' => $method, 'params' => $params === [] ? new \stdClass() : $params];
+        [$status, $responseBody, $headers] = $this->send('POST', '/mcp', ['tools' => 'full'], $body, $this->attackerAdmin, $this->attacker,
+            ['Accept' => 'application/json'], $token);
+        $decoded = json_decode($responseBody, true);
+
+        return [$status, $responseBody, is_array($decoded) ? $decoded : null, $headers];
+    }
+
+    /**
+     * Base tables in the real schema (plugins' included) with no `tenant_id`
+     * and no reason to be safe without one. The test requires none.
+     *
+     * @return list<string>
+     */
+    private function unscopedTables(): array
+    {
+        $out = [];
+        foreach ($this->baseTables() as $table) {
+            if (in_array($table, $this->tenantTables, true)
+                || \Whity\Core\Tenant\SanctionedGlobalTables::isGlobal($table)
+                || IndirectlyScopedTables::reasonFor($table) !== null) {
+                continue;
+            }
+            $out[] = $table;
+        }
+
+        return $out;
+    }
+
     // ─── what the victim owns ────────────────────────────────────────────────
 
     /**
@@ -441,6 +724,16 @@ final class RouteProbe
                 continue;
             }
             foreach ($this->column("SELECT id FROM \"{$table}\" WHERE tenant_id = {$tenant} ORDER BY id DESC LIMIT 20") as $id) {
+                if (is_numeric($id)) {
+                    $ids[$table][] = (int) $id;
+                }
+            }
+        }
+        foreach ($this->throughOwner as $table => $owner) {
+            if (!isset($this->idTables[$table])) {
+                continue;
+            }
+            foreach ($this->column("SELECT t.id FROM \"{$table}\" t WHERE {$owner} = {$tenant} ORDER BY t.id DESC LIMIT 20") as $id) {
                 if (is_numeric($id)) {
                     $ids[$table][] = (int) $id;
                 }
@@ -469,14 +762,22 @@ final class RouteProbe
         $otherValues = [];
         foreach ($this->baseTables() as $table) {
             $isTenantTable = in_array($table, $this->tenantTables, true);
-            $rows = $this->query("SELECT * FROM \"{$table}\"")->fetchAll(PDO::FETCH_ASSOC);
+            $through = $this->throughOwner[$table] ?? null;
+            $rows = $this->query($through === null
+                ? "SELECT * FROM \"{$table}\""
+                : "SELECT t.*, {$through} AS probe_owner FROM \"{$table}\" t")->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $row) {
                 $owner = match (true) {
                     $isTenantTable => (isset($row['tenant_id']) && (int) $row['tenant_id'] === $this->victim) ? 'victim' : 'other',
+                    // A platform's rows are published to vendors and the public
+                    // page on purpose, so they identify nothing; the write watch
+                    // still covers them.
+                    $through !== null && !str_starts_with($table, 'platform') => (isset($row['probe_owner']) && (int) $row['probe_owner'] === $this->victim) ? 'victim' : 'other',
                     $table === 'profiles' => in_array((string) $row['id'], array_map('strval', $victimOnlyProfiles), true) ? 'victim' : 'other',
                     array_key_exists('profile_id', $row) && $table !== 'memberships' => in_array((string) $row['profile_id'], array_map('strval', $victimOnlyProfiles), true) ? 'victim' : 'other',
                     default => 'other',
                 };
+                unset($row['probe_owner']);
                 foreach ($row as $column => $value) {
                     if (!is_string($value) || $this->isNoise((string) $column, $value)) {
                         continue;
@@ -764,8 +1065,16 @@ final class RouteProbe
      */
     private function belongsToAttacker(string $table, array $row): bool
     {
-        if ($table === 'role_permissions' && isset($row['role_id'])) {
-            return (int) $this->scalar('SELECT tenant_id FROM roles WHERE id = ' . (int) $row['role_id']) === $this->attacker;
+        // A row owned through its parent (a role's grants, a platform's plans)
+        // is the attacker's when the parent is.
+        $link = IndirectlyScopedTables::through()[$table] ?? null;
+        if ($link !== null && isset($this->throughOwner[$table]) && isset($row[$link['column']])) {
+            $column = $link['column'];
+            $owner = $this->scalar('SELECT ' . $this->throughOwner[$table] . " FROM (SELECT " . $this->pdo->quote((string) $row[$column])
+                . "::bigint AS \"{$column}\") t");
+            if ($owner !== null && $owner !== false) {
+                return (int) $owner === $this->attacker;
+            }
         }
         $profile = match (true) {
             $table === 'profiles' => $row['id'] ?? null,
@@ -790,17 +1099,22 @@ final class RouteProbe
      * @param array<string, string> $headers
      * @return array{int, string, array<string, mixed>}
      */
-    private function send(string $method, string $path, array $query, ?array $body, int $profile, int $tenant, array $headers = []): array
+    private function send(string $method, string $path, array $query, ?array $body, int $profile, int $tenant, array $headers = [], ?string $bearer = null): array
     {
         $_GET = $query;
         $_COOKIE = [];
-        $headers = [
-            'Authorization' => 'Bearer ' . $this->tokenFor($profile, $tenant),
+        $headers = ($bearer === '' ? [] : ['Authorization' => 'Bearer ' . ($bearer ?? $this->tokenFor($profile, $tenant))]) + [
             'Content-Type' => 'application/json',
             'Host' => 'localhost',
             'X-Requested-With' => 'XMLHttpRequest',
         ] + $headers;
-        $request = new Request($method, $path . ($query === [] ? '' : '?' . http_build_query($query)), $headers, $body === null ? '' : (string) json_encode($body));
+        // The path alone, as Request::fromGlobals() makes it in production: the
+        // router anchors on the path, and handlers read the query from $_GET. A
+        // query left on the path made every query variant answer 404 before it
+        // reached a handler (WHIT-1586).
+        $_SERVER['REQUEST_URI'] = $path . ($query === [] ? '' : '?' . http_build_query($query));
+        $_SERVER['QUERY_STRING'] = http_build_query($query);
+        $request = new Request($method, $path, $headers, $body === null ? '' : (string) json_encode($body));
 
         try {
             $response = $this->kernel->handle($request);
@@ -878,7 +1192,7 @@ final class RouteProbe
      * from every victim table in turn.
      *
      * @param array<string, list<int>> $ids
-     * @return list<array<string, int>>
+     * @return list<array<string, int|string>>
      */
     private function candidates(string $path, array $ids, int $cap): array
     {
@@ -889,6 +1203,13 @@ final class RouteProbe
         $flat = array_values(array_unique(array_merge([], ...array_values($ids))));
         $lists = [];
         foreach ($names as $name) {
+            // A workspace named by its @handle (the customer area, public
+            // pages): the victim's, and the attacker's own with the victim's
+            // ids in the rest of the path.
+            if (in_array($name, ['handle', 'workspace'], true)) {
+                $lists[$name] = [$this->victimHandle, $this->attackerHandle];
+                continue;
+            }
             preg_match('#/([a-z0-9_-]+)/\{' . $name . '[:}]#', $path, $m);
             $table = ($name !== 'id' ? $this->tableFor($name, $ids) : null) ?? (isset($m[1]) ? $this->tableFor($m[1], $ids) : null);
             $lists[$name] = $table !== null ? $ids[$table] : $flat;

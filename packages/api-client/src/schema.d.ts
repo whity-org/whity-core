@@ -38441,6 +38441,10 @@ export interface components {
             ou: {
                 id: number;
                 name: string;
+                /** @description Each language the unit has a name in, with that name. */
+                names: {
+                    [key: string]: string;
+                };
             } | null;
             category: {
                 id: number;
@@ -38533,6 +38537,10 @@ export interface components {
             units: {
                 id: number;
                 name: string;
+                /** @description Each language the unit has a name in, with that name. */
+                names: {
+                    [key: string]: string;
+                };
                 parent_id: number | null;
                 may_post: boolean;
             }[];

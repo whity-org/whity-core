@@ -21,14 +21,14 @@
  * computer keeps; the computer's views map to the nearest phone view.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { Skeleton } from '@whity/ui/skeleton';
 import { ToggleGroup } from '@whity/ui/toggle-group';
 import { EmptyFirstTime } from '@whity/ui/page-states';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@whity/ui/sheet';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay, zonedDate } from '@whity/features/datetime';
 import { LoadProblem } from '@/components/load-problem';
 import { useFetch } from '@/hooks/useFetch';
@@ -56,7 +56,7 @@ import {
 } from '@/lib/calendar/layout';
 import { BookingDetails } from './booking-details';
 import { SharedEventDetails, SharedEventDialog, useSharedCalendars } from './shared-event';
-import { WORKSPACE_CALENDAR, sharedApi, sharedRange, toSharedItems, type SharedEvent } from '@/lib/calendar/shared';
+import { WORKSPACE_CALENDAR, eventsInLanguage, linkChoices, sharedApi, unitsInTreeOrder, sharedRange, toSharedItems, type SharedEvent } from '@/lib/calendar/shared';
 import { BookingLinkCard, BookingLinkShare } from './booking-link';
 import { BookingDialog } from './booking-dialog';
 import { BookingSheet } from './booking-sheet';
@@ -123,9 +123,20 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
   const [reloadKey, setReloadKey] = useState(0);
   const refetch = () => setReloadKey((k) => k + 1);
   // WHIT-1565: shared calendars, listed in the drawer (CV.11); events open a sheet.
+  const language = useLanguageCode();
   const shared = useSharedCalendars();
   const hiddenCalendars = useMemo(() => new Set(choices.hidden_calendars ?? []), [choices.hidden_calendars]);
   const [sharedEditing, setSharedEditing] = useState<SharedEvent | null>(null);
+
+  // A link from elsewhere opens a day, or a month with one shared calendar ticked (WHIT-1582);
+  // a week opens as 3 days here.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const asked = linkChoices(window.location.search, choices.hidden_calendars);
+    if (asked !== null) update(asked);
+    // Only when the page opens: the ticks change afterwards as the person chooses.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [update]);
 
   const range = viewRange(view, anchor, settings.week_start);
   const query = rangeQuery(range, timeZone);
@@ -152,14 +163,14 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
 
   const sharedItems: CalItem[] = useMemo(
     () =>
-      toSharedItems(sharedEvents.data ?? [], {
+      toSharedItems(eventsInLanguage(sharedEvents.data ?? [], language), {
         timeZone,
         hidden: hiddenCalendars,
         search,
         label: words.label,
         words: { workspace: t('shared.workspace', 'Workspace calendar'), closed: t('shared.closed', 'Closed') },
       }),
-    [sharedEvents.data, timeZone, hiddenCalendars, search, words, t]
+    [sharedEvents.data, language, timeZone, hiddenCalendars, search, words, t]
   );
 
   const bookingItems: CalItem[] = useMemo(
@@ -318,7 +329,7 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
           <LoadProblem forbidden={forbidden} message={t('error.loadRange', 'Bookings and events could not be loaded.')} onRetry={refetch} area={t('area', 'the calendar')} />
         ) : loading && data === null ? (
           <Skeleton className="h-[60vh] w-full rounded-card" role="status" aria-busy="true" aria-label={t('loading', 'Loading the calendar')} />
-        ) : notSetUp && items.length === 0 ? (
+        ) : notSetUp && items.length === 0 && sharedEvents.data !== null ? (
           <EmptyFirstTime
             icon="calendar"
             title={t('empty.title', 'Set up the calendar')}
@@ -427,7 +438,7 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
             <Group title={t('panel.shared', 'Shared calendars')}>
               {[
                 { id: WORKSPACE_CALENDAR, label: t('shared.workspace', 'Workspace calendar') },
-                ...shared.calendars.units.map((unit) => ({ id: unit.id, label: unit.name })),
+                ...unitsInTreeOrder(shared.calendars.units).map(({ unit, depth }) => ({ id: unit.id, label: `${' '.repeat(depth)}${unit.name}` })),
               ].map((calendar) => (
                 <Check
                   key={calendar.id}

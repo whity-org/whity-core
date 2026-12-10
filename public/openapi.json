@@ -208331,11 +208331,19 @@
                             },
                             "name": {
                                 "type": "string"
+                            },
+                            "names": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                },
+                                "description": "Each language the unit has a name in, with that name."
                             }
                         },
                         "required": [
                             "id",
-                            "name"
+                            "name",
+                            "names"
                         ],
                         "nullable": true,
                         "description": "The unit whose calendar it is in; null for the workspace calendar."
@@ -208599,6 +208607,13 @@
                                 "name": {
                                     "type": "string"
                                 },
+                                "names": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "string"
+                                    },
+                                    "description": "Each language the unit has a name in, with that name."
+                                },
                                 "parent_id": {
                                     "type": "integer",
                                     "nullable": true
@@ -208610,6 +208625,7 @@
                             "required": [
                                 "id",
                                 "name",
+                                "names",
                                 "parent_id",
                                 "may_post"
                             ]

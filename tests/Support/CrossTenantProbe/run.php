@@ -40,6 +40,10 @@ if (($argv[1] ?? null) === 'seed') {
 // own tests and would otherwise turn most of them into 429s.
 $_ENV['RATE_LIMIT_ENABLED'] = '0';
 putenv('RATE_LIMIT_ENABLED=0');
+// The same for MCP's own per-workspace and per-person budgets (WHIT-1586).
+$_ENV['MCP_ENABLED'] = 'true'; // the server switch; the probe turns on each workspace's
+$_ENV['MCP_RATE_TENANT_LIMIT'] = '100000000';
+$_ENV['MCP_RATE_PRINCIPAL_LIMIT'] = '100000000';
 
 $_SERVER['REQUEST_METHOD'] = 'GET';
 $_SERVER['REQUEST_URI'] = '/api/health';
@@ -58,6 +62,7 @@ ob_end_clean();
  * @var \Whity\Database\Database $db
  * @var \Whity\Core\Plugin\Tenant\TenantManifestHost $tenantManifestHost
  * @var \Whity\Core\Document\Fields\DocumentFieldRegistry $documentFieldRegistry
+ * @var \Whity\Mcp\Tools\AuthoredToolRegistry $authoredMcpTools
  */
 whity_cross_tenant_probe(
     $kernel,
@@ -73,6 +78,7 @@ whity_cross_tenant_probe(
         $db->resetSessionState();
     },
     $root,
+    $authoredMcpTools,
 );
 
 function whity_cross_tenant_probe(
@@ -81,6 +87,7 @@ function whity_cross_tenant_probe(
     \Whity\Database\Database $db,
     \Closure $reset,
     string $root,
+    \Whity\Mcp\Tools\AuthoredToolRegistry $authoredMcpTools,
 ): void {
     $probe = new \Tests\Support\CrossTenantProbe\RouteProbe(
         $kernel,
@@ -92,6 +99,7 @@ function whity_cross_tenant_probe(
     );
     if (getenv('WHITY_PROBE_DECOYS') === '1') {
         $probe->plantDecoys();
+        $probe->plantMcpDecoy($authoredMcpTools);
     }
     $report = $probe->run();
 
