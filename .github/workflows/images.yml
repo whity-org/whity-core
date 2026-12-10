@@ -240,6 +240,11 @@ jobs:
           format: sarif
           output: trivy-results.sarif
           severity: HIGH,CRITICAL
+          # With format: sarif, trivy-action ignores `severity` unless this is
+          # set, so the gate failed on fixable findings of UNKNOWN severity
+          # (v0.2.35, WHIT-1591). This keeps the gate to HIGH and CRITICAL as the
+          # comment above says. The SARIF then also lists only those.
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           trivyignores: .trivyignore
           exit-code: '1'
