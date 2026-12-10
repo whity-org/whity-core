@@ -84,6 +84,8 @@ export const FEED_USE = 'feed:use';
 export const API_KEYS_USE = 'api_keys:use';
 // WHIT-1505: Settings › Connections — tell other programs when something happens here.
 export const WEBHOOKS_MANAGE = 'webhooks:manage';
+// WHIT-1583: Settings › Connections — connect products such as a CRM through their plugins.
+export const CONNECTIONS_MANAGE = 'connections:manage';
 // Messages (ADR 0016): read the inbox, reply and note, assign and set channels up.
 export const MESSAGES_READ = 'messages:read';
 export const MESSAGES_REPLY = 'messages:reply';

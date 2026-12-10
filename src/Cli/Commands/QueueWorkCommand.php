@@ -265,6 +265,21 @@ final class QueueWorkCommand implements CliCommand
                 false
             );
 
+            // WHIT-1583: one sync job of one connected product. The engine is the
+            // web wiring's, which this worker boots, so it has the plugins' connectors.
+            $registry->register(
+                \Whity\Core\Connectors\ConnectorSyncJob::NAME,
+                new \Whity\Core\Connectors\ConnectorSyncJob(static function (): \Whity\Core\Connectors\ConnectorSync {
+                    $sync = \Whity\app(\Whity\Core\Connectors\ConnectorSync::class);
+                    if (!$sync instanceof \Whity\Core\Connectors\ConnectorSync) {
+                        throw new \RuntimeException('The connector sync is not registered in this worker.');
+                    }
+
+                    return $sync;
+                }),
+                false
+            );
+
             // WHIT-921: tries a route's final document again while the render
             // service was down. Internal: never API-submittable.
             $registry->register(

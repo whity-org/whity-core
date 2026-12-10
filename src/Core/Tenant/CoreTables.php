@@ -193,6 +193,11 @@ final class CoreTables
         'cat_media' => '409_create_catalogue.php',
         'opening_hours' => '409_create_catalogue.php',
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
+        // Connections to outside products (WHIT-1583, design section 46 §5, §6.1).
+        'connections' => '424_create_connections.php',
+        'external_links' => '425_create_external_links.php',
+        'connection_sync_jobs' => '426_create_connection_sync.php',
+        'connection_sync_log' => '426_create_connection_sync.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
         'inv_categories' => '317_create_inventory_items.php',

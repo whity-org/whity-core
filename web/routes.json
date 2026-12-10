@@ -588,6 +588,30 @@
       "since": "0.2.32"
     },
     {
+      "path": "/admin/settings/connections/oauth",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "connections"
+      ],
+      "since": "0.2.35"
+    },
+    {
+      "path": "/admin/settings/connections/products/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "connections"
+      ],
+      "since": "0.2.35"
+    },
+    {
       "path": "/admin/settings/connections/webhooks/:id",
       "kind": "page",
       "area": "protected",

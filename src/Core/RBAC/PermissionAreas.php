@@ -73,6 +73,7 @@ final class PermissionAreas
         'feed' => ['feed', 'Reporting tools', self::GROUP_WORKSPACE],
         'api_keys' => ['api_keys', 'API keys', self::GROUP_WORKSPACE],
         'webhooks' => ['webhooks', 'Webhooks', self::GROUP_WORKSPACE],
+        'connections' => ['connections', 'Connected products', self::GROUP_WORKSPACE],
         'platform' => ['platform', 'Platform', self::GROUP_WORKSPACE],
         'expenses' => ['expenses', 'Expense claims', self::GROUP_WORKSPACE],
         'fields' => ['fields', 'Your own fields', self::GROUP_PEOPLE],

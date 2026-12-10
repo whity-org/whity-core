@@ -6524,6 +6524,52 @@ $inboxSourceRegistry->registerCoreSource(
         static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
     )
 );
+// WHIT-1583: connected products (design section 46 §6.1). Plugins offer the
+// connectors (SDK 1.214); core keeps the connections, signs in, and runs the
+// sync on the queue. The engine is a service so that `queue:work`, which boots
+// this wiring too, runs the same one.
+$connectorRegistry = new \Whity\Core\Connectors\Connectors();
+$connectorRegistry->addRecordType(new \Whity\Core\Connectors\ContactRecords($db->getPdo(), $contactService));
+$connectionStore = new \Whity\Core\Connectors\ConnectionStore($db->getPdo(), static fn (): \Whity\Core\Security\EncryptedSecretStore => $secretStore);
+$connectionLinks = new \Whity\Core\Connectors\ExternalLinks($db->getPdo());
+// Addresses a person typed (an Odoo server) must never reach this server's own network.
+$connectorHttp = new \Whity\Sdk\Http\Outbound\StreamHttpClient(timeoutSeconds: 20, addressPolicy: \Whity\Sdk\Http\Outbound\AddressPolicy::publicOnly());
+$connectorOAuth = new \Whity\Core\Connectors\OAuth($connectorHttp);
+$connectorSync = new \Whity\Core\Connectors\ConnectorSync($connectionStore, $connectionLinks, $connectorRegistry, $connectorOAuth, $connectorHttp, $rateLimitStore, $logger);
+\Whity\register_service(\Whity\Core\Connectors\ConnectorSync::class, $connectorSync); // @phpstan-ignore-line
+$connectionService = new \Whity\Core\Connectors\ConnectionService(
+    $connectionStore,
+    $connectorRegistry,
+    $connectorSync,
+    $connectorOAuth,
+    rtrim($frontendUrls->base(), '/') . '/admin/settings/connections/oauth',
+    static function (int $tenantId, int $connectionId, string $job) use ($queueService): void {
+        \Whity\Core\Connectors\ConnectorsDueJob::queue($queueService, $tenantId, $connectionId, $job);
+    },
+    $auditLogger,
+);
+$connectionsHandler = new \Whity\Api\ConnectionsApiHandler($connectionService, $connectionStore, $connectorRegistry, $connectionLinks, $roleChecker);
+$router->register('GET',    '/api/connections/products',                     [$connectionsHandler, 'list'],        null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products',                     [$connectionsHandler, 'create'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/oauth',               [$connectionsHandler, 'finishOAuth'], null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('GET',    '/api/connections/products/{id:\d+}',            [$connectionsHandler, 'show'],        null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('GET',    '/api/connections/products/{id:\d+}/log',        [$connectionsHandler, 'log'],         null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('PATCH',  '/api/connections/products/{id:\d+}',            [$connectionsHandler, 'update'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('DELETE', '/api/connections/products/{id:\d+}',            [$connectionsHandler, 'delete'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/sign-in',    [$connectionsHandler, 'signIn'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/accept',     [$connectionsHandler, 'accept'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/sync',       [$connectionsHandler, 'sync'],        null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/pause',      [$connectionsHandler, 'pause'],       null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/resume',     [$connectionsHandler, 'resume'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/disconnect', [$connectionsHandler, 'disconnect'],  null, null, CorePermissions::CONNECTIONS_MANAGE);
+// Connections that need a new sign-in or keep failing wait in Waiting for you.
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Connectors\ConnectionsInboxSource::KEY,
+    new \Whity\Core\Connectors\ConnectionsInboxSource(
+        $connectionStore,
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
+);
 // WHIT-1518: payments a person has to look at.
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Payments\PaymentsInboxSource::KEY,
@@ -9114,11 +9160,14 @@ $pluginLoader->setMessageChannels($messageChannelRegistry);
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).
 $pluginLoader->setPaymentGateways($paymentGateways);
+// Plugins' connectors to outside products (SDK 1.214, WHIT-1583).
+$pluginLoader->setConnectors($connectorRegistry);
 // WHIT-1123: what plugins add to these registries disappears in a workspace
 // that has the plugin off.
 $agentPresetRegistry->setWorkspaceGate($pluginLoader);
 $calendarPlugins->setWorkspaceGate($pluginLoader);
 $paymentGateways->setWorkspaceGate($pluginLoader);
+$connectorRegistry->setWorkspaceGate($pluginLoader);
 $inboxSourceRegistry->setWorkspaceGate($pluginLoader);
 $messageChannelRegistry->setWorkspaceGate($pluginLoader);
 // A plugin's loyalty card issuers (SDK 1.201, WHIT-1525).

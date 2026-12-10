@@ -213,6 +213,7 @@ final class CorePermissionDescriptions
         CorePermissions::API_KEYS_USE                 => 'Make API keys that act as yourself',
         CorePermissions::API_KEYS_MANAGE              => 'Make keys for service accounts, and see and revoke every key',
         CorePermissions::WEBHOOKS_MANAGE              => 'Choose which other programs Whity tells when something happens',
+        CorePermissions::CONNECTIONS_MANAGE           => 'Connect the workspace to other products, such as a CRM or accounting package',
         CorePermissions::PLATFORM_READ                => 'See the platform: its vendors, plans, categories, rules and reports',
         CorePermissions::PLATFORM_VENDORS             => 'Invite, approve, refuse, suspend and remove vendors, and set their plan and categories',
         CorePermissions::PLATFORM_RULES               => 'Open the platform and set its rules, plans, categories and commission',

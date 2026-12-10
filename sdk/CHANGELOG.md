@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.214
+
+CONNECTORS TO OUTSIDE PRODUCTS (design section 46 §6.1, docs/design/46-connector-framework.md): `Contribute\PluginConnectorsInterface` offers `Connectors\Connector`s, the base every paid connector (HubSpot, Odoo, QuickBooks, calendars) builds on. A connector declares its sign-in (`OAuth2SignIn`, authorization code with PKCE, or `ApiKeySignIn` with the fields a person types), its `SyncJob`s (record type, direction, how often, a `Mapper`, who leads), and its `RateLimit` per connection and per product; it answers `account()`, `pull()` one `Page` of `OutsideRecord`s after a cursor, and `push()` one `OutboundRecord`, and throws `ConnectorException` (`signInNeeded`, `rateLimited`, `temporary`, `refused`) with a sentence admins can act on. Core keeps the connection and its encrypted secrets, refreshes tokens, runs the sync on the queue with cursors, retries and rate limits, links ids both ways (`external_links`), shows a first-sync preview a person accepts, stops echoes, deletes nothing across systems, and logs under Settings › Connections. Record types: `contact`. `Testing\FakeConnection` is a `Connection` in memory for a connector's own tests (WHIT-1583).
+
+Purely additive: one new contribution interface, a new namespace of classes, and one new test helper.
+
 ## 1.213
 
 WORKSPACE WEBHOOKS (WHIT-1579): `'public' => 'webhook'` on POST `/api/<slug>/webhooks/<name>/{key}` gives an outside service (a point-of-sale, a delivery app) an address of its own for ONE workspace. A workspace admin issues the key in Settings › Public forms and pastes the whole address into the outside service; the host resolves the workspace from that key alone before the handler runs and refuses a wrong, revoked or other plugin's key with the same 404. The handler reads the workspace from `Http\PublicWebhook::from($request)` and still verifies the sender's signature with that workspace's own secret. The keyless `'public' => true` webhook (WHIT-671) stays for a provider that sends every workspace's calls to one address.

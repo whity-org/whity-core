@@ -319,6 +319,21 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1583: the sync log of connected products older than 30 days, once a day.
+        if ($now->format('H:i') === '03:40') {
+            $this->queue->dispatch(\Whity\Core\Connectors\ConnectorsPruneJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'connectors-prune-' . $now->format('Ymd'),
+            ]);
+        }
+
+        // WHIT-1583: connected products' sync jobs that are due, every minute.
+        // The worker finds them and queues each one.
+        $this->queue->dispatch(\Whity\Core\Connectors\ConnectorsDueJob::NAME, [], [
+            'tenant_id' => 0,
+            'idempotency_key' => 'connectors-due-' . $now->format('YmdHi'),
+        ]);
+
         // WHIT-1417 (AP.14): booking reminders the queue lost, every five
         // minutes; each reminder is claimed when sent, so it goes out once.
         if ((int) $now->format('i') % 5 === 0) {

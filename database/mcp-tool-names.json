@@ -699,6 +699,18 @@
     "en": "Find people and agents to mention",
     "ar": "البحث عن أشخاص ووكلاء للإشارة إليهم"
   },
+  "get_api_connections_products": {
+    "en": "List the connected products",
+    "ar": "عرض المنتجات الموصولة"
+  },
+  "get_api_connections_products_id": {
+    "en": "Get a connected product and how its syncing goes",
+    "ar": "عرض منتج موصول وحال مزامنته"
+  },
+  "get_api_connections_products_id_log": {
+    "en": "Read what happened when a product synced",
+    "ar": "قراءة ما حدث عند مزامنة منتج"
+  },
   "get_api_connections_webhooks": {
     "en": "List the webhooks",
     "ar": "عرض خطافات الويب"

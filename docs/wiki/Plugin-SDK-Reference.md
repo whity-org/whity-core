@@ -236,6 +236,7 @@ A plugin hands the host an object that does the work. The host decides when to c
 | `Auth\ExternalAuthProvider` | core's OIDC engine (no plugin registration path yet, #1690) | A sign-in provider |
 | `Sync\SyncableResource` | your own routes, with `Sync\SyncController` | Makes one of your tables offline-first and two-way syncable: idempotent create, optimistic-concurrency update and delete, tombstones and a changes feed. The table carries `SyncController::SYNC_COLUMNS` and a unique `(tenant_id, client_uuid)`. |
 | `Contribute\PluginSyncResourcesInterface` | `getSyncResources()` | Names the `/api/...` paths you serve through `Sync\SyncController`, so Whity Desktop keeps that data on the person's computer and relays changes both ways (SDK 1.173). |
+| `Connectors\Connector` (+ `Connectors\Mapper`, `Connectors\Connection`) | `Contribute\PluginConnectorsInterface` (1.214) | A connection to an outside product, such as a CRM or an accounting package. The `Connector` names its sign-in (`OAuth2SignIn` or `ApiKeySignIn`), rate limit and `SyncJob`s, reads one page of changes and writes one record; each job's `Mapper` turns the other side's fields into Whity's and back. Core keeps the secrets, cursors, links, retries and the log and shows it under Settings › Connections. See [46-connector-framework](../design/46-connector-framework.md) |
 
 ## Errors
 
