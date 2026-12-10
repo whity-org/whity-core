@@ -535,6 +535,33 @@ final class CustomerSignupRealEngineTest extends TestCase
     }
 
     /**
+     * WHIT-1590 (reported by a self-hosted install): an account whose address
+     * is stored in another case (added by an administrator as typed, or by an
+     * older release) signed up again as a customer and got a SECOND account,
+     * because the lookup compared the exact spelling. The sign-up must find
+     * the existing profile instead.
+     */
+    public function testAnAccountStoredInAnotherCaseJoinsInsteadOfGettingASecondAccount(): void
+    {
+        $this->statement(
+            "UPDATE profile_emails SET email = 'Bob@Elsewhere.Example' WHERE profile_id = " . $this->existingProfileId
+        );
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+        $this->request('tenant-a', 'BOB@elsewhere.example', 'Bob Again');
+        $token = $this->tokenFromMail(0);
+
+        self::assertFalse($this->decode($this->preview($token))['data']['requires_password']);
+        $res = $this->confirm($token, 'a-long-enough-password');
+        self::assertSame('joined', $this->decode($res)['data']['status']);
+
+        self::assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM profile_emails WHERE LOWER(email) = 'bob@elsewhere.example'"));
+        self::assertSame(1, (int) $this->scalar(
+            'SELECT COUNT(*) FROM memberships WHERE tenant_id = ' . self::TENANT_A . ' AND profile_id = ' . $this->existingProfileId
+        ));
+        self::assertSame('$2y$10$original', $this->scalar('SELECT password_hash FROM profiles WHERE id = ' . $this->existingProfileId));
+    }
+
+    /**
      * #2245: somebody who only CLAIMED an address (an unconfirmed secondary
      * email on their own account) must not receive the membership when the
      * real owner confirms a sign-up for it.

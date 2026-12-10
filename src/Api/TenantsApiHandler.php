@@ -922,7 +922,7 @@ class TenantsApiHandler
             return Response::error('admin must be an object with email and password', 400);
         }
 
-        $email = trim((string) ($raw['email'] ?? ''));
+        $email = \Whity\Core\Identity\EmailAddress::normalise((string) ($raw['email'] ?? '')); // WHIT-1590
         $password = (string) ($raw['password'] ?? '');
 
         if ($email === '' || $password === '') {

@@ -268,6 +268,31 @@ final class RegisterApiHandlerRealEngineTest extends TestCase
         self::assertSame(0, (int) $this->pdo->query("SELECT COUNT(*) FROM tenants WHERE name = 'Second Workspace'")->fetchColumn());
     }
 
+    /**
+     * WHIT-1590: an address stored in another case (an older release, or an
+     * administrator who typed it so) is the same address. Registering it again
+     * in lower case must be refused, not make a second account.
+     */
+    public function testAnAddressStoredInAnotherCaseIsStillADuplicate(): void
+    {
+        $this->pdo->exec(
+            "INSERT INTO profiles (display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+             VALUES ('Existing', 'x', false, 0, 0, NOW(), NOW())"
+        );
+        $profileId = (int) $this->pdo->lastInsertId();
+        $this->pdo->exec(
+            "INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
+             VALUES ({$profileId}, 'Mixed.Case@Acme.test', true, true, NOW())"
+        );
+
+        $res = $this->register([
+            'email' => 'mixed.case@acme.test', 'password' => 'a-strong-password', 'tenant_name' => 'Case Workspace',
+        ]);
+
+        self::assertSame(409, $res->getStatusCode());
+        self::assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM profile_emails WHERE LOWER(email) = 'mixed.case@acme.test'"));
+    }
+
     public function testDuplicateWorkspaceNameIsRejectedAndNoProfileCreated(): void
     {
         self::assertSame(201, $this->register([
