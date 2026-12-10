@@ -1,0 +1,10 @@
+Example Bakery
+Open Invoices
+"As of December 10, 2026"
+
+Date,Transaction Type,Num,Customer,Due Date,Amount,Open Balance
+11/02/2026,Invoice,1043,Example Cafe,12/02/2026,"1,000.00",750.00
+11/15/2026,Invoice,1051,Amro Saleh,12/15/2026,250.00,250.00
+11/20/2026,Credit Memo,CM-7,Example Cafe,11/20/2026,-50.00,-50.00
+,,,,,,
+TOTAL,,,,,"1,200.00",950.00

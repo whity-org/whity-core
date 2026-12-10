@@ -7260,6 +7260,31 @@ $accountingInvoicePapersHandler = new \Whity\Api\AccountingInvoicePapersApiHandl
 $router->register('POST',   '/api/accounting/invoices/{id:\d+}/print',            [$accountingInvoicePapersHandler, 'print'],     null, null, CorePermissions::INVOICES_READ);
 $router->register('GET',    '/api/accounting/invoices/{id:\d+}/sends',            [$accountingInvoicePapersHandler, 'sends'],     null, null, CorePermissions::INVOICES_READ);
 $router->register('POST',   '/api/accounting/invoices/{id:\d+}/send',             [$accountingInvoicePapersHandler, 'send'],      null, null, CorePermissions::INVOICES_WRITE);
+// WHIT-1585: Bring in from… HubSpot, Odoo and QuickBooks exports, on the
+// import engine (import_jobs). Each export's permission is checked in the
+// handler; the shared import screen finds them in the areas from.{source}.
+\Whity\Core\Import\Sources\SourceFiles::register($importKinds);
+$sourceImportHandler = new \Whity\Api\SourceImportApiHandler(
+    new \Whity\Core\Import\Sources\SourceImports(
+        $db->getPdo(),
+        new \Whity\Core\Import\Sources\SourceLinks($db->getPdo()),
+        [
+            'contact' => new \Whity\Core\Import\Sources\Writers\ContactWriter($db->getPdo(), $contactRepository),
+            'deal' => new \Whity\Core\Import\Sources\Writers\DealWriter($db->getPdo(), $crmDeals, $crmPipelines, $inventoryItems->currencyFor(...)),
+            'item' => new \Whity\Core\Import\Sources\Writers\ItemWriter($db->getPdo(), $inventoryItems),
+            'account' => new \Whity\Core\Import\Sources\Writers\AccountWriter($accountingDb, $accountingChart),
+            'invoice' => new \Whity\Core\Import\Sources\Writers\InvoiceWriter($accountingDb, $accountingInvoices),
+        ],
+    ),
+    $roleChecker,
+);
+$router->register('GET',    '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}',                          [$sourceImportHandler, 'list']);
+$router->register('POST',   '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}',                          [$sourceImportHandler, 'upload']);
+$router->register('GET',    '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}',                [$sourceImportHandler, 'show']);
+$router->register('POST',   '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/check',          [$sourceImportHandler, 'check']);
+$router->register('POST',   '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/run',            [$sourceImportHandler, 'runImport']);
+$router->register('POST',   '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/undo',           [$sourceImportHandler, 'undo']);
+$router->register('GET',    '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/skipped.csv',    [$sourceImportHandler, 'skippedCsv']);
 $router->register('GET',    '/api/accounting/invoice-settings',                   [$accountingInvoicesHandler, 'showSettings'],   null, null, CorePermissions::INVOICES_READ);
 $router->register('PATCH',  '/api/accounting/invoice-settings',                   [$accountingInvoicesHandler, 'updateSettings'], null, null, CorePermissions::ACCOUNTING_SETTINGS);
 // WHIT-1318 A2b: payments received, allocations, cheques, transfers, aged

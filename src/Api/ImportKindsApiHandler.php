@@ -55,6 +55,6 @@ final class ImportKindsApiHandler
             $area = $parsed['area'] ?? $area;
         }
 
-        return is_string($area) && preg_match('/^[a-z_]{1,40}$/', $area) === 1 ? $area : null;
+        return is_string($area) && preg_match('/^[a-z_]{1,40}(\.[a-z_]{1,40})?$/', $area) === 1 ? $area : null;
     }
 }

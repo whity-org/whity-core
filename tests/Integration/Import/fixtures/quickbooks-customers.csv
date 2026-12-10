@@ -1,0 +1,3 @@
+Customer,Company,Street Address,City,Country,Phone,Email,Open Balance,Notes
+Example Cafe,Example Cafe LLC,King Hussein St,Irbid,Jordan,+962 2 555 0103,orders@examplecafe.com,"1,250.00",
+Amro Saleh,,,Amman,Jordan,,amro@example.com,0.00,Pays in cash
