@@ -104,7 +104,9 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
   const log = [...(data?.log ?? []), ...older];
   const showOlder = async () => {
     const response = await apiFetch(`${path}/log?before=${log.at(-1)?.id ?? 0}`);
-    if (response.ok) setOlder((now) => [...now, ...((await response.json()) as { data: SyncLogLine[] }).data]);
+    if (!response.ok) return;
+    const more = ((await response.json()) as { data: SyncLogLine[] }).data;
+    setOlder((now) => [...now, ...more]);
   };
 
   const running = data !== null && (data.status === 'active' || data.status === 'failing');
@@ -192,8 +194,8 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
                         </span>
                         {': '}
                         {counts.direction === 'in'
-                          ? t('products.preview.inCounts', '{matched} matched with ones you have, {created} new, {skipped} left out', counts)
-                          : t('products.preview.outCounts', '{created} would be sent', counts)}
+                          ? t('products.preview.inCounts', '{matched} matched with ones you have, {created} new, {skipped} left out', { matched: counts.matched, created: counts.created, skipped: counts.skipped })
+                          : t('products.preview.outCounts', '{created} would be sent', { created: counts.created })}
                         {counts.at_least && ` ${t('products.preview.more', '(and more)')}`}
                       </li>
                     ))}
