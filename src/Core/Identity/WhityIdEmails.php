@@ -126,7 +126,11 @@ final class WhityIdEmails
     private function attach(int $profileId, string $email): string
     {
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
-        $stmt = $this->db->prepare('SELECT id, profile_id, verified FROM profile_emails WHERE email = ? LIMIT 1');
+        // In any case (WHIT-1590); a confirmed row first should duplicates remain.
+        $email = EmailAddress::normalise($email);
+        $stmt = $this->db->prepare(
+            'SELECT id, profile_id, verified FROM profile_emails WHERE ' . EmailAddress::MATCH . ' ORDER BY verified DESC, id ASC LIMIT 1'
+        );
         $stmt->execute([$email]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 

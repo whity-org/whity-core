@@ -8,6 +8,7 @@ use PDO;
 use Whity\Core\Plan\DefaultPlanAssigner;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Identity\AccountActivationPolicy;
+use Whity\Core\Identity\EmailAddress;
 use Whity\Core\Identity\EmailVerificationPolicy;
 use Whity\Core\Identity\EmailVerificationProvider;
 use Whity\Core\Hooks\HookManager;
@@ -151,7 +152,7 @@ final class RegisterApiHandler
                     default => 'Email, workspace name, and display name must each be 255 characters or fewer',
                 });
             }
-            $email       = $checked->value('email');
+            $email       = EmailAddress::normalise((string) $checked->value('email'));
             if ($this->store !== null
                 && ($limited = RateLimits::registerPerEmail()->take($this->store, 'register:email:' . hash('sha256', strtolower((string) $email)))) !== null
             ) {
@@ -234,8 +235,9 @@ final class RegisterApiHandler
             try {
                 // Reject an already-registered email (profile_emails.email is globally unique).
                 // Profile_emails is a sanctioned GLOBAL table (ADR 0005 §2)
-                $emailStmt = $this->db->prepare('SELECT 1 FROM profile_emails WHERE email = :email LIMIT 1');
-                $emailStmt->execute([':email' => $email]);
+                // In any case or spelling of spaces (WHIT-1590): one address, one account.
+                $emailStmt = $this->db->prepare('SELECT 1 FROM profile_emails WHERE ' . EmailAddress::MATCH . ' LIMIT 1');
+                $emailStmt->execute([$email]);
                 if ($emailStmt->fetchColumn() !== false) {
                     if ($ownTx && $this->db->inTransaction()) {
                         $this->db->rollBack();

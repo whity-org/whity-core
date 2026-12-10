@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Core\Mail;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
@@ -80,6 +81,58 @@ final class MailerFactoryFromSettingsTest extends TestCase
         $this->settings->setGlobal(SettingsRegistry::MAIL_FROM_ADDRESS, 'no-reply@example.com');
         $this->settings->setGlobal(SettingsRegistry::MAIL_FROM_NAME, 'Acme');
         self::assertInstanceOf(SmtpMailer::class, $this->build());
+    }
+
+    public function testEhloAnnouncesTheFromAddressDomain(): void
+    {
+        // smtp-relay.gmail.com answers "EHLO localhost" with 421, so the
+        // factory must announce the sender's domain instead.
+        $this->settings->setGlobal(SettingsRegistry::MAIL_TRANSPORT, 'smtp');
+        $this->settings->setGlobal(SettingsRegistry::MAIL_SMTP_HOST, 'smtp-relay.gmail.com');
+        $this->settings->setGlobal(SettingsRegistry::MAIL_FROM_ADDRESS, 'no-reply@Arcline.example.COM');
+
+        $seen = null;
+        $mailer = MailerFactory::fromSettings(
+            $this->settings,
+            $this->globals,
+            new EncryptedSecretStore(['v1' => self::KEY], 'v1'),
+            new NullLogger(),
+            null,
+            static function (\Whity\Core\Mail\SmtpConfig $config) use (&$seen): never {
+                $seen = $config;
+                throw new \RuntimeException('stop before connecting');
+            },
+        );
+
+        try {
+            $mailer->send('to@example.com', 'Hi', 'Body');
+        } catch (\Throwable) {
+            // The connector stops the send; only the config matters here.
+        }
+
+        self::assertNotNull($seen);
+        self::assertSame('arcline.example.com', $seen->ehloDomain);
+    }
+
+    #[DataProvider('ehloCases')]
+    public function testEhloDomainFallsBackToLocalhostForAnythingOdd(string $from, string $expected): void
+    {
+        self::assertSame($expected, MailerFactory::ehloDomainFor($from));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function ehloCases(): iterable
+    {
+        yield 'plain' => ['no-reply@arclinedental.com', 'arclinedental.com'];
+        yield 'subdomain' => ['a@mail.whity.dev', 'mail.whity.dev'];
+        yield 'no at sign' => ['nobody', 'localhost'];
+        yield 'single label' => ['root@localhost', 'localhost'];
+        yield 'crlf injection' => ["a@x.com
+
+MAIL FROM:<e@vil>", 'localhost'];
+        yield 'space' => ['a@exa mple.com', 'localhost'];
+        yield 'ip literal' => ['a@[127.0.0.1]', 'localhost'];
+        yield 'leading hyphen' => ['a@-bad.com', 'localhost'];
     }
 
     public function testUndecryptablePasswordStillBuildsSmtpMailer(): void

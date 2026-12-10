@@ -46,7 +46,7 @@ final class ProfileEmailRepository
         );
         $stmt->execute([
             ':profile_id' => $profileId,
-            ':email'      => $email,
+            ':email'      => EmailAddress::normalise($email), // WHIT-1590
             ':verified'   => $verified ? 1 : 0,
             ':is_primary' => $isPrimary ? 1 : 0,
         ]);
@@ -70,13 +70,17 @@ final class ProfileEmailRepository
      * Find a profile_emails row by email address (globally unique).
      *
      * Used during login to resolve the profile that owns the submitted email.
+     * Case and surrounding spaces don't matter (WHIT-1590); a confirmed row
+     * wins over an unconfirmed one should an install still hold duplicates.
      *
      * @return array<string, mixed>|null
      */
     public function findByEmail(string $email): ?array
     {
-        $stmt = $this->db->prepare('SELECT * FROM profile_emails WHERE email = :email');
-        $stmt->execute([':email' => $email]);
+        $stmt = $this->db->prepare(
+            'SELECT * FROM profile_emails WHERE ' . EmailAddress::MATCH . ' ORDER BY verified DESC, id ASC LIMIT 1'
+        );
+        $stmt->execute([EmailAddress::normalise($email)]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         return $row !== false ? $this->normalizeRow($row) : null;
     }

@@ -215,6 +215,9 @@ final class MigrationSchemaTest extends TestCase
             327 => 'held by accounting A1 draft (#2349), withdrawn 2026-11-21; A1 takes new numbers at merge',
             328 => 'held by accounting A1 draft (#2349), withdrawn 2026-11-21; A1 takes new numbers at merge',
             329 => 'held by accounting A1 draft (#2349), withdrawn 2026-11-21; A1 takes new numbers at merge',
+            // Confirmed by the orchestrator (2026-12-10): never used by any lane.
+            417 => 'reserved in the 0.2.34 numbering and never used; no commit or branch has it',
+            423 => 'reserved for the 0.2.35 calendar screens (WHIT-1582), which needed no migration',
         ];
 
         $deleted = array_values(array_filter(

@@ -738,7 +738,9 @@ class UsersApiHandler
                 return Response::error('Invalid email format', 400);
             }
 
-            $email = (string)$body['email'];
+            // WHIT-1590: stored and looked up in one form, so `Foo@x.test` here
+            // is the same account as a later sign-up as `foo@x.test`.
+            $email = \Whity\Core\Identity\EmailAddress::normalise((string) $body['email']);
             // Bound the email (VARCHAR(255)) before any DB write.
             if ($tooLong = InputLimits::firstViolation(['email' => [$email, InputLimits::NAME_MAX]])) {
                 return $tooLong;
@@ -1093,7 +1095,7 @@ class UsersApiHandler
                     }
                     // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); UNIQUE(email)
                     $checkStmt = $this->db->prepare(
-                        'SELECT profile_id FROM profile_emails WHERE LOWER(email) = ? AND profile_id != ?'
+                        'SELECT profile_id FROM profile_emails WHERE ' . \Whity\Core\Identity\EmailAddress::MATCH . ' AND profile_id != ?'
                     );
                     $checkStmt->execute([$candidateEmail, $profileId]);
                     if ($checkStmt->fetch()) {

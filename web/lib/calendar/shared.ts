@@ -13,6 +13,7 @@ import { CalendarRequestError } from './api';
 import { seriesColour } from './colours';
 import { addDays, parseDateKey } from './layout';
 import { ForbiddenError } from '@/lib/forbidden';
+import { localizedText } from '@whity/ui/localized-text';
 import type { CalItem } from '@/components/calendar/time-grid';
 
 type Schemas = components['schemas'];
@@ -56,9 +57,12 @@ function send<T>(result: Result, fallback: string): T {
 
 export const sharedApi = {
   calendars: async () => read<SharedCalendars>(await api.GET('/api/v1/calendar/shared/calendars'), 'The shared calendars could not be loaded'),
-  /** Events between two days, both included (at most 400 days). */
-  events: async (from: string, to: string) =>
-    read<SharedEvent[]>(await api.GET('/api/v1/calendar/shared/events', { params: { query: { from, to } as never } }), 'The shared events could not be loaded'),
+  /** Events between two days, both included (at most 400 days); `calendar` keeps one: `workspace` or a unit's id. */
+  events: async (from: string, to: string, calendar?: string) =>
+    read<SharedEvent[]>(
+      await api.GET('/api/v1/calendar/shared/events', { params: { query: (calendar === undefined ? { from, to } : { from, to, calendar }) as never } }),
+      'The shared events could not be loaded'
+    ),
   createEvent: async (body: SharedEventRequest) =>
     send<SharedEvent>(await api.POST('/api/v1/calendar/shared/events', { body }), 'The shared event could not be saved'),
   updateEvent: async (id: number, body: SharedEventUpdate) =>
@@ -154,4 +158,112 @@ export function textOf(en: string, ar: string): SharedText {
   if (en.trim() !== '') out.en = en.trim();
   if (ar.trim() !== '') out.ar = ar.trim();
   return out;
+}
+
+export type SharedUnit = SharedCalendars['units'][number];
+
+/**
+ * The units a person sees, in tree order: each unit after its parent, with its
+ * depth among the units shown (a unit whose parent is not shown starts at 0).
+ */
+export function unitsInTreeOrder(units: readonly SharedUnit[]): Array<{ unit: SharedUnit; depth: number }> {
+  const ids = new Set(units.map((u) => u.id));
+  const children = new Map<number | null, SharedUnit[]>();
+  for (const unit of units) {
+    const parent = unit.parent_id !== null && unit.parent_id !== undefined && ids.has(unit.parent_id) ? unit.parent_id : null;
+    children.set(parent, [...(children.get(parent) ?? []), unit]);
+  }
+  const out: Array<{ unit: SharedUnit; depth: number }> = [];
+  const seen = new Set<number>();
+  const walk = (parent: number | null, depth: number) => {
+    for (const unit of children.get(parent) ?? []) {
+      if (seen.has(unit.id)) continue;
+      seen.add(unit.id);
+      out.push({ unit, depth });
+      walk(unit.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+/** Whether any unit the person sees sits below this one (a closure there closes them too). */
+export function hasUnitsBelow(units: readonly SharedUnit[], id: number): boolean {
+  return units.some((u) => u.parent_id === id);
+}
+
+/**
+ * Which calendars a closure closes, in words' terms: the whole workspace, a unit
+ * and every unit below it, or just that unit. Design section 49 §5: a closure
+ * closes its unit and every unit below it, whether the person sees those or not.
+ */
+export function closureReach(event: Pick<SharedEvent, 'ou'>): 'workspace' | 'unit' {
+  return event.ou === null || event.ou === undefined ? 'workspace' : 'unit';
+}
+
+/**
+ * Shared events grouped by the day they are listed under, for the agenda: an
+ * event is listed once, under its first day, or under `from` when it began
+ * earlier. Days in order; in a day, all-day events first, then by start time.
+ */
+export function agendaDays(events: readonly SharedEvent[], from: string): Array<{ day: string; events: SharedEvent[] }> {
+  const byDay = new Map<string, SharedEvent[]>();
+  for (const event of events) {
+    const day = event.start_date < from ? from : event.start_date;
+    byDay.set(day, [...(byDay.get(day) ?? []), event]);
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([day, list]) => ({
+      day,
+      events: [...list].sort((a, b) => {
+        if (a.all_day !== b.all_day) return a.all_day ? -1 : 1;
+        const at = a.start_time ?? '';
+        const bt = b.start_time ?? '';
+        if (at !== bt) return at < bt ? -1 : 1;
+        return a.id - b.id;
+      }),
+    }));
+}
+
+/**
+ * What a link into the calendar asks for: `/calendar?date=2026-12-25` opens
+ * that day; `&view=month` or `&view=week` opens that view instead (the shared
+ * calendars' agenda links to both), and `&calendar=12` (0 for the workspace)
+ * makes sure that shared calendar is ticked. Returns the choices to change, or
+ * null when the link asks for nothing.
+ */
+export function linkChoices(
+  search: string,
+  hidden: readonly number[] | undefined
+): { date: string; view: 'day' | 'week' | 'month'; hidden_calendars?: number[] } | null {
+  const params = new URLSearchParams(search);
+  const date = params.get('date');
+  if (parseDateKey(date) === null || date === null) return null;
+  const asked = params.get('view');
+  const view = asked === 'week' || asked === 'month' ? asked : 'day';
+  const out: { date: string; view: 'day' | 'week' | 'month'; hidden_calendars?: number[] } = { date, view };
+  const calendar = params.get('calendar');
+  if (calendar !== null && /^\d+$/.test(calendar)) {
+    const id = Number(calendar);
+    if ((hidden ?? []).includes(id)) out.hidden_calendars = (hidden ?? []).filter((h) => h !== id);
+  }
+  return out;
+}
+
+/**
+ * Unit names in the reader's language (WHIT-1582). The shared calendars' API
+ * gives each unit's `name` as written and its `names` in every language it has;
+ * the screens show the reader's, falling back to the name as written.
+ */
+export function unitName(unit: { name: string; names?: Record<string, string> | null }, language: string | null): string {
+  return localizedText(unit.names ?? null, language, null, unit.name);
+}
+
+export function calendarsInLanguage(calendars: SharedCalendars, language: string | null): SharedCalendars {
+  return { ...calendars, units: calendars.units.map((unit) => ({ ...unit, name: unitName(unit, language) })) };
+}
+
+export function eventsInLanguage(events: readonly SharedEvent[], language: string | null): SharedEvent[] {
+  return events.map((event) => (event.ou ? { ...event, ou: { ...event.ou, name: unitName(event.ou, language) } } : event));
 }

@@ -7,6 +7,7 @@ namespace Whity\Core\Signup;
 use PDO;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\CustomerSafeRole;
+use Whity\Core\Identity\EmailAddress;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\Identity\UnconfirmedEmailClaimException;
@@ -770,6 +771,7 @@ final class CustomerSignupService
 
     private function createProfile(string $email, string $displayName, string $passwordHash): int
     {
+        $email = EmailAddress::normalise($email); // WHIT-1590
         $name = trim($displayName) !== '' ? trim($displayName) : $email;
 
         // `local`, stated rather than left to migration 104's default: this

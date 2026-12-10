@@ -121,6 +121,7 @@ final class MailerFactory
             encryption: (string) ($global[SettingsRegistry::MAIL_SMTP_ENCRYPTION] ?? 'tls'),
             username: $username !== '' ? $username : null,
             password: $password,
+            ehloDomain: self::ehloDomainFor($fromEmail),
         );
 
         if ($authMode === self::AUTH_MODE_OAUTH2) {
@@ -154,6 +155,30 @@ final class MailerFactory
      * (e.g. missing rotation key) is logged and treated as "no password" rather
      * than propagated — email stays best-effort.
      */
+    /**
+     * The name the client announces in EHLO: the domain of the From address.
+     *
+     * Relays that trust the sending server's IP instead of a password (Google
+     * Workspace's smtp-relay.gmail.com) refuse a bare "EHLO localhost" with
+     * 421 4.7.0, so announcing a real domain is required there and harmless
+     * everywhere else. Anything that isn't a plain DNS name falls back to
+     * 'localhost', so the EHLO line can never carry other characters.
+     */
+    public static function ehloDomainFor(string $fromEmail): string
+    {
+        $at = strrpos($fromEmail, '@');
+        $domain = strtolower(trim($at === false ? '' : substr($fromEmail, $at + 1)));
+
+        if (
+            strlen($domain) > 253
+            || preg_match('/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/D', $domain) !== 1
+        ) {
+            return 'localhost';
+        }
+
+        return $domain;
+    }
+
     private static function decryptPassword(
         GlobalSettingsRepository $globals,
         EncryptedSecretStore $secrets,

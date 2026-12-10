@@ -173,6 +173,8 @@ The guard is two small core classes plus the script, over a portable scan engine
 - **`TenantPredicateGuard`** (`src/Core/Tenant/TenantPredicateGuard.php`) — a thin core facade that builds a `TenantTableRegistry` from the two lists above (via `CoreTenantTableRegistry`) and delegates to the SDK scanner, preserving the `scanDirectory()` / `scanSource()` surface the CI script uses.
 
 > **Tables with no `tenant_id` column** — `role_permissions` (scopes via `roles`) and `backup_codes` (scopes via `profiles`, on `profile_id`, since `038_rekey_backup_codes_to_profiles.php` re-pointed it off the dropped `users` table) — are deliberately **not** in `TenantOwnedTables`. They are not directly scannable for a `tenant_id` predicate; isolation for them is enforced at the parent join / owning profile id, so listing them would only produce false positives on correct `WHERE role_id = ?` / `WHERE profile_id = ?` access.
+>
+> Since WHIT-1586 every such table has a reason in **`IndirectlyScopedTables`** (`src/Core/Tenant/IndirectlyScopedTables.php`): either the parent row it belongs through (`role_permissions.role_id → roles`, `platform_plans.platform_id → platforms → owner_tenant_id`), or why it is install-wide (catalogues and bookkeeping only the operator writes). `EveryTableHasATenantScopeTest` fails when a migration adds a table that has no `tenant_id` and is in none of the lists.
 
 ### The platform predicate (WHIT-1519)
 
@@ -254,6 +256,15 @@ The core guard above polices `src/`. A **plugin** — including a distributable 
 The in-tree HelloWorld plugin is the reference fixture: `tests/Plugins/HelloWorldTenantConformanceTest.php` proves it PASSES. `scripts/ci-plugin-tenant-conformance.php` (wired into `automated-tests.yml`) runs the kit over **every** plugin directory under `plugins/`, bundled or installed, the way an out-of-repo plugin would. It names no plugin: a plugin's tenant tables are the ones its own migrations create with a `tenant_id` column (plus a manifest plugin's `plugin.json` `tables`), and every PHP file outside its migrations is scanned, not just `Api/` and `Jobs/`. Plugin code is only read, never run.
 
 **Migrations are exempt by path, not by tag (#1262).** Both scripts skip any file under a `migrations/` or `Migrations/` directory: a migration runs once, from the CLI, across every tenant, so a `tenant_id` predicate does not apply (a scoped backfill would skip every other tenant). The skipped count is printed on every run. Migration files therefore carry no `@tenant-guard-ignore:` tags; where a statement deserves an explanation, it is a plain `// Unscoped by design (migration): …` comment. `tests/Ops/PluginTenantConformanceScriptTest.php` keeps tags out of migrations and proves both scripts still fail on violations outside them.
+
+## The proof: one workspace aimed at another (WHIT-971, WHIT-1586)
+
+The guards above read code. `tests/Integration/CrossTenantRouteProbeRealBootTest.php` sends requests: it boots `public/index.php` as production does, fills the seeded workspace through its own API, then has a second workspace's administrator call **every route and every MCP tool, resource and prompt** with the first workspace's ids, its @handle, and the first workspace or the system tenant named in every tenant field, header and query. It fails on any response carrying the other workspace's data, any change to a row that is not the caller's, any of the caller's rows left pointing at the other workspace's, any token for another workspace, and any handler running outside the caller's workspace. Decoy routes and a decoy MCP tool leak on purpose, and the test requires every one to be caught. It runs on PostgreSQL in the Integration shards.
+
+Two unit tests keep the surface it covers from growing quietly:
+
+- `EveryTableHasATenantScopeTest`: every core table has a `tenant_id`, or a reasoned entry in `SanctionedGlobalTables` or `IndirectlyScopedTables` (the probe checks the booted schema, plugin tables included, the same way).
+- `RoutesWithoutTenantScopeTest`: the routes `EnforceTenantIsolation` lets through without resolving a workspace (sign-in, token links, public pages, the customer area, signed webhooks) are pinned one by one, in families with the reason each is safe.
 
 ## The system tenant (id 0)
 

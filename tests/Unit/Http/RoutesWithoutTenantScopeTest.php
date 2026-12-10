@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Http;
+
+use PHPUnit\Framework\TestCase;
+use Whity\Http\Middleware\EnforceTenantIsolation;
+
+/**
+ * No route skips tenant scope without a reason (WHIT-1586).
+ *
+ * Every API route runs with the caller's workspace resolved from the session
+ * and locked in by {@see EnforceTenantIsolation}, except the paths that
+ * middleware lets through untouched ({@see EnforceTenantIsolation::pathBypassesTenantResolution()}).
+ * Those do their own scoping: from a long random token, a workspace @handle
+ * checked against the person's membership, a signed webhook, or nothing at all
+ * because they hold nothing of any workspace.
+ *
+ * This pins that set, operation by operation, against the route catalogue
+ * (public/openapi.json, which CI regenerates from the router and fails on any
+ * drift). A route that starts skipping tenant scope (a new public page, or a
+ * path that happens to match a public prefix) fails here until it is added to
+ * a family below, whose reason must cover it. The cross-tenant probe
+ * (CrossTenantRouteProbeRealBootTest) then also sends it another workspace's
+ * ids and handle.
+ *
+ * `/mcp` and `/odata/v1` are not in the catalogue: both take the workspace
+ * from their own tokens and keys, and the probe covers `/mcp`.
+ */
+final class RoutesWithoutTenantScopeTest extends TestCase
+{
+    /**
+     * family => [reason, operations].
+     *
+     * @return array<string, array{string, list<string>}>
+     */
+    private static function allowed(): array
+    {
+        return [
+            'runtime' => [
+                'Build, health and the route catalogue: about the installation, nothing of a workspace.',
+                ['GET /api/build', 'GET /api/health', 'GET /api/openapi.json'],
+            ],
+            'signing in' => [
+                'Before a workspace is chosen, the person is the only scope. Each handler resolves the workspace from the '
+                . 'person\'s own memberships, a one-time code or an invitation token, never from the request.',
+                [
+                    'POST /api/v1/auth/2fa-recovery/confirm', 'POST /api/v1/auth/2fa-recovery/request', 'POST /api/v1/auth/logout',
+                    'POST /api/v1/auth/operator-link', 'POST /api/v1/auth/password/forgot', 'POST /api/v1/auth/password/reset',
+                    'POST /api/v1/auth/refresh', 'GET /api/v1/auth/select-tenant', 'POST /api/v1/auth/select-tenant',
+                    'POST /api/v1/auth/sso/native/exchange', 'GET /api/v1/auth/sso/providers', 'GET /api/v1/auth/sso/workspace',
+                    'POST /api/v1/auth/sso/workspace', 'GET /api/v1/invitations/accept', 'POST /api/v1/invitations/accept',
+                    'POST /api/v1/login', 'POST /api/v1/login/2fa', 'GET /api/v1/oauth/workspaces',
+                    'GET /api/v1/public/signup/confirm', 'POST /api/v1/public/signup/confirm',
+                    'GET /api/v1/public/signup/workspaces/{workspace}', 'POST /api/v1/public/signup/workspaces/{workspace}',
+                ],
+            ],
+            'the person' => [
+                'The signed-in person\'s own profile and display choices, which belong to the person in every workspace (ADR 0005).',
+                ['GET /api/v1/me', 'PATCH /api/v1/me', 'GET /api/v1/navigation/hidden', 'GET /api/v1/ui/preferences'],
+            ],
+            'install-wide catalogues' => [
+                'The same for every workspace: languages and translations, the public signing keys, the tiers on sale. '
+                . 'Changing languages needs a tenant and is refused before the handler without one.',
+                [
+                    'GET /api/v1/languages', 'POST /api/v1/languages', 'GET /api/v1/translations/{language_code}/{domain}',
+                    'GET /api/v1/signing-keys', 'GET /api/v1/public/plans', 'GET /api/v1/billing/checkout-page',
+                    'POST /api/v1/public/contact', 'POST /api/v1/public/licensing/redeem',
+                ],
+            ],
+            'signed webhooks' => [
+                'Called by a payment or chat provider. The signature (or the secret in the path) names the account, and the '
+                . 'workspace comes from the stored record it matches, never from the request.',
+                [
+                    'POST /api/v1/billing/provider-webhook', 'POST /api/v1/billing/webhook', 'POST /api/v1/payments/webhook/{provider}',
+                    'POST /api/v1/webhooks/payments/{gateway}', 'POST /api/v1/public/chat-webhooks/{secret}',
+                ],
+            ],
+            'branding' => [
+                'A workspace\'s logo and colours are public by design: they are on its public pages and emails.',
+                ['GET /api/v1/branding', 'GET /api/v1/branding/asset/{tenantId}/{name}'],
+            ],
+            'token links' => [
+                'Whoever holds the long random token was sent the link: a document to verify, a quote, a proposal, a '
+                . 'booking, a waitlist offer, a calendar feed. The token decides the workspace and the one record.',
+                [
+                    'GET /api/v1/document-verifications/{token}',
+                    'GET /api/v1/public/bookings/{token}', 'POST /api/v1/public/bookings/{token}/accept',
+                    'POST /api/v1/public/bookings/{token}/cancel', 'POST /api/v1/public/bookings/{token}/coming',
+                    'GET /api/v1/public/bookings/{token}/ics', 'POST /api/v1/public/bookings/{token}/move',
+                    'GET /api/v1/public/bookings/{token}/slots', 'GET /api/v1/public/calendar/feeds/{token}',
+                    'GET /api/v1/public/proposal-questions/{token}', 'POST /api/v1/public/proposal-questions/{token}',
+                    'GET /api/v1/public/proposal-scopes/{token}', 'GET /api/v1/public/proposals/{token}',
+                    'GET /api/v1/public/proposals/{token}/pdf', 'POST /api/v1/public/proposals/{token}/phases/{phaseId}/accept',
+                    'POST /api/v1/public/proposals/{token}/phases/{phaseId}/decline', 'GET /api/v1/public/quotes/{token}',
+                    'POST /api/v1/public/quotes/{token}/accept', 'POST /api/v1/public/quotes/{token}/decline',
+                    'GET /api/v1/public/waitlist-offers/{token}', 'POST /api/v1/public/waitlist-offers/{token}/accept',
+                ],
+            ],
+            'public pages of a workspace' => [
+                'A workspace\'s own public pages (booking, chat, forms, menu, marketplace), found by its @handle or a '
+                . 'form slug. They show only what the workspace published and write only into that workspace.',
+                [
+                    'GET /api/v1/public/booking/{workspace}', 'POST /api/v1/public/booking/{workspace}/bookings',
+                    'GET /api/v1/public/booking/{workspace}/embed', 'GET /api/v1/public/booking/{workspace}/me',
+                    'GET /api/v1/public/booking/{workspace}/slots', 'POST /api/v1/public/booking/{workspace}/waitlist',
+                    'GET /api/v1/public/chat/{workspace}', 'POST /api/v1/public/chat/{workspace}/conversations',
+                    'GET /api/v1/public/chat/{workspace}/messages', 'POST /api/v1/public/chat/{workspace}/messages',
+                    'GET /api/v1/public/forms/{slug}', 'POST /api/v1/public/forms/{slug}/submissions',
+                    'POST /api/v1/public/forms/{slug}/uploads', 'GET /api/v1/public/menu/{workspace}',
+                    'GET /api/v1/public/menu/{workspace}/photos/{id}', 'GET /api/v1/public/platforms/{handle}',
+                    'GET /api/v1/public/plugin-forms/{key}',
+                ],
+            ],
+            'customer area' => [
+                'A customer\'s own records at /@handle. The handler checks an active membership in the handle\'s '
+                . 'workspace and reads only through CustomerRecords, which binds the workspace and the person\'s own contacts.',
+                [
+                    'GET /api/v1/customer-area/{handle}', 'GET /api/v1/customer-area/{handle}/account',
+                    'GET /api/v1/customer-area/{handle}/bills', 'GET /api/v1/customer-area/{handle}/bills/invoices/{id}',
+                    'GET /api/v1/customer-area/{handle}/bills/invoices/{id}/pdf', 'GET /api/v1/customer-area/{handle}/bills/proposals/{id}',
+                    'GET /api/v1/customer-area/{handle}/bills/proposals/{id}/pdf',
+                    'POST /api/v1/customer-area/{handle}/bills/proposals/{id}/phases/{phaseId}/accept',
+                    'POST /api/v1/customer-area/{handle}/bills/proposals/{id}/phases/{phaseId}/decline',
+                    'GET /api/v1/customer-area/{handle}/bills/quotes/{id}', 'POST /api/v1/customer-area/{handle}/bills/quotes/{id}/accept',
+                    'POST /api/v1/customer-area/{handle}/bills/quotes/{id}/decline', 'GET /api/v1/customer-area/{handle}/bills/receipts/{id}',
+                    'GET /api/v1/customer-area/{handle}/bookings', 'GET /api/v1/customer-area/{handle}/bookings/{id}',
+                    'POST /api/v1/customer-area/{handle}/bookings/{id}/cancel', 'POST /api/v1/customer-area/{handle}/bookings/{id}/move',
+                    'GET /api/v1/customer-area/{handle}/bookings/{id}/slots', 'GET /api/v1/customer-area/{handle}/coupons',
+                    'GET /api/v1/customer-area/{handle}/home', 'POST /api/v1/customer-area/{handle}/join',
+                    'POST /api/v1/customer-area/{handle}/leave', 'GET /api/v1/customer-area/{handle}/loyalty',
+                    'POST /api/v1/customer-area/{handle}/loyalty/wallet', 'POST /api/v1/customer-area/{handle}/loyalty/{id}/join',
+                    'GET /api/v1/customer-area/{handle}/messages', 'POST /api/v1/customer-area/{handle}/messages',
+                    'GET /api/v1/customer-area/{handle}/messages/{id}', 'POST /api/v1/customer-area/{handle}/messages/{id}',
+                    'GET /api/v1/customer-area/{handle}/referral', 'POST /api/v1/customer-area/{handle}/referral/open',
+                ],
+            ],
+        ];
+    }
+
+    public function testOnlyTheListedRoutesSkipTenantScope(): void
+    {
+        $listed = [];
+        foreach (self::allowed() as $family => [$reason, $operations]) {
+            self::assertNotSame('', trim($reason), "{$family} needs a reason.");
+            foreach ($operations as $operation) {
+                self::assertArrayNotHasKey($operation, $listed, "{$operation} is listed twice.");
+                $listed[$operation] = $family;
+            }
+        }
+
+        $skipping = self::operationsSkippingTenantScope();
+
+        $unlisted = array_values(array_diff($skipping, array_keys($listed)));
+        self::assertSame([], $unlisted, 'These routes run without the caller\'s workspace being resolved and are not on the '
+            . 'reasoned list in ' . self::class . '. Either keep them behind tenant resolution, or add each to the family '
+            . 'whose reason covers it (and make sure the handler scopes by that).');
+
+        $stale = array_values(array_diff(array_keys($listed), $skipping));
+        self::assertSame([], $stale, 'These listed routes no longer skip tenant scope (or no longer exist); remove them.');
+    }
+
+    public function testTheListStaysShort(): void
+    {
+        // Every entry is a route that scopes itself. Growth is a review.
+        self::assertLessThanOrEqual(115, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+    }
+
+    /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */
+    private static function operationsSkippingTenantScope(): array
+    {
+        $spec = json_decode((string) file_get_contents(dirname(__DIR__, 3) . '/public/openapi.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($spec['paths'] ?? null);
+        self::assertGreaterThan(500, count($spec['paths']), 'The route catalogue looks truncated.');
+
+        $out = [];
+        foreach ($spec['paths'] as $path => $operations) {
+            // A path parameter stands for any one segment; '1' fits every constraint used.
+            $sample = (string) preg_replace('/\{[^}]+\}/', '1', (string) $path);
+            if (!EnforceTenantIsolation::pathBypassesTenantResolution($sample)) {
+                continue;
+            }
+            foreach (array_keys($operations) as $method) {
+                if (in_array($method, ['get', 'post', 'put', 'patch', 'delete'], true)) {
+                    $out[] = strtoupper($method) . ' ' . $path;
+                }
+            }
+        }
+        sort($out);
+
+        return $out;
+    }
+}
