@@ -9,6 +9,7 @@ use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceImports;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -118,7 +119,7 @@ final class SourceImportApiHandler
             // The spreadsheet reader answers with this one.
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
-            error_log('[SourceImportApiHandler] failed: ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[SourceImportApiHandler] failed', $e);
 
             return Response::error('Something went wrong with the import. Try again.', 500);
         }
