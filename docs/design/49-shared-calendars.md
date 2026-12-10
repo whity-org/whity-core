@@ -137,6 +137,9 @@ Each route is an MCP tool with an Arabic name. The SDK gets read-only closed day
 | Creating | The quick panel's types become Booking, Event, Time off and **Shared event** (for those who may post): calendar, category, all day or times, title in both languages. |
 | Shared calendars page (calendar tabs and the gear, `/calendar/shared`) | Categories (name, colour, closes), changed by those who may manage every shared calendar, and the list of upcoming closures for everyone. |
 | Hours | Closure days listed as "From the calendar" with a link to the event. |
+| Agenda (WHIT-1582, on the Shared calendars page) | Every shared event day by day, a month at a time, for all calendars or one (units under their parent). An event is listed once, under its first day. Choosing one opens it; Month view and Week view open the calendar on that month with that calendar ticked (`/calendar?date=…&view=month&calendar=…`, 0 for the workspace). |
+| Closures (WHIT-1582) | A closure says what it closes: the whole workspace, or its unit and every unit below it (§5). Closed days carry a lock and "Closed" in Month and Week, not only the shade. |
+| Unit names (WHIT-1582) | The API gives each unit's `names` in every language it has, so units show in the reader's language without `ous:read`. |
 
 On a phone: the drawer lists the shared calendars (CV.11); events open a sheet.
 

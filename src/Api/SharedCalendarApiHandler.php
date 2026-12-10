@@ -14,6 +14,7 @@ use Whity\Core\Calendar\Shared\SharedEvents;
 use Whity\Core\Calendar\Shared\UnitTree;
 use Whity\Core\Calendar\Shared\WorkingDays;
 use Whity\Core\i18n\LocalizedText;
+use Whity\Core\i18n\LocalizedTexts;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Ou\OuReachResolver;
@@ -48,6 +49,67 @@ final class SharedCalendarApiHandler
     ) {
     }
 
+    /**
+     * Each unit's name in every language it has (WHIT-1582): the name as
+     * written plus the other languages, as `/api/ous` gives them, so the
+     * screens name units in the reader's language without needing `ous:read`.
+     *
+     * @param list<array<string, mixed>> $rows organizational_units rows with id, name and name_language
+     * @return array<int, array<string, string>|\stdClass>
+     */
+    private function unitNames(int $tenantId, array $rows): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+        $others = (new LocalizedTexts($this->db->pdo))->forEntities($tenantId, LocalizedTexts::ENTITY_OU, array_map(static fn (array $row): int => (int) $row['id'], $rows));
+        $out = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['id'];
+            $language = (string) ($row['name_language'] ?? '') !== '' ? (string) $row['name_language'] : 'en';
+            $names = LocalizedText::merge((string) $row['name'], $language, $others[$id] ?? []);
+            $out[$id] = $names === [] ? new \stdClass() : $names;
+        }
+
+        return $out;
+    }
+
+    /**
+     * The events with their unit's names in every language (`ou.names`).
+     *
+     * @param list<array<string, mixed>> $events
+     * @return list<array<string, mixed>>
+     */
+    private function withUnitNames(int $tenantId, array $events): array
+    {
+        $ids = [];
+        foreach ($events as $event) {
+            if (is_array($event['ou'] ?? null)) {
+                $ids[(int) $event['ou']['id']] = true;
+            }
+        }
+        if ($ids === []) {
+            return $events;
+        }
+        $params = [':tenant_id' => $tenantId];
+        foreach (array_keys($ids) as $n => $id) {
+            $params[':ou' . $n] = $id;
+        }
+        $placeholders = implode(', ', array_filter(array_keys($params), static fn (string $key): bool => $key !== ':tenant_id'));
+        $rows = $this->db->all(
+            "SELECT id, name, name_language FROM organizational_units WHERE tenant_id = :tenant_id AND id IN ({$placeholders})",
+            $params,
+        );
+        $names = $this->unitNames($tenantId, $rows);
+        foreach ($events as $i => $event) {
+            if (is_array($event['ou'] ?? null)) {
+                $events[$i]['ou']['names'] = $names[(int) $event['ou']['id']] ?? new \stdClass();
+            }
+        }
+
+        return $events;
+    }
+
     // ── calendars ────────────────────────────────────────────────────────
 
     /** The calendars this person sees, and whether they may post to each. */
@@ -57,11 +119,14 @@ final class SharedCalendarApiHandler
             $access = $this->access($request, $tenantId, $actor);
             $seen = array_fill_keys($access->seenUnits(), true);
             $units = [];
-            foreach ($this->db->all('SELECT id, name, parent_id FROM organizational_units WHERE tenant_id = :tenant_id ORDER BY name, id', [':tenant_id' => $tenantId]) as $row) {
+            $rows = array_values(array_filter(
+                $this->db->all('SELECT id, name, name_language, parent_id FROM organizational_units WHERE tenant_id = :tenant_id ORDER BY name, id', [':tenant_id' => $tenantId]),
+                static fn (array $row): bool => isset($seen[(int) $row['id']]),
+            ));
+            $names = $this->unitNames($tenantId, $rows);
+            foreach ($rows as $row) {
                 $id = (int) $row['id'];
-                if (isset($seen[$id])) {
-                    $units[] = ['id' => $id, 'name' => (string) $row['name'], 'parent_id' => InventoryDb::int($row['parent_id']), 'may_post' => $access->mayPost($id)];
-                }
+                $units[] = ['id' => $id, 'name' => (string) $row['name'], 'names' => $names[$id] ?? new \stdClass(), 'parent_id' => InventoryDb::int($row['parent_id']), 'may_post' => $access->mayPost($id)];
             }
 
             return Response::json(['data' => [
@@ -84,14 +149,14 @@ final class SharedCalendarApiHandler
                 $only = $q['calendar'] === 'workspace' ? [true, null] : [true, self::id($q['calendar'], 'calendar')];
             }
 
-            return Response::json(['data' => $this->events->list($tenantId, $this->access($request, $tenantId, $actor), $q['from'] ?? '', $q['to'] ?? '', $only)]);
+            return Response::json(['data' => $this->withUnitNames($tenantId, $this->events->list($tenantId, $this->access($request, $tenantId, $actor), $q['from'] ?? '', $q['to'] ?? '', $only))]);
         });
     }
 
     /** @param array<string, string> $params */
     public function event(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->events->get($tenantId, $this->access($request, $tenantId, $actor), (int) $params['id'])]));
+        return $this->run($request, fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->withUnitNames($tenantId, [$this->events->get($tenantId, $this->access($request, $tenantId, $actor), (int) $params['id'])])[0]]));
     }
 
     public function createEvent(Request $request): Response
@@ -100,7 +165,7 @@ final class SharedCalendarApiHandler
             $event = $this->events->create($tenantId, $this->access($request, $tenantId, $actor, false), JsonBody::parsed($request), $actor);
             $this->record('calendar.shared_event.created', $tenantId, $actor, $event);
 
-            return Response::json(['data' => $event], 201);
+            return Response::json(['data' => $this->withUnitNames($tenantId, [$event])[0]], 201);
         });
     }
 
@@ -118,7 +183,7 @@ final class SharedCalendarApiHandler
                 $this->record('calendar.shared_event.changed', $tenantId, $actor, $result['after'], ['changed' => $changed]);
             }
 
-            return Response::json(['data' => $result['after']]);
+            return Response::json(['data' => $this->withUnitNames($tenantId, [$result['after']])[0]]);
         });
     }
 

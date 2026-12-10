@@ -20,15 +20,17 @@ import { Icon } from '@whity/ui/icon';
 import { Switch } from '@whity/ui/switch';
 import { Textarea } from '@whity/ui/textarea';
 import { ConfirmAction } from '@whity/ui/confirm-action';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFetch } from '@/hooks/useFetch';
 import { labelInstant, parseDateKey } from '@/lib/calendar/layout';
 import { timeOptions, timeToMinute } from '@/lib/calendar/times';
 import {
+  calendarsInLanguage,
   categoryColour,
   sharedApi,
   textOf,
+  unitsInTreeOrder,
   type SharedCalendars,
   type SharedCategory,
   type SharedEvent,
@@ -50,7 +52,11 @@ export function useSharedCalendars(reloadKey = 0): { calendars: SharedCalendars 
       return { calendars: null, categories: [] as SharedCategory[] };
     }
   }, [reloadKey]);
-  return { calendars: result.data?.calendars ?? null, categories: result.data?.categories ?? [] };
+  const raw = result.data?.calendars ?? null;
+  // Unit names in the reader's language (WHIT-1582).
+  const language = useLanguageCode();
+  const calendars = useMemo(() => (raw === null ? raw : calendarsInLanguage(raw, language)), [raw, language]);
+  return { calendars, categories: result.data?.categories ?? [] };
 }
 
 /** "16 December 2026", or "16 – 18 December 2026", with the times when it has them. */
@@ -118,6 +124,16 @@ export function SharedEventDetails({
           </small>
         </span>
       </p>
+      {event.is_closure && (
+        <p className="m-0 flex items-start gap-3" data-testid="shared-closure-reach">
+          <Icon name="lock" className="mt-[3px] text-muted-foreground" />
+          <span>
+            {event.ou === null
+              ? t('shared.closesWorkspace', 'On the workspace calendar it closes the whole workspace, every unit included.')
+              : t('shared.closesBelow', 'It closes {unit} and every unit below it.', { unit: event.ou.name })}
+          </span>
+        </p>
+      )}
       {notes !== '' && <p className="m-0 whitespace-pre-line text-muted-foreground">{notes}</p>}
       {event.may_edit && (
         <div className="flex justify-end">
@@ -138,6 +154,8 @@ export interface SharedEventDialogProps {
   event: SharedEvent | null;
   /** For a new event: the day, and the times when it came from a slot. */
   initial?: { date: string; start?: string; end?: string } | null;
+  /** For a new event: the calendar to start on (`workspace` or a unit's id), when the person may post there. */
+  initialCalendar?: string;
   calendars: SharedCalendars;
   categories: SharedCategory[];
   onSaved: (message: string) => void;
@@ -151,7 +169,7 @@ export function SharedEventDialog(props: SharedEventDialogProps) {
   );
 }
 
-function SharedEventForm({ event, initial, calendars, categories, onOpenChange, onSaved }: SharedEventDialogProps) {
+function SharedEventForm({ event, initial, initialCalendar, calendars, categories, onOpenChange, onSaved }: SharedEventDialogProps) {
   const t = useTranslation('calendar');
   const words = useCalendarWords();
   const { addToast } = useToast();
@@ -160,15 +178,22 @@ function SharedEventForm({ event, initial, calendars, categories, onOpenChange, 
   const postable = useMemo(
     () => [
       ...(calendars.workspace.may_post || event?.ou === null ? [{ value: 'workspace', label: t('shared.workspace', 'Workspace calendar') }] : []),
-      ...calendars.units
-        .filter((unit) => unit.may_post || unit.id === event?.ou?.id)
-        .map((unit) => ({ value: String(unit.id), label: unit.name })),
+      // In tree order, indented under their parent, so a faculty's departments read as its own.
+      ...unitsInTreeOrder(calendars.units)
+        .filter(({ unit }) => unit.may_post || unit.id === event?.ou?.id)
+        .map(({ unit, depth }) => ({ value: String(unit.id), label: `${' '.repeat(depth)}${unit.name}` })),
     ],
     [calendars, event, t]
   );
   const usable = categories.filter((c) => !c.archived || c.id === event?.category.id);
 
-  const [calendar, setCalendar] = useState(event === null ? (postable[0]?.value ?? 'workspace') : event.ou === null ? 'workspace' : String(event.ou.id));
+  const [calendar, setCalendar] = useState(
+    event === null
+      ? (postable.find((option) => option.value === initialCalendar)?.value ?? postable[0]?.value ?? 'workspace')
+      : event.ou === null
+        ? 'workspace'
+        : String(event.ou.id)
+  );
   const [categoryId, setCategoryId] = useState(String(event?.category.id ?? usable.find((c) => !c.closes)?.id ?? usable[0]?.id ?? ''));
   const [titleEn, setTitleEn] = useState(event?.titles.en ?? '');
   const [titleAr, setTitleAr] = useState(event?.titles.ar ?? '');
@@ -278,7 +303,12 @@ function SharedEventForm({ event, initial, calendars, categories, onOpenChange, 
           </div>
           {closes && (
             <p className="m-0 rounded-control bg-muted px-3 py-2 text-sm" data-testid="shared-closes-note">
-              {t('shared.closesNote', 'This category closes the day: no bookings, the opening hours show closed, and it is not a working day.')}
+              {t('shared.closesNote', 'This category closes the day: no bookings, the opening hours show closed, and it is not a working day.')}{' '}
+              {calendar === 'workspace'
+                ? t('shared.closesWorkspace', 'On the workspace calendar it closes the whole workspace, every unit included.')
+                : t('shared.closesBelow', 'It closes {unit} and every unit below it.', {
+                    unit: calendars.units.find((unit) => String(unit.id) === calendar)?.name ?? (event?.ou?.name ?? ''),
+                  })}
             </p>
           )}
 

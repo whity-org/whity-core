@@ -17,6 +17,7 @@
 
 import type { CSSProperties } from 'react';
 import { useTranslation } from '@whity/features/i18n';
+import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { cn } from '@/lib/utils';
 import {
@@ -76,6 +77,12 @@ export function MonthView({ anchor, weekStart, weekendDays, today, timeZone, ite
             return on.length === 0 ? null : { item, first: on[0], last: on[on.length - 1] };
           })
           .filter((bar): bar is { item: CalItem; first: number; last: number } => bar !== null);
+        // WHIT-1582: days a closure covers are shaded and marked Closed with a lock, never by colour alone.
+        const closedBy = new Map<number, string>();
+        for (const bar of weekBars) {
+          if (bar.item.kind !== 'closure') continue;
+          for (let d = bar.first; d <= bar.last; d++) if (!closedBy.has(d)) closedBy.set(d, bar.item.title);
+        }
         return (
           <div
             key={dateKey(week[0])}
@@ -94,7 +101,7 @@ export function MonthView({ anchor, weekStart, weekendDays, today, timeZone, ite
               return (
                 <div key={dateKey(date)} className="contents">
                   <div
-                    className={cn('row-span-3 border-s border-border', i === 0 && 'border-s-0', isWeekend(date, weekendDays) && 'bg-muted')}
+                    className={cn('row-span-3 border-s border-border', i === 0 && 'border-s-0', (isWeekend(date, weekendDays) || closedBy.has(i)) && 'bg-muted')}
                     style={{ gridColumn: i + 1, gridRow: '1 / 4' }}
                     aria-hidden="true"
                   />
@@ -107,13 +114,25 @@ export function MonthView({ anchor, weekStart, weekendDays, today, timeZone, ite
                       isToday && 'bg-primary font-semibold text-primary-foreground hover:bg-primary'
                     )}
                     style={{ gridColumn: i + 1, gridRow: 1 }}
-                    aria-label={dayLabel(date)}
+                    aria-label={closedBy.has(i) ? t('month.closedDay', '{day}, closed: {title}', { day: dayLabel(date), title: closedBy.get(i) ?? '' }) : dayLabel(date)}
                     aria-current={isToday ? 'date' : undefined}
                     data-testid="calendar-month-day"
                     data-date={dateKey(date)}
+                    data-closed={closedBy.has(i) ? '' : undefined}
                   >
                     <bdi>{label}</bdi>
                   </button>
+                  {closedBy.has(i) && (
+                    <span
+                      className="z-[1] flex items-center gap-1 self-center justify-self-start ps-2 text-xs font-medium text-muted-foreground"
+                      style={{ gridColumn: i + 1, gridRow: 1 }}
+                      title={closedBy.get(i)}
+                      aria-hidden="true"
+                      data-testid="calendar-month-closed"
+                    >
+                      <Icon name="lock" className="size-3.5" />
+                    </span>
+                  )}
                   <ul className="z-[1] m-0 grid min-w-0 list-none content-start gap-0.5 px-1 pt-0.5 pb-1.5" style={{ gridColumn: i + 1, gridRow: 3 }}>
                     {shown.map((item) => (
                       <li key={item.key} className="min-w-0">

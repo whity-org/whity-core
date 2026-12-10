@@ -25,7 +25,7 @@ import { EmptyFirstTime, ReadOnlyNotice } from '@whity/ui/page-states';
 import { Button } from '@whity/ui/button';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay, zonedDate } from '@whity/features/datetime';
 import { calendarApi, type CalendarBooking, type CalendarEvent } from '@/lib/calendar/api';
 import { DEFAULT_ALSO_SHOW, useViewChoices, type AlsoShow } from '@/lib/calendar/choices';
@@ -62,7 +62,7 @@ import { useCalendarAccess, type CalendarBasics } from './use-calendar-basics';
 import { useCalendarWords } from './use-calendar-words';
 import { SharedEventDetails, SharedEventDialog, useSharedCalendars } from './shared-event';
 import { minuteToTime } from '@/lib/calendar/times';
-import { WORKSPACE_CALENDAR, sharedApi, sharedRange, toSharedItems, type SharedEvent } from '@/lib/calendar/shared';
+import { WORKSPACE_CALENDAR, eventsInLanguage, linkChoices, sharedApi, unitsInTreeOrder, sharedRange, toSharedItems, type SharedEvent } from '@/lib/calendar/shared';
 
 /** The views a computer offers (CV.7). */
 export const DESKTOP_VIEWS: CalendarView[] = ['day', 'four_days', 'week', 'month', 'year'];
@@ -115,6 +115,7 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
   const [reloadKey, setReloadKey] = useState(0);
   const refetch = () => setReloadKey((k) => k + 1);
   // WHIT-1565: the shared calendars, and the dialog that adds or changes their events.
+  const language = useLanguageCode();
   const shared = useSharedCalendars();
   const [sharedOpen, setSharedOpen] = useState(false);
   const [sharedEditing, setSharedEditing] = useState<SharedEvent | null>(null);
@@ -126,10 +127,14 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
     setSharedOpen(true);
   };
 
-  // A link from elsewhere (the opening hours' "From the calendar") opens a day: /calendar?date=2026-12-25.
+  // A link from elsewhere opens a day (the opening hours' "From the calendar": /calendar?date=2026-12-25),
+  // or a week or month with one shared calendar ticked (the shared calendars' agenda, WHIT-1582).
   useEffect(() => {
-    const date = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('date');
-    if (parseDateKey(date) !== null) update({ date: date ?? undefined, view: 'day' });
+    if (typeof window === 'undefined') return;
+    const asked = linkChoices(window.location.search, choices.hidden_calendars);
+    if (asked !== null) update(asked);
+    // Only when the page opens: the ticks change afterwards as the person chooses.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [update]);
 
   useNewIntent('booking', () => {
@@ -193,14 +198,14 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
 
   const sharedItems: CalItem[] = useMemo(
     () =>
-      toSharedItems(sharedEvents.data ?? [], {
+      toSharedItems(eventsInLanguage(sharedEvents.data ?? [], language), {
         timeZone,
         hidden: hiddenCalendars,
         search,
         label: words.label,
         words: { workspace: t('shared.workspace', 'Workspace calendar'), closed: t('shared.closed', 'Closed') },
       }),
-    [sharedEvents.data, timeZone, hiddenCalendars, search, words, t]
+    [sharedEvents.data, language, timeZone, hiddenCalendars, search, words, t]
   );
 
   const bookingItems: CalItem[] = useMemo(
@@ -316,7 +321,13 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
       ? []
       : [
           { id: WORKSPACE_CALENDAR, label: t('shared.workspace', 'Workspace calendar'), colour: null, shown: !hiddenCalendars.has(WORKSPACE_CALENDAR) },
-          ...shared.calendars.units.map((unit) => ({ id: unit.id, label: unit.name, colour: null, shown: !hiddenCalendars.has(unit.id) })),
+          // In tree order, indented under their parent (WHIT-1582).
+          ...unitsInTreeOrder(shared.calendars.units).map(({ unit, depth }) => ({
+            id: unit.id,
+            label: `${' '.repeat(depth)}${unit.name}`,
+            colour: null,
+            shown: !hiddenCalendars.has(unit.id),
+          })),
         ];
   const maySharePost = shared.calendars?.may_post === true && shared.categories.length > 0;
 
@@ -459,7 +470,7 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
           />
         ) : loading && data === null ? (
           <Skeleton className="h-[60vh] w-full rounded-card" role="status" aria-busy="true" aria-label={t('loading', 'Loading the calendar')} />
-        ) : notSetUp && items.length === 0 ? (
+        ) : notSetUp && items.length === 0 && sharedEvents.data !== null ? (
           <EmptyFirstTime
             icon="calendar"
             title={t('empty.title', 'Set up the calendar')}

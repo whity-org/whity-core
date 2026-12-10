@@ -111,6 +111,7 @@ final class SharedCalendarApiSchemas
     public static function components(): array
     {
         $text = SchemaBuilder::ref('SharedCalendarText');
+        $unitNames = ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Each language the unit has a name in, with that name.'];
         $textIn = static fn (string $description): array => ['description' => $description . ' A string, or one per language: {en, ar}.', 'oneOf' => [self::STR, SchemaBuilder::ref('SharedCalendarText')]];
         $colour = self::INT + ['minimum' => 1, 'maximum' => 6, 'description' => 'A colour of the categorical series, 1 to 6.'];
         $time = self::STR + ['pattern' => '^([01]\d|2[0-3]):[0-5]\d$'];
@@ -152,7 +153,7 @@ final class SharedCalendarApiSchemas
             ]),
             'SharedCalendarEvent' => self::object([
                 'id' => self::INT,
-                'ou' => self::object(['id' => self::INT, 'name' => self::STR]) + ['nullable' => true, 'description' => 'The unit whose calendar it is in; null for the workspace calendar.'],
+                'ou' => self::object(['id' => self::INT, 'name' => self::STR, 'names' => $unitNames]) + ['nullable' => true, 'description' => 'The unit whose calendar it is in; null for the workspace calendar.'],
                 'category' => self::object(['id' => self::INT, 'names' => $text, 'colour' => $colour, 'closes' => self::BOOL]),
                 'titles' => $text,
                 'notes' => $text,
@@ -171,7 +172,7 @@ final class SharedCalendarApiSchemas
             ]),
             'SharedCalendarList' => self::object([
                 'workspace' => self::object(['may_post' => self::BOOL]),
-                'units' => self::list(self::object(['id' => self::INT, 'name' => self::STR, 'parent_id' => self::INT + ['nullable' => true], 'may_post' => self::BOOL])) + ['description' => 'The units whose calendars you see.'],
+                'units' => self::list(self::object(['id' => self::INT, 'name' => self::STR, 'names' => $unitNames, 'parent_id' => self::INT + ['nullable' => true], 'may_post' => self::BOOL])) + ['description' => 'The units whose calendars you see.'],
                 'may_post' => self::BOOL + ['description' => 'Whether you may post to any of them.'],
                 'may_manage' => self::BOOL + ['description' => 'Whether you may post everywhere and change the categories.'],
             ]),
