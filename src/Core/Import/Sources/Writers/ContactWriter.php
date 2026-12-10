@@ -12,6 +12,7 @@ use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceValues;
 use Whity\Core\Import\Sources\SourceWriter;
+use Whity\Http\Validation\Field;
 
 /**
  * Contacts from HubSpot (contacts, companies), Odoo (contacts) and QuickBooks
@@ -73,7 +74,7 @@ final class ContactWriter implements SourceWriter
         }
         if (($cells['email'] ?? '') !== '') {
             $email = mb_strtolower($cells['email']);
-            if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            if (!Field::isEmail($email)) {
                 return ['action' => 'skip', 'name' => $name, 'reason' => 'The email address doesn’t look right'];
             }
             $fields['email'] = $email;

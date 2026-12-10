@@ -720,6 +720,18 @@
       "since": "0.2.31"
     },
     {
+      "path": "/admin/settings/import/from",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "import"
+      ],
+      "since": "0.2.34"
+    },
+    {
       "path": "/admin/settings/menu",
       "kind": "page",
       "area": "protected",
