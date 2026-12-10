@@ -22,6 +22,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from '@whity/features/i18n';
+import { Icon } from '@whity/ui/icon';
 import { useDateDisplay, wallClockAt } from '@whity/features/datetime';
 import { cn } from '@/lib/utils';
 import {
@@ -463,6 +464,12 @@ export function TimeGrid({
               >
                 {date.day}
               </button>
+              {closed.has(dayIndex) && (
+                <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground" data-testid="calendar-day-closed">
+                  <Icon name="lock" className="size-3.5" aria-hidden="true" />
+                  {t('grid.closed', 'Closed')}
+                </span>
+              )}
             </div>
           );
         })}

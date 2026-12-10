@@ -209,6 +209,26 @@ final class SharedCalendarsRealEngineTest extends TestCase
         self::assertSame(404, $this->call('event', [], ['id' => $id])['status']);
     }
 
+    public function testUnitsComeWithTheirNamesInEveryLanguage(): void
+    {
+        // WHIT-1582: the screens name units in the reader's language, for people
+        // who can't list units themselves.
+        $this->pdo->exec("UPDATE organizational_units SET name_language = 'en' WHERE tenant_id = 1");
+        $this->pdo->exec("INSERT INTO localized_texts (tenant_id, entity_type, entity_id, field, language_code, value)
+                          VALUES (1, 'ou', 2, 'name', 'ar', 'الهندسة المدنية'), (2, 'ou', 9, 'name', 'ar', 'not this workspace')");
+        $this->post(self::CIVIL, 'meeting', 'Civil council', '2026-12-14');
+
+        $this->actor = self::AWSS;
+        $units = array_column($this->ok('calendars')['units'], 'names', 'id');
+        self::assertSame(['en' => 'Civil Engineering', 'ar' => 'الهندسة المدنية'], $units[self::CIVIL]);
+        self::assertSame(['en' => 'Faculty of Engineering'], $units[self::FACULTY]);
+
+        $events = array_values($this->ok('events', [], [], 'GET', ['from' => '2026-12-01', 'to' => '2026-12-31']));
+        self::assertCount(1, $events);
+        self::assertIsArray($events[0]);
+        self::assertSame(['id' => self::CIVIL, 'name' => 'Civil Engineering', 'names' => ['en' => 'Civil Engineering', 'ar' => 'الهندسة المدنية']], $events[0]['ou']);
+    }
+
     public function testUnitPostReachesDownNeverUpOrAcross(): void
     {
         // The dean's office posts for the faculty and its departments.

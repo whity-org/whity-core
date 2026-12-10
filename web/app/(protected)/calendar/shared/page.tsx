@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * /calendar/shared (WHIT-1565, design section 49 §9): the workspace's shared
- * calendar categories (name, colour, whether they close the day) and the
- * closures coming up. Anyone who can read the calendar sees the page; changing
+ * /calendar/shared (WHIT-1565, WHIT-1582, design section 49 §9): the shared
+ * calendars as an agenda (every calendar or one), the closures coming up, and
+ * the categories (name, colour, whether they close the day). Anyone who can read the calendar sees the page; changing
  * categories needs `calendar:shared_manage` (the server's `may_manage`).
  *
  * A category is archived, never deleted, so every event keeps its colour.
@@ -19,11 +19,20 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { CalendarNav } from '@/components/calendar/calendar-nav';
 import { CategorySwatch, useSharedWhen } from '@/components/calendar/shared-event';
+import { ClosureLine, SharedAgenda } from '@/components/calendar/shared-agenda';
 import { useCalendarAccess, useCalendarBasics } from '@/components/calendar/use-calendar-basics';
 import { useCalendarWords } from '@/components/calendar/use-calendar-words';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { CATEGORY_COLOURS, categoryColour, sharedApi, type SharedCategory, type SharedEvent } from '@/lib/calendar/shared';
+import {
+  CATEGORY_COLOURS,
+  calendarsInLanguage,
+  categoryColour,
+  eventsInLanguage,
+  sharedApi,
+  type SharedCategory,
+  type SharedEvent,
+} from '@/lib/calendar/shared';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { BilingualInput, type BilingualValue } from '@whity/ui/bilingual-input';
 import { Button } from '@whity/ui/button';
@@ -32,7 +41,7 @@ import { Icon } from '@whity/ui/icon';
 import { EmptyFirstTime, ReadOnlyNotice } from '@whity/ui/page-states';
 import { Skeleton } from '@whity/ui/skeleton';
 import { Switch } from '@whity/ui/switch';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { cleanLocalizedText } from '@whity/ui/localized-text';
 import { safeTimeZone, zonedDate } from '@whity/features/datetime';
 import { addDays, dateKey } from '@/lib/calendar/layout';
@@ -49,6 +58,12 @@ export default function SharedCalendarsPage() {
     return { calendars, categories };
   }, [reloadKey]);
   const [editing, setEditing] = useState<SharedCategory | 'new' | null>(null);
+  const [closuresKey, setClosuresKey] = useState(0);
+  const { addToast } = useToast();
+  const basics = useCalendarBasics();
+  const timeZone = basics.data?.timeZone ?? safeTimeZone(undefined);
+  // Unit names in the reader's language (WHIT-1582).
+  const language = useLanguageCode();
   const manage = loaded.data?.calendars.may_manage === true;
 
   if (!access.loading && !access.canRead) {
@@ -90,8 +105,17 @@ export default function SharedCalendarsPage() {
         <Skeleton className="h-64 w-full rounded-card" role="status" aria-busy="true" aria-label={t('sharedPage.loading', 'Loading the shared calendars')} />
       ) : (
         <>
+          <SharedAgenda
+            calendars={calendarsInLanguage(loaded.data.calendars, language)}
+            categories={loaded.data.categories}
+            timeZone={timeZone}
+            onChanged={(message) => {
+              addToast(message, 'success');
+              setClosuresKey((k) => k + 1);
+            }}
+          />
+          <UpcomingClosures reloadKey={closuresKey} />
           <Categories categories={loaded.data.categories} manage={manage} onEdit={setEditing} onChanged={() => setReloadKey((k) => k + 1)} />
-          <UpcomingClosures />
         </>
       )}
       {editing !== null && (
@@ -171,7 +195,8 @@ function Categories({
   );
 }
 
-function UpcomingClosures() {
+function UpcomingClosures({ reloadKey }: { reloadKey: number }) {
+  const language = useLanguageCode();
   const t = useTranslation('calendar');
   const words = useCalendarWords();
   const basics = useCalendarBasics();
@@ -181,7 +206,8 @@ function UpcomingClosures() {
     const today = zonedDate(timeZone);
     const events = await sharedApi.events(dateKey(today), dateKey(addDays(today, CLOSURES_AHEAD_DAYS)));
     return events.filter((event: SharedEvent) => event.is_closure);
-  }, [timeZone]);
+  }, [timeZone, reloadKey]);
+  const shown = closures.data === null ? null : eventsInLanguage(closures.data, language);
 
   return (
     <Card data-testid="shared-closures">
@@ -192,15 +218,15 @@ function UpcomingClosures() {
       <CardContent className="p-0">
         {closures.error ? (
           <p className="m-0 px-6 pb-4 text-sm text-muted-foreground">{t('sharedPage.closuresError', 'The closures could not be loaded.')}</p>
-        ) : closures.data === null ? (
+        ) : shown === null ? (
           <Skeleton className="mx-6 mb-4 h-24" />
-        ) : closures.data.length === 0 ? (
+        ) : shown.length === 0 ? (
           <div className="px-6 pb-4">
             <EmptyFirstTime icon="calendar" title={t('sharedPage.noClosures', 'No closures coming')} description={t('sharedPage.noClosuresHint', 'Holidays and other closed days appear here once they are on a shared calendar.')} />
           </div>
         ) : (
           <ul className="m-0 list-none p-0">
-            {closures.data.map((event) => (
+            {shown.map((event) => (
               <li key={event.id} className="flex min-h-12 items-center gap-3 border-t border-divider px-6 py-2" data-testid="shared-closure-row">
                 <span aria-hidden="true" className="size-3 shrink-0 rounded-[3px]" style={{ background: categoryColour(event.category.colour) }} />
                 <span className="min-w-0 flex-1">
@@ -208,6 +234,7 @@ function UpcomingClosures() {
                   <small className="block text-xs text-muted-foreground">
                     {when(event)} · {event.ou?.name ?? t('shared.workspace', 'Workspace calendar')}
                   </small>
+                  <ClosureLine event={event} />
                 </span>
                 <Link
                   // @date-display-ignore: a calendar day in a link's address, not a date shown to the reader
