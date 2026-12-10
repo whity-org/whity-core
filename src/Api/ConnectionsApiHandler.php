@@ -256,7 +256,7 @@ final class ConnectionsApiHandler
         try {
             return $then();
         } catch (ConnectionRefused $e) {
-            return Response::error($e->getMessage(), $e->status);
+            return Response::error($e->sentence, $e->status);
         }
     }
 
