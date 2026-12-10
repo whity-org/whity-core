@@ -95,6 +95,16 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
                   ? t('inbox.item.webhookGone', '{host} said it no longer takes anything', { host: ltr('host') })
                   : t('inbox.item.webhookFailing', '{host} took nothing for 3 days', { host: ltr('host') }),
           };
+        case 'connection_needs_sign_in':
+          return {
+            title: t('inbox.item.connectionSignIn', 'Sign in again: {name}', { name: part('name') }),
+            subtitle: t('inbox.item.connectionSignInWhy', 'It stopped syncing until someone signs in again'),
+          };
+        case 'connection_failing':
+          return {
+            title: t('inbox.item.connectionFailing', 'Connection having trouble: {name}', { name: part('name') }),
+            subtitle: t('inbox.item.connectionFailingWhy', 'Syncing has failed for about a day. The log says why'),
+          };
         case 'payment_waiting': {
           const why: Record<string, string> = {
             amount: t('inbox.item.paymentAmount', 'The customer paid a different amount than was asked for'),

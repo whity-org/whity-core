@@ -247,9 +247,9 @@ final class SdkPackageContractTest extends TestCase
     public function testSdkVersionIsPinnedAndItsChangelogEntryIsOnTop(): void
     {
         $this->assertSame(
-            '1.213.0',
+            '1.214.0',
             \Whity\Sdk\Sdk::VERSION,
-            'SDK 1.213: plugin webhook addresses are bound to one workspace (Http\\PublicWebhook; WHIT-1579). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
+            'SDK 1.214: connectors to outside products (Contribute\\PluginConnectorsInterface, Connectors\\*; WHIT-1583). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
         );
 
         $changelog = (string) file_get_contents(self::SDK_DIR . '/CHANGELOG.md');

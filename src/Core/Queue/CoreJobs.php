@@ -320,6 +320,17 @@ final class CoreJobs
                 new \Whity\Core\Webhooks\WebhooksPruneJob(new \Whity\Core\Webhooks\WebhookStore($pdo, static fn (): \Whity\Core\Security\EncryptedSecretStore => \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV))),
                 false
             );
+            // WHIT-1583: connected products. Each minute the scheduler queues a look at
+            // which sync jobs are due, and once a day the log older than 30 days goes.
+            // Both internal. The sync job itself needs the plugins' connectors, so
+            // `queue:work` registers it.
+            $connectionStore = new \Whity\Core\Connectors\ConnectionStore($pdo, static fn (): \Whity\Core\Security\EncryptedSecretStore => \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV));
+            $registry->register(
+                \Whity\Core\Connectors\ConnectorsDueJob::NAME,
+                new \Whity\Core\Connectors\ConnectorsDueJob($connectionStore, new QueueService(new JobRepository($pdo))),
+                false
+            );
+            $registry->register(\Whity\Core\Connectors\ConnectorsPruneJob::NAME, new \Whity\Core\Connectors\ConnectorsPruneJob($connectionStore), false);
             // Section 33 §5: every workspace's snapshot meters into the usage ledger. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Usage\UsageSnapshotJob::NAME, new \Whity\Core\Usage\UsageSnapshotJob($pdo, \Whity\Core\Usage\UsageSnapshots::forDatabase($pdo)), false);
             // ADR 0018: reminders before events and meetings, through the same

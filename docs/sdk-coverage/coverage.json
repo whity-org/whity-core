@@ -1,8 +1,8 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.213.0",
+    "sdk_version": "1.214.0",
     "core_version": "0.2.34",
-    "updated": "2026-12-09",
+    "updated": "2026-12-10",
     "ratings": {
         "full": "A plugin can read, change, react to and extend this area through a published SDK contract.",
         "partial": "Some of it is in the SDK; the rest is missing or reachable only through internal core classes.",
@@ -1946,11 +1946,15 @@
                 {
                     "what": "Response headers, and an opt-in policy that keeps a person-supplied URL off the server's own network: resolved once, every address public, connected to the checked address (HttpResponse::$headers, Http\\Outbound\\AddressPolicy)",
                     "since": "1.122"
+                },
+                {
+                    "what": "Connectors to outside products (Contribute\\PluginConnectorsInterface, Connectors\\Connector): the plugin declares its sign-in (OAuth 2.0 with PKCE, or typed keys), sync jobs, mappers and rate limit, reads one page and writes one record; core keeps the connection and its encrypted secrets, refreshes tokens, runs the sync on the queue with cursors, retries and rate limits, links ids both ways, shows a first-sync preview, and logs under Settings › Connections. Testing\\FakeConnection for a connector's own tests. Contacts first",
+                    "since": "1.214"
                 }
             ],
             "missing": [
                 "Subscribing external URLs to events, with signing, retries and a delivery log",
-                "Admin-registered connectors"
+                "Connector record types other than contacts, and the field mapping screen"
             ],
             "security": "Outbound calls to person-supplied URLs use AddressPolicy (1.122); webhooks still need signing secrets kept in PluginSecrets, a workspace check per event and id-only payloads.",
             "issues": [

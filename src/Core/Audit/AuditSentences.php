@@ -204,6 +204,14 @@ final class AuditSentences
      *   audit.sentence.user_deleted = {actor} removed {target}
      *   audit.sentence.user_group_deleted = {actor} deleted a group
      *   audit.sentence.user_made_staff = {actor} made {target} staff
+     *   audit.sentence.connection_accepted = {actor} accepted the first sync of connection {target}
+     *   audit.sentence.connection_changed = {actor} changed connection {target}
+     *   audit.sentence.connection_created = {actor} connected {target}
+     *   audit.sentence.connection_deleted = {actor} deleted connection {target}
+     *   audit.sentence.connection_disconnected = {actor} disconnected {target}
+     *   audit.sentence.connection_paused = {actor} paused connection {target}
+     *   audit.sentence.connection_resumed = {actor} resumed connection {target}
+     *   audit.sentence.connection_signed_in = {actor} signed in to connection {target} again
      *   audit.sentence.user_membership_added = {actor} added {target} to the workspace
      *   audit.sentence.user_membership_removed = {actor} removed {target} from the workspace
      *   audit.sentence.user_updated = {actor} changed {target}
@@ -219,6 +227,7 @@ final class AuditSentences
      *   audit.sentence.webhook_resumed = {actor} resumed webhook {target}
      *   audit.sentence.webhook_secret_replaced = {actor} replaced the secret of webhook {target}
      *   audit.target.api_key = an API key
+     *   audit.target.connection = a connection
      *   audit.target.agent = an agent
      *   audit.target.person = a person
      *   audit.target.platform = the platform
@@ -404,6 +413,14 @@ final class AuditSentences
         'user.deleted' => '{actor} removed {target}',
         'user.made_staff' => '{actor} made {target} staff',
         'user.membership.added' => '{actor} added {target} to the workspace',
+        'connection.accepted' => '{actor} accepted the first sync of connection {target}',
+        'connection.changed' => '{actor} changed connection {target}',
+        'connection.created' => '{actor} connected {target}',
+        'connection.deleted' => '{actor} deleted connection {target}',
+        'connection.disconnected' => '{actor} disconnected {target}',
+        'connection.paused' => '{actor} paused connection {target}',
+        'connection.resumed' => '{actor} resumed connection {target}',
+        'connection.signed_in' => '{actor} signed in to connection {target} again',
         'user.membership.removed' => '{actor} removed {target} from the workspace',
         'user.updated' => '{actor} changed {target}',
         'user_group.deleted' => '{actor} deleted a group',
@@ -427,7 +444,7 @@ final class AuditSentences
      * @var array<string, list<string>>
      */
     private const AREA_PREFIXES = [
-        'security' => ['auth.', 'security.', 'email.verification.', 'profile_email.', 'api_key.', 'webhook.'],
+        'security' => ['auth.', 'security.', 'email.verification.', 'profile_email.', 'api_key.', 'webhook.', 'connection.'],
         'people' => ['tenant.invitation.', 'user.', 'user_group.', 'role.', 'ou.', 'delegation.', 'relation.'],
         'documents' => ['documents.', 'document.', 'data_type.', 'forms.', 'form.', 'route.'],
         'agents' => ['agent.', 'mcp.'],

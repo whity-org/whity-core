@@ -174,6 +174,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?CalendarPlugins $calendarPlugins = null;
 
     private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
+    private ?\Whity\Core\Connectors\Connectors $connectors = null;
     private ?MessageChannelRegistry $messageChannels = null;
 
     private ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null;
@@ -547,6 +548,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setPaymentGateways(\Whity\Core\Payments\Gateways $gateways): void
     {
         $this->paymentGateways = $gateways;
+    }
+
+    /** Accept connectors to outside products (SDK 1.214, WHIT-1583). */
+    public function setConnectors(\Whity\Core\Connectors\Connectors $connectors): void
+    {
+        $this->connectors = $connectors;
     }
 
     /** Accept plugins' inbox sources (SDK 1.97, #881), stored as `<plugin>:<key>`. */
@@ -5551,6 +5558,23 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 }
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getPaymentGateways');
+            }
+        }
+
+        // 2a-ter-quater. Accept a plugin's CONNECTORS to outside products (SDK
+        //     1.214, WHIT-1583). A key another plugin has is refused: connections
+        //     are kept under it.
+        $connectors = $this->connectors;
+        if ($connectors !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginConnectorsInterface) {
+            try {
+                foreach ($plugin->getConnectors() as $connector) {
+                    $refused = $connectors->offer($plugin->getName(), $connector);
+                    if ($refused !== null) {
+                        $this->logWarning("Plugin {$pluginKey} offers a connector that was not used: {$refused}.");
+                    }
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getConnectors');
             }
         }
 

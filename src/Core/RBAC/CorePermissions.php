@@ -623,6 +623,10 @@ final class CorePermissions
     // other programs are told when something happens. Granted to the roles
     // holding settings:write (Owner, Admin).
     public const WEBHOOKS_MANAGE = 'webhooks:manage';
+    // Connections to outside products through connector plugins (migration 424,
+    // WHIT-1583, design section 46 §6.1). Granted to the roles holding
+    // settings:write (Owner, Admin).
+    public const CONNECTIONS_MANAGE = 'connections:manage';
     // Platforms (migration 407, WHIT-1519, design section 45 §4.4, MK.2-MK.6):
     // the first four run the platform this workspace owns, the last speaks for
     // this workspace on someone else's. Granted to the roles holding
@@ -834,6 +838,7 @@ final class CorePermissions
             self::API_KEYS_USE,
             self::API_KEYS_MANAGE,
             self::WEBHOOKS_MANAGE,
+            self::CONNECTIONS_MANAGE,
             self::PLATFORM_READ,
             self::PLATFORM_VENDORS,
             self::PLATFORM_RULES,

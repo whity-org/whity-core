@@ -232,6 +232,7 @@ final class CoreToolsets
         'proposals'                => 'core.proposals',
         'settings'                 => 'core.settings',
         'webhooks'                 => 'core.settings',
+        'connections'              => 'core.settings',
         'branding'                 => 'core.settings',
         'theme'                    => 'core.settings',
         'languages'                => 'core.settings',

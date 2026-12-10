@@ -811,6 +811,15 @@ final class TenantOwnedTables
         // prune() deletes log rows older than 30 days everywhere.
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        // Connections to outside products, their links, jobs and log (WHIT-1583,
+        // design section 46 §5, §6.1). TWO unpredicated statements, each with an
+        // explicit `@tenant-guard-ignore`: ConnectionStore::due() finds the sync
+        // jobs due in any workspace, as the job queue does, and prune() deletes
+        // log rows older than 30 days everywhere.
+        'connections' => '424_create_connections.php',
+        'external_links' => '425_create_external_links.php',
+        'connection_sync_jobs' => '426_create_connection_sync.php',
+        'connection_sync_log' => '426_create_connection_sync.php',
         // A vendor's place on a platform and its applications (WHIT-1519, design
         // section 45 §4). Its own `tenant_id`, and the `platform_id` the
         // platform's owner reads it by: see PlatformSharedTables.
