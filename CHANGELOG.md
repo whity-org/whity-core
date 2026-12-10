@@ -6,6 +6,37 @@ uses tag-based releases (see the `v*` tags in the repository).
 
 ## [Unreleased]
 
+## [0.2.35] - 2026-12-10
+
+### Added
+
+- **An agenda for the shared calendars.** The Shared calendars page now lists every shared event day by day, one month at a time, for all calendars or just one: the workspace's or a unit's. Units are listed under their parent, so a faculty's departments read as its own. Choosing an event opens it, to change for people who may post and to read for everyone else, and Month view and Week view open the calendar on that month with that calendar shown (WHIT-1582).
+- **Closures say what they close.** A closure on the workspace calendar says it closes the whole workspace; one on a unit's calendar says it also closes every unit below it, in the event, the agenda, the coming closures and the form that adds it. Closed days carry a lock and the word Closed in Month and Week, not only a shade (WHIT-1582).
+- **Unit names in your language on the shared calendars.** The shared calendars' API now gives each unit's name in every language it has (`names`), so the calendar shows a unit's Arabic name to Arabic readers even when they can't list the units themselves (WHIT-1582).
+- **Proof that workspaces can't see each other now covers MCP and every table.**
+  The isolation test that has one workspace's administrator try every route
+  against another workspace now also tries every MCP tool, resource and prompt,
+  a workspace's @handle pages and customer area, and records that belong to a
+  workspace through another record (a role's permissions, a marketplace's
+  plans). CI now fails when a new table has no workspace scope, or a new route
+  skips the workspace check, without a stated reason (WHIT-1586).
+
+### Fixed
+
+- **Email through IP-authenticated relays works.** Whity now announces the domain of the From address in SMTP's EHLO instead of "localhost", so relays such as Google Workspace's smtp-relay.gmail.com no longer refuse every send with 421 4.7.0.
+- **One email address is one account again, whatever its case.** An address
+  added by an administrator as typed (`Sam@Example.com`) and a later customer
+  sign-up as `sam@example.com` made two accounts, because addresses were
+  compared letter for letter. Every address is now stored and looked up
+  trimmed and in lower case: adding a person, registering, customer sign-up,
+  invitations, sign-in through an identity provider and Whity ID's extra
+  addresses all find the existing account. The database now refuses the same
+  address in another case. On upgrade, addresses held only once are
+  lower-cased; addresses already held by two accounts are never merged or
+  deleted: they are left as they are, named in the migration output, and
+  listed by `whity-cli identity:duplicate-emails` so you can decide which
+  account keeps each one (WHIT-1590).
+
 ## [0.2.34] - 2026-12-09
 
 ### Added
