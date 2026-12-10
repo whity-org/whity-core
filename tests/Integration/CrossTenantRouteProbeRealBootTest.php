@@ -41,6 +41,11 @@ use Tests\Support\SchemaFromMigrations;
  *  - SCOPE: no handler runs with the tenant context on anything but the
  *    attacker, or with system mode on.
  *
+ * THE MCP SURFACE (WHIT-1586). The same administrator, with a real MCP token for
+ * its own workspace, calls every MCP tool (`/mcp?tools=full`), reads every
+ * resource and gets every prompt, with the victim's ids in the arguments. READ,
+ * WRITE, REFERENCE and TOKEN findings count the same way.
+ *
  * AND THAT IT CAN FAIL. The probe also plants one route per kind that leaks on
  * purpose, and {@see self::testTheProbeCatchesEveryKindOfLeak} requires every
  * one to be caught. Without that, a clean result could mean the probe was blind.
@@ -138,9 +143,37 @@ final class CrossTenantRouteProbeRealBootTest extends TestCase
         }
     }
 
+    public function testTheProbeReachesTheWholeMcpSurface(): void
+    {
+        $mcp = $this->report()['mcp'];
+
+        self::assertNull($mcp['list_error'], 'MCP tools/list failed, so no MCP tool was tried.');
+        self::assertGreaterThanOrEqual(200, $mcp['tools'], 'The attacker saw implausibly few MCP tools.');
+        // A tool counts once one of its calls got past the argument and permission
+        // checks to the handler (a handler's 404 for the victim's id counts).
+        self::assertGreaterThanOrEqual((int) floor($mcp['tools'] * 0.85), $mcp['tools_answering'], 'Too few MCP tools reached a handler; the MCP pass is mostly testing the argument and permission checks.');
+    }
+
+    public function testTheProbeCatchesTheMcpDecoy(): void
+    {
+        $caught = array_filter(
+            $this->report()['findings'],
+            static fn(array $f): bool => $f['kind'] === 'read' && str_contains((string) $f['route'], RouteProbe::MCP_DECOY)
+        );
+
+        self::assertNotSame([], $caught, 'The MCP pass missed the tool that leaks on purpose; a clean MCP result would prove nothing.');
+    }
+
+    public function testEveryTableInTheBootedSchemaHasATenantScope(): void
+    {
+        // Core and plugin tables alike, as the migrations actually left them.
+        self::assertSame([], $this->report()['unscoped_tables'], 'These tables have no tenant_id column and no reasoned entry in '
+            . 'Whity\Core\Tenant\IndirectlyScopedTables or SanctionedGlobalTables.');
+    }
+
     public function testNoRouteShowsTheOtherWorkspacesData(): void
     {
-        self::assertSame([], $this->real('read'), 'A route returned text only the other workspace holds.');
+        self::assertSame([], $this->real('read'), 'A route or MCP call returned text only the other workspace holds.');
     }
 
     public function testNoRouteChangesAnythingOutsideTheCallersWorkspace(): void
@@ -191,6 +224,7 @@ final class CrossTenantRouteProbeRealBootTest extends TestCase
             $this->report()['findings'],
             static fn(array $f): bool => $f['kind'] === $kind
                 && !str_contains((string) ($f['route'] ?? ''), '/probe-decoys/')
+                && !str_contains((string) ($f['route'] ?? ''), RouteProbe::MCP_DECOY)
         ));
     }
 
@@ -220,6 +254,11 @@ final class CrossTenantRouteProbeRealBootTest extends TestCase
 
         /** @var array<string, mixed> $decoded */
         $decoded = json_decode((string) file_get_contents($report), true, 512, JSON_THROW_ON_ERROR);
+        // Keep the whole report for reading the findings: WHITY_PROBE_KEEP_REPORT=/path.json.
+        $keep = getenv('WHITY_PROBE_KEEP_REPORT');
+        if (is_string($keep) && $keep !== '') {
+            @copy($report, $keep);
+        }
         @unlink($report);
 
         return $decoded;
