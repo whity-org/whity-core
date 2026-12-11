@@ -108,15 +108,23 @@ final class BrandingApiHandler
         }
     }
 
-    /** The `workspace` query parameter as a handle, without a leading @; null when absent. */
+    /**
+     * The `workspace` query parameter as a handle, without a leading @; null
+     * when absent.
+     *
+     * Live, `Request::fromGlobals()` keeps only the path, so the query is in
+     * `$_GET`; a request built with the query on its path (tests, internal
+     * calls) is read too. Reading the path alone answered every handle with
+     * the instance's own look on the live server (WHIT-1597).
+     */
     private function handleParam(Request $request): ?string
     {
+        $raw = $_GET['workspace'] ?? null;
         $query = parse_url($request->getPath(), PHP_URL_QUERY);
-        if (!is_string($query) || $query === '') {
-            return null;
+        if (is_string($query) && $query !== '') {
+            parse_str($query, $params);
+            $raw = $params['workspace'] ?? $raw;
         }
-        parse_str($query, $params);
-        $raw = $params['workspace'] ?? null;
         if (!is_string($raw)) {
             return null;
         }
