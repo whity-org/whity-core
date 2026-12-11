@@ -247,7 +247,7 @@ final class NativePushRealEngineTest extends TestCase
 /** A provider that answers from a script, by token, and remembers what it was sent. */
 final class ScriptedSender implements NativePushSender
 {
-    /** @var array<string, string> */
+    /** @var array<string, 'sent'|'gone'|'retry'|'failed'> */
     public array $answers = [];
     /** @var list<array{token: string, push: array<string, mixed>}> */
     public array $sent = [];

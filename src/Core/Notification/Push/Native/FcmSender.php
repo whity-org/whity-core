@@ -82,7 +82,11 @@ final class FcmSender implements NativePushSender
         return self::outcome($response['status'], $response['body']);
     }
 
-    /** What FCM's answer means for the device. */
+    /**
+     * What FCM's answer means for the device.
+     *
+     * @return self::SENT|self::GONE|self::RETRY|self::FAILED
+     */
     public static function outcome(int $status, string $body): string
     {
         if ($status >= 200 && $status < 300) {

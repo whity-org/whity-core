@@ -94,7 +94,11 @@ final class ApnsSender implements NativePushSender
         return self::outcome($response['status'], $response['body']);
     }
 
-    /** What Apple's answer means for the device. */
+    /**
+     * What Apple's answer means for the device.
+     *
+     * @return self::SENT|self::GONE|self::RETRY|self::FAILED
+     */
     public static function outcome(int $status, string $body): string
     {
         if ($status === 200) {

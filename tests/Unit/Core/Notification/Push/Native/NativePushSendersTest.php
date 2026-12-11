@@ -35,7 +35,9 @@ final class NativePushSendersTest extends TestCase
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
         self::assertNotFalse($key);
         openssl_pkey_export($key, $pem);
-        $public = openssl_pkey_get_details($key)['key'];
+        $details = openssl_pkey_get_details($key);
+        self::assertIsArray($details);
+        $public = (string) $details['key'];
         $credentials = $this->file((string) json_encode(['client_email' => 'push@example-bakery.iam.gserviceaccount.com', 'private_key' => $pem]));
         $http = new RecordingHttp([
             ['status' => 200, 'body' => '{"access_token":"ya29.test","expires_in":3600}'],
@@ -52,7 +54,8 @@ final class NativePushSendersTest extends TestCase
         [$tokenCall, $send] = $http->calls;
         self::assertSame('https://oauth2.googleapis.com/token', $tokenCall['url']);
         parse_str($tokenCall['body'], $form);
-        $claims = JWT::decode((string) $form['assertion'], new Key($public, 'RS256'));
+        self::assertIsString($form['assertion']);
+        $claims = JWT::decode($form['assertion'], new Key($public, 'RS256'));
         self::assertSame('push@example-bakery.iam.gserviceaccount.com', $claims->iss);
 
         self::assertSame('https://fcm.googleapis.com/v1/projects/example-bakery/messages:send', $send['url']);
@@ -77,7 +80,9 @@ final class NativePushSendersTest extends TestCase
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
         self::assertNotFalse($key);
         openssl_pkey_export($key, $pem);
-        $public = openssl_pkey_get_details($key)['key'];
+        $details = openssl_pkey_get_details($key);
+        self::assertIsArray($details);
+        $public = (string) $details['key'];
         $http = new RecordingHttp([['status' => 200, 'body' => ''], ['status' => 410, 'body' => '{"reason":"Unregistered"}']]);
         $apns = new ApnsSender($this->file($pem), 'ABC123DEFG', 'TEAM123456', 'dev.whity.app', true, $http, static fn (): int => time());
         $token = str_repeat('a1', 32);
