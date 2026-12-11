@@ -31034,6 +31034,12 @@ export interface components {
             scopes: string;
             domain?: string | null;
             enabled: boolean;
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            display_names?: {
+                [key: string]: string;
+            };
+            /** @description WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon. */
+            icon_url?: string | null;
             created_at: string;
             updated_at: string;
         };
@@ -31050,6 +31056,12 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            display_names?: {
+                [key: string]: string;
+            };
+            /** @description WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon. */
+            icon_url?: string | null;
         };
         IdentityProviderListResponse: {
             data: components["schemas"]["IdentityProvider"][];
@@ -31070,6 +31082,12 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            display_names?: {
+                [key: string]: string;
+            };
+            /** @description WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon. */
+            icon_url?: string | null;
         };
         ImportKind: {
             /** @description `contacts`, `inventory.items`, `inventory.opening_stock`, `inventory.supplier_prices`, … */
@@ -39384,6 +39402,10 @@ export interface components {
         SignupJoinProvider: {
             provider_key: string;
             display_name: string;
+            display_names?: {
+                [key: string]: string;
+            };
+            icon_url?: string | null;
         };
         SignupRequestItem: {
             id: number;
@@ -39493,6 +39515,12 @@ export interface components {
         SsoProvider: {
             provider_key: string;
             display_name: string;
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            display_names: {
+                [key: string]: string;
+            };
+            /** @description WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon. */
+            icon_url: string | null;
         };
         SsoProviderListResponse: {
             data: components["schemas"]["SsoProvider"][];

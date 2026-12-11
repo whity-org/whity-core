@@ -225,6 +225,46 @@ final class IdentityProvidersApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $again->getStatusCode());
     }
 
+    public function testAProviderKeepsItsNamePerLanguageAndItsIcon(): void
+    {
+        // WHIT-1595.
+        $res = $this->post($this->validBody([
+            'provider_key' => 'oidc',
+            'display_name' => 'Nuqta',
+            'display_names' => ['AR' => ' نقطة ', 'en' => 'Nuqta', 'fr' => ''],
+            'icon_url' => 'https://id.example.org/icon.svg',
+        ]));
+        self::assertSame(201, $res->getStatusCode(), $res->getBody());
+        $data = $this->decode($res)['data'];
+        self::assertSame(['ar' => 'نقطة', 'en' => 'Nuqta'], $data['display_names']);
+        self::assertSame('https://id.example.org/icon.svg', $data['icon_url']);
+
+        // Clearing both goes back to the built-in look.
+        $id = (int) $data['id'];
+        $upd = $this->handler->update(
+            new Request('PATCH', '/api/identity-providers/' . $id, [], (string) json_encode(['display_names' => null, 'icon_url' => ''])),
+            ['id' => (string) $id],
+        );
+        self::assertSame(200, $upd->getStatusCode(), $upd->getBody());
+        self::assertStringContainsString('"display_names":{}', $upd->getBody());
+        self::assertNull($this->decode($upd)['data']['icon_url']);
+    }
+
+    public function testABadBrandIsRefusedWith422(): void
+    {
+        foreach ([
+            ['display_names' => ['Nuqta']],
+            ['display_names' => ['english' => 'Nuqta']],
+            ['display_names' => ['en' => str_repeat('a', 256)]],
+            ['icon_url' => 'javascript:alert(1)'],
+            ['icon_url' => 'http://id.example.org/icon.svg'],
+            ['icon_url' => '//evil.example/icon.svg'],
+        ] as $bad) {
+            $res = $this->post($this->validBody($bad));
+            self::assertSame(422, $res->getStatusCode(), json_encode($bad) . ' ' . $res->getBody());
+        }
+    }
+
     public function testTenantContextRequired(): void
     {
         TenantContext::reset();
