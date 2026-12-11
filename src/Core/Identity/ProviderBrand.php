@@ -100,7 +100,11 @@ final class ProviderBrand
         return [$url];
     }
 
-    /** The names as stored: JSON, or null for none. @param array<string, string> $names */
+    /**
+     * The names as stored: JSON, or null for none.
+     *
+     * @param array<string, string> $names
+     */
     public static function encodeNames(array $names): ?string
     {
         return $names === [] ? null : json_encode($names, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
