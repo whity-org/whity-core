@@ -23233,10 +23233,7 @@ final class CoreApiSchemas
                 'tags' => ['app-versions'],
                 'mcp' => ['expose' => false],
                 'parameters' => $pathParams,
-                'requestBody' => [
-                    'required' => true,
-                    'content' => ['application/json' => ['schema' => SchemaBuilder::ref('AppVersionInput')]],
-                ],
+                'request' => 'AppVersionInput',
                 'responses' => [
                     200 => self::jsonResponse('The versions, replaced', 'AppVersionResponse'),
                     201 => self::jsonResponse('The versions, set for the first time', 'AppVersionResponse'),

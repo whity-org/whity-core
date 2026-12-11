@@ -13749,6 +13749,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AppVersionInput"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "The versions, replaced",

@@ -95,10 +95,13 @@ final class AppVersionsApiHandler
             return $refused;
         }
         try {
-            $rows = $this->pdo->query(
+            $stmt = $this->pdo->prepare(
                 'SELECT app_id, platform, latest_version, minimum_version, store_url, release_notes, updated_at
                  FROM app_versions ORDER BY app_id, platform'
-            )->fetchAll(PDO::FETCH_ASSOC);
+            );
+            $stmt->execute();
+            /** @var list<array<string, mixed>> $rows */
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[AppVersionsApiHandler] catalog failed', $e);
 
@@ -326,7 +329,7 @@ final class AppVersionsApiHandler
      * The query string. At runtime it is in `$_GET` (the path has none); in
      * tests it is on the path, as {@see DesktopAppUpdateApiHandler} reads it.
      *
-     * @return array<string, mixed>
+     * @return array<int|string, mixed>
      */
     private static function query(Request $request): array
     {

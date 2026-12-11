@@ -61,12 +61,14 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                 ['GET /api/v1/me', 'PATCH /api/v1/me', 'GET /api/v1/navigation/hidden', 'GET /api/v1/ui/preferences'],
             ],
             'install-wide catalogues' => [
-                'The same for every workspace: languages and translations, the public signing keys, the tiers on sale. '
+                'The same for every workspace: languages and translations, the public signing keys, the tiers on sale, '
+                . 'the newest and minimum app versions. '
                 . 'Changing languages needs a tenant and is refused before the handler without one.',
                 [
                     'GET /api/v1/languages', 'POST /api/v1/languages', 'GET /api/v1/translations/{language_code}/{domain}',
                     'GET /api/v1/signing-keys', 'GET /api/v1/public/plans', 'GET /api/v1/billing/checkout-page',
                     'POST /api/v1/public/contact', 'POST /api/v1/public/licensing/redeem',
+                    'GET /api/v1/app-versions',
                 ],
             ],
             'signed webhooks' => [

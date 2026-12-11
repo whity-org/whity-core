@@ -51829,7 +51829,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppVersionInput"];
+            };
+        };
         responses: {
             /** @description The versions, replaced */
             200: {

@@ -87,10 +87,10 @@ final class AppVersionsApiHandlerTest extends TestCase
         $again = $this->put('ios', ['latest_version' => '1.1.0', 'minimum_version' => '1.0.0']);
 
         $this->assertSame(200, $again->getStatusCode(), $again->getBody());
-        $this->assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM app_versions WHERE platform = 'ios'")->fetchColumn());
+        $this->assertSame(1, $this->countRows("SELECT COUNT(*) FROM app_versions WHERE platform = 'ios'"));
         $this->assertSame('1.1.0', json_decode($again->getBody(), true)['data']['latest_version']);
         $this->assertNull(json_decode($again->getBody(), true)['data']['store_url']);
-        $this->assertSame(2, (int) $this->pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'app_version.set'")->fetchColumn());
+        $this->assertSame(2, $this->countRows("SELECT COUNT(*) FROM audit_log WHERE action = 'app_version.set'"));
     }
 
     public function testNothingPublishedIsNotFoundAndABadAskIsRefused(): void
@@ -113,7 +113,7 @@ final class AppVersionsApiHandlerTest extends TestCase
         $this->assertSame(422, $response->getStatusCode());
         $fields = json_decode($response->getBody(), true)['fields'];
         $this->assertSame(['minimum_version', 'store_url', 'release_notes'], array_keys($fields));
-        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM app_versions')->fetchColumn());
+        $this->assertSame(0, $this->countRows('SELECT COUNT(*) FROM app_versions'));
 
         $this->assertSame(400, $this->put('blackberry', ['latest_version' => '1.0.0', 'minimum_version' => '1.0.0'])->getStatusCode());
     }
@@ -140,10 +140,18 @@ final class AppVersionsApiHandlerTest extends TestCase
         $deleted = $this->handler->delete(new Request('DELETE', '/x'), ['appId' => self::APP, 'platform' => 'windows']);
         $this->assertSame(204, $deleted->getStatusCode());
         $this->assertSame(404, $this->handler->delete(new Request('DELETE', '/x'), ['appId' => self::APP, 'platform' => 'windows'])->getStatusCode());
-        $this->assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM app_versions')->fetchColumn());
+        $this->assertSame(1, $this->countRows('SELECT COUNT(*) FROM app_versions'));
     }
 
     // ==================== helpers ====================
+
+    private function countRows(string $sql): int
+    {
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn();
+    }
 
     /** @param array<string, mixed> $body */
     private function put(string $platform, array $body): Response
