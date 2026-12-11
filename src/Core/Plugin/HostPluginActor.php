@@ -15,7 +15,7 @@ use Whity\Sdk\Jobs\PluginActorRefused;
 use Whity\Sdk\PluginInterface;
 
 /**
- * The host side of {@see PluginActor} (SDK 1.215, WHIT-1592): a plugin's job
+ * The host side of {@see PluginActor} (SDK 1.216, WHIT-1592): a plugin's job
  * writes as the plugin itself.
  *
  * Who it acts as: one service account per workspace, plugin and plugin role

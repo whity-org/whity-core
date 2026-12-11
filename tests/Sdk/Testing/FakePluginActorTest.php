@@ -9,7 +9,7 @@ use Whity\Sdk\Jobs\PluginActorRefused;
 use Whity\Sdk\PluginInterface;
 use Whity\Sdk\Testing\FakePluginActor;
 
-/** The fake acts as the host does (SDK 1.215, WHIT-1592): one id per role, and an unknown role refused. */
+/** The fake acts as the host does (SDK 1.216, WHIT-1592): one id per role, and an unknown role refused. */
 final class FakePluginActorTest extends TestCase
 {
     public function testEachRoleActsAsItsOwnIdAndEveryActIsKept(): void

@@ -7,7 +7,7 @@ namespace Whity\Sdk\Jobs;
 use Whity\Sdk\PluginInterface;
 
 /**
- * A plugin's job writes as the plugin itself (SDK 1.215, WHIT-1592).
+ * A plugin's job writes as the plugin itself (SDK 1.216, WHIT-1592).
  *
  * SDK writes take an `actingProfileId`: the person the write is for, who must
  * hold the permission it needs. A queued or scheduled job has no person behind
@@ -35,7 +35,7 @@ use Whity\Sdk\PluginInterface;
  * where nobody is behind the work.
  *
  * In tests use {@see \Whity\Sdk\Testing\FakePluginActor}. Absent (null from
- * the container) on a host older than 1.215.
+ * the container) on a host older than 1.216.
  */
 interface PluginActor
 {
