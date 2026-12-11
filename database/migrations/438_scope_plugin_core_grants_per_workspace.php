@@ -6,6 +6,7 @@ namespace Database\Migrations;
 
 use PDO;
 use Whity\Database\Database;
+use Whity\Database\Migration\Backfill;
 use Whity\Database\Migration\SafeIndex;
 
 /**
@@ -41,15 +42,17 @@ final class ScopePluginCoreGrantsPerWorkspace
         // role_permissions row that holds in every workspace, so it is an
         // approval for every workspace (tenant_id 0). Before this migration
         // only 0 could name a global role; this makes sure of it.
-        $db->exec(
-            'UPDATE plugin_core_grants SET tenant_id = 0
-              WHERE tenant_id <> 0
+        Backfill::inBatches(
+            $db,
+            table: 'plugin_core_grants',
+            set: 'tenant_id = 0',
+            where: 'tenant_id <> 0
                 AND role_id IN (SELECT id FROM roles WHERE tenant_id IS NULL)
                 AND NOT EXISTS (
                     SELECT 1 FROM plugin_core_grants g0
                      WHERE g0.tenant_id = 0 AND g0.role_id = plugin_core_grants.role_id
                        AND g0.plugin_key = plugin_core_grants.plugin_key AND g0.permission = plugin_core_grants.permission
-                )'
+                )',
         );
         if (self::isPgsql($db)) {
             self::addKey($db, self::NEW_KEY, 'tenant_id, role_id, plugin_key, permission');
@@ -62,9 +65,10 @@ final class ScopePluginCoreGrantsPerWorkspace
 
     public static function down(Database $db): void
     {
-        $db->exec(
-            'DELETE FROM plugin_core_grants
-              WHERE id NOT IN (SELECT MIN(id) FROM plugin_core_grants GROUP BY role_id, plugin_key, permission)'
+        Backfill::deleteInBatches(
+            $db,
+            table: 'plugin_core_grants',
+            where: 'id NOT IN (SELECT MIN(id) FROM plugin_core_grants GROUP BY role_id, plugin_key, permission)',
         );
         if (self::isPgsql($db)) {
             self::addKey($db, self::OLD_KEY, 'role_id, plugin_key, permission');
