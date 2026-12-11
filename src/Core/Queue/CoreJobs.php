@@ -288,6 +288,7 @@ final class CoreJobs
                             $calendarLogger,
                             null,
                             new \Whity\Core\Chat\ChatPersonal($pdo, new \Whity\Core\Delegation\AwayService($pdo)),
+                            new \Whity\Core\Chat\ChatGuestPush($pdo, \Whity\Core\Notification\Push\Native\NativePush::fromEnv($pdo, $_ENV, $calendarLogger), $calendarLogger),
                         ),
                         $store,
                         new \Whity\Core\Chat\ChatAttachments($pdo, \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal(

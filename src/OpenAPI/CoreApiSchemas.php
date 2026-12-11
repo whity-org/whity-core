@@ -3456,6 +3456,63 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'GET',
+                'path' => '/api/me/push-devices',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The phones of the caller that get native push from the Whity app (FCM, Apple), in every workspace',
+                    'tags' => ['notifications'],
+                    'responses' => [
+                        200 => self::jsonResponse('The phones of the caller, without their tokens', 'NativePushDevicesResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/me/push-devices',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Register this phone\'s push token for the caller, or bring it up to date; it is tied to this session',
+                    'tags' => ['notifications'],
+                    'request' => 'NativePushDeviceRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('Stored; the id with the phones of the caller', 'NativePushDevicesResponse'),
+                        422 => self::errorResponse('Not a known kind of phone, push service or token'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/push-devices',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Forget this phone\'s token (provider and token in the body), as the app signs out',
+                    'tags' => ['notifications'],
+                    'request' => 'NativePushDeviceRemoveRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The remaining phones of the caller', 'NativePushDevicesResponse'),
+                        404 => self::errorResponse('Not a phone of the caller'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/push-devices/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Forget one phone of the caller',
+                    'tags' => ['notifications'],
+                    'responses' => [
+                        200 => self::jsonResponse('The remaining phones of the caller', 'NativePushDevicesResponse'),
+                        404 => self::errorResponse('Not a phone of the caller'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
                 'path' => '/api/me/display-preferences',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -12863,6 +12920,31 @@ final class CoreApiSchemas
                 'public_key' => self::str(),
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('PushDevice')],
             ], ['public_key', 'data']),
+            'NativePushDevice' => self::object([
+                'id' => self::int(),
+                'platform' => ['type' => 'string', 'enum' => ['android', 'ios']],
+                'device_name' => self::str(),
+                'app_version' => self::str(),
+                'created_at' => self::str(),
+                'last_success_at' => self::str(true),
+                'failing' => self::bool(),
+            ], ['id', 'platform', 'device_name', 'app_version', 'created_at', 'last_success_at', 'failing']),
+            'NativePushDevicesResponse' => self::object([
+                'id' => self::int(),
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('NativePushDevice')],
+            ], ['data']),
+            'NativePushDeviceRequest' => self::object([
+                'platform' => ['type' => 'string', 'enum' => ['android', 'ios']],
+                'provider' => ['type' => 'string', 'enum' => ['fcm', 'apns'], 'description' => 'Defaults to apns on ios and fcm on android.'],
+                'token' => self::str(),
+                'app_id' => self::str(),
+                'device_name' => self::str(),
+                'app_version' => self::str(),
+            ], ['platform', 'token']),
+            'NativePushDeviceRemoveRequest' => self::object([
+                'provider' => ['type' => 'string', 'enum' => ['fcm', 'apns']],
+                'token' => self::str(),
+            ], ['provider', 'token']),
             'NotificationSummaryWorkspace' => self::object([
                 'tenant_id' => self::int(),
                 'current' => self::bool(),
