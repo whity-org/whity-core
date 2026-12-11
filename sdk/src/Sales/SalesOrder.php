@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Sales;
 
 /**
- * One sales order as it stands (SDK (working), WHIT-1584). Money is minor units
+ * One sales order as it stands (SDK 1.218, WHIT-1584). Money is minor units
  * of `currency`; quantities are decimal text in each line's unit.
  */
 final class SalesOrder

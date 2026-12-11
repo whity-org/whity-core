@@ -6353,7 +6353,7 @@ $salesOrders = new \Whity\Core\Sales\SalesOrders(
     $hookManager,
 );
 \Whity\register_service(\Whity\Core\Sales\SalesOrders::class, $salesOrders); // @phpstan-ignore-line
-// SDK (working): plugins read the workspace's orders and take new ones.
+// SDK 1.218: plugins read the workspace's orders and take new ones.
 \Whity\register_service(\Whity\Sdk\Sales\SalesOrders::class, new \Whity\Core\Sales\HostSalesOrders( // @phpstan-ignore-line
     $salesOrders,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),

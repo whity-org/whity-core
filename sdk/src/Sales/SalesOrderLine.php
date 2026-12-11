@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Sales;
 
 /**
- * One line of a {@see SalesOrder} (SDK (working)). An item line has `variantId`
+ * One line of a {@see SalesOrder} (SDK 1.218). An item line has `variantId`
  * and `unit`; a free line only its description. `needsDelivery` is true for
  * goods: free and service lines are never delivered.
  */

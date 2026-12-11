@@ -6,22 +6,17 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.218
+
+SALES ORDERS FOR PLUGINS (design section 31 §3.8): `Sales\SalesOrders`, a host service with which a till, an online shop or a booking plugin reads the workspace's sales orders (`list()` by status, contact, deal or quote; `get()` with its lines and how much is delivered and invoiced) and takes a new one (`create()`) as a person holding `sales_orders:write`. Core then reserves the goods at the place they ship from, and people deliver and invoice the order in parts on its page. Every order carries the caller's `externalRef` and is made once: the same reference again answers the order it made, with `SalesOrder::$repeated`. Refusals throw `Sales\SalesOrderRefused` with stable reasons. `Sales\SalesOrder` and `Sales\SalesOrderLine` are what it answers; `Testing\FakeSalesOrders` keeps the same promises in memory. New events `sales.order.created`, `sales.order.delivered`, `sales.order.invoiced` and `sales.order.cancelled`, each with its `.async` twin (WHIT-1584).
+
+Purely additive: one new host service, new classes and eight new event names.
+
 ## 1.216
 
 CONVERSATIONS ON A RECORD ACROSS WORKSPACES (WHIT-1594, MK10): `Chat\ObjectConversations`, a host service for a conversation about one of the workspace's records (an order first) with people from outside it. `open()` makes the one conversation for a record (or returns it), `addGuest()` adds the record's customer or another workspace's staff (a courier, a vendor), `removeGuest()` takes one out, `close()` ends it (guests keep reading for 30 days) and `find()` returns it. Guests read and write at `/api/me/conversations`. Refusals throw `Chat\ConversationRefused`. `Testing\FakeObjectConversations` stands in for it.
 
 Purely additive: one new host service, one new exception and one new test helper.
-
-## 1.215
-
-PLUGIN JOBS ACT AS THE PLUGIN (WHIT-1592): `Jobs\PluginActor`, a host service with which a queued or scheduled job, which has no person behind it, writes as the plugin itself. `act($this, $role, fn (int $me) => ...)` hands the work the profile id to pass as `actingProfileId`: a service account named after the plugin, made the first time it acts in the workspace, holding `$role`, a role the plugin created. It may do exactly what that role holds there (the plugin's own permissions and the core ones an operator approved through `Contribute\CorePermissionRequestsInterface`); a write that needs more is refused as for a person. While the work runs, audit and history show the plugin (`actor_kind` `plugin`), not a person. Refusals throw `Jobs\PluginActorRefused` (`no_workspace`, `not_loaded`, `unknown_role`). `Testing\FakePluginActor` stands in for it.
-
-Purely additive: one new host service, one new exception and one new test helper.
-## (working)
-
-SALES ORDERS FOR PLUGINS (design section 31 §3.8): `Sales\SalesOrders`, a host service with which a till, an online shop or a booking plugin reads the workspace's sales orders (`list()` by status, contact, deal or quote; `get()` with its lines and how much is delivered and invoiced) and takes a new one (`create()`) as a person holding `sales_orders:write`. Core then reserves the goods at the place they ship from, and people deliver and invoice the order in parts on its page. Every order carries the caller's `externalRef` and is made once: the same reference again answers the order it made, with `SalesOrder::$repeated`. Refusals throw `Sales\SalesOrderRefused` with stable reasons. `Sales\SalesOrder` and `Sales\SalesOrderLine` are what it answers; `Testing\FakeSalesOrders` keeps the same promises in memory. New events `sales.order.created`, `sales.order.delivered`, `sales.order.invoiced` and `sales.order.cancelled`, each with its `.async` twin (WHIT-1584).
-
-Purely additive: one new host service, new classes and eight new event names.
 
 ## 1.215
 

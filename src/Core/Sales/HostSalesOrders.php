@@ -13,7 +13,7 @@ use Whity\Sdk\Sales\SalesOrderRefused;
 use Whity\Sdk\Sales\SalesOrders as SdkSalesOrders;
 
 /**
- * Sales orders for plugins (SDK (working), WHIT-1584), in the workspace the call
+ * Sales orders for plugins (SDK 1.218, WHIT-1584), in the workspace the call
  * runs in. Every order goes through {@see SalesOrders}, the same checks,
  * reservations and events as the order screen; the plugin's reference makes
  * a retry answer the order it made.

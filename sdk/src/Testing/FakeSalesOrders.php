@@ -10,7 +10,7 @@ use Whity\Sdk\Sales\SalesOrderRefused;
 use Whity\Sdk\Sales\SalesOrders;
 
 /**
- * Sales orders in memory, for a plugin's tests (SDK (working)). The host's
+ * Sales orders in memory, for a plugin's tests (SDK 1.218). The host's
  * promises: one order per reference, `SO-0001` numbers, totals worked out per
  * line (no tax rounding by rate, no stock):
  *

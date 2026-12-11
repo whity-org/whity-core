@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.216.0",
+    "sdk_version": "1.218.0",
     "core_version": "0.2.35",
     "updated": "2026-12-10",
     "ratings": {
@@ -424,11 +424,11 @@
                 },
                 {
                     "what": "Sales\\SalesOrders host service: list and read the workspace's sales orders with what is delivered and invoiced, and take a new one once per caller's externalRef as a person with sales_orders:write; core reserves the goods at the ship-from place; Testing\\FakeSalesOrders",
-                    "since": null
+                    "since": "1.218"
                 },
                 {
                     "what": "Events sales.order.created, sales.order.delivered, sales.order.invoiced and sales.order.cancelled, each with its .async twin",
-                    "since": null
+                    "since": "1.218"
                 }
             ],
             "missing": [

@@ -606,7 +606,7 @@ final class Events
     public const SALES_QUOTE_CANCELLED = 'sales.quote.cancelled';
     public const SALES_QUOTE_CANCELLED_ASYNC = 'sales.quote.cancelled.async';
 
-    // ---- sales orders (SDK (working), WHIT-1584, design section 31 §3.8) ----
+    // ---- sales orders (SDK 1.218, WHIT-1584, design section 31 §3.8) ----
     /**
      * A sales order was taken: from an accepted quote or directly. This and
      * every `sales.order.*` notification below carry `tenant_id`, `order_id`,

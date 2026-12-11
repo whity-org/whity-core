@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Sales;
 
 /**
- * Sales orders, for a plugin (SDK (working), WHIT-1584, design section 31 §3.8).
+ * Sales orders, for a plugin (SDK 1.218, WHIT-1584, design section 31 §3.8).
  * A till, an online shop or a booking plugin reads the workspace's orders and
  * takes new ones; core then reserves the goods, and people deliver and
  * invoice them in parts on the order's page.

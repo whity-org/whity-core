@@ -7,7 +7,7 @@ namespace Whity\Sdk\Sales;
 use Whity\Sdk\SdkException;
 
 /**
- * Why sales orders didn't do what a plugin asked (SDK (working), WHIT-1584).
+ * Why sales orders didn't do what a plugin asked (SDK 1.218, WHIT-1584).
  * Branch on `reason`, which is stable; the message is written for the person
  * and safe to show.
  */
