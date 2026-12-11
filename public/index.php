@@ -4401,8 +4401,10 @@ $odataFeedHandler = new \Whity\Api\ODataFeedHandler(
 $router->registerUnversioned('GET', '/odata/v1', [$odataFeedHandler, 'service']);
 $router->registerUnversioned('GET', '/odata/v1/', [$odataFeedHandler, 'service']);
 $router->registerUnversioned('GET', '/odata/v1/$metadata', [$odataFeedHandler, 'metadata']);
-$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*}', [$odataFeedHandler, 'entitySet']);
-$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*}/$count', [$odataFeedHandler, 'count']);
+// WHIT-1581: every name the feed issues (FeedDatasetRegistry::NAME, written
+// out so the route catalogue can read it), plugins' `rentals_Leases` included.
+$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*|[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*}', [$odataFeedHandler, 'entitySet']);
+$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*|[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*}/$count', [$odataFeedHandler, 'count']);
 
 // WHIT-1470: Settings › Connect a tool. Every route needs feed:use; the handler
 // adds settings:write for turning the feed off and for keys that never expire,
