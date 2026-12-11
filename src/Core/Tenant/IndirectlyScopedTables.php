@@ -43,6 +43,7 @@ final class IndirectlyScopedTables
         'platform_categories' => ['platform_id', 'platforms', "A platform's browse tree; public, changed only by the platform's owner."],
         'backup_codes' => ['profile_id', 'profiles', "A person's 2FA backup codes belong to the person, like the profile (ADR 0005)."],
         'native_sign_in_codes' => ['profile_id', 'profiles', 'A one-time desktop sign-in code for one person, exchanged once (WHIT-1386).'],
+        'push_devices' => ['profile_id', 'profiles', "The phone app's push tokens belong to the person, across every workspace they work in or are a guest of (WHIT-1594); only they and the push transport sending to them reach them."],
         'plan_prices' => ['plan_id', 'plans', "A plan's prices belong to the plan, an install-wide catalogue."],
         'plan_entitlements' => ['plan_id', 'plans', "A plan's limits belong to the plan, an install-wide catalogue."],
         'promotion_plans' => ['promotion_id', 'promotions', 'Which plans a promotion covers; part of the install-wide promotion.'],

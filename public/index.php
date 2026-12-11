@@ -7659,6 +7659,18 @@ $router->register('GET',    '/api/me/push-subscriptions',             [$pushSubs
 $router->register('POST',   '/api/me/push-subscriptions',             [$pushSubscriptionsHandler, 'subscribe'], null);
 $router->register('DELETE', '/api/me/push-subscriptions/{id:\d+}',    [$pushSubscriptionsHandler, 'remove'],    null);
 
+// The phone app's push tokens (FCM, Apple; MK10, WHIT-1594). Self-scoped and
+// session-gated like web push. A token is the person's, not a workspace's,
+// and goes when the session that registered it ends.
+$pushDevicesHandler = new \Whity\Api\PushDevicesApiHandler(
+    $tokenValidator,
+    new \Whity\Core\Notification\Push\Native\PushDeviceRepository($db->getPdo()),
+);
+$router->register('GET',    '/api/me/push-devices',          [$pushDevicesHandler, 'list'],     null);
+$router->register('PUT',    '/api/me/push-devices',          [$pushDevicesHandler, 'register'], null);
+$router->register('DELETE', '/api/me/push-devices',          [$pushDevicesHandler, 'remove'],   null);
+$router->register('DELETE', '/api/me/push-devices/{id:\d+}', [$pushDevicesHandler, 'remove'],   null);
+
 // A person's text size and Show technical details (design decisions W.3, A.3).
 // Self-scoped, session-gated, no RBAC permission.
 $displayPreferencesHandler = new \Whity\Api\DisplayPreferencesApiHandler($tokenValidator, $db->getPdo());
@@ -7993,6 +8005,7 @@ $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core
     $logger,
     null,
     $chatPersonal,
+    new \Whity\Core\Chat\ChatGuestPush($db->getPdo(), \Whity\Core\Notification\Push\Native\NativePush::fromEnv($db->getPdo(), $_ENV, $logger), $logger),
 ), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess, $realtimeHub,
     // Whoever may change the workspace's settings looks after its channels (WC.3).
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),

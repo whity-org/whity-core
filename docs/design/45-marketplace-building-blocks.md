@@ -480,7 +480,7 @@ The conversation is **owned** by one workspace (the order's vendor); others take
 
 ### 9.2 One notification centre
 
-It exists (in-app, email, web push, preferences per type and channel). Added: a **native push transport** (FCM for Android, APNs for iOS) for the mobile shell, as a core transport because it carries Whity's own app (MK.23); **quiet hours** per person; and **customer** notification types (order accepted, courier near) that plugins register through `PluginNotificationsInterface`.
+It exists (in-app, email, web push, preferences per type and channel). Added: a **native push transport** (FCM for Android, APNs for iOS) for the mobile shell, as a core transport because it carries Whity's own app (MK.23); **quiet hours** per person; and **customer** notification types (order accepted, courier near) that plugins register through `PluginNotificationsInterface`. *(As built, WHIT-1594: phones are a second way out of the existing `push` channel, not a channel of their own, so every rule a browser push follows (the workspace switch, the person's choices, quiet hours, the rate limits and digest) applies to phones unchanged. `push_devices` has no tenant: a token is the person's and gets every workspace's pushes, and it is tied to the session that registered it. Quiet hours were already per person on `profiles` (WHIT-1499), so `push_devices` has no quiet-hours columns. A conversation's guests are not members of the owning workspace, so their phones are pushed directly, with their own quiet hours.)*
 
 ### 9.3 One messaging interface
 

@@ -7,6 +7,7 @@ namespace Whity\Core\Notification\Push;
 use PDO;
 use Psr\Log\LoggerInterface;
 use Whity\Core\Mail\EmailGate;
+use Whity\Core\Notification\Push\Native\NativePush;
 use Whity\Core\Notification\QuietHours;
 use Whity\Core\Queue\QueueService;
 use Whity\Core\Store\SharedStoreInterface;
@@ -44,6 +45,11 @@ use Whity\Sdk\Notification\SendResult;
  * every device failed for a reason that may pass (5xx, 429, no connection).
  * A retry reaching a device that already showed it replaces the notification
  * (same tag) rather than adding a second.
+ *
+ * PHONES (MK10, WHIT-1594). The person's phones running the Whity app get the
+ * same push through {@see NativePush} (FCM, Apple), after the same gate, quiet
+ * hours and limits. A phone's token is the person's, so it gets what happens
+ * in every workspace they are in.
  */
 final class PushTransport implements NotificationTransport
 {
@@ -79,6 +85,7 @@ final class PushTransport implements NotificationTransport
         private readonly ?LoggerInterface $logger = null,
         private readonly ?PushBranding $branding = null,
         private readonly ?\Closure $clock = null,
+        private readonly ?NativePush $native = null,
     ) {
     }
 
@@ -103,6 +110,8 @@ final class PushTransport implements NotificationTransport
             VapidAuth::subjectFrom($env),
             $logger,
             PushBranding::fromPdo($pdo),
+            null,
+            NativePush::fromEnv($pdo, $env, $logger),
         );
     }
 
@@ -114,7 +123,7 @@ final class PushTransport implements NotificationTransport
     /** Whether the person has at least one device on in this workspace. */
     public function hasDevice(int $tenantId, int $profileId): bool
     {
-        return $this->subscriptions->listForProfile($tenantId, $profileId) !== [];
+        return $this->subscriptions->listForProfile($tenantId, $profileId) !== [] || $this->native?->reaches($profileId) === true;
     }
 
     public function send(NotificationMessage $message): SendResult
@@ -125,7 +134,7 @@ final class PushTransport implements NotificationTransport
             return SendResult::failed('push needs a person to send to');
         }
         $devices = $this->subscriptions->listForProfile($tenantId, $profileId);
-        if ($devices === []) {
+        if ($devices === [] && $this->native?->reaches($profileId) !== true) {
             return SendResult::sent(self::PROVIDER_NO_DEVICE);
         }
 
@@ -145,7 +154,7 @@ final class PushTransport implements NotificationTransport
             $payload['tag'] = 'security' . $notificationId;
         }
 
-        return $this->deliver($tenantId, $devices, $payload, $security ? 'high' : 'normal');
+        return $this->deliverEverywhere($tenantId, $profileId, $devices, $payload, $security);
     }
 
     /**
@@ -160,7 +169,7 @@ final class PushTransport implements NotificationTransport
         }
         $this->counters->delete(self::heldKey($tenantId, $profileId));
         $devices = $this->subscriptions->listForProfile($tenantId, $profileId);
-        if ($devices === []) {
+        if ($devices === [] && $this->native?->reaches($profileId) !== true) {
             return SendResult::sent(self::PROVIDER_NO_DEVICE);
         }
         if ($this->isQuiet($tenantId, $profileId)) {
@@ -169,7 +178,7 @@ final class PushTransport implements NotificationTransport
         $brand = $this->brand($tenantId);
         $payload = PushPayload::digest($held, $this->language(null, $profileId, $tenantId), $brand['name'], $tenantId, $brand);
 
-        return $this->deliver($tenantId, $devices, $payload, 'normal');
+        return $this->deliverEverywhere($tenantId, $profileId, $devices, $payload, false);
     }
 
     public function validateConfig(array $config): array
@@ -232,6 +241,35 @@ final class PushTransport implements NotificationTransport
 
         if ($delivered > 0 || $retryable === 0) {
             return SendResult::sent($delivered > 0 ? self::PROVIDER_SENT : self::PROVIDER_NO_DEVICE);
+        }
+
+        return SendResult::failed('no device took the push');
+    }
+
+    /**
+     * The browsers, then the phones. It succeeds when anything took it, or
+     * nothing is left to try; it is retried only when every failure may pass.
+     *
+     * @param list<array{id: int, endpoint: string, p256dh: string, auth: string, failures: int}> $devices
+     * @param array<string, string> $payload
+     */
+    private function deliverEverywhere(int $tenantId, int $profileId, array $devices, array $payload, bool $urgent): SendResult
+    {
+        $web = $devices !== [] ? $this->deliver($tenantId, $devices, $payload, $urgent ? 'high' : 'normal') : null;
+        $phones = $this->native?->toPerson($profileId, [
+            'title' => (string) ($payload['title'] ?? ''),
+            'body' => (string) ($payload['body'] ?? ''),
+            'url' => (string) ($payload['url'] ?? PushPayload::FALLBACK_PATH),
+            'tag' => (string) ($payload['tag'] ?? 'whity'),
+            'tenant_id' => $tenantId,
+            'urgent' => $urgent,
+        ]) ?? ['sent' => 0, 'retry' => 0];
+
+        if (($web !== null && $web->success && $web->providerId === self::PROVIDER_SENT) || $phones['sent'] > 0) {
+            return SendResult::sent(self::PROVIDER_SENT);
+        }
+        if (($web === null || $web->success) && $phones['retry'] === 0) {
+            return SendResult::sent(self::PROVIDER_NO_DEVICE);
         }
 
         return SendResult::failed('no device took the push');
