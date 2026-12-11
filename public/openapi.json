@@ -13417,6 +13417,92 @@
                 ]
             }
         },
+        "/api/v1/app-modules": {
+            "get": {
+                "operationId": "get_api_v1_app_modules",
+                "summary": "List the modules the signed-in person may use in the phone and desktop apps",
+                "tags": [
+                    "frontend"
+                ],
+                "description": "The module contract the phone app (ARCHITECTURE.md section 5.10) and the desktop app (ADR 0004) share. A module is a plugin that is on for the workspace and has at least one screen or action the caller may use; destinations and actions are filtered by permission, events by the permission each public event needs. The answer is per person: Cache-Control private, no-cache, with an ETag.",
+                "parameters": [
+                    {
+                        "name": "If-None-Match",
+                        "in": "header",
+                        "required": false,
+                        "description": "The ETag of the modules the app has; 304 when they are still current.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The modules the caller may use (empty data is valid)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppModuleListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "304": {
+                        "description": "The modules have not changed since the ETag in If-None-Match"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/audit-logs": {
             "get": {
                 "operationId": "get_api_v1_audit_logs",
@@ -159910,6 +159996,238 @@
                         "required": [
                             "revokedCredentials"
                         ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppModule": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "version": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "requires": {
+                        "type": "object",
+                        "properties": {
+                            "plugin": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "plugin"
+                        ]
+                    },
+                    "destinations": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AppModuleDestination"
+                        }
+                    },
+                    "actions": {
+                        "type": "array",
+                        "description": "Actions with no fields, which run with one tap.",
+                        "items": {
+                            "$ref": "#/components/schemas/AppModuleAction"
+                        }
+                    },
+                    "jobs": {
+                        "type": "array",
+                        "description": "What the module runs on a schedule on the server (cron in UTC).",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "cron": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "cron"
+                            ]
+                        }
+                    },
+                    "events": {
+                        "type": "array",
+                        "description": "The public events the module listens to that the caller may see.",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "names",
+                    "version",
+                    "requires",
+                    "destinations",
+                    "actions",
+                    "jobs",
+                    "events"
+                ]
+            },
+            "AppModuleAction": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "method": {
+                        "type": "string"
+                    },
+                    "path": {
+                        "type": "string"
+                    },
+                    "permission": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "names",
+                    "method",
+                    "path",
+                    "permission"
+                ]
+            },
+            "AppModuleDestination": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "icon": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "blocks",
+                            "action",
+                            "web"
+                        ],
+                        "description": "blocks: drawn from the block tree; action: a form that posts to action.path; web: opens in the workspace web app."
+                    },
+                    "permission": {
+                        "type": "string"
+                    },
+                    "order": {
+                        "type": "integer"
+                    },
+                    "blocks": {
+                        "type": "array",
+                        "description": "Only for kind blocks: the host-validated block tree.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "action": {
+                        "type": "object",
+                        "description": "Only for kind action.",
+                        "properties": {
+                            "method": {
+                                "type": "string"
+                            },
+                            "path": {
+                                "type": "string"
+                            },
+                            "submitLabel": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "fields": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "label": {
+                                            "type": "string"
+                                        },
+                                        "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                                "text",
+                                                "textarea",
+                                                "file"
+                                            ]
+                                        },
+                                        "accept": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "required": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "name",
+                                        "label",
+                                        "kind",
+                                        "accept",
+                                        "required"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "method",
+                            "path",
+                            "submitLabel",
+                            "fields"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "names",
+                    "icon",
+                    "kind",
+                    "permission",
+                    "order"
+                ]
+            },
+            "AppModuleListResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AppModule"
+                        }
                     }
                 },
                 "required": [

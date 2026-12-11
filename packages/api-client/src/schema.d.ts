@@ -1929,6 +1929,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app-modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the modules the signed-in person may use in the phone and desktop apps
+         * @description The module contract the phone app (ARCHITECTURE.md section 5.10) and the desktop app (ADR 0004) share. A module is a plugin that is on for the workspace and has at least one screen or action the caller may use; destinations and actions are filtered by permission, events by the permission each public event needs. The answer is per person: Cache-Control private, no-cache, with an ETag.
+         */
+        get: operations["get_api_v1_app_modules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-logs": {
         parameters: {
             query?: never;
@@ -23428,6 +23448,73 @@ export interface components {
             data: {
                 revokedCredentials: number;
             };
+        };
+        AppModule: {
+            id: string;
+            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. */
+            names: {
+                [key: string]: string;
+            };
+            version: string | null;
+            requires: {
+                plugin: string;
+            };
+            destinations: components["schemas"]["AppModuleDestination"][];
+            /** @description Actions with no fields, which run with one tap. */
+            actions: components["schemas"]["AppModuleAction"][];
+            /** @description What the module runs on a schedule on the server (cron in UTC). */
+            jobs: {
+                id: string;
+                cron: string;
+            }[];
+            /** @description The public events the module listens to that the caller may see. */
+            events: string[];
+        };
+        AppModuleAction: {
+            id: string;
+            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. */
+            names: {
+                [key: string]: string;
+            };
+            method: string;
+            path: string;
+            permission: string;
+        };
+        AppModuleDestination: {
+            id: string;
+            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. */
+            names: {
+                [key: string]: string;
+            };
+            icon: string | null;
+            /**
+             * @description blocks: drawn from the block tree; action: a form that posts to action.path; web: opens in the workspace web app.
+             * @enum {string}
+             */
+            kind: "blocks" | "action" | "web";
+            permission: string;
+            order: number;
+            /** @description Only for kind blocks: the host-validated block tree. */
+            blocks?: {
+                [key: string]: unknown;
+            }[];
+            /** @description Only for kind action. */
+            action?: {
+                method: string;
+                path: string;
+                submitLabel: string | null;
+                fields: {
+                    name: string;
+                    label: string;
+                    /** @enum {string} */
+                    kind: "text" | "textarea" | "file";
+                    accept: string | null;
+                    required: boolean;
+                }[];
+            };
+        };
+        AppModuleListResponse: {
+            data: components["schemas"]["AppModule"][];
         };
         AppliedStamp: {
             id?: number | null;
@@ -51567,6 +51654,81 @@ export interface operations {
                 };
             };
             /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_app_modules: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the modules the app has; 304 when they are still current. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The modules the caller may use (empty data is valid) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppModuleListResponse"];
+                };
+            };
+            /** @description The modules have not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
             404: {
                 headers: {
                     [name: string]: unknown;

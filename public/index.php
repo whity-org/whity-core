@@ -2464,6 +2464,14 @@ $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
     $tenantManifestHost
 );
 $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'list'], null);
+// WHIT-1608: the business modules the phone and desktop apps show the caller,
+// assembled from the screens the frontend-features gate serves them plus each
+// plugin's jobs and public events. Any signed-in person or device; the handler
+// fails closed without a workspace and a caller, as that one does.
+$router->register('GET', '/api/app-modules', [
+    new \Whity\Api\AppModulesApiHandler($frontendFeaturesHandler, $pluginLoader, $roleChecker),
+    'list',
+], null, null, null, ['mcp' => ['expose' => false]]);
 
 // #1688: a five-minute token, bound to one plugin's routes, that the web app's
 // embed screen makes the framed page's API calls with (never the cookies).
