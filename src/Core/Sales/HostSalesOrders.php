@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Sales;
 
-use WhityCoreDbDbBool;
+use Whity\Core\Db\DbBool;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Sales\SalesOrder;
