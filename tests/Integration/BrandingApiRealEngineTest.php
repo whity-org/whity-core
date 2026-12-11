@@ -172,6 +172,25 @@ final class BrandingApiRealEngineTest extends TestCase
         self::assertSame($res->getHeaders()['etag'] ?? null, $signedIn->getHeaders()['etag'] ?? null);
     }
 
+    public function testAfterSignInTheBearerNamesThePersonsCurrentWorkspace(): void
+    {
+        // WHIT-1598 (desktop): after sign-in the app asks with its bearer and
+        // no handle, and gets the signed-in person's current workspace, with
+        // the same app fields, never kept.
+        $this->settings->setTenant(1, 'branding_main_color', '#00792f');
+        $res = $this->appAware()->get($this->req('/api/v1/branding', [
+            'Host' => 'whity.app',
+            'Authorization' => 'Bearer ' . $this->tokenFor(1),
+        ]));
+        self::assertSame(200, $res->getStatusCode());
+        $data = json_decode($res->getBody(), true)['data'];
+        self::assertSame('acme', $data['handle']);
+        self::assertSame('#00792f', $data['mainColor']);
+        self::assertSame(['en' => 'Acme'], $data['names']);
+        self::assertSame('no-store', $res->getHeaders()['cache-control'] ?? null);
+        self::assertNotSame('', $res->getHeaders()['etag'] ?? '');
+    }
+
     public function testAnUnknownHandleIsA404InPlainWords(): void
     {
         $res = $this->appAware()->get($this->req('/api/v1/branding?workspace=nobody-here', ['Host' => 'whity.app']));
