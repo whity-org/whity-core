@@ -50,7 +50,9 @@ final class AppsLicenceApiHandler
         try {
             $stored = $this->licence->storeFile($jws);
         } catch (\InvalidArgumentException $e) {
-            return Response::error($e->getMessage(), 422);
+            return Response::error($e->getCode() === AppsLicence::FILE_EXPIRED
+                ? 'That licence file has expired.'
+                : 'That is not a Whity Apps licence file.', 422);
         }
 
         return Response::json(['data' => $stored], 200);

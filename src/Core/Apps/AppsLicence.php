@@ -37,6 +37,10 @@ use Whity\Core\Settings\GlobalSettingsRepository;
  */
 final class AppsLicence
 {
+    /** storeFile() refusals, by exception code. */
+    public const FILE_NOT_A_LICENCE = 1;
+    public const FILE_EXPIRED = 2;
+
     public const INSTALLATION_KEY = 'apps.licence.installation';
     public const TENANT_PREFIX = 'apps.licence.tenant.';
     public const FILE_KEY = 'apps.licence.file';
@@ -150,10 +154,10 @@ final class AppsLicence
         $jws = trim($jws);
         $claims = self::claims($jws);
         if ($claims === null) {
-            throw new \InvalidArgumentException('That is not a Whity Apps licence file.');
+            throw new \InvalidArgumentException('That is not a Whity Apps licence file.', self::FILE_NOT_A_LICENCE);
         }
         if ((int) $claims['exp'] <= ($this->clock)()) {
-            throw new \InvalidArgumentException('That licence file has expired.');
+            throw new \InvalidArgumentException('That licence file has expired.', self::FILE_EXPIRED);
         }
         $this->globals->set(self::FILE_KEY, $jws);
 
@@ -241,7 +245,7 @@ final class AppsLicence
         try {
             $response = ($this->postJson)($url, $body, ['Authorization' => 'Bearer ' . $token]);
         } catch (\Throwable $e) {
-            error_log('[AppsLicence] fetch refused: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[AppsLicence] fetch refused', $e);
 
             return [null, 'unreachable'];
         }
