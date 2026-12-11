@@ -1092,8 +1092,9 @@ class EnforceTenantIsolation
         // WHIT-1470: the data feed authenticates its own feed keys and takes the
         // workspace from the key (design section 43 §6), as /mcp does with its
         // tokens. Exactly its five shapes: the service document, $metadata, a
-        // dataset and its $count.
-        if (preg_match('#^/odata/v1(/|/\$metadata|/[A-Z][A-Za-z0-9]*(/\$count)?)?$#', $path) === 1) {
+        // dataset and its $count. A dataset is any name the feed issues, a
+        // plugin's `rentals_Leases` as well as `Invoices` (WHIT-1581).
+        if (preg_match('#^/odata/v1(/|/\$metadata|/(?:' . \Whity\Core\Report\Feed\FeedDatasetRegistry::NAME . ')(/\$count)?)?$#', $path) === 1) {
             return true;
         }
         foreach (self::PUBLIC_ROUTE_PREFIXES as $prefix) {
