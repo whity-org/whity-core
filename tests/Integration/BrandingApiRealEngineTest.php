@@ -228,8 +228,7 @@ final class BrandingApiRealEngineTest extends TestCase
 
     public function testTheIconIsTheSquareLogoLightAndDark(): void
     {
-        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', true);
-        self::assertIsString($png);
+        $png = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', true);
         $this->branding->uploadAsset(1, 'logo_square', $png);
 
         $data = json_decode($this->appAware()->get($this->req('/api/v1/branding?workspace=acme'))->getBody(), true)['data'];
