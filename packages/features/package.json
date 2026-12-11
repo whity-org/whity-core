@@ -39,18 +39,18 @@
   },
   "dependencies": {
     "@whity/ui": "^1.0.2",
-    "@tabler/icons-react": "^3.55.0"
+    "@tabler/icons-react": "^3.56.0"
   },
   "devDependencies": {
-    "@hookform/resolvers": "^7.0.10",
+    "@hookform/resolvers": "^7.0.12",
     "@types/katex": "^0.16.8",
     "katex": "^0.19.1",
-    "radix-ui": "^1.8.1",
+    "radix-ui": "^1.8.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "^7.92.0",
+    "react-hook-form": "^7.93.0",
     "typescript": "^5",
     "zod": "^4.6.7"
   },
