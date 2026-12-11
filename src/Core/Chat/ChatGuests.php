@@ -192,11 +192,11 @@ final class ChatGuests
         );
         $stmt->execute([':tid' => $tenantId, ':cid' => $chatId]);
 
-        return array_map(fn (array $r): array => $this->presentPerson(
+        return array_values(array_map(fn (array $r): array => $this->presentPerson(
             (int) $r['profile_id'],
             (string) $r['role'],
             $r['from_tenant_id'] !== null ? (int) $r['from_tenant_id'] : null,
-        ), $stmt->fetchAll(PDO::FETCH_ASSOC));
+        ), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     // ── The guest's side ─────────────────────────────────────────────────────

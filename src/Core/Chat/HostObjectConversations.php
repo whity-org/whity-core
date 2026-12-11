@@ -43,7 +43,7 @@ final class HostObjectConversations implements ObjectConversations
             throw new ConversationRefused("{$type} is not a kind of record this workspace knows.", ConversationRefused::INVALID);
         }
 
-        return $this->run(fn (): int => $this->guests->open($tenantId, $type, $id, $label, array_values(array_map('intval', $staff)))['id']);
+        return $this->run(fn (): int => $this->guests->open($tenantId, $type, $id, $label, array_map('intval', $staff))['id']);
     }
 
     public function addGuest(int $conversationId, int $profileId, string $role, ?int $fromTenantId = null): void

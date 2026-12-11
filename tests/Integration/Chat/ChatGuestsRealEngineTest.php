@@ -114,7 +114,9 @@ final class ChatGuestsRealEngineTest extends TestCase
         self::assertSame(1, $list[0]['unread']);
 
         $last = array_values(array_filter($this->guests->messages(self::EMAD, $id, null, null), static fn (array $m): bool => $m['kind'] === 'message'));
-        $this->guests->markRead(self::EMAD, $id, (int) end($last)['id']);
+        $newest = end($last);
+        self::assertNotFalse($newest);
+        $this->guests->markRead(self::EMAD, $id, (int) $newest['id']);
         self::assertSame(0, $this->guests->listFor(self::EMAD)[0]['unread']);
 
         // Emad is a guest, not a member of the bakery's chat.
@@ -226,6 +228,7 @@ final class ChatGuestsRealEngineTest extends TestCase
 
     public function testThePluginServiceRunsInTheCallsWorkspace(): void
     {
+        /** @var int|null $workspace */
         $workspace = self::BAKERY;
         $host = new HostObjectConversations(
             $this->guests,
