@@ -16,7 +16,7 @@ namespace Whity\Sdk\Manifest;
  * ```
  *
  * `class` is a {@see \Whity\Sdk\JobInterface} with a constructor that takes
- * no arguments; {@see ManifestPlugin} builds it. `schedule` is a five-field
+ * no arguments, or the plugin first (SDK 1.216); {@see ManifestPlugin} builds it. `schedule` is a five-field
  * cron expression (minute, hour, day of month, month, day of week), the
  * {@see \Whity\Sdk\Jobs\PluginScheduledJobsInterface} rule. `submittable`
  * lists the job in {@see \Whity\Sdk\PluginJobsInterface::getSubmittableJobs()}.

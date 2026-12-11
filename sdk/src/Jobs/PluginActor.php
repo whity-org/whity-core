@@ -14,7 +14,7 @@ use Whity\Sdk\PluginInterface;
  * it, so it acts as the plugin instead:
  *
  *     $actor = \Whity\app(\Whity\Sdk\Jobs\PluginActor::class);
- *     $actor->act($this, 'foodics-sync', function (int $me) use ($listings, $data): void {
+ *     $actor->act($plugin, 'foodics-sync', function (int $me) use ($listings, $data): void {
  *         $listings->create($data, $me);
  *     });
  *
@@ -33,6 +33,20 @@ use Whity\Sdk\PluginInterface;
  *
  * A call a person starts passes that person's id, as before; use this only
  * where nobody is behind the work.
+ *
+ * THE PLUGIN is the object the host loaded, never a new one: `new MyPlugin()`
+ * is refused as {@see PluginActorRefused::NOT_LOADED}. A job is not the plugin,
+ * so hand it the plugin. A plugin that builds its jobs in `getJobs()` passes
+ * `$this` to them; a {@see \Whity\Sdk\Manifest\ManifestPlugin} gives itself to
+ * a handler whose constructor's first parameter takes it (SDK 1.216):
+ *
+ *     public function __construct(private readonly PluginInterface $plugin) {}
+ *
+ *     public function handle(array $payload): array
+ *     {
+ *         \Whity\app(PluginActor::class)->act($this->plugin, 'foodics-sync', fn (int $me) => ...);
+ *         return [];
+ *     }
  *
  * In tests use {@see \Whity\Sdk\Testing\FakePluginActor}. Absent (null from
  * the container) on a host older than 1.215.

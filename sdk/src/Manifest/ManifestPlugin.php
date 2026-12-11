@@ -247,9 +247,30 @@ abstract class ManifestPlugin implements
     }
 
     /**
-     * The handlers `jobs` names, each built once with no constructor
-     * arguments (SDK 1.163, D4). A subclass whose handlers need collaborators
-     * overrides this and may call the parent for the rest.
+     * The handlers `jobs` names, each built once (SDK 1.163, D4). A subclass
+     * whose handlers need collaborators overrides this and may call the
+     * parent for the rest.
+     *
+     * A handler whose constructor's first parameter takes this plugin
+     * (`PluginInterface`, `ManifestPlugin` or your plugin class) is given the
+     * plugin, the one the host loaded (SDK 1.216, WHIT-1592). That is what
+     * {@see \Whity\Sdk\Jobs\PluginActor::act()} needs for the job to write as
+     * the plugin:
+     *
+     * ```php
+     * final class SyncMenu implements JobInterface
+     * {
+     *     public function __construct(private readonly PluginInterface $plugin) {}
+     *
+     *     public function handle(array $payload): array
+     *     {
+     *         \Whity\app(PluginActor::class)->act($this->plugin, 'menu_sync', fn (int $me) => ...);
+     *         return [];
+     *     }
+     * }
+     * ```
+     *
+     * Any other handler is built with no arguments, as before.
      *
      * @return array<string, JobInterface>
      * @throws InvalidManifestException when a class is missing or isn't a JobInterface
@@ -267,13 +288,33 @@ abstract class ManifestPlugin implements
                 $problems[] = "jobs.{$name}.class: {$class} is not a class implementing " . JobInterface::class;
                 continue;
             }
-            $jobs[$name] = new $class();
+            $jobs[$name] = $this->takesPlugin($class) ? new $class($this) : new $class();
         }
         if ($problems !== []) {
             throw new InvalidManifestException($this->manifestPath(), $problems);
         }
 
         return $this->jobs = $jobs;
+    }
+
+    /**
+     * Whether the handler's constructor asks for this plugin first.
+     *
+     * @param class-string $class
+     */
+    private function takesPlugin(string $class): bool
+    {
+        $first = (new ReflectionClass($class))->getConstructor()?->getParameters()[0] ?? null;
+        $type = $first?->getType();
+        $types = $type instanceof \ReflectionUnionType ? $type->getTypes() : [$type];
+        foreach ($types as $one) {
+            $name = $one instanceof \ReflectionNamedType && !$one->isBuiltin() ? $one->getName() : null;
+            if ($name !== null && $this instanceof $name) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** The jobs whose declaration says `"submittable": true` (SDK 1.163, D4). */
