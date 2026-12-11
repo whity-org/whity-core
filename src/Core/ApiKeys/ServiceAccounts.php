@@ -55,7 +55,9 @@ final class ServiceAccounts
     }
 
     /**
-     * A workspace's service accounts, by name.
+     * A workspace's service accounts, by name. Not the ones plugins act as
+     * (WHIT-1592, `plugin_actors`): those are the plugin's, with the plugin's
+     * role, and no API key acts as them.
      *
      * @return list<array{id: int, name: string, role: array{id: int, name: string}}>
      */
@@ -67,6 +69,9 @@ final class ServiceAccounts
                JOIN profiles p ON p.id = m.profile_id
                JOIN roles r ON r.id = m.role_id
               WHERE m.tenant_id = :tenant_id AND m.status = :status
+                AND NOT EXISTS (
+                    SELECT 1 FROM plugin_actors pa WHERE pa.tenant_id = m.tenant_id AND pa.profile_id = m.profile_id
+                )
               ORDER BY LOWER(p.display_name), p.id'
         );
         $stmt->execute([':tenant_id' => $tenantId, ':status' => MembershipRepository::STATUS_SERVICE]);

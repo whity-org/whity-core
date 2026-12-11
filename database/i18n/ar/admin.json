@@ -651,6 +651,7 @@
         "approvals.you": "أنت",
         "audit.actor.agent": "مساعد",
         "audit.actor.agentFor": "{agent} لصالح {person}",
+        "audit.actor.plugin": "إضافة",
         "audit.actor.someone": "شخص ما",
         "audit.actor.system": "وايتي",
         "audit.area.agents": "الذكاء الاصطناعي والمساعدون",
