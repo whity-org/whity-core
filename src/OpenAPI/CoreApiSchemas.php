@@ -4521,9 +4521,18 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'Get effective branding for the resolved tenant (public)',
+                    'description' => 'The tenant is the caller\'s (session or token), else the one the host names, else the instance. '
+                        . 'With `workspace`, the workspace that @handle names, whoever asks: how the phone and desktop apps brand themselves before sign-in (WHIT-1597). '
+                        . 'Every answer has an ETag, and a matching If-None-Match gets 304. An anonymous answer is `public, no-cache` (kept, but checked every time); a signed-in one is `no-store`.',
                     'tags' => ['branding'],
+                    'parameters' => [
+                        ['name' => 'workspace', 'in' => 'query', 'required' => false, 'description' => 'A workspace @handle (the @ is optional). Names the workspace whose branding to return, whoever asks.', 'schema' => ['type' => 'string']],
+                        ['name' => 'If-None-Match', 'in' => 'header', 'required' => false, 'description' => 'The ETag of the branding the client has; 304 when it is still current.', 'schema' => ['type' => 'string']],
+                    ],
                     'responses' => [
                         200 => self::jsonResponse('The effective branding', 'BrandingResponse'),
+                        304 => ['description' => 'The branding has not changed since the ETag in If-None-Match'],
+                        404 => self::errorResponse('No workspace has that handle'),
                         500 => self::errorResponse('Internal error'),
                     ],
                 ],
@@ -13550,6 +13559,13 @@ final class CoreApiSchemas
                 'logoWideDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The wide logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoSquareDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The square logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
+                // WHIT-1597: what the phone and desktop apps need before sign-in.
+                // On GET /api/branding only.
+                'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace\'s own product name in its main language when it set one, else the workspace\'s name in each language it has. GET only.'],
+                'nameLanguage' => ['type' => 'string', 'description' => 'The language the original name is written in. GET only.'],
+                'iconUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'An icon for the app: the square logo, else the favicon, else null. A path on this site. GET only.'],
+                'iconDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The icon for dark mode: the dark square logo, else iconUrl. GET only.'],
+                'handle' => ['type' => 'string', 'nullable' => true, 'description' => 'The workspace\'s @handle (without the @), or null for the instance itself. GET only.'],
             ], ['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable']),
             // GET /api/branding — the standard data envelope around Branding.
             'BrandingResponse' => self::dataEnvelope(SchemaBuilder::ref('Branding')),

@@ -7846,7 +7846,9 @@ $brandingHandler = new \Whity\Api\BrandingApiHandler(
     $brandingHostRepo,
     $storageDriver,
     $jwtParser,
-    $entitlementService
+    $entitlementService,
+    // WHIT-1597: names per language, the icon and the handle for the phone and desktop apps.
+    new \Whity\Core\Branding\AppBrandingFields($db->getPdo(), $brandingService),
 );
 $router->register('GET',    '/api/branding',                        [$brandingHandler, 'get'],          null, null, null);
 $router->register('GET',    '/api/branding/asset/{tenantId}/{name}', [$brandingHandler, 'serveAsset'],   null, null, null);
