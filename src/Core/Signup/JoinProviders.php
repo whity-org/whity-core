@@ -26,7 +26,7 @@ final class JoinProviders
     ) {
     }
 
-    /** @return list<array{provider_key: string, display_name: string}> */
+    /** @return list<array{provider_key: string, display_name: string, display_names: object, icon_url: ?string}> */
     public function list(): array
     {
         try {
@@ -41,6 +41,9 @@ final class JoinProviders
                     $out[] = [
                         'provider_key' => (string) $row['provider_key'],
                         'display_name' => (string) $row['display_name'],
+                        // WHIT-1595: the provider's own brand.
+                        'display_names' => (object) ($row['display_names'] ?? []),
+                        'icon_url' => is_string($row['icon_url'] ?? null) ? $row['icon_url'] : null,
                     ];
                 }
             }

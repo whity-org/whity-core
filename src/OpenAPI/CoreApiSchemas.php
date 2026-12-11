@@ -5564,6 +5564,8 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
             ], [
@@ -5584,6 +5586,8 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'client_id', 'issuer']),
             // All fields optional — a partial patch. Sending `client_secret`
             // re-encrypts and replaces it; omitting it leaves the stored one.
@@ -5597,12 +5601,19 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], []),
             // Public login-screen shape — only the safe display fields.
+            // WHIT-1595: display_name stays for older clients; display_names
+            // and icon_url carry the provider's own brand (a white-labelled
+            // Whity ID says its own name in each language).
             'SsoProvider' => self::object([
                 'provider_key' => self::str(),
                 'display_name' => self::str(),
-            ], ['provider_key', 'display_name']),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
+            ], ['provider_key', 'display_name', 'display_names', 'icon_url']),
             // WHIT-1168: `password_sign_in` false = the server signs people in
             // only through these providers; pages then drop the password form.
             // WHIT-1420: what a Whity Desktop device reads to reconcile its plugins.
@@ -13861,9 +13872,12 @@ final class CoreApiSchemas
                 'workspace_name', 'workspace_slug', 'approval_required', 'allowed_domains', 'bot_check',
                 'email_signup', 'email_signup_reason', 'providers',
             ])),
+            // WHIT-1595: with the provider's own brand, as on the sign-in page.
             'SignupJoinProvider' => self::object([
                 'provider_key' => self::str(),
                 'display_name' => self::str(),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+                'icon_url' => self::str(true),
             ], ['provider_key', 'display_name']),
             'PublicSignupRequest' => self::object([
                 'email' => self::str(),

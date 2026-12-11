@@ -6,13 +6,10 @@ import { api } from '@/lib/api/client';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { useTranslation } from '@whity/features/i18n';
-import { ProviderIcon } from '@/components/sso-login-buttons';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { ProviderIcon, providerName, type SsoProvider } from '@/components/sso-login-buttons';
 
-interface Provider {
-  provider_key: string;
-  display_name: string;
-}
+type Provider = SsoProvider;
 
 interface LinkedIdentity {
   id: number;
@@ -35,6 +32,7 @@ interface LinkedIdentity {
  */
 export function IdentityLinkCard() {
   const t = useTranslation('auth');
+  const language = useLanguageCode();
   const searchParams = useSearchParams();
   const outcome = searchParams.get('identity_link');
   const fromOperatorLink = searchParams.get('link') === 'whity_id';
@@ -119,7 +117,11 @@ export function IdentityLinkCard() {
   };
   const linkedKeys = new Set(linked.map((row) => row.provider_key));
   const unlinkedProviders = providers.filter((p) => !linkedKeys.has(p.provider_key));
-  const nameOf = (key: string) => providers.find((p) => p.provider_key === key)?.display_name ?? key;
+  const providerOf = (key: string) => providers.find((p) => p.provider_key === key);
+  const nameOf = (key: string) => {
+    const p = providerOf(key);
+    return p ? providerName(p, language) : key;
+  };
 
   return (
     <Card data-testid="identity-link-card">
@@ -159,7 +161,7 @@ export function IdentityLinkCard() {
           <ul className="space-y-2">
             {linked.map((row) => (
               <li key={row.id} className="flex items-center gap-3 text-sm">
-                <ProviderIcon providerKey={row.provider_key} />
+                <ProviderIcon providerKey={row.provider_key} iconUrl={providerOf(row.provider_key)?.icon_url} />
                 <span className="font-medium">{nameOf(row.provider_key)}</span>
                 {row.email && <span className="text-muted-foreground">{row.email}</span>}
                 <Button
@@ -184,8 +186,8 @@ export function IdentityLinkCard() {
             className="w-full sm:w-auto"
           >
             <a href={`/api/v1/auth/sso/${encodeURIComponent(p.provider_key)}/start?link=1`}>
-              <ProviderIcon providerKey={p.provider_key} />
-              {t('identityLink.link', 'Link {provider}', { provider: p.display_name })}
+              <ProviderIcon providerKey={p.provider_key} iconUrl={p.icon_url} />
+              {t('identityLink.link', 'Link {provider}', { provider: providerName(p, language) })}
             </a>
           </Button>
         ))}

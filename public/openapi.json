@@ -184967,6 +184967,18 @@
                     "enabled": {
                         "type": "boolean"
                     },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "WHIT-1595: the provider's name per language code, such as {\"en\": \"Nuqta\", \"ar\": \"\u0646\u0642\u0637\u0629\"}. Empty when it has only display_name."
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon."
+                    },
                     "created_at": {
                         "type": "string"
                     },
@@ -185026,6 +185038,18 @@
                     },
                     "enabled": {
                         "type": "boolean"
+                    },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "WHIT-1595: the provider's name per language code, such as {\"en\": \"Nuqta\", \"ar\": \"\u0646\u0642\u0637\u0629\"}. Empty when it has only display_name."
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon."
                     }
                 },
                 "required": [
@@ -185098,6 +185122,18 @@
                     },
                     "enabled": {
                         "type": "boolean"
+                    },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "WHIT-1595: the provider's name per language code, such as {\"en\": \"Nuqta\", \"ar\": \"\u0646\u0642\u0637\u0629\"}. Empty when it has only display_name."
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon."
                     }
                 }
             },
@@ -213300,6 +213336,16 @@
                     },
                     "display_name": {
                         "type": "string"
+                    },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -213686,11 +213732,25 @@
                     },
                     "display_name": {
                         "type": "string"
+                    },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "WHIT-1595: the provider's name per language code, such as {\"en\": \"Nuqta\", \"ar\": \"\u0646\u0642\u0637\u0629\"}. Empty when it has only display_name."
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon."
                     }
                 },
                 "required": [
                     "provider_key",
-                    "display_name"
+                    "display_name",
+                    "display_names",
+                    "icon_url"
                 ]
             },
             "SsoProviderListResponse": {

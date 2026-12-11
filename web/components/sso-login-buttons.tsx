@@ -3,19 +3,39 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { Button } from '@whity/ui/button';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { Mark } from '@whity/ui/mark';
 import { IconBrandGoogle, IconBrandWindows, IconLock } from '@tabler/icons-react';
 
 /**
  * The public, display-safe shape of an enabled SSO provider, from
  * GET /api/v1/auth/sso/providers (tenant resolved by host; empty when the
- * instance SSO kill-switch is off). Only provider_key + display_name are
- * exposed — never client_id/secret/issuer.
+ * instance SSO kill-switch is off). Only provider_key, display_name and the
+ * provider's own brand are exposed — never client_id/secret/issuer.
  */
-interface SsoProvider {
+export interface SsoProvider {
   provider_key: string;
+  /** The name older clients read; `display_names` wins when it has the reader's language. */
   display_name: string;
+  /** WHIT-1595: the provider's name per language, `{ en: 'Nuqta', ar: 'نقطة' }`. */
+  display_names?: Record<string, string> | null;
+  /** WHIT-1595: the provider's own icon, an https address or a path on this site. */
+  icon_url?: string | null;
+}
+
+/**
+ * The provider's name in `language` (or its base language, `pt` for `pt-br`),
+ * else its display_name (WHIT-1595). A white-labelled Whity ID says its own
+ * name in each language this way.
+ */
+export function providerName(provider: SsoProvider, language: string | null): string {
+  const names = provider.display_names && typeof provider.display_names === 'object' ? provider.display_names : {};
+  const code = (language ?? '').toLowerCase();
+  const pick = (key: string): string | null => {
+    const value = names[key];
+    return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+  };
+  return (code !== '' ? pick(code) ?? pick(code.split('-')[0] ?? '') : null) ?? provider.display_name;
 }
 
 /** Begin the hosted OIDC flow. A full-page navigation (NOT a client route):
@@ -59,7 +79,12 @@ function readSignUpHint(body: unknown): SignUpHint {
   };
 }
 
-export function ProviderIcon({ providerKey }: { providerKey: string }) {
+export function ProviderIcon({ providerKey, iconUrl }: { providerKey: string; iconUrl?: string | null }) {
+  // WHIT-1595: a provider's own icon wins, so a white-labelled Whity ID shows its brand.
+  if (typeof iconUrl === 'string' && iconUrl !== '') {
+    // eslint-disable-next-line @next/next/no-img-element -- a provider's icon from its own address
+    return <img src={iconUrl} alt="" aria-hidden="true" className="h-4 w-4 object-contain" />;
+  }
   if (providerKey === 'google') return <IconBrandGoogle className="h-4 w-4" aria-hidden="true" />;
   // Whity ID, the Whity identity service, keyed whity_id (SSO provider keys are [a-z0-9_]+).
   if (providerKey === 'whity_id') return <Mark size={16} label="" />;
@@ -89,6 +114,7 @@ export function SsoLoginButtons({
   choose?: boolean;
 } = {}) {
   const t = useTranslation('auth');
+  const language = useLanguageCode();
   const [providers, setProviders] = useState<SsoProvider[]>([]);
   const [passwordSignIn, setPasswordSignIn] = useState(true);
 
@@ -142,9 +168,9 @@ export function SsoLoginButtons({
           data-testid={`sso-start-${provider.provider_key}`}
         >
           <a href={startUrl(provider.provider_key, invite, form, choose)}>
-            <ProviderIcon providerKey={provider.provider_key} />
+            <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} />
             {t('sso.signInWith', 'Continue with {provider}', {
-              provider: provider.display_name,
+              provider: providerName(provider, language),
             })}
           </a>
         </Button>
