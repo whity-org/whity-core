@@ -4,6 +4,7 @@ namespace Whity\Api;
 
 use Whity\Auth\JwtParser;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Branding\AppBrandingFields;
 use Whity\Core\Branding\BrandingAssetKind;
 use Whity\Core\Branding\BrandingAssetRejectedException;
 use Whity\Core\Branding\BrandingService;
@@ -25,7 +26,8 @@ use Whity\Storage\StorageKey;
  * Tenant Branding API handler (Tenant Branding feature).
  *
  * Exposes the branding resolution and asset management surface:
- *  - GET  /api/v1/branding              — public effective branding
+ *  - GET  /api/v1/branding              — public effective branding; with
+ *    ?workspace=<handle>, a workspace's, for the apps (WHIT-1597)
  *  - GET  /api/v1/branding/asset/{t}/{n} — public hardened asset serve
  *  - POST/DELETE /api/v1/branding/assets/{key}        — tenant override (settings:write)
  *  - POST/DELETE /api/v1/branding/global/assets/{key} — global default (settings:manage)
@@ -45,29 +47,109 @@ final class BrandingApiHandler
         private readonly ?JwtParser $jwtParser = null,
         // WHIT-932: whether the target's plan includes its own web address.
         private readonly ?EntitlementService $entitlements = null,
+        // WHIT-1597: names per language, the icon and the handle, for the apps.
+        private readonly ?AppBrandingFields $appFields = null,
     ) {}
 
-    /** GET /api/v1/branding — public effective branding. */
+    /**
+     * GET /api/v1/branding — public effective branding.
+     *
+     * The tenant is the caller's (its session or token), else the one the host
+     * names, else the instance (0). With `?workspace=<handle>` (an @ in front
+     * is fine) it is the workspace that handle names, whoever asks: this is how
+     * the phone and desktop apps brand themselves before anyone signs in
+     * (WHIT-1597). An unknown handle is a 404 in plain words. A handle reaches
+     * exactly what that workspace's own address (`<handle>.<base domain>`)
+     * already shows anyone, so it reveals nothing new.
+     *
+     * CACHING (#1716, WHIT-1597). Every answer carries an ETag of its content
+     * and a matching If-None-Match gets a 304, so an app keeps its last
+     * branding and asks cheaply. A caller with a session or token still gets
+     * `no-store`: its answer depends on who it is, and a kept copy showed the
+     * old colour after a save. An anonymous answer depends only on the host or
+     * the handle, so it is `public, no-cache`: it may be kept, but is checked
+     * with the server every time, so a saved colour shows on the next request.
+     */
     public function get(Request $request): Response
     {
         try {
-            $tenantId = (new DisplayTenantResolver($this->hostResolver, $this->jwtParser))->resolve($request);
+            $handle = $this->handleParam($request);
+            if ($handle !== null) {
+                $tenantId = $this->hostRepo?->findIdBySlug($handle);
+                if ($tenantId === null) {
+                    return Response::error('There is no workspace with that handle here.', 404);
+                }
+                $anonymous = true;
+            } else {
+                $tenantId = (new DisplayTenantResolver($this->hostResolver, $this->jwtParser))->resolve($request);
+                $anonymous = TenantContext::getTenantId() === null && !$this->carriesCredentials($request);
+            }
 
-            // NOT CACHEABLE (#1716). The answer varies by WHO IS ASKING (the
-            // tenant comes from the caller's token when there is one), so a
-            // `public, max-age=60` copy was reused by the browser after a
-            // colour save, and the card and theme kept the old colour for a
-            // minute; a shared cache could hand one tenant's branding to
-            // another's reader. Same reasoning as UiPreferencesApiHandler.
-            return Response::json(['data' => $this->branding->effective($tenantId)->toArray()], 200)
-                ->withHeaders([
-                    'Cache-Control' => 'no-store',
-                    'Vary' => 'Cookie, Authorization',
-                ]);
+            $effective = $this->branding->effective($tenantId);
+            $data = $effective->toArray();
+            if ($this->appFields !== null) {
+                $data += $this->appFields->for($tenantId, $effective);
+            }
+
+            $etag = '"' . substr(hash('sha256', (string) json_encode($data)), 0, 32) . '"';
+            $headers = [
+                'ETag' => $etag,
+                'Cache-Control' => $anonymous ? 'public, no-cache' : 'no-store',
+                'Vary' => 'Cookie, Authorization, Host',
+            ];
+            if ($this->matches($request->getHeader('If-None-Match'), $etag)) {
+                return new Response(304, '', $headers);
+            }
+
+            return Response::json(['data' => $data], 200)->withHeaders($headers);
         } catch (\Throwable $e) {
             error_log('[BrandingApiHandler] get failed: ' . $e->getMessage());
             return Response::error('Failed to resolve branding', 500);
         }
+    }
+
+    /** The `workspace` query parameter as a handle, without a leading @; null when absent. */
+    private function handleParam(Request $request): ?string
+    {
+        $query = parse_url($request->getPath(), PHP_URL_QUERY);
+        if (!is_string($query) || $query === '') {
+            return null;
+        }
+        parse_str($query, $params);
+        $raw = $params['workspace'] ?? null;
+        if (!is_string($raw)) {
+            return null;
+        }
+        $handle = strtolower(ltrim(trim($raw), '@'));
+
+        return $handle === '' ? null : $handle;
+    }
+
+    /** Whether the request carries a session cookie or a bearer token, readable or not. */
+    private function carriesCredentials(Request $request): bool
+    {
+        if ($request->getHeader('Authorization') !== null) {
+            return true;
+        }
+        $cookie = $request->getHeader('Cookie');
+
+        return $cookie !== null && preg_match('/(^|;)\s*access_token=/', $cookie) === 1;
+    }
+
+    /** Whether an If-None-Match header names this ETag (or is `*`). */
+    private function matches(?string $ifNoneMatch, string $etag): bool
+    {
+        if ($ifNoneMatch === null || trim($ifNoneMatch) === '') {
+            return false;
+        }
+        foreach (explode(',', $ifNoneMatch) as $candidate) {
+            $candidate = trim($candidate);
+            if ($candidate === '*' || $candidate === $etag || $candidate === 'W/' . $etag) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

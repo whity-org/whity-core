@@ -17503,6 +17503,27 @@
                 "tags": [
                     "branding"
                 ],
+                "description": "The tenant is the caller's (session or token), else the one the host names, else the instance. With `workspace`, the workspace that @handle names, whoever asks: how the phone and desktop apps brand themselves before sign-in (WHIT-1597). Every answer has an ETag, and a matching If-None-Match gets 304. An anonymous answer is `public, no-cache` (kept, but checked every time); a signed-in one is `no-store`.",
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "query",
+                        "required": false,
+                        "description": "A workspace @handle (the @ is optional). Names the workspace whose branding to return, whoever asks.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "If-None-Match",
+                        "in": "header",
+                        "required": false,
+                        "description": "The ETag of the branding the client has; 304 when it is still current.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "The effective branding",
@@ -17514,8 +17535,11 @@
                             }
                         }
                     },
+                    "304": {
+                        "description": "The branding has not changed since the ETag in If-None-Match"
+                    },
                     "404": {
-                        "description": "Not found",
+                        "description": "No workspace has that handle",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -160920,6 +160944,32 @@
                             "larger"
                         ],
                         "description": "How tall the wide logo shows on sign-in (branding_logo_wide_size)."
+                    },
+                    "names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The name per language code, such as {\"en\": \"Example Bakery\", \"ar\": \"\u0645\u062e\u0628\u0632 \u0627\u0644\u0645\u062b\u0627\u0644\"}: the workspace's own product name in its main language when it set one, else the workspace's name in each language it has. GET only."
+                    },
+                    "nameLanguage": {
+                        "type": "string",
+                        "description": "The language the original name is written in. GET only."
+                    },
+                    "iconUrl": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "An icon for the app: the square logo, else the favicon, else null. A path on this site. GET only."
+                    },
+                    "iconDarkUrl": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The icon for dark mode: the dark square logo, else iconUrl. GET only."
+                    },
+                    "handle": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The workspace's @handle (without the @), or null for the instance itself. GET only."
                     }
                 },
                 "required": [

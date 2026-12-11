@@ -2708,7 +2708,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get effective branding for the resolved tenant (public) */
+        /**
+         * Get effective branding for the resolved tenant (public)
+         * @description The tenant is the caller's (session or token), else the one the host names, else the instance. With `workspace`, the workspace that @handle names, whoever asks: how the phone and desktop apps brand themselves before sign-in (WHIT-1597). Every answer has an ETag, and a matching If-None-Match gets 304. An anonymous answer is `public, no-cache` (kept, but checked every time); a signed-in one is `no-store`.
+         */
         get: operations["get_api_v1_branding"];
         put?: never;
         post?: never;
@@ -23734,6 +23737,18 @@ export interface components {
              * @enum {string}
              */
             logoWideSize?: "standard" | "large" | "larger";
+            /** @description The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace's own product name in its main language when it set one, else the workspace's name in each language it has. GET only. */
+            names?: {
+                [key: string]: string;
+            };
+            /** @description The language the original name is written in. GET only. */
+            nameLanguage?: string;
+            /** @description An icon for the app: the square logo, else the favicon, else null. A path on this site. GET only. */
+            iconUrl?: string | null;
+            /** @description The icon for dark mode: the dark square logo, else iconUrl. GET only. */
+            iconDarkUrl?: string | null;
+            /** @description The workspace's @handle (without the @), or null for the instance itself. GET only. */
+            handle?: string | null;
         };
         BrandingHostReadResponse: {
             data: {
@@ -54888,8 +54903,14 @@ export interface operations {
     };
     get_api_v1_branding: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description A workspace @handle (the @ is optional). Names the workspace whose branding to return, whoever asks. */
+                workspace?: string;
+            };
+            header?: {
+                /** @description The ETag of the branding the client has; 304 when it is still current. */
+                "If-None-Match"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -54904,7 +54925,14 @@ export interface operations {
                     "application/json": components["schemas"]["BrandingResponse"];
                 };
             };
-            /** @description Not found */
+            /** @description The branding has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No workspace has that handle */
             404: {
                 headers: {
                     [name: string]: unknown;
