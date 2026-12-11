@@ -72,8 +72,9 @@ final class CreateSalesDeliveriesAndReservations
                 tenant_id             INTEGER       NOT NULL REFERENCES tenants(id)       ON DELETE CASCADE,
                 variant_id            INTEGER       NOT NULL REFERENCES inv_variants(id),
                 location_id           INTEGER       NOT NULL REFERENCES inv_locations(id),
+                -- @reference-lint-ignore: 0 means no lot, so it cannot carry a foreign key (as inv_levels.lot_id); core never deletes a lot
                 lot_id                INTEGER       NOT NULL DEFAULT 0,
-                quantity              BIGINT        NOT NULL,
+                quantity             BIGINT        NOT NULL,
                 source_type           VARCHAR(60)   NOT NULL,
                 -- @reference-lint-ignore: the record that holds the stock (a sales order, a plugin booking); its table depends on source_type
                 source_id             BIGINT        NOT NULL,
