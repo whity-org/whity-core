@@ -2733,7 +2733,7 @@ $router->register('GET', '/api/plugins/{name}/core-grants', [$pluginCoreGrantsHa
 $router->register('POST', '/api/plugins/{name}/core-grants/{role}/approve', [$pluginCoreGrantsHandler, 'approve'], null, null, CorePermissions::PLUGINS_INSTALL);
 $router->register('POST', '/api/plugins/{name}/core-grants/{role}/revoke', [$pluginCoreGrantsHandler, 'revoke'], null, null, CorePermissions::PLUGINS_INSTALL);
 \Whity\register_service(\Whity\Sdk\Contribute\CorePermissionGrants::class, new \Whity\Core\Plugin\HostCorePermissionGrants(new \Whity\Core\Plugin\PluginCoreGrants($db->getPdo()), $pluginLoader));
-// WHIT-1592 (SDK 1.216): a plugin's job writes as the plugin itself, with its
+// WHIT-1592 (SDK 1.215): a plugin's job writes as the plugin itself, with its
 // own role's permissions (its own and the core ones the operator approved).
 \Whity\register_service(\Whity\Sdk\Jobs\PluginActor::class, new \Whity\Core\Plugin\HostPluginActor( // @phpstan-ignore-line
     $db->getPdo(),

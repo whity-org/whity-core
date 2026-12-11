@@ -9,7 +9,7 @@ use Whity\Sdk\Jobs\PluginActorRefused;
 use Whity\Sdk\PluginInterface;
 
 /**
- * {@see PluginActor} in memory, for a plugin's tests (SDK 1.216). Each role
+ * {@see PluginActor} in memory, for a plugin's tests (SDK 1.215). Each role
  * the plugin may act with gets its own profile id, from 9000 up, so a test can
  * give that id permissions in its other fakes and check who wrote:
  *

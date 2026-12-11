@@ -58,7 +58,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | `Documents\PluginDocuments` → `Documents\PluginDocumentStore` | Issue documents recorded as yours, then QR verification URLs and tracking for those documents only. | current | 1.63 |
 | `Notification\PluginNotifier` → `Notification\Notifier` | Notify a person, a role or a unit with a notice type you declared. Preferences apply; a type with `emailDefault` also goes by email (SDK 1.141). | current | WHIT-1030, WHIT-1250 |
 | `Jobs\PluginJobQueue` → `Jobs\JobQueue` | Enqueue your own jobs (idempotency key, delay) and read their `JobStatus`. | current | WHIT-1031 |
-| `Jobs\PluginActor` | A queued or scheduled job writes as the plugin itself: `act($this, $role, fn (int $me) => …)` hands you the id to pass as `actingProfileId`. It has exactly the permissions of that role of yours in the workspace (yours, and the core ones an operator approved); history and audit show the plugin. Refusals throw `PluginActorRefused`. In tests, `Testing\FakePluginActor`. | current | 1.216 |
+| `Jobs\PluginActor` | A queued or scheduled job writes as the plugin itself: `act($this, $role, fn (int $me) => …)` hands you the id to pass as `actingProfileId`. It has exactly the permissions of that role of yours in the workspace (yours, and the core ones an operator approved); history and audit show the plugin. Refusals throw `PluginActorRefused`. In tests, `Testing\FakePluginActor`. | current | 1.215 |
 | `Audit\PluginAudit` → `Audit\AuditTrail` | Record and read your audit entries. The host attributes actor, IP and workspace. | current | WHIT-1032 |
 
 ### Core data and actions

@@ -7,7 +7,7 @@ namespace Whity\Sdk\Jobs;
 use Whity\Sdk\SdkException;
 
 /**
- * {@see PluginActor} would not let the plugin act (SDK 1.216, WHIT-1592).
+ * {@see PluginActor} would not let the plugin act (SDK 1.215, WHIT-1592).
  *
  * `$reason` says why, for a plugin that wants to log it or try later:
  * - {@see self::NO_WORKSPACE}: the call runs in no workspace.
