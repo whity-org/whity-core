@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.216.0",
+    "sdk_version": "1.218.0",
     "core_version": "0.2.35",
     "updated": "2026-12-10",
     "ratings": {
@@ -421,11 +421,19 @@
                 {
                     "what": "Contribute\\WorkspaceAccountingExport: each posted stock batch, as an Inventory\\StockPosting with its moves, places, branches and values at core's moving average cost, goes to the one export bound in the container, inside the stock transaction (core accounting is the default)",
                     "since": "1.159"
+                },
+                {
+                    "what": "Sales\\SalesOrders host service: list and read the workspace's sales orders with what is delivered and invoiced, and take a new one once per caller's externalRef as a person with sales_orders:write; core reserves the goods at the ship-from place; Testing\\FakeSalesOrders",
+                    "since": "1.218"
+                },
+                {
+                    "what": "Events sales.order.created, sales.order.delivered, sales.order.invoiced and sales.order.cancelled, each with its .async twin",
+                    "since": "1.218"
                 }
             ],
             "missing": [
                 "Reorder levels and reasons as SDK services (they are on the API and MCP)",
-                "Sales orders and reservations (P5); supplier prices as an SDK service (they are on the API and MCP)",
+                "Delivering, invoicing and cancelling a sales order from a plugin, and reading reservations (they are on the API and MCP); supplier prices as an SDK service (they are on the API and MCP)",
                 "Scanning GS1 barcodes and batch labels (P4b)",
                 "A costing-method extension point (FIFO, standard cost): core keeps the moving average only"
             ],

@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Api;
+
+use Whity\Auth\RoleChecker;
+use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Request;
+use Whity\Core\Response;
+use Whity\Core\Sales\SalesOrders;
+use Whity\Core\Sales\SalesRejectedException;
+use Whity\Core\Tenant\TenantContext;
+use Whity\Http\JsonBody;
+
+/**
+ * Sales orders (WHIT-1584, design section 31 §3.8, register IV.9).
+ *
+ * Signed in, under `/api/sales/orders`: list, take an order directly, show,
+ * change one nothing has gone out against, deliver (in parts), invoice (in
+ * parts) and cancel. Every route is gated by `sales_orders:read` or
+ * `sales_orders:write` in the router; invoicing also needs `invoices:write`,
+ * checked here. An accepted quote becomes an order through the quote's
+ * `convert` route (target `sales_order`).
+ */
+final class SalesOrdersApiHandler
+{
+    private const MAX_PER_PAGE = 200;
+
+    public function __construct(
+        private readonly SalesOrders $orders,
+        private readonly ?RoleChecker $roleChecker = null,
+    ) {
+    }
+
+    public function list(Request $request): Response
+    {
+        return $this->run($request, 'orders', function (int $tenantId) use ($request): Response {
+            $q = self::query($request);
+            $int = static fn (string $k): ?int => isset($q[$k]) && ctype_digit($q[$k]) ? (int) $q[$k] : null;
+
+            return Response::json(['data' => $this->orders->list($tenantId, [
+                'status' => isset($q['status']) && $q['status'] !== '' ? $q['status'] : null,
+                'contact_id' => $int('contact_id'),
+                'deal_id' => $int('deal_id'),
+                'quote_id' => $int('quote_id'),
+            ], max(1, min(self::MAX_PER_PAGE, (int) ($q['limit'] ?? 50))), max(0, (int) ($q['offset'] ?? 0)))]);
+        });
+    }
+
+    public function create(Request $request): Response
+    {
+        return $this->run($request, 'order', function (int $tenantId, ?int $actor) use ($request): Response {
+            $body = JsonBody::parsed($request);
+            $result = $this->orders->create($tenantId, $actor, $body, [
+                'idempotency_key' => self::key($body),
+            ]);
+
+            return Response::json(['data' => $result['order']], $result['repeated'] ? 200 : 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function show(Request $request, array $params): Response
+    {
+        return $this->run($request, 'order', fn (int $tenantId): Response => Response::json(['data' => $this->orders->get($tenantId, (int) $params['id'])]));
+    }
+
+    /** @param array<string, string> $params */
+    public function update(Request $request, array $params): Response
+    {
+        return $this->run($request, 'order', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->orders->update($tenantId, (int) $params['id'], $actor, JsonBody::parsed($request)),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function deliver(Request $request, array $params): Response
+    {
+        return $this->run($request, 'delivery', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $body = JsonBody::parsed($request);
+            $lines = $body['lines'] ?? null;
+            if ($lines !== null && (!is_array($lines) || !array_is_list($lines))) {
+                throw SalesRejectedException::field('lines', 'lines is a list of {line_id, quantity}, or left out to deliver everything left');
+            }
+            $result = $this->orders->deliver(
+                $tenantId,
+                (int) $params['id'],
+                $actor,
+                $lines,
+                is_string($body['note'] ?? null) ? $body['note'] : '',
+                is_string($body['delivered_on'] ?? null) ? $body['delivered_on'] : null,
+                ['idempotency_key' => self::key($body)],
+            );
+
+            return Response::json(['data' => $result['order'], 'delivery' => $result['delivery']], $result['repeated'] ? 200 : 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function invoice(Request $request, array $params): Response
+    {
+        return $this->run($request, 'invoice', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            if ($actor === null || !$this->may($tenantId, $actor, CorePermissions::INVOICES_WRITE)) {
+                return Response::error('You need permission to create invoices', 403, ['code' => 'forbidden']);
+            }
+            $body = JsonBody::parsed($request);
+            $lines = $body['lines'] ?? null;
+            if ($lines !== null && (!is_array($lines) || !array_is_list($lines))) {
+                throw SalesRejectedException::field('lines', 'lines is a list of {line_id, quantity}, or left out to invoice what is ready');
+            }
+            $result = $this->orders->invoice($tenantId, (int) $params['id'], $actor, $lines, ['idempotency_key' => self::key($body)]);
+
+            return Response::json(['data' => $result['order'], 'invoice' => $result['invoice']], $result['repeated'] ? 200 : 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function cancel(Request $request, array $params): Response
+    {
+        return $this->run($request, 'order', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $body = JsonBody::parsed($request);
+
+            return Response::json(['data' => $this->orders->cancel($tenantId, (int) $params['id'], $actor, is_string($body['reason'] ?? null) ? $body['reason'] : '')]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function delivery(Request $request, array $params): Response
+    {
+        return $this->run($request, 'delivery', function (int $tenantId) use ($params): Response {
+            $delivery = $this->orders->delivery($tenantId, (int) $params['deliveryId']);
+            if ($delivery['order_id'] !== (int) $params['id']) {
+                return Response::error('Delivery not found', 404);
+            }
+
+            return Response::json(['data' => $delivery + ['order' => $this->orders->customerView($tenantId, (int) $params['id'])]]);
+        });
+    }
+
+    // ── helpers ──────────────────────────────────────────────────────────
+
+    private function may(int $tenantId, int $profileId, string $permission): bool
+    {
+        if ($this->roleChecker === null) {
+            return true;
+        }
+
+        return $this->roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
+            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, false);
+    }
+
+    /** @param array<string, mixed> $body */
+    private static function key(array $body): ?string
+    {
+        return is_string($body['idempotency_key'] ?? null) && $body['idempotency_key'] !== '' ? $body['idempotency_key'] : null;
+    }
+
+    private function run(Request $request, string $area, callable $work): Response
+    {
+        try {
+            $tenantId = TenantContext::getTenantId();
+            if ($tenantId === null || $tenantId === 0) {
+                return Response::error('A workspace is needed for sales orders', 403);
+            }
+            $user = $request->user;
+            $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
+
+            return $work($tenantId, $actor);
+        } catch (SalesRejectedException $e) {
+            return Response::error($e->clientMessage, $e->status, $e->extra);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[SalesOrdersApiHandler] ' . $area . ' failed', $e);
+
+            return Response::error('Something went wrong with sales orders. Try again.', 500);
+        }
+    }
+
+    /** @return array<string, string> */
+    private static function query(Request $request): array
+    {
+        $query = [];
+        foreach ($_GET as $k => $v) {
+            if (is_string($k) && is_string($v)) {
+                $query[$k] = $v;
+            }
+        }
+        $qs = parse_url($request->getPath(), PHP_URL_QUERY);
+        if (is_string($qs) && $qs !== '') {
+            parse_str($qs, $parsed);
+            foreach ($parsed as $k => $v) {
+                if (is_string($k) && is_string($v)) {
+                    $query[$k] = $v;
+                }
+            }
+        }
+
+        return $query;
+    }
+}

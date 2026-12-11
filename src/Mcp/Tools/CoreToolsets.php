@@ -112,7 +112,7 @@ final class CoreToolsets
         'core.sales' => [
             'title'       => 'Sales',
             'titleAr'     => 'المبيعات',
-            'description' => 'Quotes to customers: drafting, sending, the customer\'s answer and turning them into orders or invoices.',
+            'description' => 'Quotes to customers: drafting, sending, the customer\'s answer and turning them into orders or invoices; sales orders: delivering and invoicing them in parts.',
         ],
         'core.crm' => [
             'title'       => 'Sales pipeline',

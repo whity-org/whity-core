@@ -182,3 +182,108 @@ export function percentToBp(text: string): number | null {
   const bp = Math.round(Number(clean) * 100);
   return bp <= 10000 ? bp : null;
 }
+
+// ── Sales orders (WHIT-1584) ─────────────────────────────────────────────
+
+export type SalesOrder = Schemas['SalesOrder'];
+export type SalesOrderSummary = Schemas['SalesOrderSummary'];
+export type SalesOrderLine = Schemas['SalesOrderLine'];
+export type SalesOrderRequest = Schemas['SalesOrderRequest'];
+export type SalesOrderUpdateRequest = Schemas['SalesOrderUpdateRequest'];
+export type SalesDelivery = Schemas['SalesDelivery'];
+export type OrderStatus = SalesOrder['status'];
+export type SalesOrderInvoice = SalesOrder['invoices'][number];
+
+export const SALES_ORDERS_READ = 'sales_orders:read';
+export const SALES_ORDERS_WRITE = 'sales_orders:write';
+
+/** The statuses the list filters by, in the order an order moves through them. */
+export const ORDER_STATUSES: OrderStatus[] = ['open', 'partly_delivered', 'delivered', 'invoiced', 'cancelled'];
+
+/** How much of each line goes now, in the line's unit ("2.5"). */
+export interface OrderLineQuantity {
+  line_id: number;
+  quantity: string;
+}
+
+/** Any unique text, so a retried click makes nothing twice. */
+export function onceKey(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export const salesOrdersApi = {
+  list: async (
+    p: { status?: OrderStatus | null; contactId?: number; dealId?: number; quoteId?: number; limit?: number; offset?: number } = {}
+  ) =>
+    read<SalesOrderSummary[]>(
+      await api.GET('/api/v1/sales/orders', {
+        params: {
+          query: {
+            ...(p.status ? { status: p.status } : {}),
+            ...(p.contactId ? { contact_id: p.contactId } : {}),
+            ...(p.dealId ? { deal_id: p.dealId } : {}),
+            ...(p.quoteId ? { quote_id: p.quoteId } : {}),
+            limit: p.limit ?? 100,
+            ...(p.offset ? { offset: p.offset } : {}),
+          },
+        },
+      }),
+      'The sales orders could not be loaded'
+    ),
+  get: async (id: number) =>
+    read<SalesOrder>(await api.GET('/api/v1/sales/orders/{id}', { params: { path: { id } } }), 'The sales order could not be loaded'),
+  create: async (body: Omit<SalesOrderRequest, 'idempotency_key'>, key: string = onceKey()) =>
+    send<SalesOrder>(
+      await api.POST('/api/v1/sales/orders', { body: { ...body, idempotency_key: key } }),
+      'The sales order could not be saved'
+    ),
+  update: async (id: number, body: SalesOrderUpdateRequest) =>
+    send<SalesOrder>(await api.PATCH('/api/v1/sales/orders/{id}', { params: { path: { id } }, body }), 'The sales order could not be saved'),
+  deliver: async (id: number, body: { lines?: OrderLineQuantity[]; note?: string; delivered_on?: string }, key: string = onceKey()) => {
+    const result = await api.POST('/api/v1/sales/orders/{id}/deliveries', { params: { path: { id } }, body: { ...body, idempotency_key: key } });
+    if (!result.response.ok) throw refused(result, 'The delivery could not be recorded');
+    const out = result.data as { data: SalesOrder; delivery: SalesDelivery };
+    return { order: out.data, delivery: out.delivery };
+  },
+  delivery: async (id: number, deliveryId: number) =>
+    read<SalesDelivery>(
+      await api.GET('/api/v1/sales/orders/{id}/deliveries/{deliveryId}', { params: { path: { id, deliveryId } } }),
+      'The delivery note could not be loaded'
+    ),
+  invoice: async (id: number, body: { lines?: OrderLineQuantity[] }, key: string = onceKey()) => {
+    const result = await api.POST('/api/v1/sales/orders/{id}/invoices', { params: { path: { id } }, body: { ...body, idempotency_key: key } });
+    if (!result.response.ok) throw refused(result, 'The invoice could not be made');
+    const out = result.data as { data: SalesOrder; invoice: { id: number; number?: string | null } };
+    return { order: out.data, invoice: out.invoice };
+  },
+  cancel: async (id: number, reason: string) =>
+    send<SalesOrder>(
+      await api.POST('/api/v1/sales/orders/{id}/cancel', { params: { path: { id } }, body: reason.trim() === '' ? {} : { reason: reason.trim() } }),
+      'The sales order could not be cancelled'
+    ),
+};
+
+/** a − b for decimal quantity text ("24" − "6.5" = "17.5"), never below 0. */
+export function quantityLeft(a: string, b: string): string {
+  const decimals = Math.max((a.split('.')[1] ?? '').length, (b.split('.')[1] ?? '').length);
+  const scale = 10 ** decimals;
+  const left = Math.round(Number(a) * scale) - Math.round(Number(b) * scale);
+  if (!Number.isFinite(left) || left <= 0) return '0';
+  return (left / scale).toFixed(decimals);
+}
+
+/** The smaller of two decimal quantities. */
+export function quantityMin(a: string, b: string): string {
+  return Number(a) <= Number(b) ? a : b;
+}
+
+/** What is left to deliver of a line, as the server counts it. */
+export function lineToDeliver(line: SalesOrderLine): string {
+  return line.needs_delivery ? (line.to_deliver ?? quantityLeft(line.quantity, line.delivered)) : '0';
+}
+
+/** What is ready to invoice of a line: delivered and not yet invoiced for goods, everything not invoiced for the rest. */
+export function lineReadyToInvoice(line: SalesOrderLine): string {
+  const notInvoiced = line.to_invoice ?? quantityLeft(line.quantity, line.invoiced);
+  return line.needs_delivery ? quantityMin(notInvoiced, quantityLeft(line.delivered, line.invoiced)) : notInvoiced;
+}

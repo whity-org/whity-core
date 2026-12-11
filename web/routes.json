@@ -2079,6 +2079,46 @@
       "since": "0.2.32"
     },
     {
+      "path": "/sales/orders",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.34"
+    },
+    {
+      "path": "/sales/orders/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.34"
+    },
+    {
+      "path": "/sales/orders/:id/deliveries/:deliveryId",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.34"
+    },
+    {
+      "path": "/sales/orders/new",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.34"
+    },
+    {
       "path": "/sales/pipeline",
       "kind": "page",
       "area": "protected",
@@ -2463,6 +2503,14 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.32"
+    },
+    {
+      "path": "/w/:handle/bills/orders/:id",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.34"
     },
     {
       "path": "/w/:handle/bills/proposals/:id",

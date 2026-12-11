@@ -59,6 +59,7 @@ final class PermissionAreas
         'stock' => ['stock', 'Stock', self::GROUP_WORKSPACE],
         'purchases' => ['purchases', 'Purchases', self::GROUP_WORKSPACE],
         'quotes' => ['quotes', 'Quotes', self::GROUP_WORKSPACE],
+        'sales_orders' => ['sales_orders', 'Sales orders', self::GROUP_WORKSPACE],
         'deals' => ['deals', 'Deals and pipelines', self::GROUP_WORKSPACE],
         'leads' => ['leads', 'Leads', self::GROUP_WORKSPACE],
         'catalogue' => ['catalogue', 'Menu and opening hours', self::GROUP_WORKSPACE],

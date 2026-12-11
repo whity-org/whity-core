@@ -24,7 +24,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { DealFormDialog, LoseDialog, WinDialog } from '@/components/crm/deal-dialogs';
 import { DealOwner, DealStatusBadge, Percent, useLocalName } from '@/components/crm/deal-bits';
 import { DealActivity } from '@/components/crm/deal-activity';
-import { AcceptedQuoteBanner, DealInvoices, DealProposals, DealQuotes } from '@/components/crm/deal-links';
+import { AcceptedQuoteBanner, DealInvoices, DealOrders, DealProposals, DealQuotes } from '@/components/crm/deal-links';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
@@ -34,6 +34,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
 import { DEALS_READ, DEALS_WRITE, crmApi, crmErrorText, type CrmDeal, type CrmPipeline } from '@/lib/crm/api';
 import { PROPOSALS_READ } from '@/lib/proposals/api';
+import { SALES_ORDERS_READ } from '@/lib/sales/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
@@ -43,7 +44,7 @@ import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 
-type Tab = 'activity' | 'details' | 'proposals' | 'quotes' | 'invoices';
+type Tab = 'activity' | 'details' | 'proposals' | 'quotes' | 'orders' | 'invoices';
 type Open = 'edit' | 'win' | 'lose' | null;
 
 export default function DealPage({ params }: { params: Promise<{ id: string }> }) {
@@ -293,6 +294,11 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
               <span className="ms-2 font-mono text-xs">{links.data.quotes.length}</span>
             </TabsTrigger>
           )}
+          {has(SALES_ORDERS_READ) && (
+            <TabsTrigger value="orders" data-testid="deal-tab-orders">
+              {t('sales.tab.orders', 'Sales orders')}
+            </TabsTrigger>
+          )}
           {links.data?.invoices != null && (
             <TabsTrigger value="invoices" data-testid="deal-tab-invoices">
               {t('deals.tab.invoices', 'Invoices')}
@@ -306,6 +312,7 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
       {tab === 'details' && <DealDetails deal={deal} />}
       {tab === 'proposals' && <DealProposals deal={deal} />}
       {tab === 'quotes' && <DealQuotes deal={deal} links={links.data} onChanged={links.refetch} />}
+      {tab === 'orders' && <DealOrders deal={deal} />}
       {tab === 'invoices' && <DealInvoices deal={deal} links={links.data} onChanged={links.refetch} />}
 
       {open === 'edit' && (

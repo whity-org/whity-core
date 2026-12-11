@@ -7440,7 +7440,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Quotes, invoices, credit notes and receipts, newest first */
+        /** Quotes, sales orders, invoices, credit notes and receipts, newest first */
         get: operations["get_api_v1_customer_area_handle_bills"];
         put?: never;
         post?: never;
@@ -7479,6 +7479,23 @@ export interface paths {
          * @description In the language the customer reads, as the invoice stands now (what is paid and still due). 404 when it is not theirs, or has no PDF here.
          */
         get: operations["get_api_v1_customer_area_handle_bills_invoices_id_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-area/{handle}/bills/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the customer's sales orders, with what has been delivered and invoiced */
+        get: operations["get_api_v1_customer_area_handle_bills_orders_id"];
         put?: never;
         post?: never;
         delete?: never;
@@ -18724,6 +18741,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List sales orders, newest first */
+        get: operations["get_api_v1_sales_orders"];
+        put?: never;
+        /**
+         * Take a sales order directly
+         * @description A customer (a contact marked as one) and lines: an item (its price, name and tax category fill in when left out) or a free line with a description. With a place to ship from (`location_id`; the workspace's only place when left out and it has one; null for no stock) every goods line is reserved there at once. An accepted quote becomes an order through POST /api/sales/quotes/{id}/convert with target `sales_order`.
+         */
+        post: operations["post_api_v1_sales_orders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A sales order with its lines, stock held, deliveries and invoices */
+        get: operations["get_api_v1_sales_orders_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a sales order
+         * @description Any field; `lines` replaces every line and what is reserved follows. Only while nothing has been delivered or invoiced.
+         */
+        patch: operations["patch_api_v1_sales_orders_id"];
+        trace?: never;
+    };
+    "/api/v1/sales/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a sales order
+         * @description Only while nothing has been delivered or invoiced; what it reserved is released.
+         */
+        post: operations["post_api_v1_sales_orders_id_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/orders/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deliver some or all of a sales order
+         * @description A delivery note (`DN-0001`). With no `lines`, everything left of every goods line. Goods from a place leave stock (`place → customer`) and use what was reserved. More than is left to deliver is refused (409, `over_delivery`).
+         */
+        post: operations["post_api_v1_sales_orders_id_deliveries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/orders/{id}/deliveries/{deliveryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One delivery note of a sales order, ready to print */
+        get: operations["get_api_v1_sales_orders_id_deliveries_deliveryid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/orders/{id}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a draft invoice from a sales order
+         * @description Also needs `invoices:write`. With no `lines`: what is delivered and not yet invoiced of each goods line, and what is not yet invoiced of the rest. The invoice is a draft to check and issue in Money. Cancelling the draft gives its lines back to the order. More than is left is refused (409, `over_invoice`).
+         */
+        post: operations["post_api_v1_sales_orders_id_invoices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/quotes": {
         parameters: {
             query?: never;
@@ -27475,7 +27611,7 @@ export interface components {
         };
         CustomerAreaBill: {
             /** @enum {string} */
-            kind: "quote" | "invoice" | "credit_note" | "receipt";
+            kind: "quote" | "order" | "invoice" | "credit_note" | "receipt";
             id: number;
             number: string;
             revision?: number;
@@ -38214,6 +38350,230 @@ export interface components {
         };
         RoutingRuleListResponse: {
             data: components["schemas"]["RoutingRule"][];
+        };
+        SalesDelivery: {
+            id: number;
+            order_id: number;
+            number: string;
+            location_id?: number | null;
+            delivered_on: string;
+            /** @description The stock batch it posted; null when nothing moved. */
+            batch_key?: string | null;
+            note?: string;
+            document_id?: number | null;
+            created_by_name?: string | null;
+            created_at?: string;
+            lines: {
+                order_line_id: number;
+                description: string;
+                quantity: string;
+                unit?: string | null;
+            }[];
+            /** @description On GET of one delivery: the order as the customer reads it. */
+            order?: Record<string, never>;
+        };
+        SalesOrder: {
+            id: number;
+            /** @description `SO-0042`. */
+            number: string;
+            /** @enum {string} */
+            status: "open" | "partly_delivered" | "delivered" | "invoiced" | "cancelled";
+            contact_id: number;
+            contact_name: string;
+            deal_id?: number | null;
+            quote_id?: number | null;
+            location_id?: number | null;
+            order_date: string;
+            expected_on?: string | null;
+            currency: string;
+            prices_include_tax?: boolean;
+            subtotal_minor: number;
+            tax_minor: number;
+            total_minor: number;
+            customer_ref?: string;
+            notes?: string;
+            source_plugin?: string | null;
+            created_by_profile_id?: number | null;
+            created_by_name?: string | null;
+            agent_id?: number | null;
+            on_behalf_of_profile_id?: number | null;
+            cancelled_by_name?: string | null;
+            cancel_reason?: string;
+            delivered_at?: string | null;
+            invoiced_at?: string | null;
+            cancelled_at?: string | null;
+            created_at?: string;
+            updated_at?: string;
+            contact_email?: string;
+            location_name?: string | null;
+            quote_number?: string | null;
+            deal_title?: string | null;
+            delivered_percent?: number | null;
+            invoiced_minor?: number;
+            /** @description Whether it can still be changed or cancelled. */
+            can_change?: boolean;
+            lines: components["schemas"]["SalesOrderLine"][];
+            deliveries: components["schemas"]["SalesDelivery"][];
+            invoices: {
+                id: number;
+                number?: string | null;
+                status: string;
+                issue_date?: string | null;
+                currency: string;
+                total_minor: number;
+            }[];
+        };
+        SalesOrderCancelRequest: {
+            /** @description Why it was cancelled, kept on the order. Optional. */
+            reason?: string;
+        };
+        SalesOrderDeliverRequest: {
+            /** @description What goes now; everything left when left out. */
+            lines?: {
+                line_id: number;
+                /** @description In the line's unit, such as "2.5". */
+                quantity: string;
+            }[];
+            /**
+             * Format: date
+             * @description Today when left out.
+             */
+            delivered_on?: string;
+            /** @description Printed on the delivery note, such as where it was left. */
+            note?: string;
+            /** @description Any unique text; sending the same key again makes no second delivery and answers the first. */
+            idempotency_key?: string;
+        };
+        SalesOrderInvoiceRequest: {
+            /** @description What to bill; what is ready when left out. */
+            lines?: {
+                line_id: number;
+                /** @description In the line's unit, such as "2.5". */
+                quantity: string;
+            }[];
+            /** @description Any unique text; sending the same key again makes no second invoice and answers the first. */
+            idempotency_key?: string;
+        };
+        SalesOrderLine: {
+            id: number;
+            variant_id?: number | null;
+            item_id?: number | null;
+            sku?: string | null;
+            unit?: string | null;
+            description: string;
+            quantity: string;
+            delivered: string;
+            invoiced: string;
+            to_deliver?: string;
+            to_invoice?: string;
+            /** @description True for goods; free and service lines need no delivery. */
+            needs_delivery: boolean;
+            price_minor: number;
+            discount_bp?: number;
+            tax_category?: string;
+            tax_bp?: number;
+            line_total_minor: number;
+            /** @description With a place: what this line holds there and what is available, in the base unit. */
+            stock?: {
+                reserved?: string;
+                available?: string;
+                base_unit?: string | null;
+            } | null;
+        };
+        SalesOrderRequest: {
+            /** @description The customer: a contact marked as a customer. */
+            contact_id: number;
+            /** @description The deal it belongs to. */
+            deal_id?: number | null;
+            /** @description The place it ships from; null for no stock. The workspace's only place when left out and it has one. */
+            location_id?: number | null;
+            /**
+             * Format: date
+             * @description Today when left out.
+             */
+            order_date?: string;
+            /**
+             * Format: date
+             * @description When the customer expects it.
+             */
+            expected_on?: string | null;
+            /** @description Three letters; the workspace's currency when left out. */
+            currency?: string;
+            /** @description True when the prices typed already include tax. False by default. */
+            prices_include_tax?: boolean;
+            /** @description The customer's own order number, if they gave one. */
+            customer_ref?: string;
+            /** @description For the team; never shown to the customer. */
+            notes?: string;
+            /** @description The lines, 1 to 300, in order, as on a quote. On a change it replaces every line. */
+            lines: components["schemas"]["SalesQuoteLineRequest"][];
+            /** @description Any unique text; sending the same key again makes nothing new and answers the first order. */
+            idempotency_key?: string;
+        };
+        SalesOrderSummary: {
+            id: number;
+            /** @description `SO-0042`. */
+            number: string;
+            /** @enum {string} */
+            status: "open" | "partly_delivered" | "delivered" | "invoiced" | "cancelled";
+            contact_id: number;
+            contact_name: string;
+            deal_id?: number | null;
+            quote_id?: number | null;
+            location_id?: number | null;
+            order_date?: string;
+            expected_on?: string | null;
+            currency: string;
+            prices_include_tax?: boolean;
+            subtotal_minor?: number;
+            tax_minor?: number;
+            total_minor: number;
+            customer_ref?: string;
+            notes?: string;
+            source_plugin?: string | null;
+            created_by_profile_id?: number | null;
+            created_by_name?: string | null;
+            agent_id?: number | null;
+            on_behalf_of_profile_id?: number | null;
+            cancelled_by_name?: string | null;
+            cancel_reason?: string;
+            delivered_at?: string | null;
+            invoiced_at?: string | null;
+            cancelled_at?: string | null;
+            created_at?: string;
+            updated_at?: string;
+            line_count?: number;
+            /** @description Null when nothing on it needs delivering. */
+            delivered_percent?: number | null;
+            invoiced_percent?: number;
+        };
+        SalesOrderUpdateRequest: {
+            /** @description The customer: a contact marked as a customer. */
+            contact_id?: number;
+            /** @description The deal it belongs to. */
+            deal_id?: number | null;
+            /** @description The place it ships from; null for no stock. The workspace's only place when left out and it has one. */
+            location_id?: number | null;
+            /**
+             * Format: date
+             * @description Today when left out.
+             */
+            order_date?: string;
+            /**
+             * Format: date
+             * @description When the customer expects it.
+             */
+            expected_on?: string | null;
+            /** @description Three letters; the workspace's currency when left out. */
+            currency?: string;
+            /** @description True when the prices typed already include tax. False by default. */
+            prices_include_tax?: boolean;
+            /** @description The customer's own order number, if they gave one. */
+            customer_ref?: string;
+            /** @description For the team; never shown to the customer. */
+            notes?: string;
+            /** @description The lines, 1 to 300, in order, as on a quote. On a change it replaces every line. */
+            lines?: components["schemas"]["SalesQuoteLineRequest"][];
         };
         SalesQuote: {
             id: number;
@@ -80824,7 +81184,7 @@ export interface operations {
     get_api_v1_customer_area_handle_bills: {
         parameters: {
             query?: {
-                /** @description `quote`, `invoice`, `credit_note` or `receipt`; all when left out. */
+                /** @description `quote`, `order`, `invoice`, `credit_note` or `receipt`; all when left out. */
                 kind?: string;
             };
             header?: never;
@@ -80988,6 +81348,77 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_customer_area_handle_bills_orders_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: Record<string, never>;
+                    };
                 };
             };
             /** @description Not signed in */
@@ -140085,6 +140516,760 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_sales_orders: {
+        parameters: {
+            query?: {
+                /** @description `open`, `partly_delivered`, `delivered`, `invoiced` or `cancelled`. */
+                status?: string;
+                /** @description Only this customer. */
+                contact_id?: number;
+                /** @description Only this deal. */
+                deal_id?: number;
+                /** @description Only the order made from this quote. */
+                quote_id?: number;
+                /** @description At most 200. Default 50. */
+                limit?: number;
+                /** @description How many to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sales orders, without their lines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrderSummary"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_sales_orders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description The same key was sent before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrder"];
+                    };
+                };
+            };
+            /** @description The order */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrder"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in the quote's state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_sales_orders_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrder"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_sales_orders_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesOrderUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrder"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in the quote's state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_sales_orders_id_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesOrderCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description The order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrder"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in the quote's state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_sales_orders_id_deliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesOrderDeliverRequest"];
+            };
+        };
+        responses: {
+            /** @description The same key was sent before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrder"];
+                        delivery: components["schemas"]["SalesDelivery"];
+                    };
+                };
+            };
+            /** @description The order and the delivery */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrder"];
+                        delivery: components["schemas"]["SalesDelivery"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in the quote's state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_sales_orders_id_deliveries_deliveryid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                deliveryId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The delivery note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesDelivery"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_sales_orders_id_invoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesOrderInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description The same key was sent before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrder"];
+                        invoice: Record<string, never>;
+                    };
+                };
+            };
+            /** @description The order and the draft invoice */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SalesOrder"];
+                        invoice: Record<string, never>;
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in the quote's state, or a rule refused it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

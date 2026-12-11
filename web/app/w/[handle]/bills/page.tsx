@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Bills (WHIT-1416, design section 41 §8.3, CA.15): quotes, invoices,
+ * Bills (WHIT-1416, design section 41 §8.3, CA.15): quotes, orders (WHIT-1584), invoices,
  * credit notes and receipts in one list, newest first, with a Kind filter.
  */
 
@@ -15,7 +15,7 @@ import type { components } from '@whity/api-client';
 import { LoadState, Outcome, PageTitle, useAreaLoad } from '@/components/customer-area/area-parts';
 import { BillLine } from '@/components/customer-area/area-rows';
 
-type Kind = '' | 'quote' | 'invoice' | 'credit_note' | 'receipt';
+type Kind = '' | 'quote' | 'order' | 'invoice' | 'credit_note' | 'receipt';
 type Bills = { bills: components['schemas']['CustomerAreaBill'][]; how_to_pay: { en: string; ar: string } };
 
 export default function CustomerBills() {
@@ -29,6 +29,7 @@ export default function CustomerBills() {
   const kinds: { id: Kind; label: string }[] = [
     { id: '', label: t('bills.all', 'All') },
     { id: 'quote', label: t('bills.quotes', 'Quotes') },
+    { id: 'order', label: t('bills.orders', 'Orders') },
     { id: 'invoice', label: t('bills.invoices', 'Invoices') },
     { id: 'receipt', label: t('bills.receipts', 'Receipts') },
     { id: 'credit_note', label: t('bills.credits', 'Credit notes') },
@@ -57,7 +58,7 @@ export default function CustomerBills() {
       <LoadState state={state} onRetry={retry} />
       {state.kind === 'ready' &&
         (state.data.bills.length === 0 ? (
-          <Outcome icon="invoice" tone="muted" title={t('bills.none', 'Nothing here yet')} body={t('bills.noneBody', 'Quotes, invoices and receipts the business sends you will show here.')} />
+          <Outcome icon="invoice" tone="muted" title={t('bills.none', 'Nothing here yet')} body={t('bills.noneBody', 'Quotes, orders, invoices and receipts the business sends you will show here.')} />
         ) : (
           <Card>
             <CardContent className="divide-y divide-border p-0">

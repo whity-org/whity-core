@@ -175,6 +175,8 @@ final class CorePermissionDescriptions
         CorePermissions::PURCHASES_WRITE              => 'Draft, send and receive purchase orders',
         CorePermissions::QUOTES_READ                  => 'See quotes to customers',
         CorePermissions::QUOTES_WRITE                 => 'Draft, send and turn quotes into orders or invoices',
+        CorePermissions::SALES_ORDERS_READ            => 'See sales orders and their deliveries',
+        CorePermissions::SALES_ORDERS_WRITE           => 'Take sales orders, deliver them and invoice them',
         CorePermissions::DEALS_READ                   => 'See deals, the pipeline board and their history',
         CorePermissions::DEALS_WRITE                  => 'Add and change deals, move them through stages, and mark them won or lost',
         CorePermissions::DEALS_MANAGE                 => 'Set up pipelines, stages and lost reasons, and hand any deal to someone else',

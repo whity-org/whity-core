@@ -196,6 +196,34 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertTrue($invoice['overdue']);
     }
 
+    public function testACustomerSeesTheirOwnSalesOrdersButNotACancelledOneOrAnothers(): void
+    {
+        // WHIT-1584: Ahmad's open order (111) and cancelled one (112), and
+        // Ibrahim's (113).
+        $this->pdo->exec(
+            "INSERT INTO sales_orders (id, tenant_id, number, status, contact_id, order_date, expected_on, currency, subtotal_minor, tax_minor, total_minor, customer_ref, notes)
+             VALUES (111, 1, 'SO-0001', 'partly_delivered', 61, '2026-11-20', '2026-12-01', 'JOD', 45000, 0, 45000, 'PO 77', 'Team only: nut allergy'),
+                    (112, 1, 'SO-0002', 'cancelled', 61, '2026-11-21', NULL, 'JOD', 1000, 0, 1000, '', ''),
+                    (113, 1, 'SO-0003', 'open', 62, '2026-11-22', NULL, 'JOD', 2000, 0, 2000, '', '')"
+        );
+        $this->pdo->exec(
+            "INSERT INTO sales_order_lines (tenant_id, order_id, position, description, quantity, quantity_decimals, delivered_quantity, invoiced_quantity, needs_delivery, price_minor, discount_bp, tax_category, tax_bp, line_total_minor)
+             VALUES (1, 111, 1, 'Birthday cake', 4, 0, 1, 0, false, 11250, 0, '', 0, 45000)"
+        );
+        $this->as(31);
+
+        $orders = array_values(array_filter($this->call('bills', 'example-bakery')['body']['data']['bills'], static fn (array $b): bool => $b['kind'] === 'order'));
+        self::assertSame([111], array_column($orders, 'id'));
+
+        $one = $this->call('order', 'example-bakery', ['id' => '111']);
+        self::assertSame(200, $one['status']);
+        self::assertSame('SO-0001', $one['body']['data']['number']);
+        self::assertStringNotContainsString('nut allergy', (string) json_encode($one['body']), "the team's notes are not the customer's");
+        self::assertSame(404, $this->call('order', 'example-bakery', ['id' => '113'])['status'], "Ibrahim's order answers like none");
+        self::assertSame(404, $this->call('order', 'example-bakery', ['id' => '112'])['status'], 'a cancelled order is gone from the area');
+        self::assertSame(404, $this->call('order', 'example-bakery', ['id' => '999'])['status']);
+    }
+
     public function testAProposalIsReadAndAnsweredPhaseByPhase(): void
     {
         $catalog = new Catalog(new InventoryDb($this->pdo), static fn (int $t): string => 'JOD');
@@ -652,6 +680,11 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
             },
             \Whity\Core\Loyalty\Loyalty::of($db, static fn (int $t): string => 'UTC', $wallets, new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($pdo)))->wallets,
             $this->coupons($db, $clock),
+            orders: new \Whity\Core\Sales\SalesOrders(
+                $db, $workspace, $items, $units,
+                new \Whity\Core\Inventory\StockLedger($db, $workspace, $items, $units, $hooks, new \Whity\Core\Inventory\ReasonCatalog($db, $workspace)),
+                new \Whity\Core\Inventory\Reservations($db), new SequenceCounters($pdo), static fn (int $t): string => 'USD', $hooks,
+            ),
         );
     }
 
