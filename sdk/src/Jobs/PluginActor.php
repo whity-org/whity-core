@@ -38,7 +38,7 @@ use Whity\Sdk\PluginInterface;
  * is refused as {@see PluginActorRefused::NOT_LOADED}. A job is not the plugin,
  * so hand it the plugin. A plugin that builds its jobs in `getJobs()` passes
  * `$this` to them; a {@see \Whity\Sdk\Manifest\ManifestPlugin} gives itself to
- * a handler whose constructor's first parameter takes it (SDK 1.216):
+ * a handler whose constructor's first parameter takes it (SDK 1.219):
  *
  *     public function __construct(private readonly PluginInterface $plugin) {}
  *

@@ -253,7 +253,7 @@ abstract class ManifestPlugin implements
      *
      * A handler whose constructor's first parameter takes this plugin
      * (`PluginInterface`, `ManifestPlugin` or your plugin class) is given the
-     * plugin, the one the host loaded (SDK 1.216, WHIT-1592). That is what
+     * plugin, the one the host loaded (SDK 1.219, WHIT-1592). That is what
      * {@see \Whity\Sdk\Jobs\PluginActor::act()} needs for the job to write as
      * the plugin:
      *
