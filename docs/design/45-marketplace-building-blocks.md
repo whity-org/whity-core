@@ -476,7 +476,7 @@ Team chat's `link_type` widens from `board`, `meeting`, `record` to any **regist
 | --- | --- |
 | `chat_participants` (new, replaces the one-workspace member list for linked conversations) | `conversation_id`, `profile_id`, `tenant_id` (whose staff they are, or null for a customer), `role` (customer, vendor, mover, platform), `joined_at`, `left_at` |
 
-The conversation is **owned** by one workspace (the order's vendor); others take part as guests and see only that conversation. When the order closes, guests can read it for 30 days and then lose it. Photos use the existing attachment policy. Phone numbers are never shown to the other side; a call button goes through a masked-calling adapter if one is installed.
+The conversation is **owned** by one workspace (the order's vendor); others take part as guests and see only that conversation. *(As built, WHIT-1594: the link is a record link, `record` and `<resource type>:<id>`, which already took any kind, so `link_type` did not need to widen. `chat_participants.tenant_id` is the owning workspace, so the tenant predicate applies as on every chat table, and "whose staff they are" is `from_tenant_id`. The owner's staff stay `chat_members`, so team chat is unchanged for them; `chat_participants` holds the guests. A guest reads from when they joined.)* When the order closes, guests can read it for 30 days and then lose it. Photos use the existing attachment policy. Phone numbers are never shown to the other side; a call button goes through a masked-calling adapter if one is installed.
 
 ### 9.2 One notification centre
 

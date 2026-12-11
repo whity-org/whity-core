@@ -369,6 +369,10 @@ final class CoreTables
         'webchat_visitors' => '245_create_webchat_and_messaging_settings.php',
         'chats' => '253_create_team_chat.php',
         'chat_members' => '253_create_team_chat.php',
+        // Guests from other workspaces and customers in a conversation on an
+        // order or any record (MK10, WHIT-1594). tenant_id is the OWNER; a guest's
+        // own list is read by profile (ChatGuests, annotated).
+        'chat_participants' => '436_create_chat_participants.php',
         // One chat (UC.1): each person's pins and read marks on any conversation.
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).
