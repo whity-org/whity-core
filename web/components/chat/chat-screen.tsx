@@ -1893,6 +1893,16 @@ function systemText(m: ChatMessage, t: TranslateFn): string {
       });
     case 'left':
       return t('sys.left', '{by} left.', { by });
+    case 'guest_joined': {
+      const workspace = e.by?.workspace ?? '';
+      if (e.by?.role === 'customer' || !workspace) return t('sys.guestJoinedCustomer', '{by} joined as the customer.', { by });
+      if (e.by?.role === 'mover') return t('sys.guestJoinedMover', '{by} joined for {workspace} to deliver.', { by, workspace });
+      return t('sys.guestJoined', '{by} joined for {workspace}.', { by, workspace });
+    }
+    case 'guest_left':
+      return t('sys.left', '{by} left.', { by });
+    case 'closed':
+      return t('sys.closed', 'This conversation was closed. Guests can read it for 30 days.');
     case 'news_changed':
       return t('sys.newsChanged', '{by} changed what Whity posts here.', { by });
     case 'webhook_added':

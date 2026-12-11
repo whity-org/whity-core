@@ -8113,6 +8113,22 @@ $router->register('POST',   '/api/chat/active',                                 
 $router->register('GET',    '/api/chat/live',                                   [$chatHandler, 'liveToken'],     null);
 $router->register('GET',    '/api/chat/directory',                              [$chatHandler, 'directory'],     null);
 
+// Conversations on anything, across workspaces (design 45 §9.1, MK10,
+// WHIT-1594): a plugin opens one on an order and brings in the customer and
+// the courier; they read and write it at /api/me/conversations, whichever
+// workspace they are signed in to. Their own guest row is the whole check.
+$chatGuests = new \Whity\Core\Chat\ChatGuests($db->getPdo(), $chatRepository, $chatService);
+\Whity\register_service(\Whity\Sdk\Chat\ObjectConversations::class, new \Whity\Core\Chat\HostObjectConversations( // @phpstan-ignore-line
+    $chatGuests,
+    static fn (string $type): bool => $resourceTypeRegistry->exists($type),
+));
+$meConversationsHandler = new \Whity\Api\MeConversationsApiHandler($chatGuests);
+$router->register('GET',  '/api/me/conversations',                   [$meConversationsHandler, 'list'],     null);
+$router->register('GET',  '/api/me/conversations/{id:\d+}',          [$meConversationsHandler, 'show'],     null);
+$router->register('GET',  '/api/me/conversations/{id:\d+}/messages', [$meConversationsHandler, 'messages'], null);
+$router->register('POST', '/api/me/conversations/{id:\d+}/messages', [$meConversationsHandler, 'post'],     null);
+$router->register('POST', '/api/me/conversations/{id:\d+}/read',     [$meConversationsHandler, 'read'],     null);
+
 $meMessagesHandler = new \Whity\Api\MeMessagesApiHandler($messagingService);
 $router->register('GET',  '/api/me/messages',            [$meMessagesHandler, 'list'],  null);
 $router->register('POST', '/api/me/messages',            [$meMessagesHandler, 'start'], null);

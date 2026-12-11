@@ -64,6 +64,16 @@ A vendor pays for its plan on the payment provider's page, and the money is the 
 
 The provider knows each one as `platform-<id>-vendor-<id>-plan-<id>`, never `tenant-…`, so it can't touch the vendor's own plan on the installation.
 
+## Conversations on an order, across workspaces
+
+The customer, the vendor and the courier of an order talk in one conversation (design 45 §9.1, MK10, WHIT-1594). It belongs to the workspace that owns the order. That workspace's staff see it in Chat as a chat linked to the record. Everyone else is a **guest**: a customer, or staff of another workspace (a vendor on the same platform, a courier company).
+
+- A plugin opens it with `Whity\Sdk\Chat\ObjectConversations` (`open()`, `addGuest()`, `removeGuest()`, `close()`, `find()`), in the workspace the call runs in. A thing is a registered resource type and an id, such as `acme_orders:order` and `42`. One conversation per thing.
+- A guest reads and writes it at `GET/POST /api/me/conversations…`, whichever workspace they are signed in to. Their own guest row is the whole check. They see that one conversation, from when they joined: never what staff wrote before, held agent lines or staff-only events.
+- Guests see names, workspaces and roles, never an email or a phone number.
+- When the order closes, guests read for 30 days and write nothing more. Staff keep the chat as before.
+- Table: `chat_participants` (migration 436). `tenant_id` is the owner, `from_tenant_id` the workspace a guest works for (null for a customer). `chats.closed_at` marks a closed conversation.
+
 ## Permissions
 
 | Permission | For |
