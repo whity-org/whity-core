@@ -484,7 +484,7 @@ It exists (in-app, email, web push, preferences per type and channel). Added: a 
 
 ### 9.3 One messaging interface
 
-`MessageChannel` already is that interface. Added, additively: **phone one-time-code sign-in** through any channel with the `otp` capability (needed for customers and couriers, who often have no email), approved **message templates** for WhatsApp, and per-tenant **cost reporting** (section 13.3). *(Decided 11 Dec 2026, WHIT-1594: phone one-time-code sign-in lives in Whity ID, not core, so there is one phone flow. Whity ID adds verified phone numbers, sign-in by code and a `phone` scope in its own ticket; core reads the `phone_number` and `phone_number_verified` claims where it needs them. Core builds no phone sign-in.)*
+`MessageChannel` already is that interface. Added, additively: **phone one-time-code sign-in** through any channel with the `otp` capability (needed for customers and couriers, who often have no email), approved **message templates** for WhatsApp, and per-tenant **cost reporting** (section 13.3). *(Decided 11 Dec 2026, WHIT-1594: phone one-time-code sign-in lives in Whity ID, not core, so there is one phone flow. Whity ID adds verified phone numbers, sign-in by code and a `phone` scope in its own ticket (WID-61); core reads the `phone_number` and `phone_number_verified` claims where it needs them. Core builds no phone sign-in.)*
 
 ### 9.4 Migrations
 
