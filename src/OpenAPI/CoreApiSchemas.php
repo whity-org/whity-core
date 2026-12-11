@@ -3144,6 +3144,31 @@ final class CoreApiSchemas
                     ] + self::authErrors(),
                 ],
             ],
+            // WHIT-1608: the business modules for the phone and desktop apps,
+            // assembled from what the frontend-features gate serves the caller.
+            // Same gate as /api/frontend/features: any signed-in person.
+            [
+                'method' => 'GET',
+                'path' => '/api/app-modules',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'List the modules the signed-in person may use in the phone and desktop apps',
+                    'description' => 'The module contract the phone app (ARCHITECTURE.md section 5.10) and the desktop app '
+                        . '(ADR 0004) share. A module is a plugin that is on for the workspace and has at least one '
+                        . 'screen or action the caller may use; destinations and actions are filtered by permission, '
+                        . 'events by the permission each public event needs. The answer is per person: '
+                        . 'Cache-Control private, no-cache, with an ETag.',
+                    'tags' => ['frontend'],
+                    'parameters' => [
+                        ['name' => 'If-None-Match', 'in' => 'header', 'required' => false, 'description' => 'The ETag of the modules the app has; 304 when they are still current.', 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The modules the caller may use (empty data is valid)', 'AppModuleListResponse'),
+                        304 => ['description' => 'The modules have not changed since the ETag in If-None-Match'],
+                    ] + self::authErrors(),
+                ],
+            ],
             // #1688: the embed screen's bridge asks for this; the handler checks
             // the screen's own permission and answers 404 for anything else.
             [
@@ -12823,6 +12848,57 @@ final class CoreApiSchemas
                     'expiresIn' => self::int(),
                 ], ['token', 'expiresIn']),
             ], ['data']),
+            // WHIT-1608: GET /api/app-modules.
+            'AppModuleDestination' => self::object([
+                'id' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'icon' => self::str(true),
+                'kind' => ['type' => 'string', 'enum' => ['blocks', 'action', 'web'], 'description' => 'blocks: drawn from the block tree; action: a form that posts to action.path; web: opens in the workspace web app.'],
+                'permission' => self::str(),
+                'order' => self::int(),
+                'blocks' => ['type' => 'array', 'description' => 'Only for kind blocks: the host-validated block tree.', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+                'action' => [
+                    'type' => 'object',
+                    'description' => 'Only for kind action: posts to one of the plugin\'s own POST or PUT routes, under the destination\'s permission.',
+                    'properties' => [
+                        'method' => ['type' => 'string', 'enum' => ['POST', 'PUT']],
+                        'path' => self::str(),
+                        'submitNames' => ['type' => 'object', 'nullable' => true, 'description' => 'The button, language => text; null for the default.', 'additionalProperties' => ['type' => 'string']],
+                        'fields' => [
+                            'type' => 'array',
+                            'items' => self::object([
+                                'name' => self::str(),
+                                'names' => ['type' => 'object', 'description' => 'Language => label.', 'additionalProperties' => ['type' => 'string']],
+                                'kind' => ['type' => 'string', 'enum' => ['text', 'textarea', 'file']],
+                                'required' => self::bool(),
+                            ], ['name', 'names', 'kind', 'required']),
+                        ],
+                    ],
+                    'required' => ['method', 'path', 'submitNames', 'fields'],
+                ],
+            ], ['id', 'names', 'icon', 'kind', 'permission', 'order']),
+            'AppModuleAction' => self::object([
+                'id' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'method' => ['type' => 'string', 'enum' => ['POST', 'PUT']],
+                'path' => self::str(),
+                'permission' => self::str(),
+            ], ['id', 'names', 'method', 'path', 'permission']),
+            'AppModule' => self::object([
+                'id' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'version' => self::str(true),
+                'requires' => self::object(['plugin' => self::str()], ['plugin']),
+                'destinations' => ['type' => 'array', 'items' => SchemaBuilder::ref('AppModuleDestination')],
+                'actions' => ['type' => 'array', 'description' => 'Actions with no fields, which run with one tap.', 'items' => SchemaBuilder::ref('AppModuleAction')],
+                'jobs' => [
+                    'type' => 'array',
+                    'description' => 'What the module runs on a schedule on the server (cron in UTC); id is the key the plugin declares, such as orders.sync.',
+                    'items' => self::object(['id' => self::str(), 'cron' => self::str()], ['id', 'cron']),
+                ],
+                'events' => ['type' => 'array', 'description' => 'The public events the module listens to that the caller may see.', 'items' => self::str()],
+            ], ['id', 'names', 'version', 'requires', 'destinations', 'actions', 'jobs', 'events']),
+            'AppModuleListResponse' => self::listEnvelope('AppModule'),
             'FrontendFeatureListResponse' => self::object(
                 [
                     'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('FrontendFeature')],
