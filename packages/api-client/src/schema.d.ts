@@ -23502,10 +23502,16 @@ export interface components {
             action?: {
                 method: string;
                 path: string;
-                submitLabel: string | null;
+                /** @description The button, language => text; null for the default. */
+                submitNames: {
+                    [key: string]: string;
+                } | null;
                 fields: {
                     name: string;
-                    label: string;
+                    /** @description Language => label. */
+                    names: {
+                        [key: string]: string;
+                    };
                     /** @enum {string} */
                     kind: "text" | "textarea" | "file";
                     accept: string | null;

@@ -12862,19 +12862,19 @@ final class CoreApiSchemas
                     'properties' => [
                         'method' => self::str(),
                         'path' => self::str(),
-                        'submitLabel' => self::str(true),
+                        'submitNames' => ['type' => 'object', 'nullable' => true, 'description' => 'The button, language => text; null for the default.', 'additionalProperties' => ['type' => 'string']],
                         'fields' => [
                             'type' => 'array',
                             'items' => self::object([
                                 'name' => self::str(),
-                                'label' => self::str(),
+                                'names' => ['type' => 'object', 'description' => 'Language => label.', 'additionalProperties' => ['type' => 'string']],
                                 'kind' => ['type' => 'string', 'enum' => ['text', 'textarea', 'file']],
                                 'accept' => self::str(true),
                                 'required' => self::bool(),
-                            ], ['name', 'label', 'kind', 'accept', 'required']),
+                            ], ['name', 'names', 'kind', 'accept', 'required']),
                         ],
                     ],
-                    'required' => ['method', 'path', 'submitLabel', 'fields'],
+                    'required' => ['method', 'path', 'submitNames', 'fields'],
                 ],
             ], ['id', 'names', 'icon', 'kind', 'permission', 'order']),
             'AppModuleAction' => self::object([

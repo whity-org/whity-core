@@ -160162,9 +160162,13 @@
                             "path": {
                                 "type": "string"
                             },
-                            "submitLabel": {
-                                "type": "string",
-                                "nullable": true
+                            "submitNames": {
+                                "type": "object",
+                                "nullable": true,
+                                "description": "The button, language => text; null for the default.",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
                             },
                             "fields": {
                                 "type": "array",
@@ -160174,8 +160178,12 @@
                                         "name": {
                                             "type": "string"
                                         },
-                                        "label": {
-                                            "type": "string"
+                                        "names": {
+                                            "type": "object",
+                                            "description": "Language => label.",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            }
                                         },
                                         "kind": {
                                             "type": "string",
@@ -160195,7 +160203,7 @@
                                     },
                                     "required": [
                                         "name",
-                                        "label",
+                                        "names",
                                         "kind",
                                         "accept",
                                         "required"
@@ -160206,7 +160214,7 @@
                         "required": [
                             "method",
                             "path",
-                            "submitLabel",
+                            "submitNames",
                             "fields"
                         ]
                     }

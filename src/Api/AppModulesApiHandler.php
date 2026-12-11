@@ -189,12 +189,49 @@ final class AppModulesApiHandler
                 $destination['blocks'] = $feature['blocks'];
             }
             if ($screen === 'action' && $action !== null) {
-                $destination['action'] = $action;
+                $destination['action'] = self::form($action, $language);
             }
             $destinations[] = $destination;
         }
 
         return [$destinations, $actions];
+    }
+
+    /**
+     * An action form in the module contract's words (whity-desktop #45,
+     * whity-mobile §5.10): each field's `label` is `names`, and the button's
+     * `submitLabel` is `submitNames`, both language => text.
+     *
+     * @param array<mixed> $action as the frontend-features gate served it
+     * @return array{method: string, path: string, submitNames: array<string, string>|null, fields: list<array{name: string, names: array<string, string>, kind: string, accept: string|null, required: bool}>}
+     */
+    private static function form(array $action, string $language): array
+    {
+        $fields = [];
+        foreach (is_array($action['fields'] ?? null) ? $action['fields'] : [] as $field) {
+            if (!is_array($field)) {
+                continue;
+            }
+            $name = (string) ($field['name'] ?? '');
+            $label = $field['label'] ?? null;
+            $fields[] = [
+                'name' => $name,
+                'names' => self::names($label, is_string($label) && trim($label) !== '' ? $label : $name, $language),
+                'kind' => (string) ($field['kind'] ?? 'text'),
+                'accept' => is_string($field['accept'] ?? null) ? $field['accept'] : null,
+                'required' => ($field['required'] ?? false) === true,
+            ];
+        }
+        $submit = $action['submitLabel'] ?? null;
+
+        return [
+            'method' => (string) ($action['method'] ?? 'POST'),
+            'path' => (string) ($action['path'] ?? ''),
+            'submitNames' => is_string($submit) && trim($submit) !== '' || is_array($submit)
+                ? self::names($submit, is_string($submit) ? $submit : '', $language)
+                : null,
+            'fields' => $fields,
+        ];
     }
 
     /**

@@ -124,7 +124,7 @@ final class Plugin implements PluginInterface, PluginFrontendInterface, PluginDi
                 'screen' => 'action',
                 'requiredPermission' => 'appmod:run',
                 'order' => 9,
-                'action' => ['method' => 'POST', 'path' => '/api/appmod/note',
+                'action' => ['method' => 'POST', 'path' => '/api/appmod/note', 'submitLabel' => 'Save note',
                              'fields' => [['name' => 'note', 'label' => 'Note', 'kind' => 'text']]],
             ],
             [
@@ -231,7 +231,12 @@ PHP);
         $this->assertSame('section', $board['blocks'][0]['type']);
 
         $this->assertSame('action', $byId['appmod-note']['kind']);
-        $this->assertSame('note', $byId['appmod-note']['action']['fields'][0]['name']);
+        $this->assertSame([
+            'method' => 'POST',
+            'path' => '/api/appmod/note',
+            'submitNames' => ['en' => 'Save note'],
+            'fields' => [['name' => 'note', 'names' => ['en' => 'Note'], 'kind' => 'text', 'accept' => null, 'required' => false]],
+        ], $byId['appmod-note']['action'], 'The form uses names and submitNames, never label or submitLabel');
 
         $this->assertSame('web', $byId['appmod-console']['kind']);
         $this->assertArrayNotHasKey('blocks', $byId['appmod-console']);
