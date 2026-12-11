@@ -67,6 +67,7 @@ final class IndirectlyScopedTables
         'affiliates' => "The operator's own affiliate programme (people the operator pays), managed from the system workspace.",
         'audit_log_chain' => 'The head of the audit hash chain across all rows: a hash and a counter, no workspace data.',
         'desktop_app_releases' => 'Published desktop app builds; the same for everyone.',
+        'app_versions' => 'The newest and minimum version of each app build per platform (WHIT-1606); the same for everyone, set by the operator.',
         'desktop_plugin_releases' => 'Published desktop plugin builds; the same for everyone.',
         'error_groups' => "The operator's error inbox across the installation; every route refuses any workspace but the system workspace.",
         'health_samples' => "The installation's own health checks (latency, status per component).",

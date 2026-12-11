@@ -2464,6 +2464,14 @@ $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
     $tenantManifestHost
 );
 $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'list'], null);
+// WHIT-1608: the business modules the phone and desktop apps show the caller,
+// assembled from the screens the frontend-features gate serves them plus each
+// plugin's jobs and public events. Any signed-in person or device; the handler
+// fails closed without a workspace and a caller, as that one does.
+$router->register('GET', '/api/app-modules', [
+    new \Whity\Api\AppModulesApiHandler($frontendFeaturesHandler, $pluginLoader, $roleChecker, $router),
+    'list',
+], null, null, null, ['mcp' => ['expose' => false]]);
 
 // #1688: a five-minute token, bound to one plugin's routes, that the web app's
 // embed screen makes the framed page's API calls with (never the cookies).
@@ -2827,6 +2835,14 @@ $router->register('GET', '/api/desktop-plugins/{name}/versions/{version}/downloa
 // package assumes a compatible app runtime.
 $desktopAppUpdateHandler = new \Whity\Api\DesktopAppUpdateApiHandler($db->getPdo());
 $router->register('GET', '/api/desktop-app-updates/latest', [$desktopAppUpdateHandler, 'latest'], null, null, CorePermissions::DESKTOP_APP_UPDATES_READ);
+// WHIT-1606: the newest and minimum version of each app build, per platform.
+// The check is public (EnforceTenantIsolation::PUBLIC_ROUTES); the operator
+// sets the versions from the system workspace.
+$appVersionsHandler = new \Whity\Api\AppVersionsApiHandler($db->getPdo(), $auditLogger);
+$router->register('GET', '/api/app-versions', [$appVersionsHandler, 'check'], null, null, null);
+$router->register('GET', '/api/app-versions/catalog', [$appVersionsHandler, 'catalog'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('PUT', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'put'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('DELETE', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'delete'], null, null, CorePermissions::SETTINGS_MANAGE);
 
 // The Whity Apps licence (whity-desktop ADR 0005, WHIT-1602): fetched from Whity ID (through the
 // store connection, or per workspace on Whity Cloud), cached, and served to every signed-in

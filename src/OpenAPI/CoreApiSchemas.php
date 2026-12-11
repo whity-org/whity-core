@@ -136,6 +136,7 @@ final class CoreApiSchemas
             self::uiPreferenceRoutes(),
             self::themeRoutes(),
             self::desktopAppUpdateRoutes(),
+            self::appVersionRoutes(),
             self::appsLicenceRoutes(),
             self::identityRoutes(),
             self::desktopPluginRoutes(),
@@ -3141,6 +3142,31 @@ final class CoreApiSchemas
                             'The features whose requiredPermission the caller holds (server-side filtered; empty data is valid)',
                             'FrontendFeatureListResponse'
                         ),
+                    ] + self::authErrors(),
+                ],
+            ],
+            // WHIT-1608: the business modules for the phone and desktop apps,
+            // assembled from what the frontend-features gate serves the caller.
+            // Same gate as /api/frontend/features: any signed-in person.
+            [
+                'method' => 'GET',
+                'path' => '/api/app-modules',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'List the modules the signed-in person may use in the phone and desktop apps',
+                    'description' => 'The module contract the phone app (ARCHITECTURE.md section 5.10) and the desktop app '
+                        . '(ADR 0004) share. A module is a plugin that is on for the workspace and has at least one '
+                        . 'screen or action the caller may use; destinations and actions are filtered by permission, '
+                        . 'events by the permission each public event needs. The answer is per person: '
+                        . 'Cache-Control private, no-cache, with an ETag.',
+                    'tags' => ['frontend'],
+                    'parameters' => [
+                        ['name' => 'If-None-Match', 'in' => 'header', 'required' => false, 'description' => 'The ETag of the modules the app has; 304 when they are still current.', 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The modules the caller may use (empty data is valid)', 'AppModuleListResponse'),
+                        304 => ['description' => 'The modules have not changed since the ETag in If-None-Match'],
                     ] + self::authErrors(),
                 ],
             ],
@@ -12823,6 +12849,57 @@ final class CoreApiSchemas
                     'expiresIn' => self::int(),
                 ], ['token', 'expiresIn']),
             ], ['data']),
+            // WHIT-1608: GET /api/app-modules.
+            'AppModuleDestination' => self::object([
+                'id' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'icon' => self::str(true),
+                'kind' => ['type' => 'string', 'enum' => ['blocks', 'action', 'web'], 'description' => 'blocks: drawn from the block tree; action: a form that posts to action.path; web: opens in the workspace web app.'],
+                'permission' => self::str(),
+                'order' => self::int(),
+                'blocks' => ['type' => 'array', 'description' => 'Only for kind blocks: the host-validated block tree.', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+                'action' => [
+                    'type' => 'object',
+                    'description' => 'Only for kind action: posts to one of the plugin\'s own POST or PUT routes, under the destination\'s permission.',
+                    'properties' => [
+                        'method' => ['type' => 'string', 'enum' => ['POST', 'PUT']],
+                        'path' => self::str(),
+                        'submitNames' => ['type' => 'object', 'nullable' => true, 'description' => 'The button, language => text; null for the default.', 'additionalProperties' => ['type' => 'string']],
+                        'fields' => [
+                            'type' => 'array',
+                            'items' => self::object([
+                                'name' => self::str(),
+                                'names' => ['type' => 'object', 'description' => 'Language => label.', 'additionalProperties' => ['type' => 'string']],
+                                'kind' => ['type' => 'string', 'enum' => ['text', 'textarea', 'file']],
+                                'required' => self::bool(),
+                            ], ['name', 'names', 'kind', 'required']),
+                        ],
+                    ],
+                    'required' => ['method', 'path', 'submitNames', 'fields'],
+                ],
+            ], ['id', 'names', 'icon', 'kind', 'permission', 'order']),
+            'AppModuleAction' => self::object([
+                'id' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'method' => ['type' => 'string', 'enum' => ['POST', 'PUT']],
+                'path' => self::str(),
+                'permission' => self::str(),
+            ], ['id', 'names', 'method', 'path', 'permission']),
+            'AppModule' => self::object([
+                'id' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'version' => self::str(true),
+                'requires' => self::object(['plugin' => self::str()], ['plugin']),
+                'destinations' => ['type' => 'array', 'items' => SchemaBuilder::ref('AppModuleDestination')],
+                'actions' => ['type' => 'array', 'description' => 'Actions with no fields, which run with one tap.', 'items' => SchemaBuilder::ref('AppModuleAction')],
+                'jobs' => [
+                    'type' => 'array',
+                    'description' => 'What the module runs on a schedule on the server (cron in UTC); id is the key the plugin declares, such as orders.sync.',
+                    'items' => self::object(['id' => self::str(), 'cron' => self::str()], ['id', 'cron']),
+                ],
+                'events' => ['type' => 'array', 'description' => 'The public events the module listens to that the caller may see.', 'items' => self::str()],
+            ], ['id', 'names', 'version', 'requires', 'destinations', 'actions', 'jobs', 'events']),
+            'AppModuleListResponse' => self::listEnvelope('AppModule'),
             'FrontendFeatureListResponse' => self::object(
                 [
                     'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('FrontendFeature')],
@@ -23180,79 +23257,77 @@ final class CoreApiSchemas
     }
 
     /**
-     * The Whity Apps licence (whity-desktop ADR 0005, WHIT-1602): the statement Whity ID signed,
-     * served to every signed-in person's desktop or phone, and the licence file of an air-gapped
-     * installation. Apps' routes, not an agent's, so they stay off the MCP surface.
+     * WHIT-1606: the newest and minimum version of each app build, per platform.
+     * The check is public (the app asks before sign-in); the operator sets the
+     * versions from the system workspace.
      *
      * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
      */
-    private static function appsLicenceRoutes(): array
+    private static function appVersionRoutes(): array
     {
+        $pathParams = [
+            ['name' => 'appId', 'in' => 'path', 'required' => true, 'description' => 'The build\'s package or bundle id, such as com.example.bakery.', 'schema' => ['type' => 'string']],
+            ['name' => 'platform', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+        ];
+
         return [
-            self::ungatedRoute('GET', '/api/apps/licence', [
-                'summary' => 'The Whity Apps licence for this workspace, as Whity ID signed it, with the staff count',
-                'description' => 'Any signed-in person. The app verifies `licence` against the key it pins and trusts nothing '
-                    . 'else here; `band`, `state` and `over_band` are for showing. The statement is cached for an hour and '
-                    . 'fetched again before it expires; `licence` is null until Whity ID has answered once.',
-                'tags' => ['apps'],
+            [
+                'method' => 'GET',
+                'path' => '/api/app-versions',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether this app build may or must update (public)',
+                    'description' => 'The app asks before anyone signs in. With current_version, `update` is `none`, '
+                        . '`available` (below the latest: show that a new version is ready) or `required` (below the '
+                        . 'minimum: stop at the update screen). The desktop app still downloads its signed builds from '
+                        . '/api/v1/desktop-app-updates/latest; this is the notice and the minimum for every app.',
+                    'tags' => ['app-versions'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [
+                        ['name' => 'app_id', 'in' => 'query', 'required' => true, 'description' => 'The build\'s package or bundle id.', 'schema' => ['type' => 'string']],
+                        ['name' => 'platform', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+                        ['name' => 'current_version', 'in' => 'query', 'required' => false, 'description' => 'The version the app runs, bare semver.', 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The versions, and what this build should do', 'AppVersionCheckResponse'),
+                        400 => self::errorResponse('No app id, an unknown platform, or a current_version that is not a version'),
+                        404 => self::errorResponse('No version is published for this app on this platform'),
+                    ],
+                ],
+            ],
+            self::permissionRoute('GET', '/api/app-versions/catalog', 'settings:manage', [
+                'summary' => 'List every app build\'s versions (operator, system workspace)',
+                'tags' => ['app-versions'],
                 'mcp' => ['expose' => false],
                 'responses' => [
-                    200 => self::jsonResponse('The statement and what it says', 'AppsLicenceResponse'),
+                    200 => self::jsonResponse('Every app build and platform', 'AppVersionListResponse'),
                 ] + self::authErrors(),
             ]),
-            self::permissionRoute('POST', '/api/apps/licence-file', 'plugins:install', [
-                'summary' => 'Keep the licence file of an air-gapped installation',
-                'description' => 'A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of '
-                    . 'fetching while its `exp` is ahead. Refused on Whity Cloud.',
-                'tags' => ['apps'],
+            self::permissionRoute('PUT', '/api/app-versions/{appId}/{platform}', 'settings:manage', [
+                'summary' => 'Set the newest and minimum version of an app build on a platform (operator, system workspace)',
+                'description' => 'Creates or replaces the row. A build pipeline may call it with an operator\'s token.',
+                'tags' => ['app-versions'],
                 'mcp' => ['expose' => false],
-                'request' => 'AppsLicenceFileRequest',
+                'parameters' => $pathParams,
+                'request' => 'AppVersionInput',
                 'responses' => [
-                    200 => self::jsonResponse('What the file says', 'AppsLicenceFileResponse'),
-                    409 => self::errorResponse('Whity Cloud fetches each workspace licence itself'),
-                    422 => self::errorResponse('Not a Whity Apps licence file, or it has expired'),
+                    200 => self::jsonResponse('The versions, replaced', 'AppVersionResponse'),
+                    201 => self::jsonResponse('The versions, set for the first time', 'AppVersionResponse'),
+                    400 => self::errorResponse('An app id or platform that is not allowed'),
+                    422 => self::errorResponse('A value that needs fixing, by field'),
                 ] + self::authErrors(),
             ]),
-            self::permissionRoute('DELETE', '/api/apps/licence-file', 'plugins:install', [
-                'summary' => 'Remove the licence file, so the licence is fetched from Whity ID again',
-                'tags' => ['apps'],
+            self::permissionRoute('DELETE', '/api/app-versions/{appId}/{platform}', 'settings:manage', [
+                'summary' => 'Stop publishing versions for an app build on a platform (operator, system workspace)',
+                'tags' => ['app-versions'],
                 'mcp' => ['expose' => false],
+                'parameters' => $pathParams,
                 'responses' => [
                     204 => ['description' => 'Removed'],
+                    404 => self::errorResponse('No version is published for this app on this platform'),
                 ] + self::authErrors(),
             ]),
-        ];
-    }
-
-    /**
-     * @return array<string, array<string, mixed>>
-     */
-    private static function appsLicenceComponents(): array
-    {
-        return [
-            'AppsLicenceResponse' => self::object([
-                'data' => self::object([
-                    'licence' => self::str(true) + ['description' => 'The compact JWS Whity ID signed (EdDSA); null until it has answered once'],
-                    'source' => self::str() + ['description' => '`whity_id`, `file` (an uploaded licence file) or `none`'],
-                    'fetched_at' => self::str(true) + ['description' => 'When it was fetched from Whity ID'],
-                    'staff' => self::int() + ['description' => 'Staff this core counts (members, not customers), for the whole installation or, on Whity Cloud, this workspace'],
-                    'band' => self::int(true) + ['description' => 'The staff band the statement names'],
-                    'state' => self::str(true) + ['description' => '`licensed`, `trial`, `grace` or `unlicensed`, as the statement says'],
-                    'over_band' => self::bool() + ['description' => 'More staff than the band: a warning, never a refusal'],
-                    'problem' => self::str(true) + ['description' => 'Why the last fetch did not give a statement, such as `not_connected`'],
-                ], ['licence', 'source', 'fetched_at', 'staff', 'band', 'state', 'over_band', 'problem']),
-            ], ['data']),
-            'AppsLicenceFileRequest' => self::object([
-                'licence' => self::str() + ['description' => "The licence file's contents, a compact JWS"],
-            ], ['licence']),
-            'AppsLicenceFileResponse' => self::object([
-                'data' => self::object([
-                    'band' => self::int(),
-                    'state' => self::str(),
-                    'valid_until' => self::str(true),
-                    'exp' => self::str() + ['description' => 'When the file stops being served'],
-                ], ['band', 'state', 'valid_until', 'exp']),
-            ], ['data']),
         ];
     }
 
@@ -23262,6 +23337,33 @@ final class CoreApiSchemas
     private static function desktopAppUpdateComponents(): array
     {
         return [
+            // WHIT-1606.
+            'AppVersion' => self::object([
+                'app_id' => self::str(),
+                'platform' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']],
+                'latest_version' => self::str(),
+                'minimum_version' => self::str(),
+                'store_url' => self::str(true),
+                'release_notes' => ['type' => 'object', 'description' => 'Language code => release note.', 'additionalProperties' => ['type' => 'string']],
+                'updated_at' => self::str(true),
+            ], ['app_id', 'platform', 'latest_version', 'minimum_version', 'store_url', 'release_notes', 'updated_at']),
+            'AppVersionCheck' => [
+                'allOf' => [
+                    SchemaBuilder::ref('AppVersion'),
+                    self::object([
+                        'update' => ['type' => 'string', 'nullable' => true, 'enum' => ['none', 'available', 'required', null], 'description' => 'Null without current_version.'],
+                    ], ['update']),
+                ],
+            ],
+            'AppVersionInput' => self::object([
+                'latest_version' => self::str(),
+                'minimum_version' => self::str(),
+                'store_url' => self::str(true),
+                'release_notes' => ['type' => 'object', 'description' => 'Language code => release note.', 'additionalProperties' => ['type' => 'string']],
+            ], ['latest_version', 'minimum_version']),
+            'AppVersionResponse' => self::dataEnvelope(SchemaBuilder::ref('AppVersion')),
+            'AppVersionCheckResponse' => self::dataEnvelope(SchemaBuilder::ref('AppVersionCheck')),
+            'AppVersionListResponse' => self::listEnvelope('AppVersion'),
             'DesktopAppUpdateManifest' => self::object([
                 'version' => self::str() + ['description' => 'The newer version, bare semver'],
                 'notes' => self::str() + ['description' => 'Release notes, possibly empty'],
@@ -23979,5 +24081,82 @@ final class CoreApiSchemas
     private static function apiPath(string $unversionedPath): string
     {
         return (new Router())->versionedPath($unversionedPath);
+    }
+
+    /**
+     * The Whity Apps licence (whity-desktop ADR 0005, WHIT-1602): the statement Whity ID signed,
+     * served to every signed-in person's desktop or phone, and the licence file of an air-gapped
+     * installation. Apps' routes, not an agent's, so they stay off the MCP surface.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function appsLicenceRoutes(): array
+    {
+        return [
+            self::ungatedRoute('GET', '/api/apps/licence', [
+                'summary' => 'The Whity Apps licence for this workspace, as Whity ID signed it, with the staff count',
+                'description' => 'Any signed-in person. The app verifies `licence` against the key it pins and trusts nothing '
+                    . 'else here; `band`, `state` and `over_band` are for showing. The statement is cached for an hour and '
+                    . 'fetched again before it expires; `licence` is null until Whity ID has answered once.',
+                'tags' => ['apps'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The statement and what it says', 'AppsLicenceResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/apps/licence-file', 'plugins:install', [
+                'summary' => 'Keep the licence file of an air-gapped installation',
+                'description' => 'A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of '
+                    . 'fetching while its `exp` is ahead. Refused on Whity Cloud.',
+                'tags' => ['apps'],
+                'mcp' => ['expose' => false],
+                'request' => 'AppsLicenceFileRequest',
+                'responses' => [
+                    200 => self::jsonResponse('What the file says', 'AppsLicenceFileResponse'),
+                    409 => self::errorResponse('Whity Cloud fetches each workspace licence itself'),
+                    422 => self::errorResponse('Not a Whity Apps licence file, or it has expired'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/apps/licence-file', 'plugins:install', [
+                'summary' => 'Remove the licence file, so the licence is fetched from Whity ID again',
+                'tags' => ['apps'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    204 => ['description' => 'Removed'],
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function appsLicenceComponents(): array
+    {
+        return [
+            'AppsLicenceResponse' => self::object([
+                'data' => self::object([
+                    'licence' => self::str(true) + ['description' => 'The compact JWS Whity ID signed (EdDSA); null until it has answered once'],
+                    'source' => self::str() + ['description' => '`whity_id`, `file` (an uploaded licence file) or `none`'],
+                    'fetched_at' => self::str(true) + ['description' => 'When it was fetched from Whity ID'],
+                    'staff' => self::int() + ['description' => 'Staff this core counts (members, not customers), for the whole installation or, on Whity Cloud, this workspace'],
+                    'band' => self::int(true) + ['description' => 'The staff band the statement names'],
+                    'state' => self::str(true) + ['description' => '`licensed`, `trial`, `grace` or `unlicensed`, as the statement says'],
+                    'over_band' => self::bool() + ['description' => 'More staff than the band: a warning, never a refusal'],
+                    'problem' => self::str(true) + ['description' => 'Why the last fetch did not give a statement, such as `not_connected`'],
+                ], ['licence', 'source', 'fetched_at', 'staff', 'band', 'state', 'over_band', 'problem']),
+            ], ['data']),
+            'AppsLicenceFileRequest' => self::object([
+                'licence' => self::str() + ['description' => "The licence file's contents, a compact JWS"],
+            ], ['licence']),
+            'AppsLicenceFileResponse' => self::object([
+                'data' => self::object([
+                    'band' => self::int(),
+                    'state' => self::str(),
+                    'valid_until' => self::str(true),
+                    'exp' => self::str() + ['description' => 'When the file stops being served'],
+                ], ['band', 'state', 'valid_until', 'exp']),
+            ], ['data']),
+        ];
     }
 }

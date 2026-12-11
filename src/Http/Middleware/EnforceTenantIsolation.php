@@ -170,6 +170,10 @@ class EnforceTenantIsolation
         // gated answer would arrive after the screens it governs. It returns no
         // tenant data and no other setting.
         '/api/v1/ui/preferences',
+        // WHIT-1606: whether this app build must or may update. The app asks
+        // before anyone signs in; the answer is the same for every workspace
+        // and holds no workspace data.
+        '/api/v1/app-versions',
         // KeyHub KiCad plugin native-client login — issues JWTs to the desktop app.
         '/api/v1/keyhub/auth/token',
         // WC-b-device-tokens: device-credential exchange. Self-authenticating via

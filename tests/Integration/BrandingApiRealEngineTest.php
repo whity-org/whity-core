@@ -199,6 +199,64 @@ final class BrandingApiRealEngineTest extends TestCase
         self::assertStringNotContainsString('Platform', $res->getBody());
     }
 
+    /**
+     * WHIT-1597, as live: the request is built the way public/index.php builds
+     * it (`Request::fromGlobals()`, whose path has no query string; the query
+     * is in `$_GET`) and dispatched through the real Router. Reading the path
+     * alone answered every handle with the instance's look.
+     */
+    public function testAHandleIsReadFromTheQueryStringThroughTheRealRouter(): void
+    {
+        $router = new \Whity\Core\Router();
+        $router->register('GET', '/api/branding', [$this->appAware(), 'get'], null, null, null);
+
+        foreach (['nobody-here-xyz', '%40nobody-here-xyz'] as $handle) {
+            $res = $this->dispatchLive($router, '/api/v1/branding?workspace=' . $handle);
+            self::assertSame(404, $res->getStatusCode(), "workspace={$handle}: " . $res->getBody());
+            self::assertStringNotContainsString('Platform', $res->getBody());
+        }
+
+        foreach (['acme', '%40acme', 'ACME'] as $handle) {
+            $res = $this->dispatchLive($router, '/api/v1/branding?workspace=' . $handle);
+            self::assertSame(200, $res->getStatusCode(), "workspace={$handle}: " . $res->getBody());
+            $data = json_decode($res->getBody(), true)['data'];
+            self::assertSame('Acme', $data['siteName'], "workspace={$handle} is Acme's look, not the instance's");
+            self::assertSame('acme', $data['handle']);
+        }
+
+        // No handle: the host decides, as before.
+        $res = $this->dispatchLive($router, '/api/v1/branding');
+        self::assertSame(200, $res->getStatusCode());
+        self::assertSame('Platform', json_decode($res->getBody(), true)['data']['siteName']);
+    }
+
+    /** Build the request from superglobals, as live, and dispatch it through `$router`. */
+    private function dispatchLive(\Whity\Core\Router $router, string $uri): \Whity\Core\Response
+    {
+        $server = $_SERVER;
+        $get = $_GET;
+        try {
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $_SERVER['REQUEST_URI'] = $uri;
+            $_SERVER['HTTP_HOST'] = 'whity.app';
+            parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+            $_GET = $query;
+
+            $request = Request::fromGlobals();
+            self::assertSame((string) parse_url($uri, PHP_URL_PATH), $request->getPath(), 'Live, the path carries no query string');
+            $match = $router->match($request);
+            self::assertNotNull($match, "No route for {$uri}");
+
+            $response = ($match['handler'])($request, $match['params']);
+            self::assertInstanceOf(\Whity\Core\Response::class, $response);
+
+            return $response;
+        } finally {
+            $_SERVER = $server;
+            $_GET = $get;
+        }
+    }
+
     public function testTheAppsGetTheNameInEachLanguageAndTheIcon(): void
     {
         // A workspace without its own product name: its name and its other-
