@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Sales;
 
+use WhityCoreDbDbBool;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Sales\SalesOrder;
@@ -150,7 +151,7 @@ final class HostSalesOrders implements SdkSalesOrders
             (string) $l['quantity'],
             (string) $l['delivered'],
             (string) $l['invoiced'],
-            (bool) $l['needs_delivery'],
+            DbBool::of($l['needs_delivery']),
             (int) $l['price_minor'],
             (int) $l['discount_bp'],
             (int) $l['tax_bp'],

@@ -952,7 +952,7 @@ final class SalesOrders
                 [
                     ':tenant_id' => $tenantId, ':order_id' => $orderId, ':position' => $i + 1, ':variant_id' => $l['variant_id'], ':unit_id' => $l['unit_id'],
                     ':description' => $l['description'], ':quantity' => (int) $l['quantity'], ':decimals' => (int) $l['quantity_decimals'],
-                    ':base_quantity' => $l['base_quantity'], ':needs_delivery' => (bool) $l['needs_delivery'], ':price' => (int) $l['price_minor'],
+                    ':base_quantity' => $l['base_quantity'], ':needs_delivery' => DbBool::of($l['needs_delivery']), ':price' => (int) $l['price_minor'],
                     ':discount' => (int) $l['discount_bp'], ':category' => (string) $l['tax_category'], ':tax' => (int) $l['tax_bp'], ':total' => $amount,
                     ':quote_line_id' => $quoteLines[$i] ?? null,
                 ]
