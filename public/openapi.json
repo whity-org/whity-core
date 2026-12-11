@@ -13417,6 +13417,262 @@
                 ]
             }
         },
+        "/api/v1/apps/licence": {
+            "get": {
+                "operationId": "get_api_v1_apps_licence",
+                "summary": "The Whity Apps licence for this workspace, as Whity ID signed it, with the staff count",
+                "tags": [
+                    "apps"
+                ],
+                "description": "Any signed-in person. The app verifies `licence` against the key it pins and trusts nothing else here; `band`, `state` and `over_band` are for showing. The statement is cached for an hour and fetched again before it expires; `licence` is null until Whity ID has answered once.",
+                "responses": {
+                    "200": {
+                        "description": "The statement and what it says",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppsLicenceResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/apps/licence-file": {
+            "delete": {
+                "operationId": "delete_api_v1_apps_licence_file",
+                "summary": "Remove the licence file, so the licence is fetched from Whity ID again",
+                "tags": [
+                    "apps"
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_apps_licence_file",
+                "summary": "Keep the licence file of an air-gapped installation",
+                "tags": [
+                    "apps"
+                ],
+                "description": "A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AppsLicenceFileRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What the file says",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppsLicenceFileResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Whity Cloud fetches each workspace licence itself",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a Whity Apps licence file, or it has expired",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/audit-logs": {
             "get": {
                 "operationId": "get_api_v1_audit_logs",
@@ -160029,6 +160285,111 @@
                         "required": [
                             "id",
                             "status"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppsLicenceFileRequest": {
+                "type": "object",
+                "properties": {
+                    "licence": {
+                        "type": "string",
+                        "description": "The licence file's contents, a compact JWS"
+                    }
+                },
+                "required": [
+                    "licence"
+                ]
+            },
+            "AppsLicenceFileResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "band": {
+                                "type": "integer"
+                            },
+                            "state": {
+                                "type": "string"
+                            },
+                            "valid_until": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "exp": {
+                                "type": "string",
+                                "description": "When the file stops being served"
+                            }
+                        },
+                        "required": [
+                            "band",
+                            "state",
+                            "valid_until",
+                            "exp"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppsLicenceResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "licence": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The compact JWS Whity ID signed (EdDSA); null until it has answered once"
+                            },
+                            "source": {
+                                "type": "string",
+                                "description": "`whity_id`, `file` (an uploaded licence file) or `none`"
+                            },
+                            "fetched_at": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "When it was fetched from Whity ID"
+                            },
+                            "staff": {
+                                "type": "integer",
+                                "description": "Staff this core counts (members, not customers), for the whole installation or, on Whity Cloud, this workspace"
+                            },
+                            "band": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The staff band the statement names"
+                            },
+                            "state": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "`licensed`, `trial`, `grace` or `unlicensed`, as the statement says"
+                            },
+                            "over_band": {
+                                "type": "boolean",
+                                "description": "More staff than the band: a warning, never a refusal"
+                            },
+                            "problem": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Why the last fetch did not give a statement, such as `not_connected`"
+                            }
+                        },
+                        "required": [
+                            "licence",
+                            "source",
+                            "fetched_at",
+                            "staff",
+                            "band",
+                            "state",
+                            "over_band",
+                            "problem"
                         ]
                     }
                 },
