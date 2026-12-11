@@ -76,6 +76,7 @@ final class Plugin implements PluginInterface, PluginFrontendInterface, PluginDi
             $route('GET', '/api/appmod/orders', 'appmod:view'),
             $route('POST', '/api/appmod/refresh', 'appmod:run'),
             $route('POST', '/api/appmod/note', 'appmod:run'),
+            $route('POST', '/api/appmod/orders/{id}/close', 'appmod:run'),
         ];
     }
     public function getPermissions(): array { return ['appmod:view', 'appmod:run', 'appmod:admin']; }
@@ -126,6 +127,13 @@ final class Plugin implements PluginInterface, PluginFrontendInterface, PluginDi
                 'order' => 9,
                 'action' => ['method' => 'POST', 'path' => '/api/appmod/note', 'submitLabel' => 'Save note',
                              'fields' => [['name' => 'note', 'label' => 'Note', 'kind' => 'text', 'required' => true]]],
+            ],
+            [
+                'id' => 'appmod-close',
+                'label' => 'Close an order',
+                'screen' => 'action',
+                'requiredPermission' => 'appmod:run',
+                'action' => ['method' => 'POST', 'path' => '/api/appmod/orders/{id}/close'],
             ],
             [
                 'id' => 'appmod-console',
@@ -355,6 +363,21 @@ PHP);
         $this->assertContains('appmod-note', array_column($right['destinations'], 'id'));
     }
 
+    public function testAnActionPathWithAPlaceholderIsLeftOut(): void
+    {
+        TenantContext::setTenantId(1);
+
+        // The plugin owns the route and the permission matches, so the loader
+        // and the web screen accept it; the apps cannot fill {id}.
+        $served = json_decode($this->features(['appmod:run'])->list($this->authedRequest(42))->getBody(), true)['data'];
+        $this->assertContains('appmod-close', array_column($served, 'id'), 'The loader keeps it for the web app');
+
+        $module = $this->modulesOn($this->router, ['appmod:view', 'appmod:run']);
+        $this->assertNotContains('appmod-close', array_column($module['actions'], 'id'));
+        $this->assertNotContains('appmod-close', array_column($module['destinations'], 'id'));
+        $this->assertSame(['appmod-refresh'], array_column($module['actions'], 'id'));
+    }
+
     // ==================== helpers ====================
 
     /**
@@ -396,19 +419,39 @@ PHP);
                 static fn (int $userId, string $permission, int $tenantId): bool => in_array($permission, $granted, true)
             );
 
-        $pdo = new \PDO('sqlite::memory:');
-        $labels = new ServerLabels(new LanguageRegistry(
-            new LanguageRepository($pdo),
-            new TranslationRepository($pdo),
-            new StaticTenantContextAdapter(),
-        ));
-
         return new AppModulesApiHandler(
-            new FrontendFeaturesApiHandler($this->loader, $roleChecker, $this->router, $labels),
+            new FrontendFeaturesApiHandler($this->loader, $roleChecker, $this->router, $this->labels()),
             $this->loader,
             $roleChecker,
             $routes ?? $this->router,
         );
+    }
+
+    /**
+     * The frontend-features gate alone, for the same caller.
+     *
+     * @param array<int, string> $granted
+     */
+    private function features(array $granted): FrontendFeaturesApiHandler
+    {
+        $roleChecker = $this->createStub(RoleChecker::class);
+        $roleChecker->method('hasPermissionForProfile')
+            ->willReturnCallback(
+                static fn (int $userId, string $permission, int $tenantId): bool => in_array($permission, $granted, true)
+            );
+
+        return new FrontendFeaturesApiHandler($this->loader, $roleChecker, $this->router, $this->labels());
+    }
+
+    private function labels(): ServerLabels
+    {
+        $pdo = new \PDO('sqlite::memory:');
+
+        return new ServerLabels(new LanguageRegistry(
+            new LanguageRepository($pdo),
+            new TranslationRepository($pdo),
+            new StaticTenantContextAdapter(),
+        ));
     }
 
     /** @param array<string, string> $headers */

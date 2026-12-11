@@ -50,6 +50,12 @@ final class AppModulesApiHandler
 {
     private const CORE = 'core';
 
+    /**
+     * An action path the apps can post to as it is: no `{placeholder}`, which
+     * neither app can fill. The same rule as desktop's local host.
+     */
+    private const ACTION_PATH = '#^/api/[a-z0-9][a-z0-9/_-]*$#';
+
     /** A plain-string label is English; only `{en, ar}` names more. */
     private const ENGLISH = 'en';
 
@@ -229,7 +235,7 @@ final class AppModulesApiHandler
     {
         $method = is_string($action['method'] ?? null) ? strtoupper($action['method']) : '';
         $path = is_string($action['path'] ?? null) ? $action['path'] : '';
-        if (!in_array($method, ['POST', 'PUT'], true) || !str_starts_with($path, '/api/')) {
+        if (!in_array($method, ['POST', 'PUT'], true) || preg_match(self::ACTION_PATH, $path) !== 1) {
             return null;
         }
         $key = self::routeKey($method, $path);
