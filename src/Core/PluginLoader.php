@@ -7092,14 +7092,6 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
-     * The plugins whose screens, jobs and events a workspace's apps may list as
-     * modules (WHIT-1608): active, not turned off by the operator, and on for
-     * the workspace (read-only still shows, as their screens do). The same
-     * filter {@see getFrontendFeatures()} applies, in load order.
-     *
-     * @return list<PluginInterface>
-     */
-    /**
      * The route namespace a loaded plugin's routes are registered under
      * (`Router` `namespacePrefix`), by the plugin's name; null when no loaded
      * plugin has that name. WHIT-1608 reads it to tell a plugin's own routes.
@@ -7115,6 +7107,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return null;
     }
 
+    /**
+     * The plugins whose screens, jobs and events a workspace's apps may list as
+     * modules (WHIT-1608): active, not turned off by the operator, and on for
+     * the workspace (read-only still shows, as their screens do). The same
+     * filter {@see getFrontendFeatures()} applies, in load order.
+     *
+     * @return list<PluginInterface>
+     */
     public function getPluginsOnForWorkspace(?int $tenantId = null): array
     {
         $plugins = [];
