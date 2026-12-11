@@ -1929,6 +1929,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether this app build may or must update (public)
+         * @description The app asks before anyone signs in. With current_version, `update` is `none`, `available` (below the latest: show that a new version is ready) or `required` (below the minimum: stop at the update screen). The desktop app still downloads its signed builds from /api/v1/desktop-app-updates/latest; this is the notice and the minimum for every app.
+         */
+        get: operations["get_api_v1_app_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app-versions/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List every app build's versions (operator, system workspace) */
+        get: operations["get_api_v1_app_versions_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app-versions/{appId}/{platform}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the newest and minimum version of an app build on a platform (operator, system workspace)
+         * @description Creates or replaces the row. A build pipeline may call it with an operator's token.
+         */
+        put: operations["put_api_v1_app_versions_appid_platform"];
+        post?: never;
+        /** Stop publishing versions for an app build on a platform (operator, system workspace) */
+        delete: operations["delete_api_v1_app_versions_appid_platform"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-logs": {
         parameters: {
             query?: never;
@@ -23428,6 +23486,44 @@ export interface components {
             data: {
                 revokedCredentials: number;
             };
+        };
+        AppVersion: {
+            app_id: string;
+            /** @enum {string} */
+            platform: "android" | "ios" | "windows" | "macos" | "linux";
+            latest_version: string;
+            minimum_version: string;
+            store_url: string | null;
+            /** @description Language code => release note. */
+            release_notes: {
+                [key: string]: string;
+            };
+            updated_at: string | null;
+        };
+        AppVersionCheck: components["schemas"]["AppVersion"] & {
+            /**
+             * @description Null without current_version.
+             * @enum {string|null}
+             */
+            update: "none" | "available" | "required" | null;
+        };
+        AppVersionCheckResponse: {
+            data: components["schemas"]["AppVersionCheck"];
+        };
+        AppVersionInput: {
+            latest_version: string;
+            minimum_version: string;
+            store_url?: string | null;
+            /** @description Language code => release note. */
+            release_notes?: {
+                [key: string]: string;
+            };
+        };
+        AppVersionListResponse: {
+            data: components["schemas"]["AppVersion"][];
+        };
+        AppVersionResponse: {
+            data: components["schemas"]["AppVersion"];
         };
         AppliedStamp: {
             id?: number | null;
@@ -51567,6 +51663,300 @@ export interface operations {
                 };
             };
             /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_app_versions: {
+        parameters: {
+            query: {
+                /** @description The build's package or bundle id. */
+                app_id: string;
+                platform: "android" | "ios" | "windows" | "macos" | "linux";
+                /** @description The version the app runs, bare semver. */
+                current_version?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions, and what this build should do */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionCheckResponse"];
+                };
+            };
+            /** @description No app id, an unknown platform, or a current_version that is not a version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No version is published for this app on this platform */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_app_versions_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every app build and platform */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionListResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_app_versions_appid_platform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The build's package or bundle id, such as com.example.bakery. */
+                appId: string;
+                platform: "android" | "ios" | "windows" | "macos" | "linux";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppVersionInput"];
+            };
+        };
+        responses: {
+            /** @description The versions, replaced */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionResponse"];
+                };
+            };
+            /** @description The versions, set for the first time */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionResponse"];
+                };
+            };
+            /** @description An app id or platform that is not allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that needs fixing, by field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_app_versions_appid_platform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The build's package or bundle id, such as com.example.bakery. */
+                appId: string;
+                platform: "android" | "ios" | "windows" | "macos" | "linux";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No version is published for this app on this platform */
             404: {
                 headers: {
                     [name: string]: unknown;

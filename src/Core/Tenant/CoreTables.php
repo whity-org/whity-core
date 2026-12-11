@@ -56,6 +56,8 @@ final class CoreTables
         'affiliate_referrals' => '154_create_affiliates.php',
         'affiliates' => '154_create_affiliates.php',
         'app_settings' => '024_create_app_settings.php',
+        // WHIT-1606: the newest and minimum version of each app build, per platform.
+        'app_versions' => '440_create_app_versions.php',
         'audit_log' => '016_create_audit_log.php',
         // WHIT-1339: the audit trail's hash chain. Install-wide, like the chain it seals.
         'audit_log_chain' => '348_make_audit_log_append_only.php',
