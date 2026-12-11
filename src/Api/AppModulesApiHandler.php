@@ -92,7 +92,7 @@ final class AppModulesApiHandler
     }
 
     /**
-     * @param list<mixed> $features what the frontend-features gate served this caller
+     * @param array<mixed> $features what the frontend-features gate served this caller
      * @return list<array<string, mixed>>
      */
     private function modules(array $features, int $tenantId, int $userId, string $language): array
