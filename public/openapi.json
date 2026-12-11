@@ -13417,6 +13417,437 @@
                 ]
             }
         },
+        "/api/v1/app-versions": {
+            "get": {
+                "operationId": "get_api_v1_app_versions",
+                "summary": "Whether this app build may or must update (public)",
+                "tags": [
+                    "app-versions"
+                ],
+                "description": "The app asks before anyone signs in. With current_version, `update` is `none`, `available` (below the latest: show that a new version is ready) or `required` (below the minimum: stop at the update screen). The desktop app still downloads its signed builds from /api/v1/desktop-app-updates/latest; this is the notice and the minimum for every app.",
+                "parameters": [
+                    {
+                        "name": "app_id",
+                        "in": "query",
+                        "required": true,
+                        "description": "The build's package or bundle id.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "android",
+                                "ios",
+                                "windows",
+                                "macos",
+                                "linux"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "current_version",
+                        "in": "query",
+                        "required": false,
+                        "description": "The version the app runs, bare semver.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The versions, and what this build should do",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppVersionCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "No app id, an unknown platform, or a current_version that is not a version",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No version is published for this app on this platform",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/app-versions/catalog": {
+            "get": {
+                "operationId": "get_api_v1_app_versions_catalog",
+                "summary": "List every app build's versions (operator, system workspace)",
+                "tags": [
+                    "app-versions"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Every app build and platform",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppVersionListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/app-versions/{appId}/{platform}": {
+            "delete": {
+                "operationId": "delete_api_v1_app_versions_appid_platform",
+                "summary": "Stop publishing versions for an app build on a platform (operator, system workspace)",
+                "tags": [
+                    "app-versions"
+                ],
+                "parameters": [
+                    {
+                        "name": "appId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "appId",
+                        "in": "path",
+                        "required": true,
+                        "description": "The build's package or bundle id, such as com.example.bakery.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "android",
+                                "ios",
+                                "windows",
+                                "macos",
+                                "linux"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No version is published for this app on this platform",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "operationId": "put_api_v1_app_versions_appid_platform",
+                "summary": "Set the newest and minimum version of an app build on a platform (operator, system workspace)",
+                "tags": [
+                    "app-versions"
+                ],
+                "description": "Creates or replaces the row. A build pipeline may call it with an operator's token.",
+                "parameters": [
+                    {
+                        "name": "appId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "appId",
+                        "in": "path",
+                        "required": true,
+                        "description": "The build's package or bundle id, such as com.example.bakery.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "android",
+                                "ios",
+                                "windows",
+                                "macos",
+                                "linux"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The versions, replaced",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppVersionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The versions, set for the first time",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppVersionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "An app id or platform that is not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that needs fixing, by field",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/audit-logs": {
             "get": {
                 "operationId": "get_api_v1_audit_logs",
@@ -159910,6 +160341,142 @@
                         "required": [
                             "revokedCredentials"
                         ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppVersion": {
+                "type": "object",
+                "properties": {
+                    "app_id": {
+                        "type": "string"
+                    },
+                    "platform": {
+                        "type": "string",
+                        "enum": [
+                            "android",
+                            "ios",
+                            "windows",
+                            "macos",
+                            "linux"
+                        ]
+                    },
+                    "latest_version": {
+                        "type": "string"
+                    },
+                    "minimum_version": {
+                        "type": "string"
+                    },
+                    "store_url": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "release_notes": {
+                        "type": "object",
+                        "description": "Language code => release note.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "app_id",
+                    "platform",
+                    "latest_version",
+                    "minimum_version",
+                    "store_url",
+                    "release_notes",
+                    "updated_at"
+                ]
+            },
+            "AppVersionCheck": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/AppVersion"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "update": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    "none",
+                                    "available",
+                                    "required",
+                                    null
+                                ],
+                                "description": "Null without current_version."
+                            }
+                        },
+                        "required": [
+                            "update"
+                        ]
+                    }
+                ]
+            },
+            "AppVersionCheckResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/AppVersionCheck"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppVersionInput": {
+                "type": "object",
+                "properties": {
+                    "latest_version": {
+                        "type": "string"
+                    },
+                    "minimum_version": {
+                        "type": "string"
+                    },
+                    "store_url": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "release_notes": {
+                        "type": "object",
+                        "description": "Language code => release note.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "latest_version",
+                    "minimum_version"
+                ]
+            },
+            "AppVersionListResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AppVersion"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppVersionResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/AppVersion"
                     }
                 },
                 "required": [

@@ -136,6 +136,7 @@ final class CoreApiSchemas
             self::uiPreferenceRoutes(),
             self::themeRoutes(),
             self::desktopAppUpdateRoutes(),
+            self::appVersionRoutes(),
             self::identityRoutes(),
             self::desktopPluginRoutes(),
             self::meEmailsRoutes(),
@@ -23179,11 +23180,116 @@ final class CoreApiSchemas
     }
 
     /**
+     * WHIT-1606: the newest and minimum version of each app build, per platform.
+     * The check is public (the app asks before sign-in); the operator sets the
+     * versions from the system workspace.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function appVersionRoutes(): array
+    {
+        $pathParams = [
+            ['name' => 'appId', 'in' => 'path', 'required' => true, 'description' => 'The build\'s package or bundle id, such as com.example.bakery.', 'schema' => ['type' => 'string']],
+            ['name' => 'platform', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+        ];
+
+        return [
+            [
+                'method' => 'GET',
+                'path' => '/api/app-versions',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether this app build may or must update (public)',
+                    'description' => 'The app asks before anyone signs in. With current_version, `update` is `none`, '
+                        . '`available` (below the latest: show that a new version is ready) or `required` (below the '
+                        . 'minimum: stop at the update screen). The desktop app still downloads its signed builds from '
+                        . '/api/v1/desktop-app-updates/latest; this is the notice and the minimum for every app.',
+                    'tags' => ['app-versions'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [
+                        ['name' => 'app_id', 'in' => 'query', 'required' => true, 'description' => 'The build\'s package or bundle id.', 'schema' => ['type' => 'string']],
+                        ['name' => 'platform', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+                        ['name' => 'current_version', 'in' => 'query', 'required' => false, 'description' => 'The version the app runs, bare semver.', 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The versions, and what this build should do', 'AppVersionCheckResponse'),
+                        400 => self::errorResponse('No app id, an unknown platform, or a current_version that is not a version'),
+                        404 => self::errorResponse('No version is published for this app on this platform'),
+                    ],
+                ],
+            ],
+            self::permissionRoute('GET', '/api/app-versions/catalog', 'settings:manage', [
+                'summary' => 'List every app build\'s versions (operator, system workspace)',
+                'tags' => ['app-versions'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('Every app build and platform', 'AppVersionListResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/app-versions/{appId}/{platform}', 'settings:manage', [
+                'summary' => 'Set the newest and minimum version of an app build on a platform (operator, system workspace)',
+                'description' => 'Creates or replaces the row. A build pipeline may call it with an operator\'s token.',
+                'tags' => ['app-versions'],
+                'mcp' => ['expose' => false],
+                'parameters' => $pathParams,
+                'requestBody' => [
+                    'required' => true,
+                    'content' => ['application/json' => ['schema' => SchemaBuilder::ref('AppVersionInput')]],
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The versions, replaced', 'AppVersionResponse'),
+                    201 => self::jsonResponse('The versions, set for the first time', 'AppVersionResponse'),
+                    400 => self::errorResponse('An app id or platform that is not allowed'),
+                    422 => self::errorResponse('A value that needs fixing, by field'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/app-versions/{appId}/{platform}', 'settings:manage', [
+                'summary' => 'Stop publishing versions for an app build on a platform (operator, system workspace)',
+                'tags' => ['app-versions'],
+                'mcp' => ['expose' => false],
+                'parameters' => $pathParams,
+                'responses' => [
+                    204 => ['description' => 'Removed'],
+                    404 => self::errorResponse('No version is published for this app on this platform'),
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
      * @return array<string, array<string, mixed>>
      */
     private static function desktopAppUpdateComponents(): array
     {
         return [
+            // WHIT-1606.
+            'AppVersion' => self::object([
+                'app_id' => self::str(),
+                'platform' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']],
+                'latest_version' => self::str(),
+                'minimum_version' => self::str(),
+                'store_url' => self::str(true),
+                'release_notes' => ['type' => 'object', 'description' => 'Language code => release note.', 'additionalProperties' => ['type' => 'string']],
+                'updated_at' => self::str(true),
+            ], ['app_id', 'platform', 'latest_version', 'minimum_version', 'store_url', 'release_notes', 'updated_at']),
+            'AppVersionCheck' => [
+                'allOf' => [
+                    SchemaBuilder::ref('AppVersion'),
+                    self::object([
+                        'update' => ['type' => 'string', 'nullable' => true, 'enum' => ['none', 'available', 'required', null], 'description' => 'Null without current_version.'],
+                    ], ['update']),
+                ],
+            ],
+            'AppVersionInput' => self::object([
+                'latest_version' => self::str(),
+                'minimum_version' => self::str(),
+                'store_url' => self::str(true),
+                'release_notes' => ['type' => 'object', 'description' => 'Language code => release note.', 'additionalProperties' => ['type' => 'string']],
+            ], ['latest_version', 'minimum_version']),
+            'AppVersionResponse' => self::dataEnvelope(SchemaBuilder::ref('AppVersion')),
+            'AppVersionCheckResponse' => self::dataEnvelope(SchemaBuilder::ref('AppVersionCheck')),
+            'AppVersionListResponse' => self::listEnvelope('AppVersion'),
             'DesktopAppUpdateManifest' => self::object([
                 'version' => self::str() + ['description' => 'The newer version, bare semver'],
                 'notes' => self::str() + ['description' => 'Release notes, possibly empty'],

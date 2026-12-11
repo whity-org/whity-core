@@ -40,8 +40,11 @@ final class DesktopAppUpdateApiHandler
     /** Rust target-triple-derived key, e.g. `windows-x86_64`. */
     private const TARGET_PATTERN = '/^[a-z0-9][a-z0-9_-]{0,63}$/';
 
-    /** Same semver shape `LatestReleaseCheck` already requires of a release tag. */
-    private const VERSION_PATTERN = '/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/';
+    /**
+     * Same semver shape `LatestReleaseCheck` already requires of a release tag.
+     * Public so the app versions catalog (WHIT-1606) reads versions the same way.
+     */
+    public const VERSION_PATTERN = '/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/';
 
     /**
      * The release channels a device may follow (whity-desktop ADR 0001,
