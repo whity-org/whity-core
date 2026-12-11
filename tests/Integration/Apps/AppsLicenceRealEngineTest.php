@@ -227,7 +227,7 @@ final class AppsLicenceRealEngineTest extends TestCase
         $this->pdo->exec("DELETE FROM tenants WHERE branding_host IS NOT NULL");
         $this->pdo->exec("INSERT INTO tenants (id, name, slug, branding_host) VALUES (51, 'Bakery', 'bakery-51', 'erp.example-bakery.com'), (52, 'Cafe', 'cafe-52', NULL)");
         $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (901, 'staff', '', NULL, CURRENT_TIMESTAMP)");
-        foreach ([101 => 'password', 102 => 'password', 103 => 'password', 104 => 'service'] as $id => $method) {
+        foreach ([101 => 'local', 102 => 'local', 103 => 'local', 104 => 'service'] as $id => $method) {
             $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash, auth_method, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
                 VALUES ({$id}, 'P{$id}', 'x', '{$method}', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
         }
