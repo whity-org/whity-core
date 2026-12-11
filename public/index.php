@@ -2469,7 +2469,7 @@ $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'l
 // plugin's jobs and public events. Any signed-in person or device; the handler
 // fails closed without a workspace and a caller, as that one does.
 $router->register('GET', '/api/app-modules', [
-    new \Whity\Api\AppModulesApiHandler($frontendFeaturesHandler, $pluginLoader, $roleChecker),
+    new \Whity\Api\AppModulesApiHandler($frontendFeaturesHandler, $pluginLoader, $roleChecker, $router),
     'list',
 ], null, null, null, ['mcp' => ['expose' => false]]);
 

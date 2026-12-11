@@ -10,6 +10,7 @@ use Whity\Core\Plugin\PluginIdentity;
 use Whity\Core\PluginLoader;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Router;
 use Whity\Core\Scheduler\PluginSchedules;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Jobs\PluginScheduledJobsInterface;
@@ -30,7 +31,8 @@ use Whity\Sdk\PluginInterface;
  *    valid. `blocks` and `action` screens keep their kind; `embed`, `crud` and
  *    `custom` are `web`, to open in the workspace's web app.
  *  - `actions`: its `action` screens with no fields, which run with one tap.
- *  - `jobs`: what it runs on a schedule (cron in UTC). The server runs them;
+ *  - `jobs`: what it runs on a schedule, by the key the plugin declares
+ *    (cron in UTC). The server runs them;
  *    phones never do, desktop may while it is open.
  *  - `events`: the public events ({@see PublicEvents}) it listens to that this
  *    caller may see.
@@ -48,10 +50,14 @@ final class AppModulesApiHandler
 {
     private const CORE = 'core';
 
+    /** A plain-string label is English; only `{en, ar}` names more. */
+    private const ENGLISH = 'en';
+
     public function __construct(
         private readonly FrontendFeaturesApiHandler $features,
         private readonly PluginLoader $plugins,
         private readonly RoleChecker $roleChecker,
+        private readonly Router $router,
     ) {
     }
 
@@ -75,7 +81,7 @@ final class AppModulesApiHandler
             $decoded = json_decode($served->getBody(), true);
             $features = is_array($decoded) && is_array($decoded['data'] ?? null) ? $decoded['data'] : [];
 
-            $modules = $this->modules($features, $tenantId, $userId, $request->getLanguage());
+            $modules = $this->modules($features, $tenantId, $userId);
         } catch (\Throwable $e) {
             \Whity\Core\Log\ScrubbedErrorLog::failure('[AppModulesApiHandler] list failed', $e);
 
@@ -95,7 +101,7 @@ final class AppModulesApiHandler
      * @param array<mixed> $features what the frontend-features gate served this caller
      * @return list<array<string, mixed>>
      */
-    private function modules(array $features, int $tenantId, int $userId, string $language): array
+    private function modules(array $features, int $tenantId, int $userId): array
     {
         $rawLabels = [];
         foreach ($this->plugins->getFrontendFeatures() as $raw) {
@@ -126,7 +132,7 @@ final class AppModulesApiHandler
         foreach (array_unique([...array_keys($loaded), ...array_keys($byPlugin)]) as $name) {
             $name = (string) $name;
             $plugin = $loaded[$name] ?? null;
-            [$destinations, $actions] = $this->screens($byPlugin[$name] ?? [], $rawLabels, $language);
+            [$destinations, $actions] = $this->screens($byPlugin[$name] ?? [], $rawLabels, $this->ownWrites($name));
             $jobs = $plugin !== null ? $this->jobs($plugin) : [];
             $events = $plugin !== null ? $this->events($plugin, $userId, $tenantId) : [];
             if ($destinations === [] && $actions === []) {
@@ -137,7 +143,7 @@ final class AppModulesApiHandler
 
             $modules[] = [
                 'id' => $name,
-                'names' => $plugin !== null ? $this->displayNames($plugin, $language) : [$language => $name],
+                'names' => $plugin !== null ? $this->displayNames($plugin) : [self::ENGLISH => $name],
                 'version' => $plugin?->getVersion(),
                 'requires' => ['plugin' => $name],
                 'destinations' => $destinations,
@@ -153,28 +159,39 @@ final class AppModulesApiHandler
     /**
      * @param list<array<string, mixed>> $features
      * @param array<string, mixed> $rawLabels feature id => the label as declared
+     * @param array<string, ?string> $ownWrites the plugin's own POST and PUT routes, `METHOD path` => permission
      * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>}
      */
-    private function screens(array $features, array $rawLabels, string $language): array
+    private function screens(array $features, array $rawLabels, array $ownWrites): array
     {
         $destinations = [];
         $actions = [];
         foreach ($features as $feature) {
             $id = (string) ($feature['id'] ?? '');
-            $names = self::names($rawLabels[$id] ?? null, (string) ($feature['label'] ?? ''), $language);
+            $names = self::names($rawLabels[$id] ?? null, (string) ($feature['label'] ?? ''));
             $screen = (string) ($feature['screen'] ?? 'custom');
             $action = is_array($feature['action'] ?? null) ? $feature['action'] : null;
             $permission = (string) ($feature['requiredPermission'] ?? '');
 
-            if ($screen === 'action' && $action !== null && ($action['fields'] ?? []) === []) {
-                $actions[] = [
-                    'id' => $id,
-                    'names' => $names,
-                    'method' => (string) ($action['method'] ?? 'POST'),
-                    'path' => (string) ($action['path'] ?? ''),
-                    'permission' => $permission,
-                ];
-                continue;
+            $form = null;
+            if ($screen === 'action') {
+                // The host rule: an action is served only when it posts to the
+                // plugin's own POST or PUT route, under this screen's
+                // permission. Anything else is left out, with its screen.
+                $form = $action !== null ? self::form($action, $permission, $ownWrites) : null;
+                if ($form === null) {
+                    continue;
+                }
+                if ($form['fields'] === []) {
+                    $actions[] = [
+                        'id' => $id,
+                        'names' => $names,
+                        'method' => $form['method'],
+                        'path' => $form['path'],
+                        'permission' => $permission,
+                    ];
+                    continue;
+                }
             }
 
             $destination = [
@@ -188,8 +205,8 @@ final class AppModulesApiHandler
             if ($screen === 'blocks' && is_array($feature['blocks'] ?? null)) {
                 $destination['blocks'] = $feature['blocks'];
             }
-            if ($screen === 'action' && $action !== null) {
-                $destination['action'] = self::form($action, $language);
+            if ($form !== null) {
+                $destination['action'] = $form;
             }
             $destinations[] = $destination;
         }
@@ -198,49 +215,91 @@ final class AppModulesApiHandler
     }
 
     /**
-     * An action form in the module contract's words (whity-desktop #45,
-     * whity-mobile §5.10): each field's `label` is `names`, and the button's
-     * `submitLabel` is `submitNames`, both language => text.
+     * An action form in the module contract's words (whity-desktop ADR 0004,
+     * whity-mobile §5.10): `fields[{name, names, kind, required}]` and
+     * `submitNames`, built here rather than passed through. Null when the form
+     * does not post to one of the plugin's own POST or PUT routes under the
+     * screen's permission; the method is never assumed.
      *
      * @param array<mixed> $action as the frontend-features gate served it
-     * @return array{method: string, path: string, submitNames: array<string, string>|null, fields: list<array{name: string, names: array<string, string>, kind: string, accept: string|null, required: bool}>}
+     * @param array<string, ?string> $ownWrites `METHOD path` => permission
+     * @return array{method: string, path: string, submitNames: array<string, string>|null, fields: list<array{name: string, names: array<string, string>, kind: string, required: bool}>}|null
      */
-    private static function form(array $action, string $language): array
+    private static function form(array $action, string $permission, array $ownWrites): ?array
     {
+        $method = is_string($action['method'] ?? null) ? strtoupper($action['method']) : '';
+        $path = is_string($action['path'] ?? null) ? $action['path'] : '';
+        if (!in_array($method, ['POST', 'PUT'], true) || !str_starts_with($path, '/api/')) {
+            return null;
+        }
+        $key = self::routeKey($method, $path);
+        if (!array_key_exists($key, $ownWrites) || $ownWrites[$key] !== $permission) {
+            return null;
+        }
+
         $fields = [];
         foreach (is_array($action['fields'] ?? null) ? $action['fields'] : [] as $field) {
-            if (!is_array($field)) {
+            if (!is_array($field) || !is_string($field['name'] ?? null) || $field['name'] === '') {
                 continue;
             }
-            $name = (string) ($field['name'] ?? '');
+            $name = $field['name'];
             $label = $field['label'] ?? null;
             $fields[] = [
                 'name' => $name,
-                'names' => self::names($label, is_string($label) && trim($label) !== '' ? $label : $name, $language),
+                'names' => self::names($label, is_string($label) && trim($label) !== '' ? $label : $name),
                 'kind' => (string) ($field['kind'] ?? 'text'),
-                'accept' => is_string($field['accept'] ?? null) ? $field['accept'] : null,
                 'required' => ($field['required'] ?? false) === true,
             ];
         }
         $submit = $action['submitLabel'] ?? null;
 
         return [
-            'method' => (string) ($action['method'] ?? 'POST'),
-            'path' => (string) ($action['path'] ?? ''),
-            'submitNames' => is_string($submit) && trim($submit) !== '' || is_array($submit)
-                ? self::names($submit, is_string($submit) ? $submit : '', $language)
+            'method' => $method,
+            'path' => $path,
+            'submitNames' => is_array($submit) || is_string($submit) && trim($submit) !== ''
+                ? self::names($submit, is_string($submit) ? $submit : '')
                 : null,
             'fields' => $fields,
         ];
     }
 
     /**
-     * A label as declared: `{en, ar}` keeps both; one string is in the
-     * caller's language.
+     * The plugin's own POST and PUT routes, `METHOD path` => the permission
+     * each is registered under.
+     *
+     * @return array<string, ?string>
+     */
+    private function ownWrites(string $pluginName): array
+    {
+        $namespace = $this->plugins->namespaceOf($pluginName);
+        if ($namespace === null || $namespace === '') {
+            return [];
+        }
+        $own = [];
+        foreach ($this->router->getRoutes() as $route) {
+            if (($route['namespacePrefix'] ?? null) !== $namespace || !in_array($route['method'], ['POST', 'PUT'], true)) {
+                continue;
+            }
+            $own[self::routeKey($route['method'], $route['path'])] = $route['requiredPermission'];
+        }
+
+        return $own;
+    }
+
+    /** `METHOD path` with every `{param}` alike and any `/api/v1` read as `/api`. */
+    private static function routeKey(string $method, string $path): string
+    {
+        $path = (string) preg_replace('#^/api/v1/#', '/api/', $path);
+
+        return strtoupper($method) . ' ' . (string) preg_replace('#\{[^}]*\}#', '{}', $path);
+    }
+
+    /**
+     * A label as declared: `{en, ar}` keeps both; a plain string is English.
      *
      * @return array<string, string>
      */
-    private static function names(mixed $declared, string $served, string $language): array
+    private static function names(mixed $declared, string $served): array
     {
         if (is_array($declared)) {
             $out = [];
@@ -254,15 +313,15 @@ final class AppModulesApiHandler
             }
         }
 
-        return [$language => $served];
+        return [self::ENGLISH => $served];
     }
 
     /** @return array<string, string> */
-    private function displayNames(PluginInterface $plugin, string $language): array
+    private function displayNames(PluginInterface $plugin): array
     {
         if ($plugin instanceof \Whity\Sdk\PluginDisplayNameInterface) {
             try {
-                $names = self::names($plugin->getDisplayName(), '', $language);
+                $names = self::names($plugin->getDisplayName(), '');
                 if (array_filter($names, static fn (string $n): bool => $n !== '') !== []) {
                     return $names;
                 }
@@ -271,7 +330,7 @@ final class AppModulesApiHandler
             }
         }
 
-        return [$language => $plugin->getName()];
+        return [self::ENGLISH => $plugin->getName()];
     }
 
     /**
@@ -285,13 +344,17 @@ final class AppModulesApiHandler
             return [];
         }
         try {
-            $schedules = PluginSchedules::of($plugin, PluginIdentity::slugOf($plugin));
+            // Read as the server's scheduler reads them, so a malformed
+            // declaration it refuses is not advertised either.
+            PluginSchedules::of($plugin, PluginIdentity::slugOf($plugin));
+            $declared = $plugin->getScheduledJobs();
         } catch (\Throwable) {
             return [];
         }
         $out = [];
-        foreach ($schedules as $job => $cron) {
-            $out[] = ['id' => (string) $job, 'cron' => $cron];
+        foreach ($declared as $job => $cron) {
+            // The key exactly as the plugin declares it; the module id names the plugin.
+            $out[] = ['id' => (string) $job, 'cron' => (string) $cron];
         }
 
         return $out;

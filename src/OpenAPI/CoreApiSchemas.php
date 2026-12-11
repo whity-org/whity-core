@@ -12850,7 +12850,7 @@ final class CoreApiSchemas
             // WHIT-1608: GET /api/app-modules.
             'AppModuleDestination' => self::object([
                 'id' => self::str(),
-                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}.', 'additionalProperties' => ['type' => 'string']],
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
                 'icon' => self::str(true),
                 'kind' => ['type' => 'string', 'enum' => ['blocks', 'action', 'web'], 'description' => 'blocks: drawn from the block tree; action: a form that posts to action.path; web: opens in the workspace web app.'],
                 'permission' => self::str(),
@@ -12858,9 +12858,9 @@ final class CoreApiSchemas
                 'blocks' => ['type' => 'array', 'description' => 'Only for kind blocks: the host-validated block tree.', 'items' => ['type' => 'object', 'additionalProperties' => true]],
                 'action' => [
                     'type' => 'object',
-                    'description' => 'Only for kind action.',
+                    'description' => 'Only for kind action: posts to one of the plugin\'s own POST or PUT routes, under the destination\'s permission.',
                     'properties' => [
-                        'method' => self::str(),
+                        'method' => ['type' => 'string', 'enum' => ['POST', 'PUT']],
                         'path' => self::str(),
                         'submitNames' => ['type' => 'object', 'nullable' => true, 'description' => 'The button, language => text; null for the default.', 'additionalProperties' => ['type' => 'string']],
                         'fields' => [
@@ -12869,9 +12869,8 @@ final class CoreApiSchemas
                                 'name' => self::str(),
                                 'names' => ['type' => 'object', 'description' => 'Language => label.', 'additionalProperties' => ['type' => 'string']],
                                 'kind' => ['type' => 'string', 'enum' => ['text', 'textarea', 'file']],
-                                'accept' => self::str(true),
                                 'required' => self::bool(),
-                            ], ['name', 'names', 'kind', 'accept', 'required']),
+                            ], ['name', 'names', 'kind', 'required']),
                         ],
                     ],
                     'required' => ['method', 'path', 'submitNames', 'fields'],
@@ -12879,21 +12878,21 @@ final class CoreApiSchemas
             ], ['id', 'names', 'icon', 'kind', 'permission', 'order']),
             'AppModuleAction' => self::object([
                 'id' => self::str(),
-                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}.', 'additionalProperties' => ['type' => 'string']],
-                'method' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'method' => ['type' => 'string', 'enum' => ['POST', 'PUT']],
                 'path' => self::str(),
                 'permission' => self::str(),
             ], ['id', 'names', 'method', 'path', 'permission']),
             'AppModule' => self::object([
                 'id' => self::str(),
-                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}.', 'additionalProperties' => ['type' => 'string']],
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
                 'version' => self::str(true),
                 'requires' => self::object(['plugin' => self::str()], ['plugin']),
                 'destinations' => ['type' => 'array', 'items' => SchemaBuilder::ref('AppModuleDestination')],
                 'actions' => ['type' => 'array', 'description' => 'Actions with no fields, which run with one tap.', 'items' => SchemaBuilder::ref('AppModuleAction')],
                 'jobs' => [
                     'type' => 'array',
-                    'description' => 'What the module runs on a schedule on the server (cron in UTC).',
+                    'description' => 'What the module runs on a schedule on the server (cron in UTC); id is the key the plugin declares, such as orders.sync.',
                     'items' => self::object(['id' => self::str(), 'cron' => self::str()], ['id', 'cron']),
                 ],
                 'events' => ['type' => 'array', 'description' => 'The public events the module listens to that the caller may see.', 'items' => self::str()],

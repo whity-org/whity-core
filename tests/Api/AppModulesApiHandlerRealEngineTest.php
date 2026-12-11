@@ -125,7 +125,7 @@ final class Plugin implements PluginInterface, PluginFrontendInterface, PluginDi
                 'requiredPermission' => 'appmod:run',
                 'order' => 9,
                 'action' => ['method' => 'POST', 'path' => '/api/appmod/note', 'submitLabel' => 'Save note',
-                             'fields' => [['name' => 'note', 'label' => 'Note', 'kind' => 'text']]],
+                             'fields' => [['name' => 'note', 'label' => 'Note', 'kind' => 'text', 'required' => true]]],
             ],
             [
                 'id' => 'appmod-console',
@@ -208,7 +208,7 @@ PHP);
         $this->assertSame(['en' => 'Orders', 'ar' => 'الطلبات'], $module['names']);
         $this->assertSame('2.3.0', $module['version']);
         $this->assertSame(['plugin' => 'AppMod'], $module['requires']);
-        $this->assertSame([['id' => 'appmod:orders.sync', 'cron' => '0 * * * *']], $module['jobs']);
+        $this->assertSame([['id' => 'orders.sync', 'cron' => '0 * * * *']], $module['jobs'], 'The job key as the plugin declares it');
         $this->assertSame(['contact.created'], $module['events']);
 
         $this->assertSame([[
@@ -235,7 +235,7 @@ PHP);
             'method' => 'POST',
             'path' => '/api/appmod/note',
             'submitNames' => ['en' => 'Save note'],
-            'fields' => [['name' => 'note', 'names' => ['en' => 'Note'], 'kind' => 'text', 'accept' => null, 'required' => false]],
+            'fields' => [['name' => 'note', 'names' => ['en' => 'Note'], 'kind' => 'text', 'required' => true]],
         ], $byId['appmod-note']['action'], 'The form uses names and submitNames, never label or submitLabel');
 
         $this->assertSame('web', $byId['appmod-console']['kind']);
@@ -310,7 +310,68 @@ PHP);
         $this->assertSame(403, $this->handler(['appmod:view'])->list(new Request('GET', '/api/app-modules'))->getStatusCode());
     }
 
+    public function testAPlainLabelIsEnglishWhateverTheCallersLanguage(): void
+    {
+        TenantContext::setTenantId(1);
+        $request = $this->authedRequest(42);
+        $request->setAttribute(Request::ATTR_LANGUAGE, 'ar');
+
+        $response = $this->handler(['appmod:view', 'appmod:run'])->list($request);
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+        $module = json_decode($response->getBody(), true)['data'][0];
+
+        $this->assertSame(['en' => 'Refresh orders'], $module['actions'][0]['names'], 'English text is never tagged as Arabic');
+        $byId = array_column($module['destinations'], null, 'id');
+        $this->assertSame(['en' => 'Add a note'], $byId['appmod-note']['names']);
+        $this->assertSame(['en' => 'Note'], $byId['appmod-note']['action']['fields'][0]['names']);
+        $this->assertSame(['en' => 'Save note'], $byId['appmod-note']['action']['submitNames']);
+        $this->assertSame(['en' => 'Today', 'ar' => 'اليوم'], $byId['appmod-board']['names'], '{en, ar} keeps both');
+        $this->assertSame(['en' => 'Orders', 'ar' => 'الطلبات'], $module['names']);
+    }
+
+    public function testAnActionIsServedOnlyOnThePluginsOwnRouteUnderItsPermission(): void
+    {
+        TenantContext::setTenantId(1);
+        $namespace = $this->loader->namespaceOf('AppMod');
+        $this->assertNotNull($namespace);
+        $ok = static fn (): \Whity\Core\Response => \Whity\Core\Response::json(['data' => []]);
+
+        // Neither action route is there: both actions, and the note screen, go.
+        $bare = $this->modulesOn(new Router(''), ['appmod:view', 'appmod:run']);
+        $this->assertSame([], $bare['actions']);
+        $this->assertSame(['appmod-board'], array_column($bare['destinations'], 'id'));
+
+        // The routes exist but under another permission, or not as the plugin's own.
+        $wrong = new Router('');
+        $wrong->register('POST', '/api/appmod/refresh', $ok, null, $namespace, 'appmod:view');
+        $wrong->register('POST', '/api/appmod/note', $ok, null, 'Somebody\\Else\\', 'appmod:run');
+        $mismatched = $this->modulesOn($wrong, ['appmod:view', 'appmod:run']);
+        $this->assertSame([], $mismatched['actions']);
+        $this->assertSame(['appmod-board'], array_column($mismatched['destinations'], 'id'));
+
+        // The plugin's own routes under the screen's permission: both served.
+        $right = $this->modulesOn($this->router, ['appmod:view', 'appmod:run']);
+        $this->assertSame(['appmod-refresh'], array_column($right['actions'], 'id'));
+        $this->assertContains('appmod-note', array_column($right['destinations'], 'id'));
+    }
+
     // ==================== helpers ====================
+
+    /**
+     * The AppMod module as served when the handler reads routes from `$router`.
+     *
+     * @param array<int, string> $granted
+     * @return array<string, mixed>
+     */
+    private function modulesOn(Router $router, array $granted): array
+    {
+        $response = $this->handler($granted, $router)->list($this->authedRequest(42));
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+        $byId = array_column(json_decode($response->getBody(), true)['data'], null, 'id');
+        $this->assertArrayHasKey('AppMod', $byId);
+
+        return $byId['AppMod'];
+    }
 
     /**
      * @param array<int, string> $granted
@@ -327,7 +388,7 @@ PHP);
     /**
      * @param array<int, string> $granted the permissions the caller holds
      */
-    private function handler(array $granted): AppModulesApiHandler
+    private function handler(array $granted, ?Router $routes = null): AppModulesApiHandler
     {
         $roleChecker = $this->createStub(RoleChecker::class);
         $roleChecker->method('hasPermissionForProfile')
@@ -346,6 +407,7 @@ PHP);
             new FrontendFeaturesApiHandler($this->loader, $roleChecker, $this->router, $labels),
             $this->loader,
             $roleChecker,
+            $routes ?? $this->router,
         );
     }
 

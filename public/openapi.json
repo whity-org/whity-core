@@ -160010,7 +160010,7 @@
                     },
                     "names": {
                         "type": "object",
-                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}.",
+                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}. A plain label is English only.",
                         "additionalProperties": {
                             "type": "string"
                         }
@@ -160045,7 +160045,7 @@
                     },
                     "jobs": {
                         "type": "array",
-                        "description": "What the module runs on a schedule on the server (cron in UTC).",
+                        "description": "What the module runs on a schedule on the server (cron in UTC); id is the key the plugin declares, such as orders.sync.",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -160089,13 +160089,17 @@
                     },
                     "names": {
                         "type": "object",
-                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}.",
+                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}. A plain label is English only.",
                         "additionalProperties": {
                             "type": "string"
                         }
                     },
                     "method": {
-                        "type": "string"
+                        "type": "string",
+                        "enum": [
+                            "POST",
+                            "PUT"
+                        ]
                     },
                     "path": {
                         "type": "string"
@@ -160120,7 +160124,7 @@
                     },
                     "names": {
                         "type": "object",
-                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}.",
+                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}. A plain label is English only.",
                         "additionalProperties": {
                             "type": "string"
                         }
@@ -160154,10 +160158,14 @@
                     },
                     "action": {
                         "type": "object",
-                        "description": "Only for kind action.",
+                        "description": "Only for kind action: posts to one of the plugin's own POST or PUT routes, under the destination's permission.",
                         "properties": {
                             "method": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                    "POST",
+                                    "PUT"
+                                ]
                             },
                             "path": {
                                 "type": "string"
@@ -160193,10 +160201,6 @@
                                                 "file"
                                             ]
                                         },
-                                        "accept": {
-                                            "type": "string",
-                                            "nullable": true
-                                        },
                                         "required": {
                                             "type": "boolean"
                                         }
@@ -160205,7 +160209,6 @@
                                         "name",
                                         "names",
                                         "kind",
-                                        "accept",
                                         "required"
                                     ]
                                 }

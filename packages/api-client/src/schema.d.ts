@@ -23451,7 +23451,7 @@ export interface components {
         };
         AppModule: {
             id: string;
-            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. */
+            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only. */
             names: {
                 [key: string]: string;
             };
@@ -23462,7 +23462,7 @@ export interface components {
             destinations: components["schemas"]["AppModuleDestination"][];
             /** @description Actions with no fields, which run with one tap. */
             actions: components["schemas"]["AppModuleAction"][];
-            /** @description What the module runs on a schedule on the server (cron in UTC). */
+            /** @description What the module runs on a schedule on the server (cron in UTC); id is the key the plugin declares, such as orders.sync. */
             jobs: {
                 id: string;
                 cron: string;
@@ -23472,17 +23472,18 @@ export interface components {
         };
         AppModuleAction: {
             id: string;
-            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. */
+            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only. */
             names: {
                 [key: string]: string;
             };
-            method: string;
+            /** @enum {string} */
+            method: "POST" | "PUT";
             path: string;
             permission: string;
         };
         AppModuleDestination: {
             id: string;
-            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. */
+            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only. */
             names: {
                 [key: string]: string;
             };
@@ -23498,9 +23499,10 @@ export interface components {
             blocks?: {
                 [key: string]: unknown;
             }[];
-            /** @description Only for kind action. */
+            /** @description Only for kind action: posts to one of the plugin's own POST or PUT routes, under the destination's permission. */
             action?: {
-                method: string;
+                /** @enum {string} */
+                method: "POST" | "PUT";
                 path: string;
                 /** @description The button, language => text; null for the default. */
                 submitNames: {
@@ -23514,7 +23516,6 @@ export interface components {
                     };
                     /** @enum {string} */
                     kind: "text" | "textarea" | "file";
-                    accept: string | null;
                     required: boolean;
                 }[];
             };

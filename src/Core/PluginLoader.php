@@ -7099,6 +7099,22 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      *
      * @return list<PluginInterface>
      */
+    /**
+     * The route namespace a loaded plugin's routes are registered under
+     * (`Router` `namespacePrefix`), by the plugin's name; null when no loaded
+     * plugin has that name. WHIT-1608 reads it to tell a plugin's own routes.
+     */
+    public function namespaceOf(string $pluginName): ?string
+    {
+        foreach ($this->registeredPlugins as $info) {
+            if ($info['plugin']->getName() === $pluginName) {
+                return (string) $info['namespacePrefix'];
+            }
+        }
+
+        return null;
+    }
+
     public function getPluginsOnForWorkspace(?int $tenantId = null): array
     {
         $plugins = [];
