@@ -161,6 +161,24 @@ final class CustomerRecords
         return $stmt->fetchColumn() !== false;
     }
 
+    /**
+     * Whether the person has a booking here that is coming up or ended after
+     * `$since` (WHIT-1593, §5.3): the window in which the workspace may use
+     * what it needs to fulfil it. Cancelled bookings count until the window
+     * after their time closes too.
+     */
+    public function fulfilling(int $tenantId, int $profileId, string $since): bool
+    {
+        [$mine, $bind] = $this->bookingIsMine($tenantId, $profileId);
+        if ($mine === null) {
+            return false;
+        }
+        $stmt = $this->db->prepare('SELECT 1 FROM calendar_bookings b WHERE b.tenant_id = :tid AND b.ends_at >= :since AND ' . $mine . ' LIMIT 1');
+        $stmt->execute([':tid' => $tenantId, ':since' => $since] + $bind);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     public function hasBookings(int $tenantId, int $profileId): bool
     {
         [$mine, $bind] = $this->bookingIsMine($tenantId, $profileId);

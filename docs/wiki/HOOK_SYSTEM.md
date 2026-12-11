@@ -496,6 +496,10 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `platform.vendor.left.async` | `PLATFORM_VENDOR_LEFT_ASYNC` | queued | 1.198 |  |  |
 | `platform.rule.changed` | `PLATFORM_RULE_CHANGED` | observe | 1.198 | `tenant_id`, `platform_id`, `key`, `value`, `from`, `acting_profile_id` | A platform rule was set, from a moment on. |
 | `platform.rule.changed.async` | `PLATFORM_RULE_CHANGED_ASYNC` | queued | 1.198 |  |  |
+| `customer.joined_platform` | `CUSTOMER_JOINED_PLATFORM` | observe | 1.220 | `tenant_id`, `platform_id`, `profile_id` | A person became a platform's customer, in the owner's workspace. |
+| `customer.joined_platform.async` | `CUSTOMER_JOINED_PLATFORM_ASYNC` | queued | 1.220 |  |  |
+| `customer.consent.changed` | `CUSTOMER_CONSENT_CHANGED` | observe | 1.220 | `tenant_id`, `profile_id`, `scope`, `platform_id`, `purpose`, `granted`, `text_version` | A customer gave or took back a consent, in the workspace it was given to. |
+| `customer.consent.changed.async` | `CUSTOMER_CONSENT_CHANGED_ASYNC` | queued | 1.220 |  |  |
 
 ### Time log
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration\Platform;
 
 use Database\Migrations\CreatePlatforms;
+use Database\Migrations\CreatePlatformCustomers;
 use Database\Migrations\CreatePlatformSubscriptions;
 use PDO;
 use PHPUnit\Framework\TestCase;
@@ -561,9 +562,12 @@ final class PlatformsRealEngineTest extends TestCase
     {
         require_once dirname(__DIR__, 3) . '/database/migrations/406_create_platforms.php';
         require_once dirname(__DIR__, 3) . '/database/migrations/413_create_platform_subscriptions.php';
+        require_once dirname(__DIR__, 3) . '/database/migrations/434_create_platform_customers.php';
         $db = Database::withFactory(fn (): PDO => $this->pdo);
         CreatePlatforms::up($db);
         CreatePlatformSubscriptions::up($db);
+        CreatePlatformCustomers::up($db);
+        CreatePlatformCustomers::down($db);
         CreatePlatformSubscriptions::down($db);
         CreatePlatforms::down($db);
         self::assertFalse(SchemaInspector::tableExists($this->pdo, 'platforms'));
@@ -573,6 +577,7 @@ final class PlatformsRealEngineTest extends TestCase
         }
         CreatePlatforms::up($db);
         CreatePlatformSubscriptions::up($db);
+        CreatePlatformCustomers::up($db);
         $this->open(self::MARKET);
         self::assertSame('approved', $this->vendor(self::BAKERY)['status']);
     }

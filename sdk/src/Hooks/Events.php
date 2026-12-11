@@ -791,6 +791,27 @@ final class Events
     public const PLATFORM_RULE_CHANGED = 'platform.rule.changed';
     public const PLATFORM_RULE_CHANGED_ASYNC = 'platform.rule.changed.async';
 
+    // ---- one customer across workspaces (SDK 1.220, WHIT-1593) ----
+    /**
+     * A person became a platform's customer: the first time they became a
+     * customer of its owner or of one of its vendors. Runs in the workspace that
+     * OWNS the platform. Payload: `tenant_id` (the owner's), `platform_id`,
+     * `profile_id`. Which vendor they came through is not said: the owner sees
+     * that in the person's orders.
+     */
+    public const CUSTOMER_JOINED_PLATFORM = 'customer.joined_platform';
+    public const CUSTOMER_JOINED_PLATFORM_ASYNC = 'customer.joined_platform.async';
+    /**
+     * A customer gave or took back a consent. Runs in the workspace it was
+     * given to: the vendor's, or the owner's for a platform. Payload:
+     * `tenant_id`, `profile_id`, `scope` (`workspace` or `platform`),
+     * `platform_id` (null for a workspace), `purpose`, `granted`,
+     * `text_version`. Withdrawing stops new use from now on; it deletes nothing
+     * already made, such as invoices.
+     */
+    public const CUSTOMER_CONSENT_CHANGED = 'customer.consent.changed';
+    public const CUSTOMER_CONSENT_CHANGED_ASYNC = 'customer.consent.changed.async';
+
     // ---- customer referrals (SDK 1.211, WHIT-1551) ----
     /**
      * A friend a customer invited bought for the first time, at or above the

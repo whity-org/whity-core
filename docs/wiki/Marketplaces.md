@@ -74,6 +74,19 @@ The customer, the vendor and the courier of an order talk in one conversation (d
 - When the order closes, guests read for 30 days and write nothing more. Staff keep the chat as before.
 - Table: `chat_participants` (migration 436). `tenant_id` is the owner, `from_tenant_id` the workspace a guest works for (null for a customer). `chats.closed_at` marks a closed conversation.
 
+## Customers of a platform
+
+Someone who becomes a customer of a vendor (or of the owner) is also a customer of the platform, once (`platform_customers`, MK2). The owner lists them with `GET /api/platform/customers` (`platform:read`); a vendor never sees that list.
+
+What a business may do with a person's details is the person's choice, kept in `customer_consents`: one row per answer, never changed, with the version of the words they agreed to.
+
+- `marketing` is asked per vendor and per platform. A yes to the platform is not a yes to a vendor, and the other way round.
+- `profile_share` is asked by the platform only.
+- `fulfil` is not a choice: a vendor can always reach someone with a booking that is open or ended under 30 days ago.
+- Plugins add their own purposes with `ConsentPurposesInterface` and read answers through the `Customers\Consents` service. `allows()` answers for the workspace it runs in; `allowsOnPlatform()` answers only in the owner's workspace.
+
+The person sees their platforms, their bookings and invoices from every business, and their consents under `/api/me/…`, and downloads everything as one file from `GET /api/me/export`. A session confined to one workspace sees that workspace only.
+
 ## Permissions
 
 | Permission | For |
@@ -87,6 +100,8 @@ The customer, the vendor and the courier of an order talk in one conversation (d
 ## Events
 
 `platform.vendor.applied`, `approved`, `refused`, `suspended`, `left` and `platform.rule.changed`, and the veto `platform.vendor.approving`. All of them run in the owner's workspace, whoever acted. A plugin that objects stops an approval with `409 vetoed` and its reason; on an open platform the vendor then waits for a person. A plugin that breaks while checking counts as an objection, so a fault never lets anyone in. If it stays broken, turn it off for the owner's workspace.
+
+`customer.joined_platform` runs in the owner's workspace when someone becomes a customer of the platform. `customer.consent.changed` runs in the workspace that was asked, which is the owner's for a platform answer. Both have an `.async` twin.
 
 ## For whoever writes core code
 

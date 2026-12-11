@@ -42,6 +42,12 @@ final class RateLimits
         return RateLimitRule::keyed('referral_code.person', 60, self::HOUR);
     }
 
+    /** A customer's file of everything about them across vendors (WHIT-1593): heavy, and rarely needed twice. */
+    public static function customerExportPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('customer_export.person', 10, self::HOUR);
+    }
+
     /** Opening a customer's referral link, per client address (WHIT-1551). */
     public static function referralOpenPerAddress(): RateLimitRule
     {

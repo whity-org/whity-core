@@ -1285,6 +1285,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private array $listingPricing = [];
 
     /**
+     * What each plugin asks customers to agree to (SDK 1.220, WHIT-1593),
+     * checked, by plugin key.
+     *
+     * @var array<string, list<\Whity\Sdk\Customers\ConsentPurpose>>
+     */
+    private array $consentPurposes = [];
+
+    /**
      * The same for conditions a plugin adds to promotions (SDK 1.197).
      *
      * @var array<string, list<\Whity\Sdk\Promotions\PromotionCondition>>
@@ -1569,6 +1577,17 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * What the plugins on in a workspace ask its customers to agree to (SDK
+     * 1.220, WHIT-1593), in load order.
+     *
+     * @return list<\Whity\Sdk\Customers\ConsentPurpose>
+     */
+    public function getConsentPurposes(int $tenantId): array
+    {
+        return $this->ofPluginsOnIn($tenantId, $this->consentPurposes);
+    }
+
+    /**
      * What plugins on in this workspace add that a promotion may ask for (SDK
      * 1.197, WHIT-1520).
      *
@@ -1602,7 +1621,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * 1.196) and promotion conditions (1.197). One with a mistake is dropped
      * alone, with a logged reason.
      *
-     * @template T of \Whity\Sdk\Catalogue\ListingPricing|\Whity\Sdk\Promotions\PromotionCondition
+     * @template T of \Whity\Sdk\Catalogue\ListingPricing|\Whity\Sdk\Promotions\PromotionCondition|\Whity\Sdk\Customers\ConsentPurpose
      * @param class-string<T> $type
      * @param \Closure(): array<mixed> $declare read untyped: a plugin's array is runtime data whatever its declared shape
      * @return list<T>
@@ -1633,6 +1652,30 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return array_values($out);
+    }
+
+    /**
+     * A plugin's consent purposes: keyed and labelled like the others, with its
+     * words in English and Arabic, a version, and a scope core knows. Core's
+     * own keys can't be taken.
+     *
+     * @return list<\Whity\Sdk\Customers\ConsentPurpose>
+     */
+    private function collectConsentPurposes(PluginInterface&\Whity\Sdk\Contribute\ConsentPurposesInterface $plugin, string $pluginKey): array
+    {
+        $out = [];
+        foreach ($this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Customers\ConsentPurpose::class, 'getConsentPurposes', $plugin->getConsentPurposes(...)) as $purpose) {
+            $version = trim($purpose->version);
+            if (!self::isBilingual($purpose->text()) || $version === '' || strlen($version) > 40
+                // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                || !in_array($purpose->scope, [\Whity\Sdk\Customers\ConsentPurpose::WORKSPACE, \Whity\Sdk\Customers\ConsentPurpose::PLATFORM], true)) {
+                $this->logWarning("[Plugin:{$pluginKey}] getConsentPurposes(): {$purpose->key()} dropped: its text is in English and Arabic, its version is 1 to 40 characters, and its scope is workspace or platform");
+                continue;
+            }
+            $out[] = $purpose;
+        }
+
+        return $out;
     }
 
     /** @param array<mixed> $label */
@@ -5919,6 +5962,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // 4c'''. Ways to price what workspaces sell (SDK 1.196, WHIT-1520).
         $this->listingPricing[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\ListingPricingInterface
             ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Catalogue\ListingPricing::class, 'getListingPricing', $plugin->getListingPricing(...)) : [];
+        // Uses of customers' data it asks them to agree to (SDK 1.220, WHIT-1593).
+        $this->consentPurposes[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\ConsentPurposesInterface
+            ? $this->collectConsentPurposes($plugin, $pluginKey) : [];
         $this->promotionConditions[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\PromotionConditionsInterface
             ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Promotions\PromotionCondition::class, 'getPromotionConditions', $plugin->getPromotionConditions(...)) : [];
 

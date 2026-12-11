@@ -92232,6 +92232,174 @@
                 }
             }
         },
+        "/api/v1/me/consents": {
+            "get": {
+                "operationId": "get_api_v1_me_consents",
+                "summary": "What you agreed to, for each workspace and platform you are a customer of",
+                "tags": [
+                    "me"
+                ],
+                "description": "Each purpose you can turn on or off, with your latest answer. What your own orders need is not a choice: a vendor sees your name, phone, address and notes of its own orders until `fulfil_days` after an order closes.",
+                "responses": {
+                    "200": {
+                        "description": "Your consents",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MyConsents"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign in to see your account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_me_consents",
+                "summary": "Give or take back a consent",
+                "tags": [
+                    "me"
+                ],
+                "description": "Saying the same again changes nothing. Taking one back stops new use from now on; it deletes nothing a vendor already keeps, such as its invoices.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConsentAnswerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Your answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ConsentAnswer"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign in to see your account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not a workspace or platform you are a customer of",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right, or a purpose that isn't a choice",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/conversations": {
             "get": {
                 "operationId": "get_api_v1_me_conversations",
@@ -93405,6 +93573,79 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/export": {
+            "get": {
+                "operationId": "get_api_v1_me_export",
+                "summary": "Download everything about you as a customer",
+                "tags": [
+                    "me"
+                ],
+                "description": "A JSON file: your account, your platforms, every consent you gave or took back, and from each workspace your bookings, bills and forms.",
+                "responses": {
+                    "200": {
+                        "description": "The file",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign in to see your account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many for now",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -96287,6 +96528,106 @@
                 }
             }
         },
+        "/api/v1/me/orders": {
+            "get": {
+                "operationId": "get_api_v1_me_orders",
+                "summary": "Your bookings and invoices from every workspace you are a customer of",
+                "tags": [
+                    "me"
+                ],
+                "description": "The same records each workspace's customer area shows you, in one list. Each one says which workspace it is from.",
+                "parameters": [
+                    {
+                        "name": "when",
+                        "in": "query",
+                        "required": false,
+                        "description": "upcoming (the default) or past: which bookings.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only the workspaces on this platform, one you are a customer of.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Your orders",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MyOrders"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign in to see your account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not a platform you are a customer of",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/ownership-offers": {
             "get": {
                 "operationId": "get_api_v1_me_ownership_offers",
@@ -97042,6 +97383,79 @@
                     },
                     "422": {
                         "description": "Not a phone number with its country code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/platforms": {
+            "get": {
+                "operationId": "get_api_v1_me_platforms",
+                "summary": "List the platforms you are a customer of",
+                "tags": [
+                    "me"
+                ],
+                "description": "You become a platform's customer the first time you become a customer of its owner or of one of its vendors.",
+                "responses": {
+                    "200": {
+                        "description": "Your platforms",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/MyPlatform"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign in to see your account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -108371,6 +108785,145 @@
                     },
                     "404": {
                         "description": "This workspace has no platform, or the platform has no such record",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/platform/customers": {
+            "get": {
+                "operationId": "get_api_v1_platform_customers",
+                "summary": "List the platform's customers",
+                "tags": [
+                    "me"
+                ],
+                "description": "People who are customers of the platform's owner or of its vendors, newest first: their names and email, for support.",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "active or blocked.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "How many, 50 by default, 100 at most.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "description": "How many to skip.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The customers",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PlatformCustomer"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "total": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "total"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Sign in to see your account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This workspace has no platform",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -169880,6 +170433,67 @@
                     "data"
                 ]
             },
+            "ConsentAnswer": {
+                "type": "object",
+                "properties": {
+                    "scope": {
+                        "type": "string",
+                        "enum": [
+                            "workspace",
+                            "platform"
+                        ]
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "purpose": {
+                        "type": "string"
+                    },
+                    "granted": {
+                        "type": "boolean"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "scope",
+                    "id",
+                    "purpose",
+                    "granted",
+                    "at"
+                ]
+            },
+            "ConsentAnswerRequest": {
+                "type": "object",
+                "properties": {
+                    "scope": {
+                        "type": "string",
+                        "enum": [
+                            "workspace",
+                            "platform"
+                        ]
+                    },
+                    "id": {
+                        "type": "integer",
+                        "description": "The workspace's or the platform's id."
+                    },
+                    "purpose": {
+                        "type": "string",
+                        "description": "marketing, profile_share (platforms), or a plugin's `<plugin>.<name>`."
+                    },
+                    "granted": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "scope",
+                    "id",
+                    "purpose",
+                    "granted"
+                ]
+            },
             "Contact": {
                 "type": "object",
                 "properties": {
@@ -192401,6 +193015,190 @@
                     "data"
                 ]
             },
+            "MyConsents": {
+                "type": "object",
+                "properties": {
+                    "fulfil_days": {
+                        "type": "integer",
+                        "description": "How many days after an order closes its vendor still sees what it needs."
+                    },
+                    "platforms": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "handle": {
+                                    "type": "string",
+                                    "description": "The @handle of the workspace that owns it."
+                                },
+                                "consents": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "label": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "en",
+                                                    "ar"
+                                                ]
+                                            },
+                                            "text": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "en",
+                                                    "ar"
+                                                ]
+                                            },
+                                            "version": {
+                                                "type": "string"
+                                            },
+                                            "granted": {
+                                                "type": "boolean"
+                                            },
+                                            "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "nullable": true,
+                                                "description": "When you last answered; null if you never did."
+                                            }
+                                        },
+                                        "required": [
+                                            "key",
+                                            "label",
+                                            "text",
+                                            "version",
+                                            "granted",
+                                            "at"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name",
+                                "handle",
+                                "consents"
+                            ]
+                        }
+                    },
+                    "workspaces": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "handle": {
+                                    "type": "string",
+                                    "description": "The workspace's @handle."
+                                },
+                                "consents": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "label": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "en",
+                                                    "ar"
+                                                ]
+                                            },
+                                            "text": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "en": {
+                                                        "type": "string"
+                                                    },
+                                                    "ar": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "en",
+                                                    "ar"
+                                                ]
+                                            },
+                                            "version": {
+                                                "type": "string"
+                                            },
+                                            "granted": {
+                                                "type": "boolean"
+                                            },
+                                            "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "nullable": true,
+                                                "description": "When you last answered; null if you never did."
+                                            }
+                                        },
+                                        "required": [
+                                            "key",
+                                            "label",
+                                            "text",
+                                            "version",
+                                            "granted",
+                                            "at"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name",
+                                "handle",
+                                "consents"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "fulfil_days",
+                    "platforms",
+                    "workspaces"
+                ]
+            },
             "MyConversationListResponse": {
                 "type": "object",
                 "properties": {
@@ -192518,6 +193316,135 @@
                     }
                 }
             },
+            "MyOrders": {
+                "type": "object",
+                "properties": {
+                    "workspaces": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "handle": {
+                                    "type": "string"
+                                },
+                                "area": {
+                                    "type": "boolean",
+                                    "description": "Whether its customer area is on, so a link can open it."
+                                },
+                                "platform_id": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "The platform it sells on or owns."
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name",
+                                "handle",
+                                "area",
+                                "platform_id"
+                            ]
+                        }
+                    },
+                    "bookings": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true,
+                            "properties": {
+                                "workspace": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "handle": {
+                                            "type": "string"
+                                        },
+                                        "area": {
+                                            "type": "boolean",
+                                            "description": "Whether its customer area is on, so a link can open it."
+                                        },
+                                        "platform_id": {
+                                            "type": "integer",
+                                            "nullable": true,
+                                            "description": "The platform it sells on or owns."
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "name",
+                                        "handle",
+                                        "area",
+                                        "platform_id"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "workspace"
+                            ],
+                            "description": "A booking as the workspace's customer area shows it, with the workspace it is from."
+                        }
+                    },
+                    "invoices": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true,
+                            "properties": {
+                                "workspace": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "handle": {
+                                            "type": "string"
+                                        },
+                                        "area": {
+                                            "type": "boolean",
+                                            "description": "Whether its customer area is on, so a link can open it."
+                                        },
+                                        "platform_id": {
+                                            "type": "integer",
+                                            "nullable": true,
+                                            "description": "The platform it sells on or owns."
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "name",
+                                        "handle",
+                                        "area",
+                                        "platform_id"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "workspace"
+                            ],
+                            "description": "An invoice as the workspace's customer area shows it, with the workspace it is from."
+                        }
+                    }
+                },
+                "required": [
+                    "workspaces",
+                    "bookings",
+                    "invoices"
+                ]
+            },
             "MyPhoneRequest": {
                 "type": "object",
                 "properties": {
@@ -192550,6 +193477,47 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "MyPlatform": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "handle": {
+                        "type": "string",
+                        "description": "The @handle of the workspace that owns it."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "blocked"
+                        ]
+                    },
+                    "joined_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "marketing": {
+                        "type": "boolean"
+                    },
+                    "share": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "handle",
+                    "status",
+                    "joined_at",
+                    "marketing",
+                    "share"
                 ]
             },
             "NativeSignInExchangeRequest": {
@@ -196332,6 +197300,44 @@
                         "description": "Answers to what plugins ask, by key."
                     }
                 }
+            },
+            "PlatformCustomer": {
+                "type": "object",
+                "properties": {
+                    "profile_id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "blocked"
+                        ]
+                    },
+                    "joined_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "marketing": {
+                        "type": "boolean",
+                        "description": "Whether they agreed to the platform's marketing."
+                    }
+                },
+                "required": [
+                    "profile_id",
+                    "name",
+                    "email",
+                    "status",
+                    "joined_at",
+                    "marketing"
+                ]
             },
             "PlatformDetail": {
                 "allOf": [
