@@ -198145,7 +198145,7 @@
                 "properties": {
                     "tenant_id": {
                         "type": "integer",
-                        "description": "The workspace whose role this is; 0 or absent for the global roles."
+                        "description": "The workspace the approval holds in, also for a plugin's global role; 0 for every workspace. Required (WHIT-1592)."
                     },
                     "permissions": {
                         "type": "array",
@@ -198155,7 +198155,10 @@
                         },
                         "description": "Only these; absent or null for everything the plugin asks for this role."
                     }
-                }
+                },
+                "required": [
+                    "tenant_id"
+                ]
             },
             "PluginCoreGrantChangeResponse": {
                 "type": "object",

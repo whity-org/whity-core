@@ -34861,8 +34861,8 @@ export interface components {
             };
         };
         PluginCoreGrantChangeRequest: {
-            /** @description The workspace whose role this is; 0 or absent for the global roles. */
-            tenant_id?: number;
+            /** @description The workspace the approval holds in, also for a plugin's global role; 0 for every workspace. Required (WHIT-1592). */
+            tenant_id: number;
             /** @description Only these; absent or null for everything the plugin asks for this role. */
             permissions?: string[] | null;
         };

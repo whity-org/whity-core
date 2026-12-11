@@ -13263,9 +13263,9 @@ final class CoreApiSchemas
                 ], ['plugin', 'requests', 'grants']),
             ], ['data']),
             'PluginCoreGrantChangeRequest' => self::object([
-                'tenant_id' => array_merge(self::int(), ['description' => 'The workspace whose role this is; 0 or absent for the global roles.']),
+                'tenant_id' => array_merge(self::int(), ['description' => 'The workspace the approval holds in, also for a plugin\'s global role; 0 for every workspace. Required (WHIT-1592).']),
                 'permissions' => ['type' => 'array', 'nullable' => true, 'items' => self::str(), 'description' => 'Only these; absent or null for everything the plugin asks for this role.'],
-            ], []),
+            ], ['tenant_id']),
             'PluginCoreGrantChangeResponse' => self::object([
                 'data' => self::object([
                     'plugin' => self::str(),

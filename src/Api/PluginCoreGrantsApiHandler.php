@@ -25,7 +25,9 @@ use Whity\Sdk\PluginInterface;
  *  - `POST /api/plugins/{name}/core-grants/{role}/approve {tenant_id, permissions?}`
  *  - `POST /api/plugins/{name}/core-grants/{role}/revoke {tenant_id, permissions?}`
  *
- * `tenant_id` 0 (or absent) is the global roles. An approval grants exactly
+ * `tenant_id` is the workspace the approval holds in, also for a plugin's
+ * global role (WHIT-1592); 0 approves the global role for every workspace and
+ * must be asked for: a request without `tenant_id` is refused. An approval grants exactly
  * what the plugin asked for that role, or the listed part of it, and only what
  * the approving operator holds themselves.
  */
@@ -107,7 +109,14 @@ final class PluginCoreGrantsApiHandler
         }
 
         $body = JsonBody::parsed($request);
-        $tenantId = $body['tenant_id'] ?? 0;
+        // WHIT-1592: which workspace is always said. 0 (every workspace) only
+        // when asked for, never as the default.
+        if (!array_key_exists('tenant_id', $body)) {
+            return Response::error('Say which workspace, or 0 for every workspace', 422, [
+                'reason' => 'workspace_required',
+            ]);
+        }
+        $tenantId = $body['tenant_id'];
         if (!is_int($tenantId) || $tenantId < 0) {
             return Response::error('tenant_id must be a workspace id', 422);
         }
@@ -210,7 +219,8 @@ final class PluginCoreGrantsApiHandler
 
     /**
      * Workspaces (and 0 for the global roles) that have at least one of these
-     * roles, with their names.
+     * roles, with their names. Asked about one workspace, that workspace: a
+     * plugin's global roles are approved there too (WHIT-1592).
      *
      * @param list<string> $roles
      * @return list<array{id: int, name: string}>
@@ -219,6 +229,13 @@ final class PluginCoreGrantsApiHandler
     {
         if ($roles === []) {
             return [];
+        }
+        if ($only !== null && $only > 0) {
+            $stmt = $this->db->prepare('SELECT name FROM tenants WHERE id = :id');
+            $stmt->execute([':id' => $only]);
+            $name = $stmt->fetchColumn();
+
+            return $name === false ? [] : [['id' => $only, 'name' => (string) $name]];
         }
         $placeholders = implode(', ', array_fill(0, count($roles), '?'));
         // Operator-only read across workspaces: which workspaces have the

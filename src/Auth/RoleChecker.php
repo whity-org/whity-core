@@ -358,6 +358,13 @@ class RoleChecker
             }
         }
 
+        // WHIT-1592: core permissions an operator approved for a plugin's
+        // global role in THIS workspace only. They are no role_permissions row
+        // (that would hold in every workspace), so they are read here.
+        foreach ($this->workspaceApprovedPermissions($effectiveRoleIds, $tenantId) as $permission) {
+            $permissions[$permission] = true;
+        }
+
         // WC-34: union in LIVE delegated permissions via the profile-id path.
         // The DelegatedPermissionResolver interface still takes a user_id; during
         // the transition we pass the profile_id as the "userId" argument because
@@ -1038,6 +1045,44 @@ class RoleChecker
      * @param int $roleId The role id.
      * @return int|null The parent role id, or null when there is no parent.
      */
+    /**
+     * Core permissions approved for these roles (or a role they inherit from)
+     * in this workspace, where the role is a plugin's global role
+     * ({@see \Whity\Core\Plugin\PluginCoreGrants}). An approval for a
+     * workspace's own role, or for every workspace, is a role_permissions row
+     * already and is not read here.
+     *
+     * @param array<int, int> $roleIds
+     * @return list<string>
+     */
+    private function workspaceApprovedPermissions(array $roleIds, int $tenantId): array
+    {
+        if ($tenantId <= 0 || $roleIds === []) {
+            return [];
+        }
+        $chain = [];
+        foreach ($roleIds as $roleId) {
+            $current = $roleId;
+            $depth = 0;
+            while ($current !== null && !isset($chain[$current]) && $depth < self::MAX_HIERARCHY_DEPTH) {
+                $chain[$current] = true;
+                $depth++;
+                $current = $this->getParentRoleId($current);
+            }
+        }
+        $ids = array_keys($chain);
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+        $statement = $this->db->query(
+            "SELECT DISTINCT g.permission
+               FROM plugin_core_grants g
+               JOIN roles r ON r.id = g.role_id AND r.tenant_id IS NULL
+              WHERE g.tenant_id = ? AND g.role_id IN ({$placeholders})",
+            [$tenantId, ...$ids]
+        );
+
+        return array_values(array_map('strval', $statement->fetchAll(\PDO::FETCH_COLUMN)));
+    }
+
     private function getParentRoleId(int $roleId): ?int
     {
         // @tenant-guard-ignore: walks parent links by role PK; parent_id is written only by migrations, seeders and PluginRoleSeeder, never by a request
