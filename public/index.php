@@ -2835,6 +2835,14 @@ $router->register('GET', '/api/desktop-plugins/{name}/versions/{version}/downloa
 // package assumes a compatible app runtime.
 $desktopAppUpdateHandler = new \Whity\Api\DesktopAppUpdateApiHandler($db->getPdo());
 $router->register('GET', '/api/desktop-app-updates/latest', [$desktopAppUpdateHandler, 'latest'], null, null, CorePermissions::DESKTOP_APP_UPDATES_READ);
+// WHIT-1606: the newest and minimum version of each app build, per platform.
+// The check is public (EnforceTenantIsolation::PUBLIC_ROUTES); the operator
+// sets the versions from the system workspace.
+$appVersionsHandler = new \Whity\Api\AppVersionsApiHandler($db->getPdo(), $auditLogger);
+$router->register('GET', '/api/app-versions', [$appVersionsHandler, 'check'], null, null, null);
+$router->register('GET', '/api/app-versions/catalog', [$appVersionsHandler, 'catalog'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('PUT', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'put'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('DELETE', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'delete'], null, null, CorePermissions::SETTINGS_MANAGE);
 
 $migrationsHandler = new MigrationsApiHandler($db, __DIR__ . '/../database/migrations');
 // Only allow read-only access to migration status via API

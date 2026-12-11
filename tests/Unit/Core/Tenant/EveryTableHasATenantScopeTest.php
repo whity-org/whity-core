@@ -74,6 +74,8 @@ final class EveryTableHasATenantScopeTest extends TestCase
     {
         // Each entry is a table no workspace may write. Growth means a review:
         // most new tables should carry a tenant_id instead.
-        self::assertLessThanOrEqual(19, count(IndirectlyScopedTables::installWide()));
+        // 20: app_versions (WHIT-1606), the newest and minimum version of each
+        // app build, the same for every workspace like desktop_app_releases.
+        self::assertLessThanOrEqual(20, count(IndirectlyScopedTables::installWide()));
     }
 }
