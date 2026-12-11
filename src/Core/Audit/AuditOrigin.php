@@ -106,6 +106,12 @@ final class AuditOrigin
     public const API_KEY_METADATA_KEY = '_api_key';
 
     /**
+     * Which plugin, when the row's actor is a plugin acting as itself
+     * (WHIT-1592, {@see Actor::plugin()}): its slug. Writer-owned like the rest.
+     */
+    public const PLUGIN_METADATA_KEY = '_plugin';
+
+    /**
      * What a recorded command name may look like: a lower-case verb, optionally
      * namespaced (`queue:work`), and short.
      *

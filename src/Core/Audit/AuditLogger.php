@@ -169,7 +169,8 @@ final class AuditLogger implements AuditLoggerInterface
             unset(
                 $metadata[AuditOrigin::METADATA_KEY],
                 $metadata[AuditOrigin::COMMAND_METADATA_KEY],
-                $metadata[AuditOrigin::API_KEY_METADATA_KEY]
+                $metadata[AuditOrigin::API_KEY_METADATA_KEY],
+                $metadata[AuditOrigin::PLUGIN_METADATA_KEY]
             );
             $apiKey = ActiveApiKey::current();
             if ($apiKey !== null) {
@@ -194,17 +195,22 @@ final class AuditLogger implements AuditLoggerInterface
                 }
             }
 
-            $encodedMetadata = json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            if ($encodedMetadata === false) {
-                $encodedMetadata = '{}';
-            }
-
             // WHIT-753: person, agent for person, or system. The context's
             // actor describes this row only when the row's actor id is the
             // context's; a caller naming another actor id is recording a person.
             $actor = AuditContext::getActor();
             if ($actor->profileId !== $actorUserId) {
                 $actor = $actorUserId !== null ? Actor::person((int) $actorUserId) : Actor::system();
+            }
+            // WHIT-1592: a plugin acting as itself names the plugin, beside its
+            // service account's id, so the row reads as the plugin's.
+            if ($actor->kind === Actor::PLUGIN && $actor->plugin !== null) {
+                $metadata[AuditOrigin::PLUGIN_METADATA_KEY] = $actor->plugin;
+            }
+
+            $encodedMetadata = json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if ($encodedMetadata === false) {
+                $encodedMetadata = '{}';
             }
 
             $stmt = $this->db->prepare(

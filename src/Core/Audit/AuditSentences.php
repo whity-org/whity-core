@@ -20,6 +20,7 @@ final class AuditSentences
      * @i18n-keys admin
      *   audit.actor.agent = An agent
      *   audit.actor.agentFor = {agent} for {person}
+     *   audit.actor.plugin = A plugin
      *   audit.actor.someone = Someone
      *   audit.actor.system = Whity
      *   audit.area.agents = AI and agents

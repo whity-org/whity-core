@@ -2733,6 +2733,12 @@ $router->register('GET', '/api/plugins/{name}/core-grants', [$pluginCoreGrantsHa
 $router->register('POST', '/api/plugins/{name}/core-grants/{role}/approve', [$pluginCoreGrantsHandler, 'approve'], null, null, CorePermissions::PLUGINS_INSTALL);
 $router->register('POST', '/api/plugins/{name}/core-grants/{role}/revoke', [$pluginCoreGrantsHandler, 'revoke'], null, null, CorePermissions::PLUGINS_INSTALL);
 \Whity\register_service(\Whity\Sdk\Contribute\CorePermissionGrants::class, new \Whity\Core\Plugin\HostCorePermissionGrants(new \Whity\Core\Plugin\PluginCoreGrants($db->getPdo()), $pluginLoader));
+// WHIT-1592 (SDK 1.215): a plugin's job writes as the plugin itself, with its
+// own role's permissions (its own and the core ones the operator approved).
+\Whity\register_service(\Whity\Sdk\Jobs\PluginActor::class, new \Whity\Core\Plugin\HostPluginActor( // @phpstan-ignore-line
+    $db->getPdo(),
+    static fn (string $pluginName): string => $pluginLoader->getDisplayNames()[$pluginName]['en'] ?? $pluginName,
+));
 // WC-install-from-store: fetch a package from a TRUSTED plugin store (host must
 // be on the operator `plugins.store_allowed_hosts` allowlist; empty ⇒ disabled)
 // and stage it through the SAME hardened installer as an upload (lands DISABLED).

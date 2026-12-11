@@ -81,6 +81,9 @@ final class SeatConsumingSitesTest extends TestCase
         // has the status 'service', which SeatService does not count
         // (ApiKeysRealEngineTest).
         self::SERVICE_ACCOUNTS => false,
+        // The service account a plugin's jobs act as (WHIT-1592): status
+        // 'service' too, so no seat (PluginActorRealEngineTest).
+        self::PLUGIN_ACTORS => false,
 
         // Setup and load-generation, not commerce.
         'src/Core/Document/Demo/DemoOrganisationSeeder.php' => false,
@@ -88,8 +91,9 @@ final class SeatConsumingSitesTest extends TestCase
         'src/Database/Seeder.php' => false,
     ];
 
-    /** The one exemption that is not a seeder. */
+    /** The exemptions that are not seeders: service accounts. */
     private const SERVICE_ACCOUNTS = 'src/Core/ApiKeys/ServiceAccounts.php';
+    private const PLUGIN_ACTORS = 'src/Core/Plugin/HostPluginActor.php';
 
     private const SCANNED_ROOTS = ['src'];
 
@@ -146,7 +150,7 @@ final class SeatConsumingSitesTest extends TestCase
     public function testSeedersAndServiceAccountsAreTheOnlyExemptions(): void
     {
         foreach (self::SEAT_CONSUMING_SITES as $path => $needsCheck) {
-            if ($needsCheck || $path === self::SERVICE_ACCOUNTS) {
+            if ($needsCheck || $path === self::SERVICE_ACCOUNTS || $path === self::PLUGIN_ACTORS) {
                 continue;
             }
             self::assertMatchesRegularExpression(

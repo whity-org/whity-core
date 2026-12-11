@@ -331,6 +331,8 @@ final class TenantOwnedTables
         // Every query binds tenant_id.
         'theme_versions' => '349_create_theme_versions.php',
         'plugin_core_grants' => '325_create_plugin_core_grants.php',
+        // WHIT-1592: who a plugin's jobs act as, per workspace and plugin role.
+        'plugin_actors' => '433_create_plugin_actors.php',
         // WHIT-838: a plugin's secrets, per workspace (migration 187).
         'plugin_secrets' => '187_create_plugin_secrets.php',
 

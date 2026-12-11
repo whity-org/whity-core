@@ -84,6 +84,9 @@ final class ProfileCredentialWriteSitesTest extends TestCase
         'src/Core/ApiKeys/ServiceAccounts.php',
         'src/Core/Identity/FederatedIdentityLinker.php',
         'src/Core/Identity/ProfileProvisioner.php',
+        // WHIT-1592: the service account a plugin's jobs act as. Names
+        // 'service', like WHIT-1497's: no password can ever be written to it.
+        'src/Core/Plugin/HostPluginActor.php',
         // WHIT-915: customer sign-up creates a profile only with a chosen password, as `local`.
         'src/Core/Signup/CustomerSignupService.php',
         'src/Database/ScaleSeeder/ScaleSeeder.php',
