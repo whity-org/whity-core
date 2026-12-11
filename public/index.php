@@ -2844,6 +2844,29 @@ $router->register('GET', '/api/app-versions/catalog', [$appVersionsHandler, 'cat
 $router->register('PUT', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'put'], null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('DELETE', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'delete'], null, null, CorePermissions::SETTINGS_MANAGE);
 
+// The Whity Apps licence (whity-desktop ADR 0005, WHIT-1602): fetched from Whity ID (through the
+// store connection, or per workspace on Whity Cloud), cached, and served to every signed-in
+// person's desktop or phone, which verify it against the key they pin. An air-gapped install
+// uploads a licence file instead (operator, like the store connection).
+$appsLicenceFacts = new \Whity\Core\Apps\AppsLicenceFacts($db->getPdo(), array_values(array_filter([
+    $frontendUrls->base(),
+    (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
+    ...explode(',', (string) ($_ENV['WHITY_APPS_LICENCE_HOSTS'] ?? getenv('WHITY_APPS_LICENCE_HOSTS') ?: '')),
+], static fn (string $url): bool => trim($url) !== '')));
+$appsLicence = new \Whity\Core\Apps\AppsLicence(
+    $globalSettingsRepository,
+    $whityStoreConnector,
+    static fn (string $url, array $payload, array $headers): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: 10))->postJson($url, $payload, $headers),
+    static fn (?int $tenantId): int => $appsLicenceFacts->staff($tenantId),
+    static fn (?int $tenantId): array => $appsLicenceFacts->hosts($tenantId),
+    \Whity\Core\Apps\AppsLicence::cloudTokenFromEnv(),
+    \Whity\Core\Apps\AppsLicence::cloudIssuerFromEnv(),
+);
+$appsLicenceHandler = new \Whity\Api\AppsLicenceApiHandler($tokenValidator, $appsLicence);
+$router->register('GET', '/api/apps/licence', [$appsLicenceHandler, 'show'], null);
+$router->register('POST', '/api/apps/licence-file', [$appsLicenceHandler, 'uploadFile'], null, null, CorePermissions::PLUGINS_INSTALL);
+$router->register('DELETE', '/api/apps/licence-file', [$appsLicenceHandler, 'removeFile'], null, null, CorePermissions::PLUGINS_INSTALL);
+
 $migrationsHandler = new MigrationsApiHandler($db, __DIR__ . '/../database/migrations');
 // Only allow read-only access to migration status via API
 // Mutations (run/rollback) are performed via CLI only for security

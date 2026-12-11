@@ -66,7 +66,7 @@ final class SeatService
      *   a person through an `agent_assignments` grant, so it has no membership
      *   to count. The business model sells agents separately from staff.
      */
-    private const STAFF_ONLY = "m.kind = 'member' AND p.auth_method <> 'service'";
+    public const STAFF_ONLY = "m.kind = 'member' AND p.auth_method <> 'service'";
 
     public const MODE_OFF = 'off';
     public const MODE_WARN = 'warn';

@@ -137,6 +137,7 @@ final class CoreApiSchemas
             self::themeRoutes(),
             self::desktopAppUpdateRoutes(),
             self::appVersionRoutes(),
+            self::appsLicenceRoutes(),
             self::identityRoutes(),
             self::desktopPluginRoutes(),
             self::meEmailsRoutes(),
@@ -14433,7 +14434,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -24080,5 +24081,82 @@ final class CoreApiSchemas
     private static function apiPath(string $unversionedPath): string
     {
         return (new Router())->versionedPath($unversionedPath);
+    }
+
+    /**
+     * The Whity Apps licence (whity-desktop ADR 0005, WHIT-1602): the statement Whity ID signed,
+     * served to every signed-in person's desktop or phone, and the licence file of an air-gapped
+     * installation. Apps' routes, not an agent's, so they stay off the MCP surface.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function appsLicenceRoutes(): array
+    {
+        return [
+            self::ungatedRoute('GET', '/api/apps/licence', [
+                'summary' => 'The Whity Apps licence for this workspace, as Whity ID signed it, with the staff count',
+                'description' => 'Any signed-in person. The app verifies `licence` against the key it pins and trusts nothing '
+                    . 'else here; `band`, `state` and `over_band` are for showing. The statement is cached for an hour and '
+                    . 'fetched again before it expires; `licence` is null until Whity ID has answered once.',
+                'tags' => ['apps'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The statement and what it says', 'AppsLicenceResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/apps/licence-file', 'plugins:install', [
+                'summary' => 'Keep the licence file of an air-gapped installation',
+                'description' => 'A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of '
+                    . 'fetching while its `exp` is ahead. Refused on Whity Cloud.',
+                'tags' => ['apps'],
+                'mcp' => ['expose' => false],
+                'request' => 'AppsLicenceFileRequest',
+                'responses' => [
+                    200 => self::jsonResponse('What the file says', 'AppsLicenceFileResponse'),
+                    409 => self::errorResponse('Whity Cloud fetches each workspace licence itself'),
+                    422 => self::errorResponse('Not a Whity Apps licence file, or it has expired'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/apps/licence-file', 'plugins:install', [
+                'summary' => 'Remove the licence file, so the licence is fetched from Whity ID again',
+                'tags' => ['apps'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    204 => ['description' => 'Removed'],
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function appsLicenceComponents(): array
+    {
+        return [
+            'AppsLicenceResponse' => self::object([
+                'data' => self::object([
+                    'licence' => self::str(true) + ['description' => 'The compact JWS Whity ID signed (EdDSA); null until it has answered once'],
+                    'source' => self::str() + ['description' => '`whity_id`, `file` (an uploaded licence file) or `none`'],
+                    'fetched_at' => self::str(true) + ['description' => 'When it was fetched from Whity ID'],
+                    'staff' => self::int() + ['description' => 'Staff this core counts (members, not customers), for the whole installation or, on Whity Cloud, this workspace'],
+                    'band' => self::int(true) + ['description' => 'The staff band the statement names'],
+                    'state' => self::str(true) + ['description' => '`licensed`, `trial`, `grace` or `unlicensed`, as the statement says'],
+                    'over_band' => self::bool() + ['description' => 'More staff than the band: a warning, never a refusal'],
+                    'problem' => self::str(true) + ['description' => 'Why the last fetch did not give a statement, such as `not_connected`'],
+                ], ['licence', 'source', 'fetched_at', 'staff', 'band', 'state', 'over_band', 'problem']),
+            ], ['data']),
+            'AppsLicenceFileRequest' => self::object([
+                'licence' => self::str() + ['description' => "The licence file's contents, a compact JWS"],
+            ], ['licence']),
+            'AppsLicenceFileResponse' => self::object([
+                'data' => self::object([
+                    'band' => self::int(),
+                    'state' => self::str(),
+                    'valid_until' => self::str(true),
+                    'exp' => self::str() + ['description' => 'When the file stops being served'],
+                ], ['band', 'state', 'valid_until', 'exp']),
+            ], ['data']),
+        ];
     }
 }
