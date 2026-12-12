@@ -120,10 +120,9 @@ use Whity\Core\Settings\SettingsService;
  *   |                                            | default, exactly what an unknown token   |
  *   |                                            | answers, so ONE of them proves nothing   |
  *
- * The QR pair also needs the tenant switch — `documents.qr_enabled` defaults to
- * FALSE, deliberately, because turning it on publishes an unauthenticated
- * verification surface. See {@see seedQrCodes()} for why the seed writes it only
- * when the tenant has no opinion of its own.
+ * The QR pair also needs the tenant switch, `documents.qr_enabled`, which an
+ * operator may have turned off for the whole instance. See {@see seedQrCodes()}
+ * for why the seed writes it only when the tenant has no opinion of its own.
  *
  * DRIVEN THROUGH THE REAL SERVICES — WHICH IS THE POINT, NOT A PREFERENCE
  * ----------------------------------------------------------------------
@@ -1951,13 +1950,10 @@ final class DocumentDemoSeeder
     /**
      * Turn the tenant switch on — ONCE, and never over an operator's own answer.
      *
-     * `documents.qr_enabled` defaults to FALSE, and the default is not an
-     * oversight: switching it on publishes an unauthenticated verification
-     * surface for that tenant's documents, which
-     * {@see \Whity\Core\Document\Qr\DocumentQrPolicy} says is a decision
-     * somebody should make rather than inherit. The demo makes that decision on
-     * the demo tenant's behalf, because a QR fixture in a tenant with the feature
-     * off is a fixture that renders nothing.
+     * `documents.qr_enabled` defaults to true, but an operator may have switched
+     * it off for the whole instance. The demo says yes for the demo tenant
+     * itself, because a QR fixture in a tenant with the feature off is a fixture
+     * that renders nothing.
      *
      * WRITTEN ONLY WHEN THE TENANT HAS NO OPINION. `overriddenKeys()` is asked
      * whether a per-tenant row exists at all, not what it says — so an operator
@@ -1986,8 +1982,8 @@ final class DocumentDemoSeeder
         if (!in_array(SettingsRegistry::DOCUMENTS_QR_ENABLED, $overridden, true)) {
             $this->settings->setTenant($tenantId, SettingsRegistry::DOCUMENTS_QR_ENABLED, 'true');
             $lines[] = sprintf(
-                'Settings: %s turned ON for this tenant (it defaults to false — it publishes an '
-                . 'unauthenticated verification page). Left alone on later runs.',
+                'Settings: %s turned ON for this tenant (it publishes an unauthenticated '
+                . 'verification page). Left alone on later runs.',
                 SettingsRegistry::DOCUMENTS_QR_ENABLED,
             );
         }

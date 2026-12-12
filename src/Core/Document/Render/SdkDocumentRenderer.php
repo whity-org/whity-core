@@ -90,8 +90,8 @@ final class SdkDocumentRenderer implements SdkRenderer, HostWiredService
         private readonly SettingsService $settings,
         /**
          * Nullable because verification codes are an OPTIONAL subsystem
-         * (#1036): `documents.qr_enabled` defaults to false, and an instance
-         * that never turns it on has no signing key configured for one. Null
+         * (#1036): a workspace can switch `documents.qr_enabled` off, and an
+         * instance with no public address cannot link a code anywhere. Null
          * here means documents are issued without a code, which is an ordinary
          * state, not a degraded one.
          */
