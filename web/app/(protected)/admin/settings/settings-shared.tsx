@@ -238,6 +238,8 @@ export function generalFieldLabels(t: TranslateFn): Record<SettingKey, string> {
 export interface FieldMeta {
   label: string;
   help?: string;
+  /** A plain warning shown under a toggle while it is on (WHIT-1607). */
+  whenOn?: string;
 }
 
 /**
@@ -257,7 +259,11 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       label: t('settings.meta.notifications.push_show_content.label', 'Show message content in phone notifications'),
       help: t(
         'settings.meta.notifications.push_show_content.help',
-        'When this is off, notifications on phones only say "You have something new". Messages, names and other details are not sent through Google or Apple, and people see them after they open and unlock the app. Turn it off for clinics and other private work.'
+        'When this is off, notifications on phones only say "You have something new". Messages, names and other details are not sent through Google or Apple, and people see them after they open and unlock the app. Clinics and other health workspaces start with it off.'
+      ),
+      whenOn: t(
+        'settings.meta.notifications.push_show_content.when_on',
+        'Notifications show their content on lock screens, where anyone near the phone can read it, and it passes through Google or Apple on the way.'
       ),
     },
     'documents.qr_public_detail': {
@@ -1273,6 +1279,11 @@ export function RegistrySettingControl({
             )}
           </div>
           {helpNode}
+          {meta.whenOn && isTruthyFlag(value) ? (
+            <p data-testid={`setting-warning-${key}`} className="text-xs text-warning-text">
+              {meta.whenOn}
+            </p>
+          ) : null}
           {errorNode}
         </div>
         <Switch

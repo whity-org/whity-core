@@ -27,6 +27,7 @@ final class TemplateApplier
      * @param \Closure(int, string, int): bool $holds does the person (profile, permission, tenant) hold it
      * @param (\Closure(): \DateTimeImmutable)|null $clock
      * @param (\Closure(string, string): bool)|null $mayWrite may the person call this route (METHOD, path), for the preview
+     * @param (\Closure(int, string): void)|null $applied told the workspace and the template key after a template is applied (WHIT-1607)
      */
     public function __construct(
         private readonly WorkspaceSetup $api,
@@ -34,6 +35,7 @@ final class TemplateApplier
         private readonly \Closure $holds,
         private readonly ?\Closure $clock = null,
         private readonly ?\Closure $mayWrite = null,
+        private readonly ?\Closure $applied = null,
     ) {
     }
 
@@ -44,8 +46,14 @@ final class TemplateApplier
      */
     public function apply(int $tenantId, int $profileId, array $template, bool $withExamples, ?string $theme = null): array
     {
-        return (new TemplateEngine($this->api, $this->runs, $this->holds, $this->clock))
+        $result = (new TemplateEngine($this->api, $this->runs, $this->holds, $this->clock))
             ->apply($tenantId, $profileId, $template, $withExamples, $theme);
+        if ($this->applied !== null) {
+            // WHIT-1607: such as a health template keeping phone pushes quiet.
+            ($this->applied)($tenantId, (string) ($template['key'] ?? ''));
+        }
+
+        return $result;
     }
 
     /**

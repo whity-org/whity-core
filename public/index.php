@@ -3233,7 +3233,7 @@ $workspaceTemplatesHandler = new \Whity\Api\WorkspaceTemplatesApiHandler(
     new \Whity\Core\Workspace\Templates\TemplateCatalogue($pluginLoader),
     $templateRuns,
     // WHIT-1409 (SDK 1.169): the preview asks the same gates for each write it only records.
-    static function () use ($hostWorkspaceSetup, $templateRuns, $roleChecker): \Whity\Core\Workspace\Templates\TemplateApplier {
+    static function () use ($hostWorkspaceSetup, $templateRuns, $roleChecker, $db): \Whity\Core\Workspace\Templates\TemplateApplier {
         $templateSetup = $hostWorkspaceSetup->forTemplates();
 
         return new \Whity\Core\Workspace\Templates\TemplateApplier(
@@ -3243,6 +3243,12 @@ $workspaceTemplatesHandler = new \Whity\Api\WorkspaceTemplatesApiHandler(
                 && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, str_ends_with($permission, ':read')),
             null,
             static fn (string $method, string $path): bool => $templateSetup->permits($method, $path),
+            // WHIT-1607: a health template keeps what phone pushes say off Google and Apple.
+            static function (int $tenantId, string $templateKey) use ($db): void {
+                if (\Whity\Core\Notification\Push\HealthPushDefault::isHealthTemplate($templateKey)) {
+                    \Whity\Core\Notification\Push\HealthPushDefault::hideIfUnchosen($db->getPdo(), $tenantId);
+                }
+            },
         );
     },
     $codePluginActivation,
