@@ -59,11 +59,16 @@ final class FcmSender implements NativePushSender
         if ($access === null) {
             return self::FAILED;
         }
+        $data = ['url' => $push['url'], 'tag' => $push['tag'], 'tenant_id' => (string) $push['tenant_id']];
+        if (($push['event'] ?? '') !== '') {
+            // WHIT-1600: the public event, as the apps' event feed names it.
+            $data['event'] = (string) $push['event'];
+        }
         $message = [
             'message' => [
                 'token' => $device['token'],
                 'notification' => ['title' => $push['title'], 'body' => $push['body']],
-                'data' => ['url' => $push['url'], 'tag' => $push['tag'], 'tenant_id' => (string) $push['tenant_id']],
+                'data' => $data,
                 'android' => [
                     'priority' => $push['urgent'] ? 'HIGH' : 'NORMAL',
                     'collapse_key' => $push['tag'],

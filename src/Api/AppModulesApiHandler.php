@@ -379,13 +379,9 @@ final class AppModulesApiHandler
         } catch (\Throwable) {
             return [];
         }
-        $listened = array_flip(array_filter(array_keys($hooks), 'is_string'));
         $out = [];
-        foreach (PublicEvents::ALL as $name => $event) {
-            $hook = $event['hook'];
-            $follows = isset($listened[$name]) || isset($listened[$hook])
-                || (str_ends_with($hook, '.async') && isset($listened[substr($hook, 0, -6)]));
-            if ($follows && $this->roleChecker->hasPermissionForProfile($userId, $event['permission'], $tenantId)) {
+        foreach (PublicEvents::listenedBy($hooks) as $name) {
+            if ($this->roleChecker->hasPermissionForProfile($userId, PublicEvents::ALL[$name]['permission'], $tenantId)) {
                 $out[] = $name;
             }
         }

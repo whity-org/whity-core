@@ -80,6 +80,10 @@ final class ApnsSender implements NativePushSender
             'url' => $push['url'],
             'tenant_id' => $push['tenant_id'],
         ];
+        if (($push['event'] ?? '') !== '') {
+            // WHIT-1600: the public event, as the apps' event feed names it.
+            $body['event'] = (string) $push['event'];
+        }
         $host = $this->sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
         $response = $this->http->post($host . '/3/device/' . $device['token'], [
             'authorization' => 'bearer ' . $jwt,

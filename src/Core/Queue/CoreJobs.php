@@ -321,6 +321,8 @@ final class CoreJobs
                 new \Whity\Core\Webhooks\WebhooksPruneJob(new \Whity\Core\Webhooks\WebhookStore($pdo, static fn (): \Whity\Core\Security\EncryptedSecretStore => \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV))),
                 false
             );
+            // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.
+            $registry->register(\Whity\Core\Events\DeviceEventsPruneJob::NAME, new \Whity\Core\Events\DeviceEventsPruneJob(new \Whity\Core\Events\DeviceEvents($pdo)), false);
             // WHIT-1583: connected products. Each minute the scheduler queues a look at
             // which sync jobs are due, and once a day the log older than 30 days goes.
             // Both internal. The sync job itself needs the plugins' connectors, so
