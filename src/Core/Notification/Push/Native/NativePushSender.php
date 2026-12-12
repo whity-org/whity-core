@@ -26,7 +26,7 @@ interface NativePushSender
 
     /**
      * @param array{token: string, platform: string, app_id: string} $device
-     * @param array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool} $push
+     * @param array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool, event?: string} $push
      * @return self::SENT|self::GONE|self::RETRY|self::FAILED
      */
     public function send(array $device, array $push): string;

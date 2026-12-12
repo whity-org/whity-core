@@ -95034,6 +95034,119 @@
                 }
             }
         },
+        "/api/v1/me/events": {
+            "get": {
+                "operationId": "get_api_v1_me_events",
+                "summary": "Read the public events the phone and desktop apps react to, after a cursor",
+                "tags": [
+                    "frontend"
+                ],
+                "description": "The pull feed for the modules of the apps (whity-mobile ARCHITECTURE.md 5.5, whity-desktop ADR 0004). Without since the answer has no events, only the cursor where the feed stands, so a new device does not replay the past. Each event is served only to a caller holding the permission its record screen asks for. Events are the public event names webhooks use, and push that is about one carries the same name in its data (`event`). Events are kept keptDays days.",
+                "parameters": [
+                    {
+                        "name": "since",
+                        "in": "query",
+                        "required": false,
+                        "description": "The cursor of the last answer. `after` is read the same way.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "events",
+                        "in": "query",
+                        "required": false,
+                        "description": "Comma-separated public event names the modules in the app declare. Unknown names are ignored. Without it, the events the plugins of the workspace listen to.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "At most this many events, 1 to 200 (100 when not given).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 200
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The events after the cursor, oldest first, and the next cursor",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeviceEventPage"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "A since that is not a cursor, or a limit out of range",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/export": {
             "get": {
                 "operationId": "get_api_v1_me_export",
@@ -179068,6 +179181,92 @@
                     "sizeBytes",
                     "releasedAt",
                     "attestation"
+                ]
+            },
+            "DeviceEvent": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Where the event stands in the feed."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "A public event name, such as deal.won."
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "payload": {
+                        "type": "object",
+                        "properties": {
+                            "workspace_id": {
+                                "type": "integer"
+                            },
+                            "record": {
+                                "type": "string",
+                                "description": "The kind of record it is about, such as deal."
+                            },
+                            "id": {
+                                "type": "integer"
+                            },
+                            "path": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Where to read the record with the token of the person, site-relative."
+                            }
+                        },
+                        "required": [
+                            "workspace_id",
+                            "record",
+                            "id",
+                            "path"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "occurredAt",
+                    "payload"
+                ]
+            },
+            "DeviceEventPage": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DeviceEvent"
+                        }
+                    },
+                    "cursor": {
+                        "type": "string",
+                        "description": "Send it as since next time."
+                    },
+                    "more": {
+                        "type": "boolean",
+                        "description": "More events are waiting after this cursor: ask again now."
+                    },
+                    "events": {
+                        "type": "array",
+                        "description": "The event names this answer was read for.",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "keptDays": {
+                        "type": "integer",
+                        "description": "How many days events are kept."
+                    }
+                },
+                "required": [
+                    "data",
+                    "cursor",
+                    "more",
+                    "events",
+                    "keptDays"
                 ]
             },
             "DeviceProvisionRequest": {

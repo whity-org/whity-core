@@ -319,6 +319,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1600: the apps' event feed older than a week, once a day.
+        if ($now->format('H:i') === '03:35') {
+            $this->queue->dispatch(\Whity\Core\Events\DeviceEventsPruneJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'device-events-prune-' . $now->format('Ymd'),
+            ]);
+        }
+
         // WHIT-1583: the sync log of connected products older than 30 days, once a day.
         if ($now->format('H:i') === '03:40') {
             $this->queue->dispatch(\Whity\Core\Connectors\ConnectorsPruneJob::NAME, [], [

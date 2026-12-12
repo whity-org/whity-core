@@ -256,14 +256,19 @@ final class PushTransport implements NotificationTransport
     private function deliverEverywhere(int $tenantId, int $profileId, array $devices, array $payload, bool $urgent): SendResult
     {
         $web = $devices !== [] ? $this->deliver($tenantId, $devices, $payload, $urgent ? 'high' : 'normal') : null;
-        $phones = $this->native?->toPerson($profileId, [
+        $phone = [
             'title' => (string) ($payload['title'] ?? ''),
             'body' => (string) ($payload['body'] ?? ''),
             'url' => (string) ($payload['url'] ?? PushPayload::FALLBACK_PATH),
             'tag' => (string) ($payload['tag'] ?? 'whity'),
             'tenant_id' => $tenantId,
             'urgent' => $urgent,
-        ]) ?? ['sent' => 0, 'retry' => 0];
+        ];
+        if (isset($payload['event']) && $payload['event'] !== '') {
+            // WHIT-1600: the public event, by the feed's name.
+            $phone['event'] = (string) $payload['event'];
+        }
+        $phones = $this->native?->toPerson($profileId, $phone) ?? ['sent' => 0, 'retry' => 0];
 
         if (($web !== null && $web->success && $web->providerId === self::PROVIDER_SENT) || $phones['sent'] > 0) {
             return SendResult::sent(self::PROVIDER_SENT);

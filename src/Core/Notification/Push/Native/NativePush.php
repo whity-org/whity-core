@@ -62,7 +62,7 @@ final class NativePush
     }
 
     /**
-     * @param array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool} $push
+     * @param array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool, event?: string} $push
      * @return array{sent: int, retry: int} how many phones took it, and how many may later
      */
     public function toPerson(int $profileId, array $push): array
