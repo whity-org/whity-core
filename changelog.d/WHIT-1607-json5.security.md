@@ -1,1 +1,0 @@
-- **colinodell/json5 is now 3.1.0.** 3.0.0 has an advisory published 12 Dec 2026 (GHSA-3xg7-cw94-2qmp, low): JSON5 input that takes quadratic time to parse can tie up a request. That advisory also failed `composer audit` in CI for every pull request (WHIT-1607).
