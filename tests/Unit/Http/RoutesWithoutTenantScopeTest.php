@@ -81,7 +81,12 @@ final class RoutesWithoutTenantScopeTest extends TestCase
             ],
             'branding' => [
                 'A workspace\'s logo and colours are public by design: they are on its public pages and emails.',
-                ['GET /api/v1/branding', 'GET /api/v1/branding/asset/{tenantId}/{name}'],
+                [
+                    'GET /api/v1/branding', 'GET /api/v1/branding/asset/{tenantId}/{name}',
+                    // WHIT-1605: in-app messages are public text the apps show before
+                    // sign-in too; counting adds to an anonymous total on the message.
+                    'GET /api/v1/app-messages', 'POST /api/v1/app-messages/{id}/shown', 'POST /api/v1/app-messages/{id}/tapped',
+                ],
             ],
             'token links' => [
                 'Whoever holds the long random token was sent the link: a document to verify, a quote, a proposal, a '
@@ -166,7 +171,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
     public function testTheListStaysShort(): void
     {
         // Every entry is a route that scopes itself. Growth is a review.
-        self::assertLessThanOrEqual(115, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 117: the apps' in-app messages and their two anonymous counters (WHIT-1605).
+        self::assertLessThanOrEqual(117, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

@@ -174,6 +174,10 @@ class EnforceTenantIsolation
         // before anyone signs in; the answer is the same for every workspace
         // and holds no workspace data.
         '/api/v1/app-versions',
+        // WHIT-1605: in-app messages for the apps, read before and after
+        // sign-in like branding. Public text for the workspace a handle, the
+        // session or the host names; never person or workspace data.
+        '/api/v1/app-messages',
         // KeyHub KiCad plugin native-client login — issues JWTs to the desktop app.
         '/api/v1/keyhub/auth/token',
         // WC-b-device-tokens: device-credential exchange. Self-authenticating via
@@ -273,6 +277,9 @@ class EnforceTenantIsolation
         // POST to this path is a 404 from the router rather than an
         // unauthenticated write that got this far.
         '#^/api/v1/document-verifications/[^/]+$#',
+        // WHIT-1605: an app counting that it showed or someone tapped an
+        // in-app message. An anonymous total on the message; nothing is read.
+        '#^/api/v1/app-messages/\d+/(shown|tapped)$#',
         // #1730: "Check a file" on the same page, anchored the same way: the
         // token, `files`, and exactly 64 hexadecimal characters. GET only.
         '#^/api/v1/document-verifications/[^/]+/files/[0-9a-fA-F]{64}$#',
