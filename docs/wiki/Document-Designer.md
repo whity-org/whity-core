@@ -46,5 +46,6 @@ published version, and a correction re-renders exactly that version.
 ## The verification QR
 
 It is automatic (register 6.7): Whity Render prints it at the end of each
-document issued while the workspace setting `documents.qr_enabled` is on. The
+document issued while the workspace setting `documents.qr_enabled` is on. It is
+on by default; a workspace can switch it off. The
 old per-template switch and the placeable QR element went with the designer.

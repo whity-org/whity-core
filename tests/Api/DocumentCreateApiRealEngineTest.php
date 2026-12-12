@@ -869,11 +869,12 @@ final class DocumentCreateApiRealEngineTest extends TestCase
     }
 
     /**
-     * With the switch OFF (the default), nothing is minted and nothing is
-     * appended — a document carries no code its tenant has not turned on.
+     * With the switch OFF, nothing is minted and nothing is appended: a
+     * document carries no code its tenant has turned down.
      */
     public function testWithQrOffNothingIsMintedOrAppended(): void
     {
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::DOCUMENTS_QR_ENABLED, 'false');
         $this->settings->setGlobal(SettingsRegistry::DOCUMENTS_RENDER_ENABLED, 'true');
         $this->fakeRender->readiness = null;
         $templateId = $this->circular('Faculty circular');

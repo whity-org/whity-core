@@ -1410,7 +1410,7 @@ final class DocumentDemoSeederRealEngineTest extends TestCase
         self::assertSame(
             'true',
             $settings->effective(self::TENANT)[SettingsRegistry::DOCUMENTS_QR_ENABLED] ?? null,
-            'documents.qr_enabled defaults to FALSE, so a fixture that did not turn it on would seed '
+            'with documents.qr_enabled off the fixture would be '
             . 'two codes that no screen would ever show'
         );
     }
