@@ -3171,6 +3171,34 @@ final class CoreApiSchemas
                     ] + self::authErrors(),
                 ],
             ],
+            // WHIT-1600: the public events the apps' modules react to, pulled
+            // after a cursor. Any signed-in person or device; each event only
+            // to a caller who may see its record's screen.
+            [
+                'method' => 'GET',
+                'path' => '/api/me/events',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Read the public events the phone and desktop apps react to, after a cursor',
+                    'description' => 'The pull feed for the modules of the apps (whity-mobile ARCHITECTURE.md 5.5, whity-desktop ADR 0004). '
+                        . 'Without since the answer has no events, only the cursor where the feed stands, so a new device '
+                        . 'does not replay the past. Each event is served only to a caller holding the permission its '
+                        . 'record screen asks for. Events are the public event names webhooks use, and push that is about '
+                        . 'one carries the same name in its data (`event`). Events are kept keptDays days.',
+                    'tags' => ['frontend'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [
+                        ['name' => 'since', 'in' => 'query', 'required' => false, 'description' => 'The cursor of the last answer. `after` is read the same way.', 'schema' => ['type' => 'string']],
+                        ['name' => 'events', 'in' => 'query', 'required' => false, 'description' => 'Comma-separated public event names the modules in the app declare. Unknown names are ignored. Without it, the events the plugins of the workspace listen to.', 'schema' => ['type' => 'string']],
+                        ['name' => 'limit', 'in' => 'query', 'required' => false, 'description' => 'At most this many events, 1 to 200 (100 when not given).', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200]],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The events after the cursor, oldest first, and the next cursor', 'DeviceEventPage'),
+                        400 => self::errorResponse('A since that is not a cursor, or a limit out of range'),
+                    ] + self::authErrors(),
+                ],
+            ],
             // #1688: the embed screen's bridge asks for this; the handler checks
             // the screen's own permission and answers 404 for anything else.
             [
@@ -12901,6 +12929,25 @@ final class CoreApiSchemas
                 'events' => ['type' => 'array', 'description' => 'The public events the module listens to that the caller may see.', 'items' => self::str()],
             ], ['id', 'names', 'version', 'requires', 'destinations', 'actions', 'jobs', 'events']),
             'AppModuleListResponse' => self::listEnvelope('AppModule'),
+            // WHIT-1600: GET /api/me/events.
+            'DeviceEvent' => self::object([
+                'id' => self::str() + ['description' => 'Where the event stands in the feed.'],
+                'name' => self::str() + ['description' => 'A public event name, such as deal.won.'],
+                'occurredAt' => self::str() + ['format' => 'date-time'],
+                'payload' => self::object([
+                    'workspace_id' => ['type' => 'integer'],
+                    'record' => self::str() + ['description' => 'The kind of record it is about, such as deal.'],
+                    'id' => ['type' => 'integer'],
+                    'path' => self::str(true) + ['description' => 'Where to read the record with the token of the person, site-relative.'],
+                ], ['workspace_id', 'record', 'id', 'path']),
+            ], ['id', 'name', 'occurredAt', 'payload']),
+            'DeviceEventPage' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('DeviceEvent')],
+                'cursor' => self::str() + ['description' => 'Send it as since next time.'],
+                'more' => ['type' => 'boolean', 'description' => 'More events are waiting after this cursor: ask again now.'],
+                'events' => ['type' => 'array', 'description' => 'The event names this answer was read for.', 'items' => self::str()],
+                'keptDays' => ['type' => 'integer', 'description' => 'How many days events are kept.'],
+            ], ['data', 'cursor', 'more', 'events', 'keptDays']),
             'FrontendFeatureListResponse' => self::object(
                 [
                     'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('FrontendFeature')],

@@ -2472,6 +2472,37 @@ $router->register('GET', '/api/app-modules', [
     new \Whity\Api\AppModulesApiHandler($frontendFeaturesHandler, $pluginLoader, $roleChecker, $router),
     'list',
 ], null, null, null, ['mcp' => ['expose' => false]]);
+// WHIT-1600: the public events the apps' modules react to, kept a week for
+// them to pull (desktop gets no webhooks; a phone is woken only by push). Kept
+// from the outbox like webhooks and channel posts; served per caller, each
+// event only to whoever may see its record's screen.
+$deviceEvents = new \Whity\Core\Events\DeviceEvents($db->getPdo());
+foreach (\Whity\Core\Events\PublicEvents::ALL as $publicEventName => $publicEvent) {
+    $hookManager->listen($publicEvent['hook'], static function (array $data, array $context) use ($deviceEvents, $publicEventName): array {
+        $deviceEvents->happened($publicEventName, $data, (string) ($context['event_id'] ?? ''));
+
+        return $data;
+    });
+}
+$router->register('GET', '/api/me/events', [
+    new \Whity\Api\MeEventsApiHandler(
+        $deviceEvents,
+        $roleChecker,
+        static function (int $tenantId) use ($pluginLoader): array {
+            $names = [];
+            foreach ($pluginLoader->getPluginsOnForWorkspace($tenantId) as $plugin) {
+                try {
+                    $names = [...$names, ...\Whity\Core\Events\PublicEvents::listenedBy($plugin->getHooks())];
+                } catch (\Throwable) {
+                    // A plugin whose hooks can't be read listens to nothing here.
+                }
+            }
+
+            return array_values(array_unique($names));
+        },
+    ),
+    'list',
+], null, null, null, ['mcp' => ['expose' => false]]);
 
 // #1688: a five-minute token, bound to one plugin's routes, that the web app's
 // embed screen makes the framed page's API calls with (never the cookies).

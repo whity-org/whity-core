@@ -18,6 +18,11 @@ use Whity\Sdk\Notification\NotificationMessage;
  * one is asking (TmPush, M.17). A notification with no words of its own (some
  * kinds carry only data) says "Something is waiting for you".
  *
+ * EVENT. A notification about one of the public events (its data has
+ * `event`, a {@see \Whity\Core\Events\PublicEvents} name) says so, under the
+ * same name the apps' event feed uses (WHIT-1600), so a phone app's modules
+ * react to the push as they do to the feed.
+ *
  * LINK. Always a path on the same site, never a full URL: the worker opens it
  * on the origin it serves, so a workspace on its own domain opens its own
  * domain, and a crafted notification can't send anyone elsewhere.
@@ -32,7 +37,7 @@ final class PushPayload
 
     /**
      * @param array{icon?: string|null, badge?: string|null} $images
-     * @return array{title: string, body: string, url: string, tag: string, lang: string, dir: string, icon?: string, badge?: string}
+     * @return array{title: string, body: string, url: string, tag: string, lang: string, dir: string, icon?: string, badge?: string, event?: string}
      */
     public static function build(NotificationMessage $message, string $language, string $workspaceName, int $notificationId, array $images = []): array
     {
@@ -70,8 +75,25 @@ final class PushPayload
                 $payload[$image] = $images[$image];
             }
         }
+        $event = self::event($data);
+        if ($event !== null) {
+            $payload['event'] = $event;
+        }
 
         return $payload;
+    }
+
+    /**
+     * The public event a notification is about, by the name the apps' event
+     * feed uses, or null.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function event(array $data): ?string
+    {
+        $event = $data['event'] ?? null;
+
+        return is_string($event) && isset(\Whity\Core\Events\PublicEvents::ALL[$event]) ? $event : null;
     }
 
     /**
