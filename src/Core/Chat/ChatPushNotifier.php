@@ -33,6 +33,10 @@ use Whity\Core\Store\SharedStoreInterface;
  * unread: "3 new messages in #general". The per-person rate limit and its
  * digest apply as for every push.
  *
+ * PHONES AND GUESTS (MK10, WHIT-1594). A member with only the Whity app on
+ * their phone counts as having a device. The guests of a conversation on an
+ * order are not members; {@see ChatGuestPush} pushes to their phones.
+ *
  * Push only: chat lines are already the record, so no in-app notification is
  * delivered for them. Nothing here ever stops a message being posted.
  */
@@ -54,6 +58,7 @@ final class ChatPushNotifier
         private readonly ?LoggerInterface $logger = null,
         private readonly ?\Closure $clock = null,
         private readonly ?ChatPersonal $personal = null,
+        private readonly ?ChatGuestPush $guests = null,
     ) {
     }
 
@@ -127,7 +132,7 @@ final class ChatPushNotifier
                 $level = $levels[$profileId] ?? 'all';
                 // N4: a mention is a notice in the Inbox's Mentions tab, with or
                 // without a device; push follows it to any device they have.
-                if (!$isMention && !isset($withDevice[$profileId])) {
+                if (!$isMention && !isset($withDevice[$profileId]) && $this->guests?->reaches($profileId) !== true) {
                     continue;
                 }
                 // UC.8: a muted chat pushes nothing, except a mention, which reaches them through mute.
@@ -159,6 +164,14 @@ final class ChatPushNotifier
                 ]);
             } catch (\Throwable $e) {
                 $this->logger?->warning('[chat] push for a chat line failed', ['tenant_id' => $tenantId, 'chat_id' => $chatId, 'error' => $e->getMessage()]);
+            }
+        }
+
+        if ($this->guests !== null && (string) $chat['type'] === 'group' && ($chat['link_type'] ?? null) === 'record') {
+            try {
+                $this->guests->posted($tenantId, $chatId, $authorProfileId, $authorName, $body);
+            } catch (\Throwable $e) {
+                $this->logger?->warning('[chat] push to guests failed', ['tenant_id' => $tenantId, 'chat_id' => $chatId, 'error' => $e->getMessage()]);
             }
         }
     }

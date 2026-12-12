@@ -7138,6 +7138,50 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * The route namespace a loaded plugin's routes are registered under
+     * (`Router` `namespacePrefix`), by the plugin's name; null when no loaded
+     * plugin has that name. WHIT-1608 reads it to tell a plugin's own routes.
+     */
+    public function namespaceOf(string $pluginName): ?string
+    {
+        foreach ($this->registeredPlugins as $info) {
+            if ($info['plugin']->getName() === $pluginName) {
+                return (string) $info['namespacePrefix'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The plugins whose screens, jobs and events a workspace's apps may list as
+     * modules (WHIT-1608): active, not turned off by the operator, and on for
+     * the workspace (read-only still shows, as their screens do). The same
+     * filter {@see getFrontendFeatures()} applies, in load order.
+     *
+     * @return list<PluginInterface>
+     */
+    public function getPluginsOnForWorkspace(?int $tenantId = null): array
+    {
+        $plugins = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            if (isset($this->administrativelyDisabled[$pluginKey])) {
+                continue;
+            }
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($lifecycle === null || !$lifecycle->isActive()) {
+                continue;
+            }
+            if ($this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            $plugins[] = $info['plugin'];
+        }
+
+        return $plugins;
+    }
+
+    /**
      * Every active plugin's validated home card (SDK 1.62, WHIT-872), in load order.
      * A plugin that is disabled or failed contributes none, so its card goes on the
      * next request and comes back when it does.

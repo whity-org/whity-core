@@ -2464,6 +2464,14 @@ $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
     $tenantManifestHost
 );
 $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'list'], null);
+// WHIT-1608: the business modules the phone and desktop apps show the caller,
+// assembled from the screens the frontend-features gate serves them plus each
+// plugin's jobs and public events. Any signed-in person or device; the handler
+// fails closed without a workspace and a caller, as that one does.
+$router->register('GET', '/api/app-modules', [
+    new \Whity\Api\AppModulesApiHandler($frontendFeaturesHandler, $pluginLoader, $roleChecker, $router),
+    'list',
+], null, null, null, ['mcp' => ['expose' => false]]);
 
 // #1688: a five-minute token, bound to one plugin's routes, that the web app's
 // embed screen makes the framed page's API calls with (never the cookies).
@@ -2827,6 +2835,37 @@ $router->register('GET', '/api/desktop-plugins/{name}/versions/{version}/downloa
 // package assumes a compatible app runtime.
 $desktopAppUpdateHandler = new \Whity\Api\DesktopAppUpdateApiHandler($db->getPdo());
 $router->register('GET', '/api/desktop-app-updates/latest', [$desktopAppUpdateHandler, 'latest'], null, null, CorePermissions::DESKTOP_APP_UPDATES_READ);
+// WHIT-1606: the newest and minimum version of each app build, per platform.
+// The check is public (EnforceTenantIsolation::PUBLIC_ROUTES); the operator
+// sets the versions from the system workspace.
+$appVersionsHandler = new \Whity\Api\AppVersionsApiHandler($db->getPdo(), $auditLogger);
+$router->register('GET', '/api/app-versions', [$appVersionsHandler, 'check'], null, null, null);
+$router->register('GET', '/api/app-versions/catalog', [$appVersionsHandler, 'catalog'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('PUT', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'put'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('DELETE', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'delete'], null, null, CorePermissions::SETTINGS_MANAGE);
+
+// The Whity Apps licence (whity-desktop ADR 0005, WHIT-1602): fetched from Whity ID (through the
+// store connection, or per workspace on Whity Cloud), cached, and served to every signed-in
+// person's desktop or phone, which verify it against the key they pin. An air-gapped install
+// uploads a licence file instead (operator, like the store connection).
+$appsLicenceFacts = new \Whity\Core\Apps\AppsLicenceFacts($db->getPdo(), array_values(array_filter([
+    $frontendUrls->base(),
+    (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
+    ...explode(',', (string) ($_ENV['WHITY_APPS_LICENCE_HOSTS'] ?? getenv('WHITY_APPS_LICENCE_HOSTS') ?: '')),
+], static fn (string $url): bool => trim($url) !== '')));
+$appsLicence = new \Whity\Core\Apps\AppsLicence(
+    $globalSettingsRepository,
+    $whityStoreConnector,
+    static fn (string $url, array $payload, array $headers): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: 10))->postJson($url, $payload, $headers),
+    static fn (?int $tenantId): int => $appsLicenceFacts->staff($tenantId),
+    static fn (?int $tenantId): array => $appsLicenceFacts->hosts($tenantId),
+    \Whity\Core\Apps\AppsLicence::cloudTokenFromEnv(),
+    \Whity\Core\Apps\AppsLicence::cloudIssuerFromEnv(),
+);
+$appsLicenceHandler = new \Whity\Api\AppsLicenceApiHandler($tokenValidator, $appsLicence);
+$router->register('GET', '/api/apps/licence', [$appsLicenceHandler, 'show'], null);
+$router->register('POST', '/api/apps/licence-file', [$appsLicenceHandler, 'uploadFile'], null, null, CorePermissions::PLUGINS_INSTALL);
+$router->register('DELETE', '/api/apps/licence-file', [$appsLicenceHandler, 'removeFile'], null, null, CorePermissions::PLUGINS_INSTALL);
 
 $migrationsHandler = new MigrationsApiHandler($db, __DIR__ . '/../database/migrations');
 // Only allow read-only access to migration status via API
@@ -7659,6 +7698,18 @@ $router->register('GET',    '/api/me/push-subscriptions',             [$pushSubs
 $router->register('POST',   '/api/me/push-subscriptions',             [$pushSubscriptionsHandler, 'subscribe'], null);
 $router->register('DELETE', '/api/me/push-subscriptions/{id:\d+}',    [$pushSubscriptionsHandler, 'remove'],    null);
 
+// The phone app's push tokens (FCM, Apple; MK10, WHIT-1594). Self-scoped and
+// session-gated like web push. A token is the person's, not a workspace's,
+// and goes when the session that registered it ends.
+$pushDevicesHandler = new \Whity\Api\PushDevicesApiHandler(
+    $tokenValidator,
+    new \Whity\Core\Notification\Push\Native\PushDeviceRepository($db->getPdo()),
+);
+$router->register('GET',    '/api/me/push-devices',          [$pushDevicesHandler, 'list'],     null);
+$router->register('PUT',    '/api/me/push-devices',          [$pushDevicesHandler, 'register'], null);
+$router->register('DELETE', '/api/me/push-devices',          [$pushDevicesHandler, 'remove'],   null);
+$router->register('DELETE', '/api/me/push-devices/{id:\d+}', [$pushDevicesHandler, 'remove'],   null);
+
 // A person's text size and Show technical details (design decisions W.3, A.3).
 // Self-scoped, session-gated, no RBAC permission.
 $displayPreferencesHandler = new \Whity\Api\DisplayPreferencesApiHandler($tokenValidator, $db->getPdo());
@@ -7834,7 +7885,9 @@ $brandingHandler = new \Whity\Api\BrandingApiHandler(
     $brandingHostRepo,
     $storageDriver,
     $jwtParser,
-    $entitlementService
+    $entitlementService,
+    // WHIT-1597: names per language, the icon and the handle for the phone and desktop apps.
+    new \Whity\Core\Branding\AppBrandingFields($db->getPdo(), $brandingService),
 );
 $router->register('GET',    '/api/branding',                        [$brandingHandler, 'get'],          null, null, null);
 $router->register('GET',    '/api/branding/asset/{tenantId}/{name}', [$brandingHandler, 'serveAsset'],   null, null, null);
@@ -7993,6 +8046,7 @@ $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core
     $logger,
     null,
     $chatPersonal,
+    new \Whity\Core\Chat\ChatGuestPush($db->getPdo(), \Whity\Core\Notification\Push\Native\NativePush::fromEnv($db->getPdo(), $_ENV, $logger), $logger),
 ), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess, $realtimeHub,
     // Whoever may change the workspace's settings looks after its channels (WC.3).
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),

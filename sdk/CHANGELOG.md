@@ -12,6 +12,12 @@ ONE CUSTOMER ACROSS WORKSPACES (design section 45 §5): `Customers\Consents`, a 
 
 Purely additive: one new host service, one new contribution interface, new classes and four new event names.
 
+## 1.219
+
+MANIFEST JOBS CAN ACT AS THEIR PLUGIN (WHIT-1592): a plugin.json plugin's job class whose constructor's first parameter takes the plugin (`PluginInterface`, `ManifestPlugin`, the plugin's own class, or a union of them) is given the loaded plugin when `ManifestPlugin::getJobs()` builds it, so the job can pass it to `Jobs\PluginActor::act()` and write as the plugin itself. Before, every handler was built with no arguments, and a `new MyPlugin()` inside the job is refused as `not_loaded`.
+
+Purely additive: a handler with no constructor arguments is built as before.
+
 ## 1.218
 
 SALES ORDERS FOR PLUGINS (design section 31 §3.8): `Sales\SalesOrders`, a host service with which a till, an online shop or a booking plugin reads the workspace's sales orders (`list()` by status, contact, deal or quote; `get()` with its lines and how much is delivered and invoiced) and takes a new one (`create()`) as a person holding `sales_orders:write`. Core then reserves the goods at the place they ship from, and people deliver and invoice the order in parts on its page. Every order carries the caller's `externalRef` and is made once: the same reference again answers the order it made, with `SalesOrder::$repeated`. Refusals throw `Sales\SalesOrderRefused` with stable reasons. `Sales\SalesOrder` and `Sales\SalesOrderLine` are what it answers; `Testing\FakeSalesOrders` keeps the same promises in memory. New events `sales.order.created`, `sales.order.delivered`, `sales.order.invoiced` and `sales.order.cancelled`, each with its `.async` twin (WHIT-1584).

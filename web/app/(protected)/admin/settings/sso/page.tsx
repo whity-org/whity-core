@@ -65,6 +65,9 @@ interface IdentityProvider {
   scopes: string;
   domain: string | null;
   enabled: boolean;
+  /** WHIT-1595: the provider's name per language, and its icon. */
+  display_names?: Record<string, string> | null;
+  icon_url?: string | null;
 }
 
 interface ProviderForm {
@@ -77,6 +80,10 @@ interface ProviderForm {
   scopes: string;
   domain: string;
   enabled: boolean;
+  /** The other languages' names, kept as they are; only Arabic is edited here. */
+  display_names: Record<string, string>;
+  display_name_ar: string;
+  icon_url: string;
 }
 
 function emptyForm(): ProviderForm {
@@ -90,6 +97,9 @@ function emptyForm(): ProviderForm {
     scopes: DEFAULT_SCOPES,
     domain: '',
     enabled: true,
+    display_names: {},
+    display_name_ar: '',
+    icon_url: '',
   };
 }
 
@@ -107,6 +117,9 @@ function formForEdit(p: IdentityProvider): ProviderForm {
     scopes: p.scopes,
     domain: p.domain ?? '',
     enabled: p.enabled,
+    display_names: { ...(p.display_names ?? {}) },
+    display_name_ar: p.display_names?.ar ?? '',
+    icon_url: p.icon_url ?? '',
   };
 }
 
@@ -584,7 +597,11 @@ function ProviderFormCard({
 
     // Build the body. On edit, OMIT client_secret unless the operator typed a
     // replacement — an empty field keeps the stored secret.
-    const body: Record<string, string | boolean> = {
+    // WHIT-1595: Arabic joins the names kept for the other languages.
+    const names: Record<string, string> = { ...form.display_names };
+    delete names.ar;
+    if (form.display_name_ar.trim() !== '') names.ar = form.display_name_ar.trim();
+    const body: Record<string, string | boolean | Record<string, string>> = {
       provider_key: form.provider_key,
       display_name: form.display_name.trim(),
       client_id: form.client_id.trim(),
@@ -593,6 +610,8 @@ function ProviderFormCard({
       scopes: form.scopes.trim() || DEFAULT_SCOPES,
       domain: form.domain.trim(),
       enabled: form.enabled,
+      display_names: names,
+      icon_url: form.icon_url.trim(),
     };
     if (form.client_secret.trim() !== '') {
       body.client_secret = form.client_secret;
@@ -669,6 +688,38 @@ function ProviderFormCard({
             value={form.display_name}
             disabled={saving}
             onChange={(e) => set('display_name', e.target.value)}
+          />
+        </Field>
+
+        <Field
+          label={t('settings.sso.form.displayNameAr.label', 'Name in Arabic')}
+          htmlFor="sso-display-name-ar"
+          hint={t('settings.sso.form.displayNameAr.hint', 'Shown on the sign-in button when the page is in Arabic.')}
+        >
+          <Input
+            id="sso-display-name-ar"
+            dir="rtl"
+            lang="ar"
+            value={form.display_name_ar}
+            disabled={saving}
+            onChange={(e) => set('display_name_ar', e.target.value)}
+          />
+        </Field>
+
+        <Field
+          label={t('settings.sso.form.iconUrl.label', 'Icon')}
+          htmlFor="sso-icon-url"
+          hint={t(
+            'settings.sso.form.iconUrl.hint',
+            'Optional. An https address or a path on this site, shown on the sign-in button.'
+          )}
+        >
+          <Input
+            id="sso-icon-url"
+            dir="ltr"
+            value={form.icon_url}
+            disabled={saving}
+            onChange={(e) => set('icon_url', e.target.value)}
           />
         </Field>
 

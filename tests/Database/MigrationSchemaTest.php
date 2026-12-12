@@ -218,6 +218,8 @@ final class MigrationSchemaTest extends TestCase
             // Confirmed by the orchestrator (2026-12-10): never used by any lane.
             417 => 'reserved in the 0.2.34 numbering and never used; no commit or branch has it',
             423 => 'reserved for the 0.2.35 calendar screens (WHIT-1582), which needed no migration',
+            // Confirmed by the orchestrator (2026-12-11): the imports lane used only 430.
+            431 => 'reserved for WHIT-1585, unused',
         ];
 
         $deleted = array_values(array_filter(

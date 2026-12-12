@@ -13417,6 +13417,789 @@
                 ]
             }
         },
+        "/api/v1/app-modules": {
+            "get": {
+                "operationId": "get_api_v1_app_modules",
+                "summary": "List the modules the signed-in person may use in the phone and desktop apps",
+                "tags": [
+                    "frontend"
+                ],
+                "description": "The module contract the phone app (ARCHITECTURE.md section 5.10) and the desktop app (ADR 0004) share. A module is a plugin that is on for the workspace and has at least one screen or action the caller may use; destinations and actions are filtered by permission, events by the permission each public event needs. The answer is per person: Cache-Control private, no-cache, with an ETag.",
+                "parameters": [
+                    {
+                        "name": "If-None-Match",
+                        "in": "header",
+                        "required": false,
+                        "description": "The ETag of the modules the app has; 304 when they are still current.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The modules the caller may use (empty data is valid)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppModuleListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "304": {
+                        "description": "The modules have not changed since the ETag in If-None-Match"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/app-versions": {
+            "get": {
+                "operationId": "get_api_v1_app_versions",
+                "summary": "Whether this app build may or must update (public)",
+                "tags": [
+                    "app-versions"
+                ],
+                "description": "The app asks before anyone signs in. With current_version, `update` is `none`, `available` (below the latest: show that a new version is ready) or `required` (below the minimum: stop at the update screen). The desktop app still downloads its signed builds from /api/v1/desktop-app-updates/latest; this is the notice and the minimum for every app.",
+                "parameters": [
+                    {
+                        "name": "app_id",
+                        "in": "query",
+                        "required": true,
+                        "description": "The build's package or bundle id.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "android",
+                                "ios",
+                                "windows",
+                                "macos",
+                                "linux"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "current_version",
+                        "in": "query",
+                        "required": false,
+                        "description": "The version the app runs, bare semver.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The versions, and what this build should do",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppVersionCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "No app id, an unknown platform, or a current_version that is not a version",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No version is published for this app on this platform",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/app-versions/catalog": {
+            "get": {
+                "operationId": "get_api_v1_app_versions_catalog",
+                "summary": "List every app build's versions (operator, system workspace)",
+                "tags": [
+                    "app-versions"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Every app build and platform",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppVersionListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/app-versions/{appId}/{platform}": {
+            "delete": {
+                "operationId": "delete_api_v1_app_versions_appid_platform",
+                "summary": "Stop publishing versions for an app build on a platform (operator, system workspace)",
+                "tags": [
+                    "app-versions"
+                ],
+                "parameters": [
+                    {
+                        "name": "appId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "appId",
+                        "in": "path",
+                        "required": true,
+                        "description": "The build's package or bundle id, such as com.example.bakery.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "android",
+                                "ios",
+                                "windows",
+                                "macos",
+                                "linux"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No version is published for this app on this platform",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "operationId": "put_api_v1_app_versions_appid_platform",
+                "summary": "Set the newest and minimum version of an app build on a platform (operator, system workspace)",
+                "tags": [
+                    "app-versions"
+                ],
+                "description": "Creates or replaces the row. A build pipeline may call it with an operator's token.",
+                "parameters": [
+                    {
+                        "name": "appId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "appId",
+                        "in": "path",
+                        "required": true,
+                        "description": "The build's package or bundle id, such as com.example.bakery.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "android",
+                                "ios",
+                                "windows",
+                                "macos",
+                                "linux"
+                            ]
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AppVersionInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The versions, replaced",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppVersionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The versions, set for the first time",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppVersionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "An app id or platform that is not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that needs fixing, by field",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/apps/licence": {
+            "get": {
+                "operationId": "get_api_v1_apps_licence",
+                "summary": "The Whity Apps licence for this workspace, as Whity ID signed it, with the staff count",
+                "tags": [
+                    "apps"
+                ],
+                "description": "Any signed-in person. The app verifies `licence` against the key it pins and trusts nothing else here; `band`, `state` and `over_band` are for showing. The statement is cached for an hour and fetched again before it expires; `licence` is null until Whity ID has answered once.",
+                "responses": {
+                    "200": {
+                        "description": "The statement and what it says",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppsLicenceResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/apps/licence-file": {
+            "delete": {
+                "operationId": "delete_api_v1_apps_licence_file",
+                "summary": "Remove the licence file, so the licence is fetched from Whity ID again",
+                "tags": [
+                    "apps"
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_apps_licence_file",
+                "summary": "Keep the licence file of an air-gapped installation",
+                "tags": [
+                    "apps"
+                ],
+                "description": "A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AppsLicenceFileRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What the file says",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppsLicenceFileResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Whity Cloud fetches each workspace licence itself",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a Whity Apps licence file, or it has expired",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/audit-logs": {
             "get": {
                 "operationId": "get_api_v1_audit_logs",
@@ -17503,6 +18286,27 @@
                 "tags": [
                     "branding"
                 ],
+                "description": "The tenant is the caller's (session or token), else the one the host names, else the instance. With `workspace`, the workspace that @handle names, whoever asks: how the phone and desktop apps brand themselves before sign-in (WHIT-1597). Every answer has an ETag, and a matching If-None-Match gets 304. An anonymous answer is `public, no-cache` (kept, but checked every time); a signed-in one is `no-store`.",
+                "parameters": [
+                    {
+                        "name": "workspace",
+                        "in": "query",
+                        "required": false,
+                        "description": "A workspace @handle (the @ is optional). Names the workspace whose branding to return, whoever asks.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "If-None-Match",
+                        "in": "header",
+                        "required": false,
+                        "description": "The ETag of the branding the client has; 304 when it is still current.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "The effective branding",
@@ -17514,8 +18318,11 @@
                             }
                         }
                     },
+                    "304": {
+                        "description": "The branding has not changed since the ETag in If-None-Match"
+                    },
                     "404": {
-                        "description": "Not found",
+                        "description": "No workspace has that handle",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -97477,6 +98284,346 @@
                 }
             }
         },
+        "/api/v1/me/push-devices": {
+            "delete": {
+                "operationId": "delete_api_v1_me_push_devices",
+                "summary": "Forget this phone's token (provider and token in the body), as the app signs out",
+                "tags": [
+                    "notifications"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NativePushDeviceRemoveRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The remaining phones of the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NativePushDevicesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not a phone of the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "get_api_v1_me_push_devices",
+                "summary": "The phones of the caller that get native push from the Whity app (FCM, Apple), in every workspace",
+                "tags": [
+                    "notifications"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The phones of the caller, without their tokens",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NativePushDevicesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "put_api_v1_me_push_devices",
+                "summary": "Register this phone's push token for the caller, or bring it up to date; it is tied to this session",
+                "tags": [
+                    "notifications"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/NativePushDeviceRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Stored; the id with the phones of the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NativePushDevicesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a known kind of phone, push service or token",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/push-devices/{id}": {
+            "delete": {
+                "operationId": "delete_api_v1_me_push_devices_id",
+                "summary": "Forget one phone of the caller",
+                "tags": [
+                    "notifications"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The remaining phones of the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NativePushDevicesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not a phone of the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/push-subscriptions": {
             "get": {
                 "operationId": "get_api_v1_me_push_subscriptions",
@@ -160105,6 +161252,385 @@
                     "data"
                 ]
             },
+            "AppModule": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}. A plain label is English only.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "version": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "requires": {
+                        "type": "object",
+                        "properties": {
+                            "plugin": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "plugin"
+                        ]
+                    },
+                    "destinations": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AppModuleDestination"
+                        }
+                    },
+                    "actions": {
+                        "type": "array",
+                        "description": "Actions with no fields, which run with one tap.",
+                        "items": {
+                            "$ref": "#/components/schemas/AppModuleAction"
+                        }
+                    },
+                    "jobs": {
+                        "type": "array",
+                        "description": "What the module runs on a schedule on the server (cron in UTC); id is the key the plugin declares, such as orders.sync.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "cron": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "cron"
+                            ]
+                        }
+                    },
+                    "events": {
+                        "type": "array",
+                        "description": "The public events the module listens to that the caller may see.",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "names",
+                    "version",
+                    "requires",
+                    "destinations",
+                    "actions",
+                    "jobs",
+                    "events"
+                ]
+            },
+            "AppModuleAction": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}. A plain label is English only.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "method": {
+                        "type": "string",
+                        "enum": [
+                            "POST",
+                            "PUT"
+                        ]
+                    },
+                    "path": {
+                        "type": "string"
+                    },
+                    "permission": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "names",
+                    "method",
+                    "path",
+                    "permission"
+                ]
+            },
+            "AppModuleDestination": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "description": "Language code => name, such as {\"en\": \"Orders\", \"ar\": \"...\"}. A plain label is English only.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "icon": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "blocks",
+                            "action",
+                            "web"
+                        ],
+                        "description": "blocks: drawn from the block tree; action: a form that posts to action.path; web: opens in the workspace web app."
+                    },
+                    "permission": {
+                        "type": "string"
+                    },
+                    "order": {
+                        "type": "integer"
+                    },
+                    "blocks": {
+                        "type": "array",
+                        "description": "Only for kind blocks: the host-validated block tree.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "action": {
+                        "type": "object",
+                        "description": "Only for kind action: posts to one of the plugin's own POST or PUT routes, under the destination's permission.",
+                        "properties": {
+                            "method": {
+                                "type": "string",
+                                "enum": [
+                                    "POST",
+                                    "PUT"
+                                ]
+                            },
+                            "path": {
+                                "type": "string"
+                            },
+                            "submitNames": {
+                                "type": "object",
+                                "nullable": true,
+                                "description": "The button, language => text; null for the default.",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            },
+                            "fields": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "names": {
+                                            "type": "object",
+                                            "description": "Language => label.",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                                "text",
+                                                "textarea",
+                                                "file"
+                                            ]
+                                        },
+                                        "required": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "name",
+                                        "names",
+                                        "kind",
+                                        "required"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "method",
+                            "path",
+                            "submitNames",
+                            "fields"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "names",
+                    "icon",
+                    "kind",
+                    "permission",
+                    "order"
+                ]
+            },
+            "AppModuleListResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AppModule"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppVersion": {
+                "type": "object",
+                "properties": {
+                    "app_id": {
+                        "type": "string"
+                    },
+                    "platform": {
+                        "type": "string",
+                        "enum": [
+                            "android",
+                            "ios",
+                            "windows",
+                            "macos",
+                            "linux"
+                        ]
+                    },
+                    "latest_version": {
+                        "type": "string"
+                    },
+                    "minimum_version": {
+                        "type": "string"
+                    },
+                    "store_url": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "release_notes": {
+                        "type": "object",
+                        "description": "Language code => release note.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "app_id",
+                    "platform",
+                    "latest_version",
+                    "minimum_version",
+                    "store_url",
+                    "release_notes",
+                    "updated_at"
+                ]
+            },
+            "AppVersionCheck": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/AppVersion"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "update": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    "none",
+                                    "available",
+                                    "required",
+                                    null
+                                ],
+                                "description": "Null without current_version."
+                            }
+                        },
+                        "required": [
+                            "update"
+                        ]
+                    }
+                ]
+            },
+            "AppVersionCheckResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/AppVersionCheck"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppVersionInput": {
+                "type": "object",
+                "properties": {
+                    "latest_version": {
+                        "type": "string"
+                    },
+                    "minimum_version": {
+                        "type": "string"
+                    },
+                    "store_url": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "release_notes": {
+                        "type": "object",
+                        "description": "Language code => release note.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "latest_version",
+                    "minimum_version"
+                ]
+            },
+            "AppVersionListResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AppVersion"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppVersionResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/AppVersion"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "AppliedStamp": {
                 "type": "object",
                 "properties": {
@@ -160218,6 +161744,111 @@
                         "required": [
                             "id",
                             "status"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppsLicenceFileRequest": {
+                "type": "object",
+                "properties": {
+                    "licence": {
+                        "type": "string",
+                        "description": "The licence file's contents, a compact JWS"
+                    }
+                },
+                "required": [
+                    "licence"
+                ]
+            },
+            "AppsLicenceFileResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "band": {
+                                "type": "integer"
+                            },
+                            "state": {
+                                "type": "string"
+                            },
+                            "valid_until": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "exp": {
+                                "type": "string",
+                                "description": "When the file stops being served"
+                            }
+                        },
+                        "required": [
+                            "band",
+                            "state",
+                            "valid_until",
+                            "exp"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppsLicenceResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "licence": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The compact JWS Whity ID signed (EdDSA); null until it has answered once"
+                            },
+                            "source": {
+                                "type": "string",
+                                "description": "`whity_id`, `file` (an uploaded licence file) or `none`"
+                            },
+                            "fetched_at": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "When it was fetched from Whity ID"
+                            },
+                            "staff": {
+                                "type": "integer",
+                                "description": "Staff this core counts (members, not customers), for the whole installation or, on Whity Cloud, this workspace"
+                            },
+                            "band": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The staff band the statement names"
+                            },
+                            "state": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "`licensed`, `trial`, `grace` or `unlicensed`, as the statement says"
+                            },
+                            "over_band": {
+                                "type": "boolean",
+                                "description": "More staff than the band: a warning, never a refusal"
+                            },
+                            "problem": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Why the last fetch did not give a statement, such as `not_connected`"
+                            }
+                        },
+                        "required": [
+                            "licence",
+                            "source",
+                            "fetched_at",
+                            "staff",
+                            "band",
+                            "state",
+                            "over_band",
+                            "problem"
                         ]
                     }
                 },
@@ -161133,6 +162764,32 @@
                             "larger"
                         ],
                         "description": "How tall the wide logo shows on sign-in (branding_logo_wide_size)."
+                    },
+                    "names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The name per language code, such as {\"en\": \"Example Bakery\", \"ar\": \"\u0645\u062e\u0628\u0632 \u0627\u0644\u0645\u062b\u0627\u0644\"}: the workspace's own product name in its main language when it set one, else the workspace's name in each language it has. GET only."
+                    },
+                    "nameLanguage": {
+                        "type": "string",
+                        "description": "The language the original name is written in. GET only."
+                    },
+                    "iconUrl": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "An icon for the app: the square logo, else the favicon, else null. A path on this site. GET only."
+                    },
+                    "iconDarkUrl": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The icon for dark mode: the dark square logo, else iconUrl. GET only."
+                    },
+                    "handle": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The workspace's @handle (without the @), or null for the instance itself. GET only."
                     }
                 },
                 "required": [
@@ -185241,6 +186898,18 @@
                     "enabled": {
                         "type": "boolean"
                     },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "WHIT-1595: the provider's name per language code, such as {\"en\": \"Nuqta\", \"ar\": \"\u0646\u0642\u0637\u0629\"}. Empty when it has only display_name."
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon."
+                    },
                     "created_at": {
                         "type": "string"
                     },
@@ -185300,6 +186969,18 @@
                     },
                     "enabled": {
                         "type": "boolean"
+                    },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "WHIT-1595: the provider's name per language code, such as {\"en\": \"Nuqta\", \"ar\": \"\u0646\u0642\u0637\u0629\"}. Empty when it has only display_name."
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon."
                     }
                 },
                 "required": [
@@ -185372,6 +187053,18 @@
                     },
                     "enabled": {
                         "type": "boolean"
+                    },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "WHIT-1595: the provider's name per language code, such as {\"en\": \"Nuqta\", \"ar\": \"\u0646\u0642\u0637\u0629\"}. Empty when it has only display_name."
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon."
                     }
                 }
             },
@@ -193520,6 +195213,118 @@
                     "share"
                 ]
             },
+            "NativePushDevice": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "platform": {
+                        "type": "string",
+                        "enum": [
+                            "android",
+                            "ios"
+                        ]
+                    },
+                    "device_name": {
+                        "type": "string"
+                    },
+                    "app_version": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "last_success_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "failing": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "platform",
+                    "device_name",
+                    "app_version",
+                    "created_at",
+                    "last_success_at",
+                    "failing"
+                ]
+            },
+            "NativePushDeviceRemoveRequest": {
+                "type": "object",
+                "properties": {
+                    "provider": {
+                        "type": "string",
+                        "enum": [
+                            "fcm",
+                            "apns"
+                        ]
+                    },
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "provider",
+                    "token"
+                ]
+            },
+            "NativePushDeviceRequest": {
+                "type": "object",
+                "properties": {
+                    "platform": {
+                        "type": "string",
+                        "enum": [
+                            "android",
+                            "ios"
+                        ]
+                    },
+                    "provider": {
+                        "type": "string",
+                        "enum": [
+                            "fcm",
+                            "apns"
+                        ],
+                        "description": "Defaults to apns on ios and fcm on android."
+                    },
+                    "token": {
+                        "type": "string"
+                    },
+                    "app_id": {
+                        "type": "string"
+                    },
+                    "device_name": {
+                        "type": "string"
+                    },
+                    "app_version": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "platform",
+                    "token"
+                ]
+            },
+            "NativePushDevicesResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NativePushDevice"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "NativeSignInExchangeRequest": {
                 "type": "object",
                 "properties": {
@@ -198699,7 +200504,7 @@
                 "properties": {
                     "tenant_id": {
                         "type": "integer",
-                        "description": "The workspace whose role this is; 0 or absent for the global roles."
+                        "description": "The workspace the approval holds in, also for a plugin's global role; 0 for every workspace. Required (WHIT-1592)."
                     },
                     "permissions": {
                         "type": "array",
@@ -198709,7 +200514,10 @@
                         },
                         "description": "Only these; absent or null for everything the plugin asks for this role."
                     }
-                }
+                },
+                "required": [
+                    "tenant_id"
+                ]
             },
             "PluginCoreGrantChangeResponse": {
                 "type": "object",
@@ -213851,6 +215659,16 @@
                     },
                     "display_name": {
                         "type": "string"
+                    },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -214237,11 +216055,25 @@
                     },
                     "display_name": {
                         "type": "string"
+                    },
+                    "display_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "WHIT-1595: the provider's name per language code, such as {\"en\": \"Nuqta\", \"ar\": \"\u0646\u0642\u0637\u0629\"}. Empty when it has only display_name."
+                    },
+                    "icon_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon."
                     }
                 },
                 "required": [
                     "provider_key",
-                    "display_name"
+                    "display_name",
+                    "display_names",
+                    "icon_url"
                 ]
             },
             "SsoProviderListResponse": {

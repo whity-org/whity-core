@@ -72,6 +72,7 @@ The customer, the vendor and the courier of an order talk in one conversation (d
 - A guest reads and writes it at `GET/POST /api/me/conversations…`, whichever workspace they are signed in to. Their own guest row is the whole check. They see that one conversation, from when they joined: never what staff wrote before, held agent lines or staff-only events.
 - Guests see names, workspaces and roles, never an email or a phone number.
 - When the order closes, guests read for 30 days and write nothing more. Staff keep the chat as before.
+- Each new line is pushed to the guests' phones through the Whity app, but not to the line's author. A guest's quiet hours hold it, and nothing goes once the conversation is closed. See [Web push notifications](Web-Push.md#the-whity-phone-app).
 - Table: `chat_participants` (migration 436). `tenant_id` is the owner, `from_tenant_id` the workspace a guest works for (null for a customer). `chats.closed_at` marks a closed conversation.
 
 ## Customers of a platform

@@ -1161,8 +1161,9 @@ final class SsoAuthHandler
     /**
      * PUBLIC: the ENABLED SSO providers for the current tenant, for the login
      * screen to render "Sign in with …" buttons. Resolves the tenant by host (as
-     * /start does) and returns only display-safe fields — provider_key +
-     * display_name — NEVER client_id/secret/issuer. Returns an empty list when SSO
+     * /start does) and returns only display-safe fields — provider_key,
+     * display_name, and the provider's own brand (WHIT-1595): display_names
+     * ({language: name}) and icon_url — NEVER client_id/secret/issuer. Returns an empty list when SSO
      * is globally disabled, so the login UI shows no buttons.
      */
     public function providers(Request $request): Response
@@ -1182,7 +1183,11 @@ final class SsoAuthHandler
             if (($row['enabled'] ?? false) === true) {
                 $out[] = [
                     'provider_key' => (string) $row['provider_key'],
+                    // The name older clients read; the newer ones prefer
+                    // display_names in the reader's language (WHIT-1595).
                     'display_name' => (string) $row['display_name'],
+                    'display_names' => (object) ($row['display_names'] ?? []),
+                    'icon_url' => is_string($row['icon_url'] ?? null) ? $row['icon_url'] : null,
                 ];
             }
         }

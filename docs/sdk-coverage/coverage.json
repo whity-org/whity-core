@@ -1405,6 +1405,10 @@
                 {
                     "what": "A job writes as the plugin itself, with its own role's permissions (Jobs\\PluginActor); Testing\\FakePluginActor",
                     "since": "1.215"
+                },
+                {
+                    "what": "A plugin.json plugin's job is given the loaded plugin, to act as it (ManifestPlugin::getJobs)",
+                    "since": "1.219"
                 }
             ],
             "missing": [],

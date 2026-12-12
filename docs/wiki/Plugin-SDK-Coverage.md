@@ -992,6 +992,7 @@ Planned: 0.2.27.
 - Scheduled (cron) jobs, run once per workspace (SDK 1.91)
 - Status of the plugin's own jobs (SDK 1.91)
 - A job writes as the plugin itself, with its own role's permissions (Jobs\PluginActor); Testing\FakePluginActor (SDK 1.215)
+- A plugin.json plugin's job is given the loaded plugin, to act as it (ManifestPlugin::getJobs) (SDK 1.219)
 
 Planned: 0.2.27.
 

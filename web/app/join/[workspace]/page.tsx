@@ -26,14 +26,11 @@ import { PublicShell } from '@/components/auth/public-shell';
 import { PublicOutcome } from '@/components/auth/public-outcome';
 import type { WorkspaceBrand } from '@/lib/branding-context';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
-import { ProviderIcon } from '@/components/sso-login-buttons';
+import { ProviderIcon, providerName, type SsoProvider } from '@/components/sso-login-buttons';
 import { api } from '@/lib/api/client';
 import { friendCode } from '@/lib/loyalty/friend-code';
 
-interface JoinProvider {
-  provider_key: string;
-  display_name: string;
-}
+type JoinProvider = SsoProvider;
 
 interface SignupInfo {
   workspaceName: string;
@@ -360,8 +357,8 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
                   data-testid={`join-provider-${provider.provider_key}`}
                 >
                   <a href={joinStartUrl(provider.provider_key, workspace, ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome))}>
-                    <ProviderIcon providerKey={provider.provider_key} />
-                    {t('sso.signInWith', 'Continue with {provider}', { provider: provider.display_name })}
+                    <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} />
+                    {t('sso.signInWith', 'Continue with {provider}', { provider: providerName(provider, currentLanguage ?? null) })}
                   </a>
                 </Button>
               ))}

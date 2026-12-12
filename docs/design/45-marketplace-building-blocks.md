@@ -480,11 +480,11 @@ The conversation is **owned** by one workspace (the order's vendor); others take
 
 ### 9.2 One notification centre
 
-It exists (in-app, email, web push, preferences per type and channel). Added: a **native push transport** (FCM for Android, APNs for iOS) for the mobile shell, as a core transport because it carries Whity's own app (MK.23); **quiet hours** per person; and **customer** notification types (order accepted, courier near) that plugins register through `PluginNotificationsInterface`.
+It exists (in-app, email, web push, preferences per type and channel). Added: a **native push transport** (FCM for Android, APNs for iOS) for the mobile shell, as a core transport because it carries Whity's own app (MK.23); **quiet hours** per person; and **customer** notification types (order accepted, courier near) that plugins register through `PluginNotificationsInterface`. *(As built, WHIT-1594: phones are a second way out of the existing `push` channel, not a channel of their own, so every rule a browser push follows (the workspace switch, the person's choices, quiet hours, the rate limits and digest) applies to phones unchanged. `push_devices` has no tenant: a token is the person's and gets every workspace's pushes, and it is tied to the session that registered it. Quiet hours were already per person on `profiles` (WHIT-1499), so `push_devices` has no quiet-hours columns. A conversation's guests are not members of the owning workspace, so their phones are pushed directly, with their own quiet hours.)*
 
 ### 9.3 One messaging interface
 
-`MessageChannel` already is that interface. Added, additively: **phone one-time-code sign-in** through any channel with the `otp` capability (needed for customers and couriers, who often have no email), approved **message templates** for WhatsApp, and per-tenant **cost reporting** (section 13.3).
+`MessageChannel` already is that interface. Added, additively: **phone one-time-code sign-in** through any channel with the `otp` capability (needed for customers and couriers, who often have no email), approved **message templates** for WhatsApp, and per-tenant **cost reporting** (section 13.3). *(Decided 11 Dec 2026, WHIT-1594: phone one-time-code sign-in lives in Whity ID, not core, so there is one phone flow. Whity ID adds verified phone numbers, sign-in by code and a `phone` scope in its own ticket (WID-61); core reads the `phone_number` and `phone_number_verified` claims where it needs them. Core builds no phone sign-in.)*
 
 ### 9.4 Migrations
 

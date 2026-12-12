@@ -1929,6 +1929,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app-modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the modules the signed-in person may use in the phone and desktop apps
+         * @description The module contract the phone app (ARCHITECTURE.md section 5.10) and the desktop app (ADR 0004) share. A module is a plugin that is on for the workspace and has at least one screen or action the caller may use; destinations and actions are filtered by permission, events by the permission each public event needs. The answer is per person: Cache-Control private, no-cache, with an ETag.
+         */
+        get: operations["get_api_v1_app_modules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether this app build may or must update (public)
+         * @description The app asks before anyone signs in. With current_version, `update` is `none`, `available` (below the latest: show that a new version is ready) or `required` (below the minimum: stop at the update screen). The desktop app still downloads its signed builds from /api/v1/desktop-app-updates/latest; this is the notice and the minimum for every app.
+         */
+        get: operations["get_api_v1_app_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app-versions/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List every app build's versions (operator, system workspace) */
+        get: operations["get_api_v1_app_versions_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app-versions/{appId}/{platform}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the newest and minimum version of an app build on a platform (operator, system workspace)
+         * @description Creates or replaces the row. A build pipeline may call it with an operator's token.
+         */
+        put: operations["put_api_v1_app_versions_appid_platform"];
+        post?: never;
+        /** Stop publishing versions for an app build on a platform (operator, system workspace) */
+        delete: operations["delete_api_v1_app_versions_appid_platform"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/licence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Whity Apps licence for this workspace, as Whity ID signed it, with the staff count
+         * @description Any signed-in person. The app verifies `licence` against the key it pins and trusts nothing else here; `band`, `state` and `over_band` are for showing. The statement is cached for an hour and fetched again before it expires; `licence` is null until Whity ID has answered once.
+         */
+        get: operations["get_api_v1_apps_licence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/licence-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the licence file of an air-gapped installation
+         * @description A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud.
+         */
+        post: operations["post_api_v1_apps_licence_file"];
+        /** Remove the licence file, so the licence is fetched from Whity ID again */
+        delete: operations["delete_api_v1_apps_licence_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-logs": {
         parameters: {
             query?: never;
@@ -2708,7 +2827,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get effective branding for the resolved tenant (public) */
+        /**
+         * Get effective branding for the resolved tenant (public)
+         * @description The tenant is the caller's (session or token), else the one the host names, else the instance. With `workspace`, the workspace that @handle names, whoever asks: how the phone and desktop apps brand themselves before sign-in (WHIT-1597). Every answer has an ETag, and a matching If-None-Match gets 304. An anonymous answer is `public, no-cache` (kept, but checked every time); a signed-in one is `no-store`.
+         */
         get: operations["get_api_v1_branding"];
         put?: never;
         post?: never;
@@ -13771,6 +13893,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/push-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The phones of the caller that get native push from the Whity app (FCM, Apple), in every workspace */
+        get: operations["get_api_v1_me_push_devices"];
+        /** Register this phone's push token for the caller, or bring it up to date; it is tied to this session */
+        put: operations["put_api_v1_me_push_devices"];
+        post?: never;
+        /** Forget this phone's token (provider and token in the body), as the app signs out */
+        delete: operations["delete_api_v1_me_push_devices"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/push-devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget one phone of the caller */
+        delete: operations["delete_api_v1_me_push_devices_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/push-subscriptions": {
         parameters: {
             query?: never;
@@ -23494,6 +23652,118 @@ export interface components {
                 revokedCredentials: number;
             };
         };
+        AppModule: {
+            id: string;
+            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only. */
+            names: {
+                [key: string]: string;
+            };
+            version: string | null;
+            requires: {
+                plugin: string;
+            };
+            destinations: components["schemas"]["AppModuleDestination"][];
+            /** @description Actions with no fields, which run with one tap. */
+            actions: components["schemas"]["AppModuleAction"][];
+            /** @description What the module runs on a schedule on the server (cron in UTC); id is the key the plugin declares, such as orders.sync. */
+            jobs: {
+                id: string;
+                cron: string;
+            }[];
+            /** @description The public events the module listens to that the caller may see. */
+            events: string[];
+        };
+        AppModuleAction: {
+            id: string;
+            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only. */
+            names: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            method: "POST" | "PUT";
+            path: string;
+            permission: string;
+        };
+        AppModuleDestination: {
+            id: string;
+            /** @description Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only. */
+            names: {
+                [key: string]: string;
+            };
+            icon: string | null;
+            /**
+             * @description blocks: drawn from the block tree; action: a form that posts to action.path; web: opens in the workspace web app.
+             * @enum {string}
+             */
+            kind: "blocks" | "action" | "web";
+            permission: string;
+            order: number;
+            /** @description Only for kind blocks: the host-validated block tree. */
+            blocks?: {
+                [key: string]: unknown;
+            }[];
+            /** @description Only for kind action: posts to one of the plugin's own POST or PUT routes, under the destination's permission. */
+            action?: {
+                /** @enum {string} */
+                method: "POST" | "PUT";
+                path: string;
+                /** @description The button, language => text; null for the default. */
+                submitNames: {
+                    [key: string]: string;
+                } | null;
+                fields: {
+                    name: string;
+                    /** @description Language => label. */
+                    names: {
+                        [key: string]: string;
+                    };
+                    /** @enum {string} */
+                    kind: "text" | "textarea" | "file";
+                    required: boolean;
+                }[];
+            };
+        };
+        AppModuleListResponse: {
+            data: components["schemas"]["AppModule"][];
+        };
+        AppVersion: {
+            app_id: string;
+            /** @enum {string} */
+            platform: "android" | "ios" | "windows" | "macos" | "linux";
+            latest_version: string;
+            minimum_version: string;
+            store_url: string | null;
+            /** @description Language code => release note. */
+            release_notes: {
+                [key: string]: string;
+            };
+            updated_at: string | null;
+        };
+        AppVersionCheck: components["schemas"]["AppVersion"] & {
+            /**
+             * @description Null without current_version.
+             * @enum {string|null}
+             */
+            update: "none" | "available" | "required" | null;
+        };
+        AppVersionCheckResponse: {
+            data: components["schemas"]["AppVersionCheck"];
+        };
+        AppVersionInput: {
+            latest_version: string;
+            minimum_version: string;
+            store_url?: string | null;
+            /** @description Language code => release note. */
+            release_notes?: {
+                [key: string]: string;
+            };
+        };
+        AppVersionListResponse: {
+            data: components["schemas"]["AppVersion"][];
+        };
+        AppVersionResponse: {
+            data: components["schemas"]["AppVersion"];
+        };
         AppliedStamp: {
             id?: number | null;
             name: string;
@@ -23528,6 +23798,39 @@ export interface components {
                 id: number;
                 /** @enum {string} */
                 status: "approved" | "rejected";
+            };
+        };
+        AppsLicenceFileRequest: {
+            /** @description The licence file's contents, a compact JWS */
+            licence: string;
+        };
+        AppsLicenceFileResponse: {
+            data: {
+                band: number;
+                state: string;
+                valid_until: string | null;
+                /** @description When the file stops being served */
+                exp: string;
+            };
+        };
+        AppsLicenceResponse: {
+            data: {
+                /** @description The compact JWS Whity ID signed (EdDSA); null until it has answered once */
+                licence: string | null;
+                /** @description `whity_id`, `file` (an uploaded licence file) or `none` */
+                source: string;
+                /** @description When it was fetched from Whity ID */
+                fetched_at: string | null;
+                /** @description Staff this core counts (members, not customers), for the whole installation or, on Whity Cloud, this workspace */
+                staff: number;
+                /** @description The staff band the statement names */
+                band: number | null;
+                /** @description `licensed`, `trial`, `grace` or `unlicensed`, as the statement says */
+                state: string | null;
+                /** @description More staff than the band: a warning, never a refusal */
+                over_band: boolean;
+                /** @description Why the last fetch did not give a statement, such as `not_connected` */
+                problem: string | null;
             };
         };
         AuditLogEntry: {
@@ -23802,6 +24105,18 @@ export interface components {
              * @enum {string}
              */
             logoWideSize?: "standard" | "large" | "larger";
+            /** @description The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace's own product name in its main language when it set one, else the workspace's name in each language it has. GET only. */
+            names?: {
+                [key: string]: string;
+            };
+            /** @description The language the original name is written in. GET only. */
+            nameLanguage?: string;
+            /** @description An icon for the app: the square logo, else the favicon, else null. A path on this site. GET only. */
+            iconUrl?: string | null;
+            /** @description The icon for dark mode: the dark square logo, else iconUrl. GET only. */
+            iconDarkUrl?: string | null;
+            /** @description The workspace's @handle (without the @), or null for the instance itself. GET only. */
+            handle?: string | null;
         };
         BrandingHostReadResponse: {
             data: {
@@ -31120,6 +31435,12 @@ export interface components {
             scopes: string;
             domain?: string | null;
             enabled: boolean;
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            display_names?: {
+                [key: string]: string;
+            };
+            /** @description WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon. */
+            icon_url?: string | null;
             created_at: string;
             updated_at: string;
         };
@@ -31136,6 +31457,12 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            display_names?: {
+                [key: string]: string;
+            };
+            /** @description WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon. */
+            icon_url?: string | null;
         };
         IdentityProviderListResponse: {
             data: components["schemas"]["IdentityProvider"][];
@@ -31156,6 +31483,12 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            display_names?: {
+                [key: string]: string;
+            };
+            /** @description WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon. */
+            icon_url?: string | null;
         };
         ImportKind: {
             /** @description `contacts`, `inventory.items`, `inventory.opening_stock`, `inventory.supplier_prices`, … */
@@ -33541,6 +33874,38 @@ export interface components {
             marketing: boolean;
             share: boolean;
         };
+        NativePushDevice: {
+            id: number;
+            /** @enum {string} */
+            platform: "android" | "ios";
+            device_name: string;
+            app_version: string;
+            created_at: string;
+            last_success_at: string | null;
+            failing: boolean;
+        };
+        NativePushDeviceRemoveRequest: {
+            /** @enum {string} */
+            provider: "fcm" | "apns";
+            token: string;
+        };
+        NativePushDeviceRequest: {
+            /** @enum {string} */
+            platform: "android" | "ios";
+            /**
+             * @description Defaults to apns on ios and fcm on android.
+             * @enum {string}
+             */
+            provider?: "fcm" | "apns";
+            token: string;
+            app_id?: string;
+            device_name?: string;
+            app_version?: string;
+        };
+        NativePushDevicesResponse: {
+            id?: number;
+            data: components["schemas"]["NativePushDevice"][];
+        };
         NativeSignInExchangeRequest: {
             code: string;
             code_verifier: string;
@@ -35027,8 +35392,8 @@ export interface components {
             };
         };
         PluginCoreGrantChangeRequest: {
-            /** @description The workspace whose role this is; 0 or absent for the global roles. */
-            tenant_id?: number;
+            /** @description The workspace the approval holds in, also for a plugin's global role; 0 for every workspace. Required (WHIT-1592). */
+            tenant_id: number;
             /** @description Only these; absent or null for everything the plugin asks for this role. */
             permissions?: string[] | null;
         };
@@ -39550,6 +39915,10 @@ export interface components {
         SignupJoinProvider: {
             provider_key: string;
             display_name: string;
+            display_names?: {
+                [key: string]: string;
+            };
+            icon_url?: string | null;
         };
         SignupRequestItem: {
             id: number;
@@ -39659,6 +40028,12 @@ export interface components {
         SsoProvider: {
             provider_key: string;
             display_name: string;
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            display_names: {
+                [key: string]: string;
+            };
+            /** @description WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon. */
+            icon_url: string | null;
         };
         SsoProviderListResponse: {
             data: components["schemas"]["SsoProvider"][];
@@ -51718,6 +52093,599 @@ export interface operations {
             };
         };
     };
+    get_api_v1_app_modules: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the modules the app has; 304 when they are still current. */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The modules the caller may use (empty data is valid) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppModuleListResponse"];
+                };
+            };
+            /** @description The modules have not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_app_versions: {
+        parameters: {
+            query: {
+                /** @description The build's package or bundle id. */
+                app_id: string;
+                platform: "android" | "ios" | "windows" | "macos" | "linux";
+                /** @description The version the app runs, bare semver. */
+                current_version?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions, and what this build should do */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionCheckResponse"];
+                };
+            };
+            /** @description No app id, an unknown platform, or a current_version that is not a version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No version is published for this app on this platform */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_app_versions_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every app build and platform */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionListResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_app_versions_appid_platform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The build's package or bundle id, such as com.example.bakery. */
+                appId: string;
+                platform: "android" | "ios" | "windows" | "macos" | "linux";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppVersionInput"];
+            };
+        };
+        responses: {
+            /** @description The versions, replaced */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionResponse"];
+                };
+            };
+            /** @description The versions, set for the first time */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppVersionResponse"];
+                };
+            };
+            /** @description An app id or platform that is not allowed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that needs fixing, by field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_app_versions_appid_platform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The build's package or bundle id, such as com.example.bakery. */
+                appId: string;
+                platform: "android" | "ios" | "windows" | "macos" | "linux";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No version is published for this app on this platform */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_apps_licence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statement and what it says */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppsLicenceResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_apps_licence_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppsLicenceFileRequest"];
+            };
+        };
+        responses: {
+            /** @description What the file says */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppsLicenceFileResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Whity Cloud fetches each workspace licence itself */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a Whity Apps licence file, or it has expired */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_apps_licence_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_audit_logs: {
         parameters: {
             query?: {
@@ -55054,8 +56022,14 @@ export interface operations {
     };
     get_api_v1_branding: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description A workspace @handle (the @ is optional). Names the workspace whose branding to return, whoever asks. */
+                workspace?: string;
+            };
+            header?: {
+                /** @description The ETag of the branding the client has; 304 when it is still current. */
+                "If-None-Match"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -55070,7 +56044,14 @@ export interface operations {
                     "application/json": components["schemas"]["BrandingResponse"];
                 };
             };
-            /** @description Not found */
+            /** @description The branding has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No workspace has that handle */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -114867,6 +115848,303 @@ export interface operations {
                 };
             };
             /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_push_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The phones of the caller, without their tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativePushDevicesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_me_push_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativePushDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Stored; the id with the phones of the caller */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativePushDevicesResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a known kind of phone, push service or token */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_me_push_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativePushDeviceRemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description The remaining phones of the caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativePushDevicesResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a phone of the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_me_push_devices_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The remaining phones of the caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativePushDevicesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a phone of the caller */
             404: {
                 headers: {
                     [name: string]: unknown;
