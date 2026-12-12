@@ -3959,5 +3959,21 @@
   "get_api_calendar_working_days_add": {
     "en": "Find the day some working days after a day",
     "ar": "معرفة اليوم بعد عدد من أيام العمل"
+  },
+  "get_api_me_platforms": {
+    "en": "List the platforms you are a customer of",
+    "ar": "عرض المنصات التي أنت عميل فيها"
+  },
+  "get_api_me_orders": {
+    "en": "Your bookings and invoices from every workspace",
+    "ar": "حجوزاتك وفواتيرك من كل مساحات العمل"
+  },
+  "get_api_me_consents": {
+    "en": "What you agreed to, per workspace and platform",
+    "ar": "ما وافقت عليه في كل مساحة عمل ومنصة"
+  },
+  "get_api_platform_customers": {
+    "en": "List the platform's customers",
+    "ar": "عرض عملاء المنصة"
   }
 }

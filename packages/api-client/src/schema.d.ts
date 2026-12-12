@@ -12994,6 +12994,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What you agreed to, for each workspace and platform you are a customer of
+         * @description Each purpose you can turn on or off, with your latest answer. What your own orders need is not a choice: a vendor sees your name, phone, address and notes of its own orders until `fulfil_days` after an order closes.
+         */
+        get: operations["get_api_v1_me_consents"];
+        put?: never;
+        /**
+         * Give or take back a consent
+         * @description Saying the same again changes nothing. Taking one back stops new use from now on; it deletes nothing a vendor already keeps, such as its invoices.
+         */
+        post: operations["post_api_v1_me_consents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/conversations": {
         parameters: {
             query?: never;
@@ -13184,6 +13208,26 @@ export interface paths {
         put?: never;
         /** Promote one of the caller's verified addresses to primary */
         post: operations["post_api_v1_me_emails_id_set_primary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download everything about you as a customer
+         * @description A JSON file: your account, your platforms, every consent you gave or took back, and from each workspace your bookings, bills and forms.
+         */
+        get: operations["get_api_v1_me_export"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13686,6 +13730,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your bookings and invoices from every workspace you are a customer of
+         * @description The same records each workspace's customer area shows you, in one list. Each one says which workspace it is from.
+         */
+        get: operations["get_api_v1_me_orders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/ownership-offers": {
         parameters: {
             query?: never;
@@ -13802,6 +13866,26 @@ export interface paths {
          * @description Stored as E.164 on your profile, across every workspace. A number you set here is never replaced by one from a sign-in.
          */
         put: operations["put_api_v1_me_phone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/platforms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the platforms you are a customer of
+         * @description You become a platform's customer the first time you become a customer of its owner or of one of its vendors.
+         */
+        get: operations["get_api_v1_me_platforms"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -15442,6 +15526,26 @@ export interface paths {
         head?: never;
         /** Rename or move one of the platform's categories */
         patch: operations["patch_api_v1_platform_categories_id"];
+        trace?: never;
+    };
+    "/api/v1/platform/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the platform's customers
+         * @description People who are customers of the platform's owner or of its vendors, newest first: their names and email, for support.
+         */
+        get: operations["get_api_v1_platform_customers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/platform/leave": {
@@ -26870,6 +26974,24 @@ export interface components {
                 };
             };
         };
+        ConsentAnswer: {
+            /** @enum {string} */
+            scope: "workspace" | "platform";
+            id: number;
+            purpose: string;
+            granted: boolean;
+            /** Format: date-time */
+            at: string;
+        };
+        ConsentAnswerRequest: {
+            /** @enum {string} */
+            scope: "workspace" | "platform";
+            /** @description The workspace's or the platform's id. */
+            id: number;
+            /** @description marketing, profile_share (platforms), or a plugin's `<plugin>.<name>`. */
+            purpose: string;
+            granted: boolean;
+        };
         Contact: {
             id: number;
             name: string;
@@ -33612,6 +33734,58 @@ export interface components {
         MyAgentListResponse: {
             data: components["schemas"]["MyAgent"][];
         };
+        MyConsents: {
+            /** @description How many days after an order closes its vendor still sees what it needs. */
+            fulfil_days: number;
+            platforms: {
+                id: number;
+                name: string;
+                /** @description The @handle of the workspace that owns it. */
+                handle: string;
+                consents: {
+                    key: string;
+                    label: {
+                        en: string;
+                        ar: string;
+                    };
+                    text: {
+                        en: string;
+                        ar: string;
+                    };
+                    version: string;
+                    granted: boolean;
+                    /**
+                     * Format: date-time
+                     * @description When you last answered; null if you never did.
+                     */
+                    at: string | null;
+                }[];
+            }[];
+            workspaces: {
+                id: number;
+                name: string;
+                /** @description The workspace's @handle. */
+                handle: string;
+                consents: {
+                    key: string;
+                    label: {
+                        en: string;
+                        ar: string;
+                    };
+                    text: {
+                        en: string;
+                        ar: string;
+                    };
+                    version: string;
+                    granted: boolean;
+                    /**
+                     * Format: date-time
+                     * @description When you last answered; null if you never did.
+                     */
+                    at: string | null;
+                }[];
+            }[];
+        };
         MyConversationListResponse: {
             data: {
                 id: number;
@@ -33641,6 +33815,43 @@ export interface components {
             course: string;
             lessons?: number;
         };
+        MyOrders: {
+            workspaces: {
+                id: number;
+                name: string;
+                handle: string;
+                /** @description Whether its customer area is on, so a link can open it. */
+                area: boolean;
+                /** @description The platform it sells on or owns. */
+                platform_id: number | null;
+            }[];
+            bookings: ({
+                workspace: {
+                    id: number;
+                    name: string;
+                    handle: string;
+                    /** @description Whether its customer area is on, so a link can open it. */
+                    area: boolean;
+                    /** @description The platform it sells on or owns. */
+                    platform_id: number | null;
+                };
+            } & {
+                [key: string]: unknown;
+            })[];
+            invoices: ({
+                workspace: {
+                    id: number;
+                    name: string;
+                    handle: string;
+                    /** @description Whether its customer area is on, so a link can open it. */
+                    area: boolean;
+                    /** @description The platform it sells on or owns. */
+                    platform_id: number | null;
+                };
+            } & {
+                [key: string]: unknown;
+            })[];
+        };
         MyPhoneRequest: {
             /** @description With its country code; spaces, dashes and Arabic-Indic digits are accepted and stored as E.164. Null or empty removes it. */
             phone: string | null;
@@ -33650,6 +33861,18 @@ export interface components {
                 /** @description E.164, such as +962791234567, or null when none is set. */
                 phone: string | null;
             };
+        };
+        MyPlatform: {
+            id: number;
+            name: string;
+            /** @description The @handle of the workspace that owns it. */
+            handle: string;
+            /** @enum {string} */
+            status: "active" | "blocked";
+            /** Format: date-time */
+            joined_at: string;
+            marketing: boolean;
+            share: boolean;
         };
         NativePushDevice: {
             id: number;
@@ -34753,6 +34976,17 @@ export interface components {
             fields?: {
                 [key: string]: unknown;
             };
+        };
+        PlatformCustomer: {
+            profile_id: number;
+            name: string;
+            email: string | null;
+            /** @enum {string} */
+            status: "active" | "blocked";
+            /** Format: date-time */
+            joined_at: string;
+            /** @description Whether they agreed to the platform's marketing. */
+            marketing: boolean;
         };
         PlatformDetail: components["schemas"]["Platform"] & {
             /** @description How many vendors have each status. */
@@ -111274,6 +111508,144 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_consents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your consents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MyConsents"];
+                    };
+                };
+            };
+            /** @description Sign in to see your account */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_consents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Your answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConsentAnswer"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Sign in to see your account */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a workspace or platform you are a customer of */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right, or a purpose that isn't a choice */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_conversations: {
         parameters: {
             query?: never;
@@ -112273,6 +112645,73 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Sign in to see your account */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many for now */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -114666,6 +115105,78 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_orders: {
+        parameters: {
+            query?: {
+                /** @description upcoming (the default) or past: which bookings. */
+                when?: string;
+                /** @description Only the workspaces on this platform, one you are a customer of. */
+                platform?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your orders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MyOrders"];
+                    };
+                };
+            };
+            /** @description Sign in to see your account */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a platform you are a customer of */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_ownership_offers: {
         parameters: {
             query?: never;
@@ -115289,6 +115800,64 @@ export interface operations {
             };
             /** @description Not a phone number with its country code */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_platforms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your platforms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MyPlatform"][];
+                    };
+                };
+            };
+            /** @description Sign in to see your account */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -124455,6 +125024,92 @@ export interface operations {
                 };
             };
             /** @description This workspace has no platform, or the platform has no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_customers: {
+        parameters: {
+            query?: {
+                /** @description active or blocked. */
+                status?: string;
+                /** @description How many, 50 by default, 100 at most. */
+                limit?: number;
+                /** @description How many to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlatformCustomer"][];
+                        meta: {
+                            total: number;
+                        };
+                    };
+                };
+            };
+            /** @description Sign in to see your account */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This workspace has no platform */
             404: {
                 headers: {
                     [name: string]: unknown;

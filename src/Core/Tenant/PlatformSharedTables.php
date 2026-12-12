@@ -38,6 +38,8 @@ final class PlatformSharedTables
         'platform_rules' => TenantTableRegistry::PLATFORM_ROWS,
         'platform_plans' => TenantTableRegistry::PLATFORM_ROWS,
         'platform_categories' => TenantTableRegistry::PLATFORM_ROWS,
+        // Its customers (WHIT-1593, §5.3): the owner sees them for support.
+        'platform_customers' => TenantTableRegistry::PLATFORM_ROWS,
         // A vendor's status, plan and categories, and what it sent to join.
         'platform_vendors' => TenantTableRegistry::VENDOR_ROWS,
         'platform_applications' => TenantTableRegistry::VENDOR_ROWS,

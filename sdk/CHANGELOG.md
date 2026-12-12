@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.220
+
+ONE CUSTOMER ACROSS WORKSPACES (design section 45 §5): `Customers\Consents`, a host service that says whether a customer agreed to a use of their data: `allows()` for the workspace the call runs in, `allowsOnPlatform()` for the platform that workspace owns. A workspace learns only what a person said to it; a person who never answered, or isn't a customer there, is a no. Purposes are `fulfil` (what the person's own orders need, from the order until 30 days after it ends, never a choice), `marketing` and `profile_share`, and a plugin's own, declared with `Contribute\ConsentPurposesInterface` as `Customers\ConsentPurpose`s with words in English and Arabic and a version; customers turn them on or off under Account. New events `customer.joined_platform` (in the owner's workspace, the first time a person becomes a customer of the platform's owner or one of its vendors) and `customer.consent.changed` (in the workspace it was given to), each with its `.async` twin. `Testing\FakeConsents` stands in for it. Core: `platform_customers`, `customer_consents`, My orders across vendors, the export (migration 434, WHIT-1593).
+
+Purely additive: one new host service, one new contribution interface, new classes and four new event names.
+
 ## 1.219
 
 MANIFEST JOBS CAN ACT AS THEIR PLUGIN (WHIT-1592): a plugin.json plugin's job class whose constructor's first parameter takes the plugin (`PluginInterface`, `ManifestPlugin`, the plugin's own class, or a union of them) is given the loaded plugin when `ManifestPlugin::getJobs()` builds it, so the job can pass it to `Jobs\PluginActor::act()` and write as the plugin itself. Before, every handler was built with no arguments, and a `new MyPlugin()` inside the job is refused as `not_loaded`.

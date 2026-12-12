@@ -8307,6 +8307,38 @@ $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/r
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral/open',                      [$customerAreaHandler, 'openReferral'],      null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/account',                            [$customerAreaHandler, 'account'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/leave',                              [$customerAreaHandler, 'leave'],             null);
+// ── One customer across workspaces (WHIT-1593, design section 45 §5) ─────
+// A person's platforms, My orders across vendors, consents and export. The
+// /api/me routes are unpermissioned: every read is bound to the caller's own
+// profile and the workspaces they are a member of (CustomerReach). A customer
+// of a workspace on a platform becomes the platform's customer too.
+$platformCustomers = new \Whity\Core\Customers\PlatformCustomers($inventoryDb);
+$customerRecords = new \Whity\Core\CustomerArea\CustomerRecords($db->getPdo());
+$customerReach = new \Whity\Core\Customers\CustomerReach($db->getPdo(), $platformCustomers, $settingsService);
+$customerConsents = new \Whity\Core\Customers\CustomerConsents(
+    $inventoryDb,
+    $platformCustomers,
+    new \Whity\Core\Customers\ConsentPurposes(static fn (int $tenantId): array => $pluginLoader->getConsentPurposes($tenantId)),
+    $customerRecords,
+    $hookManager,
+);
+(new \Whity\Core\Customers\PlatformCustomerJoiner($platformCustomers, $hookManager))->register();
+\Whity\register_service(\Whity\Sdk\Customers\Consents::class, new \Whity\Core\Customers\Host\HostConsents($customerConsents, $platformCustomers)); // @phpstan-ignore-line
+$meCustomerHandler = new \Whity\Api\MeCustomerApiHandler(
+    static fn (): ?array => $tokenValidator->validateAccessToken(),
+    $customerReach,
+    new \Whity\Core\Customers\MyOrders($customerReach, $customerRecords),
+    $customerConsents,
+    new \Whity\Core\Customers\CustomerExport($inventoryDb, $customerReach, $customerRecords, $customerConsents),
+    new DatabaseSharedStore($db->getPdo()),
+);
+$router->register('GET',  '/api/me/platforms', [$meCustomerHandler, 'platforms'], null);
+$router->register('GET',  '/api/me/orders',    [$meCustomerHandler, 'orders'],    null);
+$router->register('GET',  '/api/me/consents',  [$meCustomerHandler, 'consents'],  null);
+$router->register('POST', '/api/me/consents',  [$meCustomerHandler, 'answer'],    null);
+$router->register('GET',  '/api/me/export',    [$meCustomerHandler, 'export'],    null);
+$platformCustomersHandler = new \Whity\Api\PlatformCustomersApiHandler($platforms, $platformCustomers);
+$router->register('GET',  '/api/platform/customers', [$platformCustomersHandler, 'list'], null, null, CorePermissions::PLATFORM_READ);
 // Invite to their account (WHIT-1428, design section 41 Q4): staff invite a
 // contact to the customer area, whatever the public sign-up mode.
 $contactInviteHandler = new \Whity\Api\ContactInviteApiHandler(

@@ -40,6 +40,8 @@ final class IndirectlyScopedTables
         'platforms' => ['owner_tenant_id', 'tenants', 'One marketplace per owner workspace (WHIT-1519). Vendors and the public page read it on purpose; only the owner changes it.'],
         'platform_rules' => ['platform_id', 'platforms', "A platform's commission rules; read by its vendors, changed only by the platform's owner."],
         'platform_plans' => ['platform_id', 'platforms', "What a platform sells its vendors; read by vendors and the public page, changed only by the platform's owner."],
+        'platform_customers' => ['platform_id', 'platforms', "A person's place on a platform (WHIT-1593). The platform's owner reads its own customers; the person reads their own rows by profile_id. No vendor reads it."],
+        'customer_consents' => ['profile_id', 'profiles', "A person's consents, given and withdrawn (WHIT-1593). The person's own: every read binds the person, and a workspace asking binds itself as the scope."],
         'platform_categories' => ['platform_id', 'platforms', "A platform's browse tree; public, changed only by the platform's owner."],
         'backup_codes' => ['profile_id', 'profiles', "A person's 2FA backup codes belong to the person, like the profile (ADR 0005)."],
         'native_sign_in_codes' => ['profile_id', 'profiles', 'A one-time desktop sign-in code for one person, exchanged once (WHIT-1386).'],
