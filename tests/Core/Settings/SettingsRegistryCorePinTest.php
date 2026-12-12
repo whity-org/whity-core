@@ -294,6 +294,8 @@ final class SettingsRegistryCorePinTest extends TestCase
             'customer_area.how_to_pay_en',
             'customer_area.how_to_pay_ar',
             'customer_area.hidden_screens',
+            // WHIT-1607: whether phone pushes say what they are about.
+            'notifications.push_show_content',
         ];
     }
 
@@ -598,6 +600,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'customer_area.how_to_pay_en' => '',
             'customer_area.how_to_pay_ar' => '',
             'customer_area.hidden_screens' => '[]',
+            'notifications.push_show_content' => 'true',
         ];
     }
 

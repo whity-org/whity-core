@@ -6828,6 +6828,8 @@
         "settings.meta.navigation.hidden_ids.label": "Hidden pages",
         "settings.meta.navigation.home_path.help": "Where people land after signing in, and where the logo and every home link go: a path on this site, such as /dashboard or /admin/x/forms-catalog. Leave it empty for the WHITY_HOME_PATH setting of the server, or the dashboard.",
         "settings.meta.navigation.home_path.label": "Home page",
+        "settings.meta.notifications.push_show_content.help": "When this is off, notifications on phones only say \"You have something new\". Messages, names and other details are not sent through Google or Apple, and people see them after they open and unlock the app. Turn it off for clinics and other private work.",
+        "settings.meta.notifications.push_show_content.label": "Show message content in phone notifications",
         "settings.meta.plugins.billing_email_senders.help": "The plugins that may send Whity's own billing emails, receipts and failed payments, to the people who pay for each workspace, in this instance's name. Plugin names exactly as the plugins page shows them, separated by commas, for example WhityPay. Leave this empty so no plugin can.",
         "settings.meta.plugins.billing_email_senders.label": "Plugins that send billing emails",
         "settings.meta.plugins.mcp_prompts_require_mark.help": "Offer AI agents the prompts of a server plugin only while the Whity store has marked its installed version Verified. Plugins added by hand or from another store have no mark, so their prompts stop while this is on. Tools are not affected.",

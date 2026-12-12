@@ -192,7 +192,9 @@ final class SettingsRegistryTest extends TestCase
              // WHIT-1416: the customer area.
              'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar',
              // WHIT-1438: plugin customer screens turned off.
-             'customer_area.hidden_screens'],
+             'customer_area.hidden_screens',
+             // WHIT-1607: whether phone pushes say what they are about.
+             'notifications.push_show_content'],
             SettingsRegistry::keys()
         );
     }
@@ -369,7 +371,8 @@ final class SettingsRegistryTest extends TestCase
         // 66 since WHIT-1427: six calendar.* keys for did they come.
         // 71 since WHIT-1447: Approve their online bookings and its threshold.
         // 72 since WHIT-1553: branding_logo_wide_size.
-        self::assertCount(72, SettingsRegistry::tenantTextKeys());
+        // 73 since WHIT-1607: notifications.push_show_content.
+        self::assertCount(73, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -570,7 +573,8 @@ final class SettingsRegistryTest extends TestCase
         // 193 since WHIT-1520: catalogue.menu_page_enabled.
         // 194 since WHIT-1535: accounting.customer_prices.
         // 197 since WHIT-1553: the two dark logos and the wide logo's size.
-        self::assertCount(197, $describe);
+        // 198 since WHIT-1607: notifications.push_show_content.
+        self::assertCount(198, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

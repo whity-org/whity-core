@@ -59,11 +59,27 @@ final class FcmSender implements NativePushSender
         if ($access === null) {
             return self::FAILED;
         }
+        // WHIT-1607: the kind and the notification's id let the app fetch the
+        // rest; a private push carries nothing else of what it is about.
+        $data = $push['url'] !== '' ? ['url' => $push['url']] : [];
+        $data += ['tag' => $push['tag'], 'tenant_id' => (string) $push['tenant_id']];
+        foreach (['type', 'id'] as $key) {
+            if (($push[$key] ?? '') !== '') {
+                $data[$key] = (string) $push[$key];
+            }
+        }
+        if (($push['private'] ?? false) === true) {
+            $data['private'] = '1';
+        }
+        $notification = ['title' => $push['title']];
+        if ($push['body'] !== '') {
+            $notification['body'] = $push['body'];
+        }
         $message = [
             'message' => [
                 'token' => $device['token'],
-                'notification' => ['title' => $push['title'], 'body' => $push['body']],
-                'data' => ['url' => $push['url'], 'tag' => $push['tag'], 'tenant_id' => (string) $push['tenant_id']],
+                'notification' => $notification,
+                'data' => $data,
                 'android' => [
                     'priority' => $push['urgent'] ? 'HIGH' : 'NORMAL',
                     'collapse_key' => $push['tag'],

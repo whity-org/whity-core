@@ -46,6 +46,13 @@ use Whity\Sdk\Notification\SendResult;
  * A retry reaching a device that already showed it replaces the notification
  * (same tag) rather than adding a second.
  *
+ * PRIVATE PHONE PUSH (WHIT-1607). A workspace that turned off "Show message
+ * content in phone notifications" sends its phones only the kind, the
+ * notification's id and a plain "You have something new" in the person's
+ * language: no workspace name, no preview, no link, so nothing of it passes
+ * through Google or Apple. The app reads the Inbox once it is unlocked. Web
+ * push is end-to-end encrypted for the browser and keeps its words.
+ *
  * PHONES (MK10, WHIT-1594). The person's phones running the Whity app get the
  * same push through {@see NativePush} (FCM, Apple), after the same gate, quiet
  * hours and limits. A phone's token is the person's, so it gets what happens
@@ -69,6 +76,9 @@ final class PushTransport implements NotificationTransport
     public const PROVIDER_HELD = 'push:held';
     public const PROVIDER_QUIET = 'push:quiet';
     public const PROVIDER_NO_DEVICE = 'push:no-device';
+
+    /** The kind a digest push carries on a phone (WHIT-1607). */
+    public const DIGEST_TYPE = 'push.digest';
 
     /**
      * @param \Closure(): VapidKeys $keys
@@ -154,7 +164,7 @@ final class PushTransport implements NotificationTransport
             $payload['tag'] = 'security' . $notificationId;
         }
 
-        return $this->deliverEverywhere($tenantId, $profileId, $devices, $payload, $security);
+        return $this->deliverEverywhere($tenantId, $profileId, $devices, $payload, $security, $message->type, $notificationId, $language);
     }
 
     /**
@@ -176,9 +186,10 @@ final class PushTransport implements NotificationTransport
             return SendResult::sent(self::PROVIDER_QUIET);
         }
         $brand = $this->brand($tenantId);
-        $payload = PushPayload::digest($held, $this->language(null, $profileId, $tenantId), $brand['name'], $tenantId, $brand);
+        $language = $this->language(null, $profileId, $tenantId);
+        $payload = PushPayload::digest($held, $language, $brand['name'], $tenantId, $brand);
 
-        return $this->deliverEverywhere($tenantId, $profileId, $devices, $payload, false);
+        return $this->deliverEverywhere($tenantId, $profileId, $devices, $payload, false, self::DIGEST_TYPE, 0, $language);
     }
 
     public function validateConfig(array $config): array
@@ -253,17 +264,24 @@ final class PushTransport implements NotificationTransport
      * @param list<array{id: int, endpoint: string, p256dh: string, auth: string, failures: int}> $devices
      * @param array<string, string> $payload
      */
-    private function deliverEverywhere(int $tenantId, int $profileId, array $devices, array $payload, bool $urgent): SendResult
+    private function deliverEverywhere(int $tenantId, int $profileId, array $devices, array $payload, bool $urgent, string $type, int $notificationId, string $language): SendResult
     {
         $web = $devices !== [] ? $this->deliver($tenantId, $devices, $payload, $urgent ? 'high' : 'normal') : null;
-        $phones = $this->native?->toPerson($profileId, [
+        $phone = [
             'title' => (string) ($payload['title'] ?? ''),
             'body' => (string) ($payload['body'] ?? ''),
             'url' => (string) ($payload['url'] ?? PushPayload::FALLBACK_PATH),
             'tag' => (string) ($payload['tag'] ?? 'whity'),
             'tenant_id' => $tenantId,
             'urgent' => $urgent,
-        ]) ?? ['sent' => 0, 'retry' => 0];
+            'type' => $type,
+            'id' => $notificationId > 0 ? (string) $notificationId : '',
+            'private' => false,
+        ];
+        if ($this->native !== null && !$this->showsContent($tenantId)) {
+            $phone = PushPayload::private($phone, $language);
+        }
+        $phones = $this->native?->toPerson($profileId, $phone) ?? ['sent' => 0, 'retry' => 0];
 
         if (($web !== null && $web->success && $web->providerId === self::PROVIDER_SENT) || $phones['sent'] > 0) {
             return SendResult::sent(self::PROVIDER_SENT);
@@ -273,6 +291,25 @@ final class PushTransport implements NotificationTransport
         }
 
         return SendResult::failed('no device took the push');
+    }
+
+    /**
+     * Whether this workspace's phone pushes say what they are about
+     * (WHIT-1607). When it can't be read, they don't: the safe answer.
+     */
+    private function showsContent(int $tenantId): bool
+    {
+        try {
+            $settings = new \Whity\Core\Settings\SettingsService(
+                new \Whity\Core\Settings\GlobalSettingsRepository($this->db),
+                new \Whity\Core\Settings\TenantSettingsRepository($this->db),
+            );
+            $value = $settings->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::NOTIFICATIONS_PUSH_SHOW_CONTENT] ?? 'true';
+
+            return in_array(strtolower(trim((string) $value)), ['1', 'true', 'yes', 'on'], true);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private function isQuiet(int $tenantId, int $profileId): bool

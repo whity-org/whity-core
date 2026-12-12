@@ -163,7 +163,8 @@ final class SettingsApiRealEngineTest extends TestCase
         // 69 since WHIT-1445: the deposit policy, its threshold and Your website.
         // 71 since WHIT-1447: Approve their online bookings and its threshold.
         // 72 since WHIT-1553: branding_logo_wide_size.
-        self::assertCount(72, $data['registry']);
+        // 73 since WHIT-1607: notifications.push_show_content.
+        self::assertCount(73, $data['registry']);
         self::assertArrayNotHasKey('auth.self_registration_enabled', $data['effective']);
         self::assertSame([], $data['overridden']);
     }
