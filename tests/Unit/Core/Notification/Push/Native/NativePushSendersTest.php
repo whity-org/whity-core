@@ -86,6 +86,24 @@ final class NativePushSendersTest extends TestCase
         self::assertSame(['tag' => 'n77', 'tenant_id' => '1', 'type' => 'chat.message', 'id' => '77', 'private' => '1'], $message['data']);
     }
 
+    public function testAPushAboutAPublicEventCarriesTheFeedsName(): void
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        self::assertNotFalse($key);
+        openssl_pkey_export($key, $pem);
+        $credentials = $this->file((string) json_encode(['client_email' => 'push@example-bakery.iam.gserviceaccount.com', 'private_key' => $pem]));
+        $http = new RecordingHttp([
+            ['status' => 200, 'body' => '{"access_token":"ya29.test","expires_in":3600}'],
+            ['status' => 200, 'body' => '{"name":"projects/example-bakery/messages/1"}'],
+        ]);
+        $fcm = new FcmSender('example-bakery', $credentials, $http, static fn (): int => time());
+
+        // WHIT-1600: the same name GET /api/v1/me/events serves.
+        self::assertSame(NativePushSender::SENT, $fcm->send(['token' => 'fcm-token-1', 'platform' => 'android', 'app_id' => ''], self::PUSH + ['event' => 'deal.won']));
+        $message = json_decode($http->calls[1]['body'], true)['message'];
+        self::assertSame('deal.won', $message['data']['event']);
+    }
+
     public function testFcmIsNotConfiguredWithoutAProjectOrCredentials(): void
     {
         $http = new RecordingHttp([]);

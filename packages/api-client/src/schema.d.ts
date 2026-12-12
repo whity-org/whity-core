@@ -13214,6 +13214,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the public events the phone and desktop apps react to, after a cursor
+         * @description The pull feed for the modules of the apps (whity-mobile ARCHITECTURE.md 5.5, whity-desktop ADR 0004). Without since the answer has no events, only the cursor where the feed stands, so a new device does not replay the past. Each event is served only to a caller holding the permission its record screen asks for. Events are the public event names webhooks use, and push that is about one carries the same name in its data (`event`). Events are kept keptDays days.
+         */
+        get: operations["get_api_v1_me_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/export": {
         parameters: {
             query?: never;
@@ -28730,6 +28750,33 @@ export interface components {
             releasedAt: string;
             /** @description Whity's signed whity.attestation/1 envelope for exactly this package, when core holds one that is not revoked. The device verifies it against the keys pinned in the app. */
             attestation: string | null;
+        };
+        DeviceEvent: {
+            /** @description Where the event stands in the feed. */
+            id: string;
+            /** @description A public event name, such as deal.won. */
+            name: string;
+            /** Format: date-time */
+            occurredAt: string;
+            payload: {
+                workspace_id: number;
+                /** @description The kind of record it is about, such as deal. */
+                record: string;
+                id: number;
+                /** @description Where to read the record with the token of the person, site-relative. */
+                path: string | null;
+            };
+        };
+        DeviceEventPage: {
+            data: components["schemas"]["DeviceEvent"][];
+            /** @description Send it as since next time. */
+            cursor: string;
+            /** @description More events are waiting after this cursor: ask again now. */
+            more: boolean;
+            /** @description The event names this answer was read for. */
+            events: string[];
+            /** @description How many days events are kept. */
+            keptDays: number;
         };
         DeviceProvisionRequest: {
             serial_numbers: (string | {
@@ -112635,6 +112682,87 @@ export interface operations {
                 };
             };
             /** @description Email address not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_events: {
+        parameters: {
+            query?: {
+                /** @description The cursor of the last answer. `after` is read the same way. */
+                since?: string;
+                /** @description Comma-separated public event names the modules in the app declare. Unknown names are ignored. Without it, the events the plugins of the workspace listen to. */
+                events?: string;
+                /** @description At most this many events, 1 to 200 (100 when not given). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events after the cursor, oldest first, and the next cursor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceEventPage"];
+                };
+            };
+            /** @description A since that is not a cursor, or a limit out of range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
             404: {
                 headers: {
                     [name: string]: unknown;

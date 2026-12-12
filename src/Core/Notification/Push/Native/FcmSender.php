@@ -60,10 +60,10 @@ final class FcmSender implements NativePushSender
             return self::FAILED;
         }
         // WHIT-1607: the kind and the notification's id let the app fetch the
-        // rest; a private push carries nothing else of what it is about.
+        // rest (event: the public event by the feed's name, WHIT-1600); a private push carries nothing else of what it is about.
         $data = $push['url'] !== '' ? ['url' => $push['url']] : [];
         $data += ['tag' => $push['tag'], 'tenant_id' => (string) $push['tenant_id']];
-        foreach (['type', 'id'] as $key) {
+        foreach (['type', 'id', 'event'] as $key) {
             if (($push[$key] ?? '') !== '') {
                 $data[$key] = (string) $push[$key];
             }

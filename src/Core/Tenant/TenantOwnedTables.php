@@ -186,6 +186,8 @@ final class TenantOwnedTables
         // order or any record (MK10, WHIT-1594). tenant_id is the OWNER; a guest's
         // own list is read by profile (ChatGuests, annotated).
         'chat_participants' => '436_create_chat_participants.php',
+        // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
+        'device_events' => '442_create_device_events.php',
         // One chat (UC.1): each person's pins and read marks on any conversation.
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).

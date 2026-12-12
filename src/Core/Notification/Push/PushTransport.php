@@ -278,6 +278,10 @@ final class PushTransport implements NotificationTransport
             'id' => $notificationId > 0 ? (string) $notificationId : '',
             'private' => false,
         ];
+        if (isset($payload['event']) && $payload['event'] !== '') {
+            // WHIT-1600: the public event, by the feed's name.
+            $phone['event'] = (string) $payload['event'];
+        }
         if ($this->native !== null && !$this->showsContent($tenantId)) {
             $phone = PushPayload::private($phone, $language);
         }
