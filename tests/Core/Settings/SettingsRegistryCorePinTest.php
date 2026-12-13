@@ -488,7 +488,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             // unauthenticated verification surface for this tenant's
             // documents; MINIMAL, because that is the level that cannot
             // leak where a document sits internally.
-            'documents.qr_enabled' => 'false',
+            'documents.qr_enabled' => 'true',
             'documents.qr_public_detail' => 'minimal',
             // WHIT-920: OFF. Applicants see stages and outcomes, not reviewers.
             'forms.show_reviewer_names' => 'false',

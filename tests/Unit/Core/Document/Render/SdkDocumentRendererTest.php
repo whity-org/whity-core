@@ -412,10 +412,9 @@ final class SdkDocumentRendererTest extends TestCase
 
     public function testCarriesNoVerificationCodeWhenTheTenantHasThemOff(): void
     {
-        // The default. Switching them on publishes an unauthenticated
-        // verification surface for that tenant's documents, which is a decision
-        // somebody makes rather than inherits.
+        // On by default, so this says the off it is about.
         $this->enableRendering();
+        $this->settings->setGlobal(SettingsRegistry::DOCUMENTS_QR_ENABLED, 'false');
 
         $this->renderer->issue($this->document(), 'Plain');
 

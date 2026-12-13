@@ -294,11 +294,12 @@ final class SettingsRegistryTest extends TestCase
         // TENANT'S decision — some institutions want a holder to see where a
         // document sits, and some would consider the same sentence a leak.
         //
-        // Both DEFAULT to the closed position: off, and minimal disclosure. An
-        // operator who sets neither gets exactly today's behaviour.
+        // On by default (the owner's call, 13 Dec 2026), at the minimal
+        // disclosure: every issued document can be checked, and the page says
+        // nothing the paper does not.
         self::assertContains('documents.qr_enabled', SettingsRegistry::tenantTextKeys());
         self::assertFalse(SettingsRegistry::isGlobalOnly('documents.qr_enabled'));
-        self::assertSame('false', SettingsRegistry::defaultFor('documents.qr_enabled'));
+        self::assertSame('true', SettingsRegistry::defaultFor('documents.qr_enabled'));
         self::assertContains('documents.qr_public_detail', SettingsRegistry::tenantTextKeys());
         self::assertFalse(SettingsRegistry::isGlobalOnly('documents.qr_public_detail'));
         self::assertSame('minimal', SettingsRegistry::defaultFor('documents.qr_public_detail'));
