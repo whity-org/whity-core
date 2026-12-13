@@ -491,6 +491,23 @@ final class DocumentIssuing
     }
 
     /**
+     * A PDF made outside Whity, appended as the document's newest version
+     * (WHIT-1610), with the same `document.rendered` event as any stored PDF.
+     * Nothing is rendered, so it spends none of the render limits.
+     *
+     * @param array<string, mixed> $document The `documents` row.
+     * @return array<string, mixed> The new artifact.
+     * @throws StorageException When the file cannot be written; nothing is recorded.
+     */
+    public function storeFinished(int $tenantId, int $actorId, array $document, string $pdf): array
+    {
+        $artifact = $this->issuer->appendArtifact($tenantId, $actorId, $document, $pdf);
+        $this->storedBuilt($tenantId, (int) $document['id'], $artifact);
+
+        return $artifact;
+    }
+
+    /**
      * The document an origin key already names, as an issue's result.
      *
      * @param array<string, mixed> $existing The `documents` row.

@@ -41,6 +41,9 @@ use Whity\Core\Settings\SettingsRegistry;
  *   reference  — a prefix of the token the holder already has, formatted to be
  *                read aloud. It lets somebody confirm the page in front of them
  *                belongs to the sheet in their hand.
+ *   has_file   — whether a PDF is stored to compare a file with (WHIT-1610).
+ *                Without one every file "doesn't match", which reads as a
+ *                forgery and isn't, so the page offers no check.
  *
  * WHAT IT DELIBERATELY DOES NOT DISCLOSE, AT ANY LEVEL
  * ----------------------------------------------------
@@ -243,6 +246,7 @@ final class VerificationPresenter
      * @param int|null                  $pages     The newest artifact's page count, read only at `described`.
      * @param array{signatures: list<array<string, mixed>>, trail_intact: bool}|null $signing
      *        Read only at `signed` (#1730): from {@see signatures()}, and the chain check.
+     * @param bool|null                 $hasFile   Whether a PDF is stored; null when the host cannot tell.
      * @return array<string, mixed>
      */
     public static function verified(
@@ -254,12 +258,16 @@ final class VerificationPresenter
         ?string $kind = null,
         ?int $pages = null,
         ?array $signing = null,
+        ?bool $hasFile = null,
     ): array {
         $body = [
             'verified' => true,
             'reference' => $reference,
             'issuer' => self::issuerName($tokenRow),
         ];
+        if ($hasFile !== null) {
+            $body['has_file'] = $hasFile;
+        }
 
         // `undated` stops here, one field short of `minimal`. The key is ABSENT
         // rather than null: a null would say "this document has no issue date",

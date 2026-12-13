@@ -157,6 +157,13 @@ describe('checking a file on the verify page', () => {
     );
   });
 
+  it('offers no check when no PDF is stored, since every file would fail it', async () => {
+    answer({ ...VERIFIED, has_file: false });
+    await renderPage();
+
+    expect(screen.queryByTestId('verify-file-check')).not.toBeInTheDocument();
+  });
+
   it('hashes in the browser and sends only the hash', async () => {
     answer(VERIFIED, { status: 200, match: 'current' });
     await renderPage();

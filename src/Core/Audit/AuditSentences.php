@@ -110,6 +110,7 @@ final class AuditSentences
      *   audit.sentence.billing_plan_changed = {actor} changed the plan
      *   audit.sentence.documents_comment_reopened = {actor} reopened a comment
      *   audit.sentence.documents_comment_resolved = {actor} resolved a comment
+     *   audit.sentence.documents_document_file_added = {actor} added a finished PDF to a document
      *   audit.sentence.documents_document_withdrawn = {actor} withdrew a document
      *   audit.sentence.documents_suggestion_created = {actor} suggested a change
      *   audit.sentence.email_verification_confirmed = {actor} confirmed an email address
@@ -318,6 +319,7 @@ final class AuditSentences
         'billing.plan_changed' => '{actor} changed the plan',
         'documents.comment.reopened' => '{actor} reopened a comment',
         'documents.comment.resolved' => '{actor} resolved a comment',
+        'documents.document.file_added' => '{actor} added a finished PDF to a document',
         'documents.document.withdrawn' => '{actor} withdrew a document',
         'documents.suggestion.created' => '{actor} suggested a change',
         'email.verification.confirmed' => '{actor} confirmed an email address',

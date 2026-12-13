@@ -2202,6 +2202,10 @@
     "en": "Issue a document from a template",
     "ar": "إصدار مستند من قالب"
   },
+  "post_api_documents_id_files": {
+    "en": "Add a finished PDF to a document",
+    "ar": "إضافة ملف PDF جاهز إلى مستند"
+  },
   "post_api_documents_id_qr": {
     "ar": "إصدار رمز تحقق جديد لمستند"
   },

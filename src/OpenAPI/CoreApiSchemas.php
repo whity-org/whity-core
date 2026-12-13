@@ -18185,6 +18185,25 @@ final class CoreApiSchemas
                     503 => self::errorResponse('The revision could not be created'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('POST', '/api/documents/{id:\d+}/files', 'documents:issue', array_merge([
+                'summary' => 'Add a finished PDF to a document as its newest version',
+                // Like a correction, it can't be taken back, so an agent only proposes it.
+                'mcp' => ['agentPolicy' => 'propose'],
+                'description' =>
+                    'MULTIPART, one part named `file`: a PDF made outside Whity (WHIT-1610), decided by its '
+                    . 'LEADING BYTES, at most 10 MiB. It is stored exactly as sent and appended like a '
+                    . 'correction: earlier versions stay, and the verification code does not change. The public '
+                    . '"Check a file" then answers `current` for it.',
+                'tags' => ['documents'],
+                'responses' => [
+                    201 => self::jsonResponse('The document, with the file first in `artifacts`', 'DocumentResponse'),
+                    400 => self::errorResponse('No file part, or the multipart body could not be read'),
+                    404 => self::errorResponse('No such document, or the caller can\'t see it'),
+                    409 => self::errorResponse('details.code is `withdrawn`, `revised` or `signed`'),
+                    422 => self::errorResponse('Too large, empty, or not a PDF'),
+                    503 => self::errorResponse('The file could not be stored, or storing documents is switched off'),
+                ] + self::authErrors(),
+            ], self::formUploadMultipartBody('The PDF, at most 10 MiB.'))),
             self::permissionRoute('POST', '/api/documents/preflight', 'documents:issue', [
                 'summary' => 'Whether a document would issue, and every reason it would not',
                 // It writes nothing, so asking is safe where issuing isn't.
@@ -19862,6 +19881,10 @@ final class CoreApiSchemas
                                             'issuer' => [
                                                 'type' => 'string',
                                                 'description' => 'The issuing ORGANISATION, never a person or a unit',
+                                            ],
+                                            'has_file' => [
+                                                'type' => 'boolean',
+                                                'description' => 'Beside a code that verified: whether a PDF is stored to check a file against. When false, every file would answer `none`.',
                                             ],
                                             'issued_on' => [
                                                 'type' => 'string',

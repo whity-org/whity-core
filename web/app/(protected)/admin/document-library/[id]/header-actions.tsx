@@ -2,7 +2,8 @@
 
 /**
  * The record's header actions (A30): Download PDF and Print as buttons, and a
- * ⋯ menu that holds the rare ones, Add to a collection and Withdraw this document.
+ * ⋯ menu that holds the rare ones: Add to a collection, Add a finished PDF (one made
+ * outside Whity, which becomes the newest version) and Withdraw this document.
  * Withdrawing asks first (tier 2): it cannot be undone. A withdrawn document keeps
  * Download and Print, because the record is kept and someone may need the paper.
  *
@@ -11,8 +12,8 @@
  * is the newest artifact (`artifacts` is newest first).
  */
 
-import { useCallback, useState } from 'react';
-import { IconDots, IconDownload, IconFolderPlus, IconLock, IconPrinter } from '@tabler/icons-react';
+import { useCallback, useRef, useState } from 'react';
+import { IconDots, IconDownload, IconFileUpload, IconFolderPlus, IconLock, IconPrinter } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
 import { Button } from '@whity/ui/button';
 import { ConfirmAction } from '@whity/ui/confirm-action';
@@ -26,7 +27,7 @@ import { api, apiFetch } from '@/lib/api/client';
 import { DiscussInChat, recordLink } from '@/components/chat/discuss-in-chat';
 import { useToast } from '@/lib/toast-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { DOCUMENTS_WITHDRAW } from '@/lib/capabilities';
+import { DOCUMENTS_ISSUE, DOCUMENTS_WITHDRAW } from '@/lib/capabilities';
 
 import { FileIntoCollectionDialog } from '../collection-dialogs';
 import type { DocumentCollection } from '../types';
@@ -35,6 +36,8 @@ import type { DocumentRecord } from './types';
 export interface DocumentHeaderActionsProps {
   record: DocumentRecord;
   onWithdrawn: () => void;
+  /** A PDF was added as the newest version. */
+  onFileAdded: () => void;
 }
 
 /** A file name the browser will accept: the title with path characters removed. */
@@ -43,7 +46,7 @@ function pdfName(title: string): string {
   return `${cleaned === '' ? 'document' : cleaned}.pdf`;
 }
 
-export function DocumentHeaderActions({ record, onWithdrawn }: DocumentHeaderActionsProps) {
+export function DocumentHeaderActions({ record, onWithdrawn, onFileAdded }: DocumentHeaderActionsProps) {
   const t = useTranslation('documents');
   const { addToast } = useToast();
   const current = record.artifacts[0] ?? null;
@@ -56,6 +59,9 @@ export function DocumentHeaderActions({ record, onWithdrawn }: DocumentHeaderAct
   const [withdrawing, setWithdrawing] = useState(false);
   const { has } = useCapabilities();
   const canWithdraw = has(DOCUMENTS_WITHDRAW) && (record.withdrawn_at ?? null) === null;
+  const canAddFile = has(DOCUMENTS_ISSUE) && (record.withdrawn_at ?? null) === null;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [finished, setFinished] = useState<File | null>(null);
 
   const fetchPdf = useCallback(async (): Promise<Blob> => {
     if (current === null) throw new Error('no artifact');
@@ -152,6 +158,31 @@ export function DocumentHeaderActions({ record, onWithdrawn }: DocumentHeaderAct
     onWithdrawn();
   }, [addToast, onWithdrawn, record.id, t]);
 
+  const addFinished = useCallback(async () => {
+    if (finished === null) return;
+    const body = new FormData();
+    body.append('file', finished);
+    // The generated client types a multipart body as JSON, so this goes through `apiFetch`.
+    const response = await apiFetch(`/api/v1/documents/${record.id}/files`, { method: 'POST', body });
+    if (!response.ok) {
+      const answer = (await response.json().catch(() => null)) as { details?: { code?: string } } | null;
+      const code = answer?.details?.code;
+      addToast(
+        code === 'signed'
+          ? t('record.addFile.signed', 'This document is signed, so its file cannot be changed.')
+          : code === 'revised'
+            ? t('record.addFile.revised', 'A later revision replaced this document. Add the file to that one.')
+            : response.status === 422
+              ? t('record.addFile.refused', 'Choose a PDF of at most 10 MB.')
+              : t('record.addFile.error', 'The PDF could not be added. Please try again.'),
+        'error'
+      );
+      return;
+    }
+    addToast(t('record.addFile.done', 'The PDF was added'), 'success');
+    onFileAdded();
+  }, [addToast, finished, onFileAdded, record.id, t]);
+
   const noFile = t('record.actions.noFile', 'Nothing has been rendered from this document yet');
 
   return (
@@ -186,6 +217,12 @@ export function DocumentHeaderActions({ record, onWithdrawn }: DocumentHeaderAct
             <IconFolderPlus className="size-4 me-2" aria-hidden />
             {t('organizer.table.fileInto', 'Add to collection…')}
           </DropdownMenuItem>
+          {canAddFile && (
+            <DropdownMenuItem onSelect={() => fileInput.current?.click()}>
+              <IconFileUpload className="size-4 me-2" aria-hidden />
+              {t('record.addFile.action', 'Add a finished PDF…')}
+            </DropdownMenuItem>
+          )}
           {canWithdraw && (
             <DropdownMenuItem variant="destructive" onSelect={() => setWithdrawing(true)}>
               <IconLock className="size-4 me-2" aria-hidden />
@@ -194,6 +231,33 @@ export function DocumentHeaderActions({ record, onWithdrawn }: DocumentHeaderAct
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept="application/pdf,.pdf"
+        className="hidden"
+        aria-label={t('record.addFile.action', 'Add a finished PDF…')}
+        data-testid="document-finished-pdf"
+        onChange={(event) => {
+          setFinished(event.target.files?.[0] ?? null);
+          event.target.value = '';
+        }}
+      />
+      <ConfirmAction
+        open={finished !== null}
+        onOpenChange={(open) => {
+          if (!open) setFinished(null);
+        }}
+        title={t('record.addFile.title', 'Add {file}?', { file: finished?.name ?? '' })}
+        description={t(
+          'record.addFile.consequence',
+          'It becomes the newest version of this document. Anyone who checks this file on the verification page is told it is the one you issued. Earlier versions are kept, and an added file cannot be removed.'
+        )}
+        confirmLabel={t('record.addFile.confirm', 'Add PDF')}
+        cancelLabel={t('record.addFile.cancel', 'Cancel')}
+        onConfirm={addFinished}
+      />
 
       <ConfirmAction
         open={withdrawing}
