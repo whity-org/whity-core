@@ -413,6 +413,21 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $this->call('home', 'example-bakery')['status']);
     }
 
+    /** WHIT-1617: somebody who signed in with a code finds what they sent, and only that. */
+    public function testHomeListsTheFormsThePersonSentHere(): void
+    {
+        $this->pdo->exec("INSERT INTO forms (id, tenant_id, form_key, name, status) VALUES (70, 1, 'application', 'Application', 'published')");
+        foreach ([71 => 31, 72 => 32] as $id => $person) {
+            $this->pdo->exec("INSERT INTO form_submissions (id, tenant_id, form_id, form_version, submitted_by_profile_id, submitted_at, created_at) VALUES ({$id}, 1, 70, 1, {$person}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+        }
+
+        $this->as(31);
+        $sent = $this->call('home', 'example-bakery')['body']['data']['sent_forms'];
+        self::assertSame([71], array_column($sent, 'id'));
+        self::assertSame('not routed', $sent[0]['state']);
+        self::assertArrayNotHasKey('data', $sent[0], 'where it is, not the answers');
+    }
+
     public function testPluginTabsAndHomeCardsShowOnlyWithTheirPermission(): void
     {
         $this->as(31);

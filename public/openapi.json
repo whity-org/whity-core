@@ -15845,6 +15845,238 @@
                 }
             }
         },
+        "/api/v1/auth/email-code": {
+            "post": {
+                "operationId": "post_api_v1_auth_email_code",
+                "summary": "Ask for a six-digit sign-in code by email (public, rate-limited, no enumeration)",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailCodeRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Always the same answer, whether or not a code was sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EmailCodeSentResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Turned off on this server, or no such form",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "No bot check is set up",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not an email address, or one the form does not accept",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many codes asked for",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The code could not be sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/email-code/verify": {
+            "post": {
+                "operationId": "post_api_v1_auth_email_code_verify",
+                "summary": "Sign in with an emailed code, joining the form's workspace when they came from one",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailCodeVerifyRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Session issued, or a workspace to choose",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LoginResponse"
+                                }
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "Two-step code needed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Login2faRequiredResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Wrong or expired code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The workspace can't take this person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A new person's name is needed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/logout": {
             "post": {
                 "operationId": "post_api_v1_auth_logout",
@@ -177049,6 +177281,42 @@
                             "last_message_at"
                         ],
                         "nullable": true
+                    },
+                    "sent_forms": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "form_name": {
+                                    "description": "A string or {en, ar}, or null.",
+                                    "nullable": true
+                                },
+                                "reference": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "submitted_at": {
+                                    "type": "string"
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "description": "Where it is: `in progress`, `sent back`, `completed`, `not approved`, `withdrawn` or `not routed`."
+                                },
+                                "current_step": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "submitted_at",
+                                "state"
+                            ]
+                        },
+                        "description": "The last five forms they sent here, newest first (WHIT-1617)."
                     }
                 },
                 "required": [
@@ -177056,7 +177324,8 @@
                     "waiting",
                     "time_zone",
                     "next_booking",
-                    "latest_message"
+                    "latest_message",
+                    "sent_forms"
                 ]
             },
             "CustomerAreaInvoice": {
@@ -184977,6 +185246,78 @@
                     "reason"
                 ]
             },
+            "EmailCodeRequest": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    },
+                    "form": {
+                        "type": "string",
+                        "description": "The public slug of the form they came from. Its workspace is the one they join."
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar"
+                        ]
+                    },
+                    "bot_token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "email"
+                ]
+            },
+            "EmailCodeSentResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "challenge": {
+                                "type": "string",
+                                "description": "Send it back with the code."
+                            },
+                            "expires_in": {
+                                "type": "integer"
+                            },
+                            "message": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "challenge",
+                            "expires_in",
+                            "message"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "EmailCodeVerifyRequest": {
+                "type": "object",
+                "properties": {
+                    "challenge": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Needed once, when the address has no account yet."
+                    }
+                },
+                "required": [
+                    "challenge",
+                    "code"
+                ]
+            },
             "EmailOnlyRequest": {
                 "type": "object",
                 "properties": {
@@ -192685,6 +193026,10 @@
                             },
                             "tenant_id": {
                                 "type": "integer"
+                            },
+                            "no_password": {
+                                "type": "boolean",
+                                "description": "GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617)."
                             }
                         },
                         "required": [
@@ -194001,6 +194346,10 @@
                             },
                             "tenant_id": {
                                 "type": "integer"
+                            },
+                            "no_password": {
+                                "type": "boolean",
+                                "description": "GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617)."
                             }
                         },
                         "required": [
@@ -197525,6 +197874,10 @@
                             },
                             "tenant_id": {
                                 "type": "integer"
+                            },
+                            "no_password": {
+                                "type": "boolean",
+                                "description": "GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617)."
                             }
                         },
                         "required": [
@@ -209070,6 +209423,10 @@
                                 },
                                 "description": "When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise."
                             },
+                            "email_code": {
+                                "type": "boolean",
+                                "description": "When true, the page signs people in with an email address and a six-digit code (WHIT-1617)."
+                            },
                             "join_slug": {
                                 "type": "string",
                                 "nullable": true,
@@ -215700,6 +216057,10 @@
                             },
                             "tenant_id": {
                                 "type": "integer"
+                            },
+                            "no_password": {
+                                "type": "boolean",
+                                "description": "GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617)."
                             }
                         },
                         "required": [
@@ -217417,6 +217778,23 @@
                             "workspace",
                             "join_slug"
                         ]
+                    },
+                    "email_code": {
+                        "type": "boolean",
+                        "description": "Whether people may sign in with an emailed code (WHIT-1617)."
+                    },
+                    "bot_check": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "The check to show before asking for a code; null when there is none.",
+                        "properties": {
+                            "provider": {
+                                "type": "string"
+                            },
+                            "site_key": {
+                                "type": "string"
+                            }
+                        }
                     }
                 },
                 "required": [

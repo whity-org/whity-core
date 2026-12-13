@@ -225,6 +225,8 @@ final class PublicFormsApiHandler
         // to sign in can say which email addresses its workspace accepts
         // before they make an account. Null: the page names none.
         private readonly ?\Whity\Core\Signup\WorkspaceSignupSettings $signup = null,
+        // WHIT-1617: whether a sign-in form asks for an email and a code.
+        private readonly ?\Whity\Core\Settings\SettingsService $globalSettings = null,
     ) {
     }
 
@@ -329,6 +331,8 @@ final class PublicFormsApiHandler
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
                 'allowed_domains' => $this->signUpDomains($form),
                 'join_slug' => $this->joinSlug($form),
+                'email_code' => ($form['public_requires_sign_in'] ?? false) === true
+                    && \Whity\Auth\EmailSignInCodes::allowed($this->globalSettings),
                 // The page shows the check above the send button only when
                 // the submit will ask for its token.
                 'bot_check' => $this->bot !== null && $this->bot->isRequired() && $this->bot->isReady()

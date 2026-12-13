@@ -290,6 +290,7 @@ final class CoreTables
         'document_sources' => '160_create_document_sources.php',
         'documents' => '108_create_documents.php',
         'domain_events' => '066_create_domain_events.php',
+        'email_sign_in_codes' => '444_create_email_sign_in_codes.php',
         'email_verifications' => '046_create_email_verifications.php',
         'entity_tags' => '063_create_taxonomy_tables.php',
         'error_groups' => '087_create_error_groups.php',

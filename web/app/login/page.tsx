@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isCustomerAreaPath } from '@/lib/customer-area-return';
-import { formIdFromPath, joinHref, readFormSlug, readJoinSlug } from '@/lib/form-return';
+import { formIdFromPath, joinHref, MY_SUBMISSIONS_PATH, readFormSlug, readJoinSlug } from '@/lib/form-return';
 import { useAuth } from '@/lib/auth-context';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
 import { api } from '@/lib/api/client';
@@ -16,7 +16,8 @@ import { OtpInput } from '@whity/ui/otp-input';
 import { AuthShell } from '@/components/auth-shell';
 import { SignInBrandPanel } from '@/components/auth/sign-in-brand-panel';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { SsoLoginButtons, type SignUpHint } from '@/components/sso-login-buttons';
+import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
+import { SsoLoginButtons, type SignUpHint, type SsoSignInInfo } from '@/components/sso-login-buttons';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { oneEntryPerWorkspace, roleLabels } from '@/lib/workspace-memberships';
@@ -130,7 +131,10 @@ function readReturnTo(search: string): ReturnTo {
     form: readFormSlug(form),
     join: readJoinSlug(params.get('join')),
     // WHIT-1416: or back to a workspace's customer area, `/@handle/...`.
-    next: next !== null && (formIdFromPath(next) !== null || isCustomerAreaPath(next)) ? next : null,
+    next:
+      next !== null && (formIdFromPath(next) !== null || next === MY_SUBMISSIONS_PATH || isCustomerAreaPath(next))
+        ? next
+        : null,
     choose: params.get('choose') === '1',
   };
 }
@@ -156,7 +160,16 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Stable, so a child that re-runs on its onLoaded prop does not loop.
   const [hasProviders, setHasProviders] = useState(false);
-  const onSsoLoaded = useCallback((info: { providers: unknown[]; passwordSignIn: boolean; signUp: SignUpHint | null }) => {
+  // WHIT-1617: signing in with an emailed code, beside or instead of a password.
+  const [codeSignIn, setCodeSignIn] = useState<Pick<SsoSignInInfo, 'emailCode' | 'botCheck'>>({
+    emailCode: false,
+    botCheck: null,
+  });
+  const [usingCode, setUsingCode] = useState(false);
+  const onSsoLoaded = useCallback((info: SsoSignInInfo) => {
+    setCodeSignIn({ emailCode: info.emailCode, botCheck: info.botCheck });
+    // With no password to offer, the code is the way in.
+    if (info.emailCode && !info.passwordSignIn) setUsingCode(true);
     setHasProviders(info.providers.length > 0);
     setPasswordSignIn(info.passwordSignIn);
     setSignUp(info.signUp);
@@ -210,6 +223,8 @@ export default function LoginPage() {
     emailInputRef.current?.focus();
     const flip = Promise.resolve().then(() => {
       setReturnTo(readReturnTo(window.location.search));
+      // WHIT-1617: the code was entered on a form's page; the two-step code is next.
+      if (new URLSearchParams(window.location.search).get('step') === '2fa') setRequires2fa(true);
       setIsMounted(true);
     });
     void flip;
@@ -349,6 +364,18 @@ export default function LoginPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleEmailCode = async (result: EmailCodeResult) => {
+    if (result.kind === 'two-step') setRequires2fa(true);
+    else if (result.kind === 'enrol') {
+      setRequiresEnrollment(true);
+      setEnrollmentToken(result.token);
+    } else if (result.kind === 'choose') setPendingMemberships(oneEntryPerWorkspace(result.memberships as never));
+    else if (result.kind === 'signed-in') {
+      await refreshAuth();
+      router.push((await continueSignupPlugin()) ?? returnTo.next ?? homePath);
+    } else setLoginError(t('emailCode.pending', 'Your request to join is waiting for approval. We will email you when it is decided.'));
   };
 
   const handleSelectTenant = async (tenantId: number) => {
@@ -563,7 +590,28 @@ export default function LoginPage() {
               )}
             </p>
           )}
-          {passwordSignIn && (
+          {codeSignIn.emailCode && usingCode && (
+            <>
+              {passwordSignIn && loginError && (
+                <Alert variant="info">
+                  <AlertDescription>{loginError}</AlertDescription>
+                </Alert>
+              )}
+              <EmailCodeSignIn
+                form={returnTo.form ?? undefined}
+                botCheck={codeSignIn.botCheck}
+                initialEmail={email}
+                wide
+                onDone={handleEmailCode}
+              />
+              {passwordSignIn && (
+                <Button type="button" variant="outline" className="w-full" onClick={() => setUsingCode(false)}>
+                  {t('emailCode.usePassword', 'Use my password instead')}
+                </Button>
+              )}
+            </>
+          )}
+          {passwordSignIn && !usingCode && (
           <form onSubmit={handleSubmit} className="space-y-4">
             {loginError && (
               <Alert variant="destructive">
@@ -623,6 +671,20 @@ export default function LoginPage() {
             <Button type="submit" className="w-full" disabled={isFormDisabled}>
               {buttonText}
             </Button>
+            {codeSignIn.emailCode && (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={isFormDisabled}
+                onClick={() => {
+                  setLoginError(null);
+                  setUsingCode(true);
+                }}
+              >
+                {t('emailCode.use', 'Email me a code instead')}
+              </Button>
+            )}
 
             {/* WC-password-reset-2fa-recovery: self-service reset entry point,
                 under the button as TplSignInTwoColumn draws it (WHIT-1044). */}

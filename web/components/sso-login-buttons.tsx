@@ -62,6 +62,10 @@ export interface SsoSignInInfo {
    * "Create a workspace".
    */
   signUp: SignUpHint;
+  /** WHIT-1617: people may sign in with an emailed code. */
+  emailCode: boolean;
+  /** The check to show before asking for that code, or null. */
+  botCheck: { provider: string; site_key: string } | null;
 }
 
 export interface SignUpHint {
@@ -76,6 +80,18 @@ function readSignUpHint(body: unknown): SignUpHint {
   return {
     workspace: hint.workspace !== false,
     joinSlug: typeof hint.join_slug === 'string' && hint.join_slug !== '' ? hint.join_slug : null,
+  };
+}
+
+function readEmailCode(body: unknown): Pick<SsoSignInInfo, 'emailCode' | 'botCheck'> {
+  const raw = (body && typeof body === 'object' ? body : {}) as { email_code?: unknown; bot_check?: unknown };
+  const check = raw.bot_check as { provider?: unknown; site_key?: unknown } | null | undefined;
+  return {
+    emailCode: raw.email_code === true,
+    botCheck:
+      check && typeof check.provider === 'string' && typeof check.site_key === 'string'
+        ? { provider: check.provider, site_key: check.site_key }
+        : null,
   };
 }
 
@@ -140,7 +156,7 @@ export function SsoLoginButtons({
         if (!cancelled) {
           setProviders(valid);
           setPasswordSignIn(passwords);
-          onLoaded?.({ providers: valid, passwordSignIn: passwords, signUp: readSignUpHint(body) });
+          onLoaded?.({ providers: valid, passwordSignIn: passwords, signUp: readSignUpHint(body), ...readEmailCode(body) });
         }
       } catch {
         // Fail closed: no buttons rendered if the listing is unavailable.

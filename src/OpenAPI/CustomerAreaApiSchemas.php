@@ -344,7 +344,15 @@ final class CustomerAreaApiSchemas
                     'id' => self::int(), 'last_message_at' => self::str(),
                     'message' => SchemaBuilder::ref('CustomerAreaMessage') + ['nullable' => true],
                 ], ['id', 'last_message_at']) + ['nullable' => true],
-            ], ['cards', 'waiting', 'time_zone', 'next_booking', 'latest_message']),
+                'sent_forms' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'form_name' => ['description' => 'A string or {en, ar}, or null.', 'nullable' => true],
+                    'reference' => self::str() + ['nullable' => true],
+                    'submitted_at' => self::str(),
+                    'state' => self::str() + ['description' => 'Where it is: `in progress`, `sent back`, `completed`, `not approved`, `withdrawn` or `not routed`.'],
+                    'current_step' => self::str() + ['nullable' => true],
+                ], ['id', 'submitted_at', 'state']), 'description' => 'The last five forms they sent here, newest first (WHIT-1617).'],
+            ], ['cards', 'waiting', 'time_zone', 'next_booking', 'latest_message', 'sent_forms']),
             'CustomerAreaScreen' => self::object([
                 'id' => self::str(),
                 'label' => ['description' => 'A string or {en, ar}.'],

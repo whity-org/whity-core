@@ -814,6 +814,85 @@ class AuthHandler
     }
 
     /**
+     * Mint the session for somebody who proved their address with an emailed
+     * code (WHIT-1617): the password path's steps after the password. A
+     * second factor the person set up is still asked for.
+     *
+     * @param int|null $tenantId The form's workspace, which they go into when
+     *                           they belong to it; null lets them choose.
+     */
+    public function completeEmailCodeLogin(int $profileId, string $email, Request $request, ?int $tenantId): Response
+    {
+        $refusal = $this->sessionRefusalReason($profileId);
+        $memberships = $refusal === null ? $this->listActiveMemberships($profileId) : [];
+        if ($tenantId !== null) {
+            $memberships = array_values(array_filter($memberships, static fn (array $m): bool => $m['tenant_id'] === $tenantId));
+        }
+        if ($memberships === []) {
+            $this->audit('auth.login.failure', $request, null, $profileId, [
+                'email' => $email, 'reason' => $refusal ?? 'no_active_membership', 'via' => 'email_code',
+            ]);
+
+            return Response::error('Invalid credentials', 401);
+        }
+
+        $only = count($memberships) === 1 ? $memberships[0]['tenant_id'] : null;
+        $tokenMode = self::isTokenMode($request);
+        $epoch = $this->currentProfileTokenEpoch($profileId);
+
+        if (self::dbTruthy($this->profileTwoFactorEnabled($profileId))) {
+            $claims = ['profile_id' => $profileId, 'email' => $email, 'token_epoch' => $epoch];
+            if ($only !== null) {
+                $claims['active_tenant_id'] = $only;
+            }
+            $this->audit('auth.login.2fa_required', $request, $only, $profileId);
+            $tempJwt = $this->jwtParser->create($claims, 300, 'temp');
+            if ($tokenMode) {
+                return Response::json(['requires_2fa' => true, 'temp_token' => $tempJwt], 202);
+            }
+            CookieManager::setTempToken($tempJwt, 300);
+
+            return Response::json(['requires_2fa' => true], 202);
+        }
+
+        if ($only === null) {
+            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode);
+        }
+
+        return $this->issueSessionForProfile(
+            $profileId,
+            $only,
+            $email,
+            $epoch,
+            $request,
+            $tokenMode,
+            auditMetadata: ['via' => 'email_code'],
+            recordNewSession: true,
+        );
+    }
+
+    /**
+     * Whether the workspace's "everyone sets up two-step" policy passes this
+     * person over (WHIT-1617): where emailed codes are on, its customers sign
+     * in with one each time, so an authenticator app is asked of staff only. A
+     * customer who set one up is still asked for it.
+     */
+    private function usesEmailCodes(int $profileId, int $tenantId): bool
+    {
+        if (!EmailSignInCodes::allowed($this->settingsService)) {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(*) AS total, SUM(CASE WHEN kind = 'customer' THEN 1 ELSE 0 END) AS customers
+               FROM memberships WHERE profile_id = ? AND tenant_id = ? AND status = 'active'"
+        );
+        $stmt->execute([$profileId, $tenantId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row !== false && (int) $row['total'] > 0 && (int) $row['total'] === (int) $row['customers'];
+    }
+
+    /**
      * Resolve validated access-token claims from the request.
      *
      * Precedence (WC-ddcd16ad):
@@ -1171,7 +1250,8 @@ class AuthHandler
         if (self::dbTruthy($this->profileTwoFactorEnabled($profileId))) {
             return null;
         }
-        if (!$this->twoFactorPolicyResolver->isEnforced($activeTenantId, $profileId, $ouId)) {
+        if ($this->usesEmailCodes($profileId, $activeTenantId)
+            || !$this->twoFactorPolicyResolver->isEnforced($activeTenantId, $profileId, $ouId)) {
             return null;
         }
 
@@ -1226,7 +1306,8 @@ class AuthHandler
         if (self::dbTruthy($this->profileTwoFactorEnabled($profileId))) {
             return null;
         }
-        if (!$this->twoFactorPolicyResolver->isEnforced($activeTenantId, $profileId, $ouId)) {
+        if ($this->usesEmailCodes($profileId, $activeTenantId)
+            || !$this->twoFactorPolicyResolver->isEnforced($activeTenantId, $profileId, $ouId)) {
             return null;
         }
 
@@ -1475,6 +1556,8 @@ class AuthHandler
                 'phone'     => (new \Whity\Core\Identity\PersonalPhone($this->db))->of($profileId),
                 'role'      => $role,
                 'tenant_id' => $activeTenantId,
+                // WHIT-1617: they sign in with emailed codes and may create one.
+                'no_password' => (new AuthMethod($this->db))->hasNoWayIn($profileId),
             ],
             'memberships' => $memberships,
             // The same grace-period reminder sign-in answers with (WC-525), so

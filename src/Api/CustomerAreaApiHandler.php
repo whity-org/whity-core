@@ -256,6 +256,15 @@ final class CustomerAreaApiHandler
                 'time_zone' => $this->booking->settingsFor($tenantId)->zone->getName(),
                 'next_booking' => $upcoming[0] ?? null,
                 'latest_message' => $latest,
+                // WHIT-1617: what they sent through the workspace's forms, and where each one is.
+                'sent_forms' => array_map(static fn (array $s): array => [
+                    'id' => (int) $s['id'],
+                    'form_name' => $s['form_name'] ?? null,
+                    'reference' => $s['reference'] ?? null,
+                    'submitted_at' => (string) $s['submitted_at'],
+                    'state' => (string) ($s['state'] ?? ''),
+                    'current_step' => $s['current_step'] ?? null,
+                ], (new \Whity\Core\Form\FormSubmissionRepository($this->db))->listForTenant($tenantId, null, $me['profile_id'], 5)),
             ]]);
         });
     }

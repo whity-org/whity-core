@@ -369,6 +369,48 @@ final class CoreApiSchemas
             ],
         ];
 
+        // WHIT-1617: the emailed-code pair, EmailCodeSignInHandler.
+        $emailCodeRoutes = [
+            [
+                'method' => 'POST',
+                'path' => '/api/auth/email-code',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Ask for a six-digit sign-in code by email (public, rate-limited, no enumeration)',
+                    'tags' => ['auth'],
+                    'request' => 'EmailCodeRequest',
+                    'responses' => [
+                        202 => self::jsonResponse('Always the same answer, whether or not a code was sent', 'EmailCodeSentResponse'),
+                        404 => self::errorResponse('Turned off on this server, or no such form'),
+                        409 => self::errorResponse('No bot check is set up'),
+                        422 => self::errorResponse('Not an email address, or one the form does not accept'),
+                        429 => self::errorResponse('Too many codes asked for'),
+                        503 => self::errorResponse('The code could not be sent'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/auth/email-code/verify',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Sign in with an emailed code, joining the form\'s workspace when they came from one',
+                    'tags' => ['auth'],
+                    'request' => 'EmailCodeVerifyRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Session issued, or a workspace to choose', 'LoginResponse'),
+                        202 => self::jsonResponse('Two-step code needed', 'Login2faRequiredResponse'),
+                        401 => self::errorResponse('Wrong or expired code'),
+                        409 => self::errorResponse('The workspace can\'t take this person'),
+                        422 => self::errorResponse('A new person\'s name is needed'),
+                        429 => self::errorResponse('Too many attempts'),
+                    ],
+                ],
+            ],
+        ];
+
         // POST /api/login/2fa  — AuthHandler::handle2fa()
         // Completes the 2FA challenge issued by POST /api/login.
         // On success may return a session (200) or a tenant-selection prompt.
@@ -685,6 +727,7 @@ final class CoreApiSchemas
         return [
             $loginRoute,
             $login2faRoute,
+            ...$emailCodeRoutes,
             $selectTenantRoute,
             $operatorLinkRoute,
             $pendingSelectionRoute,
@@ -5131,6 +5174,7 @@ final class CoreApiSchemas
             'phone' => self::str(true) + ['description' => 'Your own phone number in E.164, or null (WHIT-1181).'],
             'role' => self::str(),
             'tenant_id' => self::int(),
+            'no_password' => self::bool() + ['description' => 'GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617).'],
         ], ['id', 'email', 'role', 'tenant_id']);
 
         // Self-profile (GET /api/me and PATCH /api/me shapeSelf): no tenant_id
@@ -5716,7 +5760,27 @@ final class CoreApiSchemas
                     'workspace' => self::bool(),
                     'join_slug' => self::str(true),
                 ], ['workspace', 'join_slug']),
+                'email_code' => self::bool() + ['description' => 'Whether people may sign in with an emailed code (WHIT-1617).'],
+                'bot_check' => ['type' => 'object', 'nullable' => true, 'description' => 'The check to show before asking for a code; null when there is none.', 'properties' => [
+                    'provider' => self::str(), 'site_key' => self::str(),
+                ]],
             ], ['data', 'password_sign_in']),
+            'EmailCodeRequest' => self::object([
+                'email' => self::str(),
+                'form' => self::str() + ['description' => 'The public slug of the form they came from. Its workspace is the one they join.'],
+                'language' => ['type' => 'string', 'enum' => ['en', 'ar']],
+                'bot_token' => self::str(),
+            ], ['email']),
+            'EmailCodeSentResponse' => self::dataEnvelope(self::object([
+                'challenge' => self::str() + ['description' => 'Send it back with the code.'],
+                'expires_in' => self::int(),
+                'message' => self::str(),
+            ], ['challenge', 'expires_in', 'message'])),
+            'EmailCodeVerifyRequest' => self::object([
+                'challenge' => self::str(),
+                'code' => self::str(),
+                'name' => self::str() + ['description' => 'Needed once, when the address has no account yet.'],
+            ], ['challenge', 'code']),
             // WHIT-994: GET /api/auth/sso/workspace. `suggested_name` only with
             // state=create, `workspaces` only with state=waiting.
             'SsoWorkspaceSetupResponse' => self::object([
@@ -10948,6 +11012,7 @@ final class CoreApiSchemas
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
                 // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
                 'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
+                'email_code' => self::bool() + ['description' => 'When true, the page signs people in with an email address and a six-digit code (WHIT-1617).'],
                 // WHIT-1616: where somebody with no account makes one.
                 'join_slug' => self::str(true) + ['description' => 'When sign-in is required and the workspace takes sign-ups: its slug, for the join page. Null otherwise.'],
                 // WHIT-1443 (AP.20): from the customer's own booking link only.

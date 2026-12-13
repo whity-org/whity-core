@@ -16,6 +16,9 @@ export function formIdFromPath(path: string | null): number | null {
   return id === undefined ? null : Number(id);
 }
 
+/** Where a person follows what they sent. */
+export const MY_SUBMISSIONS_PATH = '/admin/x/my-form-submissions';
+
 /** A workspace slug, or null. */
 export function readJoinSlug(value: string | null): string | null {
   return value !== null && /^[a-z0-9][a-z0-9-]{0,99}$/i.test(value) ? value : null;
@@ -44,11 +47,14 @@ export function formSignInHref(from: {
   formId: number | null;
   join?: string | null;
   choose?: boolean;
+  /** WHIT-1617: a right emailed code still needs the two-step code. */
+  twoStep?: boolean;
 }): string {
   return withReturn('/login', {
     form: from.form,
     next: from.formId === null ? null : `/forms/${from.formId}`,
     join: from.join,
     choose: from.choose ? '1' : null,
+    step: from.twoStep ? '2fa' : null,
   });
 }
