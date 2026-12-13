@@ -684,12 +684,11 @@ final class SettingsRegistry
     // issuing certificates and a workshop circulating internal memos want
     // different answers on the same instance.
     //
-    // Default FALSE. Turning it on publishes an UNAUTHENTICATED verification
-    // surface for that tenant's documents: anyone holding a printed sheet learns
-    // that the organisation issued a document on a date. That discloses nothing
-    // the paper does not already say, which is why it is safe to offer at all —
-    // but it is still a decision about what the organisation says to strangers,
-    // and a default that made it for them would be making it silently.
+    // Default TRUE (the owner's call, 13 Dec 2026): every workspace needs paper
+    // a stranger can check. It publishes an UNAUTHENTICATED verification surface
+    // for that tenant's documents: anyone holding a printed sheet learns that
+    // the organisation issued a document on a date, which the paper already
+    // says. A tenant or an operator that wants no public page switches it off.
     //
     // Not a FEATURE_FLAG_KEY, deliberately. That tab is instance-wide capability
     // toggles with no per-tenant surface, and putting a tenant-overridable key
@@ -1686,9 +1685,9 @@ final class SettingsRegistry
         // and every route in that tenant honours it without a single step being
         // rewritten. Which is the point of the setting.
         self::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS => 'in_app',
-        // Off. Turning it on publishes an unauthenticated verification surface
-        // for this tenant's documents — see the constant.
-        self::DOCUMENTS_QR_ENABLED => 'false',
+        // On, so every issued document can be checked by whoever holds it. A
+        // tenant may switch its public page off — see the constant.
+        self::DOCUMENTS_QR_ENABLED => 'true',
         // The minimum that satisfies verification. See the constant, and
         // VerificationPresenter for what each level does and does not say.
         self::DOCUMENTS_QR_PUBLIC_DETAIL => 'minimal',

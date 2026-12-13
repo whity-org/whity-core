@@ -12,9 +12,8 @@ use Whity\Core\Settings\SettingsRegistry;
  * THE TENANT SWITCH decides: `documents.qr_enabled`, resolved per-tenant ??
  * global ?? registry default by
  * {@see \Whity\Core\Settings\SettingsService::effective()} like every other
- * tunable. Default `false`: switching this on publishes an unauthenticated
- * verification surface for that tenant's documents, and that is a decision
- * somebody should make rather than inherit.
+ * tunable. Default `true`: every workspace's paper can be checked by whoever
+ * holds it. A tenant or an operator that wants no public page switches it off.
  *
  * The verification code is automatic (register 6.7, E.41): Whity Render prints
  * it at the end of the document. The old Document designer also had a
