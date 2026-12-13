@@ -456,6 +456,9 @@ final class PublicFormsApiRealEngineTest extends TestCase
                 // WHIT-1546: with sign-in, the email domains the workspace
                 // accepts, the list its join page already shows.
                 'allowed_domains',
+                // WHIT-1616: the slug of the workspace's join page, already
+                // public, when it takes sign-ups; null otherwise.
+                'join_slug',
                 // READINESS TM-20: the instance's bot-check provider and its
                 // PUBLIC site key (the same pair the booking page shows), or
                 // null. Never the secret.
@@ -503,6 +506,43 @@ final class PublicFormsApiRealEngineTest extends TestCase
 
         $settings->save(self::TENANT, 'off', null, ['uni.example'], null);
         self::assertSame([], $domains(), 'sign-ups off');
+    }
+
+    /**
+     * WHIT-1616: a form that asks people to sign in says where somebody with
+     * no account makes one, only when that page would take them.
+     */
+    public function testASignInFormNamesTheJoinPageOnlyWhenItTakesSignUps(): void
+    {
+        $formId = $this->publishedForm();
+        $slug = $this->openLink($formId);
+        $scalar = function (string $sql): mixed {
+            $stmt = $this->pdo->query($sql);
+            self::assertNotFalse($stmt);
+
+            return $stmt->fetchColumn();
+        };
+        $roleId = (int) $scalar('SELECT id FROM roles WHERE tenant_id = ' . self::TENANT . ' OR tenant_id IS NULL ORDER BY id LIMIT 1');
+        $join = function () use ($slug): mixed {
+            TenantContext::reset();
+
+            return self::data($this->publicWithSignup->render(
+                new Request('GET', '/api/v1/public/forms/' . $slug, ['X-Whity-Client-Ip' => '198.51.100.5'], ''),
+                ['slug' => $slug]
+            ))['join_slug'];
+        };
+
+        $this->signupSettings->save(self::TENANT, 'open', $roleId, [], null);
+        self::assertNull($join(), 'no sign-in, no join page');
+
+        $this->pdo->exec('UPDATE forms SET public_requires_sign_in = TRUE WHERE id = ' . $formId);
+        self::assertSame($scalar('SELECT slug FROM tenants WHERE id = ' . self::TENANT), $join());
+
+        $this->signupSettings->save(self::TENANT, 'open', null, [], null);
+        self::assertNull($join(), 'no role chosen, so sign-ups are refused');
+
+        $this->signupSettings->save(self::TENANT, 'off', $roleId, [], null);
+        self::assertNull($join(), 'sign-ups off');
     }
 
     /**

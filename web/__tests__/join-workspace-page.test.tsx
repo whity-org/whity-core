@@ -7,8 +7,9 @@ import React, { Suspense } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 let mockToken: string | null = null;
+let mockFormId: string | null = null;
 jest.mock('next/navigation', () => ({
-  useSearchParams: () => ({ get: (key: string) => (key === 'token' ? mockToken : null) }),
+  useSearchParams: () => ({ get: (key: string) => (key === 'token' ? mockToken : key === 'form_id' ? mockFormId : null) }),
 }));
 
 jest.mock('@/components/auth/public-shell', () => ({
@@ -65,6 +66,7 @@ async function renderJoin(slug = 'example-bakery') {
 beforeEach(() => {
   jest.clearAllMocks();
   mockToken = null;
+  mockFormId = null;
   global.fetch = jest.fn();
 });
 
@@ -288,4 +290,50 @@ test('the confirm page wears the brand too, and its outcome names the next step'
   const joined = await screen.findByTestId('join-confirm-joined');
   expect(joined).toHaveTextContent('You’ve joined Example Bakery');
   expect(screen.getByRole('link', { name: 'Open Example Bakery' })).toHaveAttribute('href', '/login');
+});
+
+// WHIT-1616: somebody who came from a form is led back to it.
+describe('from a form', () => {
+  const SLUG = 'ab12'.repeat(16);
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  test('the sign-up, the provider and the sign-in link all carry the form', async () => {
+    window.history.replaceState(null, '', `/join/example-bakery?form=${SLUG}&next=/forms/5`);
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        json(200, { data: { ...OPEN_INFO.data, providers: [{ provider_key: 'google', display_name: 'Google' }] } })
+      )
+      .mockResolvedValueOnce(json(202, { data: { status: 'check_email', message: '' } }));
+    await renderJoin();
+
+    expect((await screen.findByTestId('join-provider-google')).getAttribute('href') ?? screen.getByTestId('join-provider-google').innerHTML).toContain(`form=${SLUG}`);
+    const signIn = document.querySelector('a[href^="/login"]');
+    expect(signIn?.getAttribute('href')).toBe(`/login?form=${SLUG}&next=%2Fforms%2F5&join=example-bakery`);
+
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Nadia' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'n@example-bakery.com' } });
+    fireEvent.submit(screen.getByTestId('join-form'));
+    await screen.findByTestId('join-sent');
+    const sent = JSON.parse((global.fetch as jest.Mock).mock.calls[1][1].body as string);
+    expect(sent.form_id).toBe(5);
+  });
+
+  test.each([
+    ['5', '/login?next=%2Fforms%2F5', 'Sign in and fill in the form'],
+    ['5&next=//evil.test', '/login', 'Open Example Bakery'],
+  ])('after confirming with form_id=%s, signing in goes to %s', async (formId, href, label) => {
+    mockToken = 'a'.repeat(64);
+    mockFormId = formId;
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        json(200, { data: { workspace_name: 'Example Bakery', email: 'n@example-bakery.com', requires_password: false } })
+      )
+      .mockResolvedValueOnce(json(200, { data: { status: 'joined', message: '' } }));
+    await act(async () => {
+      render(<JoinConfirmPage />);
+    });
+    fireEvent.submit(await screen.findByTestId('join-confirm-form'));
+
+    expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', href);
+  });
 });

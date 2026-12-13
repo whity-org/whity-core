@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isCustomerAreaPath } from '@/lib/customer-area-return';
+import { formIdFromPath, joinHref, readFormSlug, readJoinSlug } from '@/lib/form-return';
 import { useAuth } from '@/lib/auth-context';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
 import { api } from '@/lib/api/client';
@@ -115,6 +116,8 @@ function formatBackupCode(raw: string): string {
 interface ReturnTo {
   form: string | null;
   next: string | null;
+  /** WHIT-1616: the form's workspace, when it takes sign-ups. */
+  join: string | null;
   /** WHIT-1546: trying again after the form refused an account: ask which account. */
   choose?: boolean;
 }
@@ -124,9 +127,10 @@ function readReturnTo(search: string): ReturnTo {
   const form = params.get('form');
   const next = params.get('next');
   return {
-    form: form !== null && /^[0-9a-f]{64}$/i.test(form) ? form.toLowerCase() : null,
+    form: readFormSlug(form),
+    join: readJoinSlug(params.get('join')),
     // WHIT-1416: or back to a workspace's customer area, `/@handle/...`.
-    next: next !== null && (/^\/forms\/[1-9][0-9]{0,9}$/.test(next) || isCustomerAreaPath(next)) ? next : null,
+    next: next !== null && (formIdFromPath(next) !== null || isCustomerAreaPath(next)) ? next : null,
     choose: params.get('choose') === '1',
   };
 }
@@ -151,7 +155,9 @@ export default function LoginPage() {
   const [signUp, setSignUp] = useState<SignUpHint | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Stable, so a child that re-runs on its onLoaded prop does not loop.
-  const onSsoLoaded = useCallback((info: { passwordSignIn: boolean; signUp: SignUpHint | null }) => {
+  const [hasProviders, setHasProviders] = useState(false);
+  const onSsoLoaded = useCallback((info: { providers: unknown[]; passwordSignIn: boolean; signUp: SignUpHint | null }) => {
+    setHasProviders(info.providers.length > 0);
     setPasswordSignIn(info.passwordSignIn);
     setSignUp(info.signUp);
   }, []);
@@ -197,7 +203,9 @@ export default function LoginPage() {
   // tick (a microtask) rather than set directly in the effect body, which keeps
   // it clear of React's set-state-in-effect rule while preserving the original
   // "enabled until mounted" timing. Focusing the DOM is a plain side effect.
-  const [returnTo, setReturnTo] = useState<ReturnTo>({ form: null, next: null });
+  const [returnTo, setReturnTo] = useState<ReturnTo>({ form: null, next: null, join: null });
+  const soleJoinSlug = signUp !== null && !signUp.workspace ? signUp.joinSlug : null;
+  const joinSlug = returnTo.form === null ? soleJoinSlug : hasProviders ? null : returnTo.join;
   useEffect(() => {
     emailInputRef.current?.focus();
     const flip = Promise.resolve().then(() => {
@@ -539,7 +547,7 @@ export default function LoginPage() {
           <SsoLoginButtons form={returnTo.form ?? undefined} choose={returnTo.choose} onLoaded={onSsoLoaded} />
           {/* WHIT-1546 / WHIT-1327: from a form, a newcomer makes an account to
               fill it in, never a workspace of their own. */}
-          {returnTo.form !== null && (
+          {returnTo.form !== null && hasProviders && (
             <p className="text-center text-sm text-muted-foreground" data-testid="form-sign-in-note">
               {t(
                 'login.form.note',
@@ -636,11 +644,13 @@ export default function LoginPage() {
               </p>
             )}
             {/* An install that closed workspace sign-up but has one workspace
-                taking sign-ups sends newcomers to its join link instead. */}
-            {returnTo.form === null && signUp && !signUp.workspace && signUp.joinSlug && (
+                taking sign-ups sends newcomers to its join link instead. From a
+                form it is the form's own workspace, and the way back goes along
+                (WHIT-1616); with a provider button, the note above says it. */}
+            {joinSlug !== null && (
               <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
                 {t('login.register.prompt', 'New here?')}{' '}
-                <Link href={`/join/${encodeURIComponent(signUp.joinSlug)}`} className="font-medium text-primary hover:underline">
+                <Link href={joinHref(joinSlug, returnTo)} className="font-medium text-primary hover:underline">
                   {t('login.join.link', 'Create your account')}
                 </Link>
               </p>

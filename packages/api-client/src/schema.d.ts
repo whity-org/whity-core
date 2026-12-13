@@ -37812,6 +37812,8 @@ export interface components {
                 built_on_whity?: boolean;
                 /** @description When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise. */
                 allowed_domains?: string[];
+                /** @description When sign-in is required and the workspace takes sign-ups: its slug, for the join page. Null otherwise. */
+                join_slug?: string | null;
                 /** @description With `?intake=` from a booking's form link: what the customer gave when they booked, to fill in. Left out otherwise. */
                 intake?: {
                     name?: string;
@@ -38354,6 +38356,8 @@ export interface components {
             bot_token?: string;
             /** @description The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up. */
             referral_code?: string;
+            /** @description The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form. */
+            form_id?: number;
         };
         PublicWaitlistJoined: {
             id: number;

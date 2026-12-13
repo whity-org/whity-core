@@ -209070,6 +209070,11 @@
                                 },
                                 "description": "When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise."
                             },
+                            "join_slug": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "When sign-in is required and the workspace takes sign-ups: its slug, for the join page. Null otherwise."
+                            },
                             "intake": {
                                 "type": "object",
                                 "nullable": true,
@@ -210944,6 +210949,10 @@
                     "referral_code": {
                         "type": "string",
                         "description": "The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up."
+                    },
+                    "form_id": {
+                        "type": "integer",
+                        "description": "The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form."
                     }
                 },
                 "required": [

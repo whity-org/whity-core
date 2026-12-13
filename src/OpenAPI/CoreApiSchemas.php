@@ -10948,6 +10948,8 @@ final class CoreApiSchemas
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
                 // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
                 'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
+                // WHIT-1616: where somebody with no account makes one.
+                'join_slug' => self::str(true) + ['description' => 'When sign-in is required and the workspace takes sign-ups: its slug, for the join page. Null otherwise.'],
                 // WHIT-1443 (AP.20): from the customer's own booking link only.
                 'intake' => ['type' => 'object', 'nullable' => true, 'description' => 'With `?intake=` from a booking\'s form link: what the customer gave when they booked, to fill in. Left out otherwise.', 'properties' => [
                     'name' => self::str(),
@@ -14029,6 +14031,7 @@ final class CoreApiSchemas
                 'display_name' => self::str(),
                 'bot_token' => self::str(),
                 'referral_code' => self::str() + ['description' => 'The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up.'],
+                'form_id' => self::int() + ['description' => 'The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form.'],
             ], ['email', 'display_name']),
             'PublicSignupAcceptedResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['check_email']],

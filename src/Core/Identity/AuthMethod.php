@@ -208,6 +208,25 @@ final class AuthMethod
     }
 
     /**
+     * Whether this account has nothing to sign in with: a 'local' account
+     * whose password was never set (WHIT-1616). An account an identity
+     * provider governs is not one, nor is a service account.
+     *
+     * The one runtime read of an empty `password_hash`: 'local' is also what
+     * "no credential and no link" folds into, so the held fact can't say it.
+     */
+    public function hasNoWayIn(int $profileId): bool
+    {
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM profiles WHERE id = :id AND auth_method = :local AND COALESCE(password_hash, '') = ''"
+        );
+        $stmt->execute([':id' => $profileId, ':local' => self::LOCAL]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
      * Write a local credential, and keep `auth_method` true while doing it.
      *
      * The refusal is in the `WHERE` clause rather than in a preceding `SELECT`,

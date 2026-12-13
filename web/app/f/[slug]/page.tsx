@@ -33,6 +33,7 @@ import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useBranding } from '@/lib/branding-context';
+import { formSignInHref, joinHref, readJoinSlug } from '@/lib/form-return';
 import { useDirection } from '@/lib/direction-context';
 import { useDateDisplay } from '@whity/features/datetime';
 import { LanguageSwitcher, useCurrentLanguage, useTranslation } from '@whity/features/i18n';
@@ -69,6 +70,8 @@ interface PublicForm {
   built_on_whity?: boolean;
   /** WHIT-1546: with sign-in, the email domains the workspace accepts; empty for any. */
   allowed_domains?: string[];
+  /** WHIT-1616: the workspace's join page, when it takes sign-ups. */
+  join_slug?: string | null;
   /** READINESS TM-20: set when the submit asks for a bot-check token. */
   bot_check?: { provider: string; site_key: string } | null;
   /** WHIT-1443 (AP.20): from a booking's form link, what the customer gave when they booked. */
@@ -108,10 +111,10 @@ const SSO_OUTCOMES: readonly SsoOutcome[] = [
  * provider, so a new person joins this form's workspace and comes back to the
  * form, and `next` brings a password sign-in back to it too.
  */
-function signInHref(slug: string, formId: number, choose = false): string {
+function signInHref(slug: string, formId: number, join: string | null, choose = false): string {
   // WHIT-1546: after a refusal, `choose` has the sign-in service ask which
   // account to use, so the same refused account isn't signed straight back in.
-  return `/login?${new URLSearchParams({ form: slug, next: `/forms/${formId}`, ...(choose ? { choose: '1' } : {}) }).toString()}`;
+  return formSignInHref({ form: slug, formId, join, choose });
 }
 
 /** Refusals another account can get past: trying again lets the person pick or add one. */
@@ -352,6 +355,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   }
 
   // WHIT-1611: the sign-in button is read out with the addresses it takes.
+  const joinSlug = readJoinSlug(form.join_slug ?? null);
   const domainsNote = (form.allowed_domains ?? []).length > 0 ? 'form-sign-in-domains' : undefined;
 
   return shell(
@@ -382,15 +386,26 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
                 />
               </p>
             )}
-            <Button asChild>
-              {ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome) ? (
-                <a href={signInHref(slug, form.form_id, true)} aria-describedby={domainsNote} data-testid="form-sign-in-another">
-                  {t('fill.signInAnother', 'Sign in with another account')}
-                </a>
-              ) : (
-                <a href={signInHref(slug, form.form_id)} aria-describedby={domainsNote}>{t('fill.signIn', 'Sign in to fill it in')}</a>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild>
+                {ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome) ? (
+                  <a href={signInHref(slug, form.form_id, joinSlug, true)} aria-describedby={domainsNote} data-testid="form-sign-in-another">
+                    {t('fill.signInAnother', 'Sign in with another account')}
+                  </a>
+                ) : (
+                  <a href={signInHref(slug, form.form_id, joinSlug)} aria-describedby={domainsNote}>{t('fill.signIn', 'Sign in to fill it in')}</a>
+                )}
+              </Button>
+              {/* WHIT-1616: a server with no sign-in provider has no button that
+                  also makes an account. Not while one waits for approval. */}
+              {joinSlug !== null && ssoOutcome !== 'pending' && (
+                <Button asChild variant="outline">
+                  <a href={joinHref(joinSlug, { form: slug, next: `/forms/${form.form_id}` })} aria-describedby={domainsNote} data-testid="form-create-account">
+                    {t('fill.createAccount', 'Create your account')}
+                  </a>
+                </Button>
               )}
-            </Button>
+            </div>
           </div>
         ) : !form.accepts_submissions ? (
           <p className="py-6 text-sm text-muted-foreground">

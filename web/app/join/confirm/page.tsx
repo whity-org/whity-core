@@ -23,6 +23,7 @@ import type { WorkspaceBrand } from '@/lib/branding-context';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
+import { formIdFromPath, formSignInHref } from '@/lib/form-return';
 
 type Phase = 'loading' | 'form' | 'joined' | 'pending' | 'already' | 'refused' | 'closed' | 'invalid';
 
@@ -35,7 +36,10 @@ interface Preview {
 }
 
 function ConfirmInner() {
-  const token = useSearchParams().get('token');
+  const query = useSearchParams();
+  const token = query.get('token');
+  // WHIT-1616: they came from a form, so signing in goes back to it.
+  const formId = formIdFromPath(`/forms/${query.get('form_id') ?? ''}`);
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
 
@@ -132,7 +136,7 @@ function ConfirmInner() {
   const shell = (children: React.ReactNode) => <PublicShell brand={preview?.brand ?? null}>{children}</PublicShell>;
   const signIn = (label: string) => (
     <Button asChild size="lg" className="w-full">
-      <Link href="/login">{label}</Link>
+      <Link href={formSignInHref({ formId })}>{label}</Link>
     </Button>
   );
 
@@ -149,7 +153,11 @@ function ConfirmInner() {
         title={t('joinConfirm.joined.title', 'You’ve joined {workspace}', { workspace })}
         description={t('joinConfirm.joined.text', 'Your account is ready.')}
       >
-        {signIn(t('joinConfirm.open', 'Open {workspace}', { workspace }))}
+        {signIn(
+          formId !== null
+            ? t('joinConfirm.openForm', 'Sign in and fill in the form')
+            : t('joinConfirm.open', 'Open {workspace}', { workspace })
+        )}
       </PublicOutcome>
     );
   }

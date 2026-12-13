@@ -236,6 +236,20 @@ final class CustomerSignupRealEngineTest extends TestCase
         self::assertSame($tenantsBefore, $this->tenantCount(), 'customer sign-up must never create a workspace');
     }
 
+    /** WHIT-1616: the emailed link leads back to the form somebody came from. */
+    public function testTheConfirmationLinkCarriesTheFormTheyCameFrom(): void
+    {
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+
+        self::assertSame(202, $this->request('tenant-a', 'one@example.test', extra: ['form_id' => 5])->getStatusCode());
+        self::assertMatchesRegularExpression('/token=[0-9a-f]{64}&form_id=5\b/', $this->sent[0]['body']);
+
+        // Anything but a form's number is left out; the sign-up still works.
+        self::assertSame(202, $this->request('tenant-a', 'two@example.test', extra: ['form_id' => '5&next=//evil.test'])->getStatusCode());
+        self::assertStringNotContainsString('form_id', $this->sent[1]['body']);
+        self::assertStringNotContainsString('evil', $this->sent[1]['body']);
+    }
+
     public function testApprovalModeWaitsForTheWorkspaceAdmin(): void
     {
         $this->configure(self::TENANT_A, self::ADMIN_A, 'approval', $this->customerRole);
@@ -541,6 +555,29 @@ final class CustomerSignupRealEngineTest extends TestCase
      * because the lookup compared the exact spelling. The sign-up must find
      * the existing profile instead.
      */
+    /** WHIT-1616: an account left with no password and no provider gets one here. */
+    public function testAnAccountWithNoWayToSignInChoosesAPassword(): void
+    {
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+        $hash = 'SELECT password_hash FROM profiles WHERE id = ' . $this->existingProfileId;
+        $this->pdo->exec("UPDATE profiles SET password_hash = '', auth_method = 'local' WHERE id = " . $this->existingProfileId);
+        $this->request('tenant-a', 'bob@elsewhere.example', 'Bob');
+        $token = $this->tokenFromMail(0);
+
+        self::assertTrue($this->decode($this->preview($token))['data']['requires_password']);
+        self::assertSame(422, $this->confirm($token, null)->getStatusCode());
+        self::assertSame('joined', $this->decode($this->confirm($token, 'a-long-enough-password'))['data']['status']);
+        self::assertTrue(password_verify('a-long-enough-password', (string) $this->scalar($hash)));
+
+        // An account its provider governs is left alone.
+        $this->pdo->exec("UPDATE profiles SET password_hash = '', auth_method = 'idp' WHERE id = " . $this->existingProfileId);
+        $this->request('tenant-a', 'bob@elsewhere.example', 'Bob');
+        $token = $this->tokenFromMail(1);
+        self::assertFalse($this->decode($this->preview($token))['data']['requires_password']);
+        self::assertSame('already_member', $this->decode($this->confirm($token, 'another-long-password'))['data']['status']);
+        self::assertSame('', $this->scalar($hash));
+    }
+
     public function testAnAccountStoredInAnotherCaseJoinsInsteadOfGettingASecondAccount(): void
     {
         $this->statement(
@@ -844,7 +881,8 @@ final class CustomerSignupRealEngineTest extends TestCase
         self::assertNotSame('', $domain['details']['fields_ar']['email']);
     }
 
-    private function request(string $slug, string $email, string $name = 'Someone', string $host = 'app.test'): Response
+    /** @param array<string, mixed> $extra */
+    private function request(string $slug, string $email, string $name = 'Someone', string $host = 'app.test', array $extra = []): Response
     {
         TenantContext::reset();
 
@@ -853,7 +891,7 @@ final class CustomerSignupRealEngineTest extends TestCase
                 'POST',
                 '/api/public/signup/workspaces/' . $slug,
                 ['Content-Type' => 'application/json', 'Host' => $host, ClientIp::HEADER => '203.0.113.7'],
-                (string) json_encode(['email' => $email, 'display_name' => $name])
+                (string) json_encode(['email' => $email, 'display_name' => $name] + $extra)
             ),
             ['workspace' => $slug]
         );
