@@ -137,6 +137,7 @@ final class CoreApiSchemas
             self::themeRoutes(),
             self::desktopAppUpdateRoutes(),
             self::appVersionRoutes(),
+            self::appMessageRoutes(),
             self::appsLicenceRoutes(),
             self::identityRoutes(),
             self::desktopPluginRoutes(),
@@ -23403,6 +23404,110 @@ final class CoreApiSchemas
     }
 
     /**
+     * WHIT-1605: in-app messages for the phone and desktop apps. Reading and
+     * counting are public; each workspace manages its own, the system
+     * workspace the operator's.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function appMessageRoutes(): array
+    {
+        $id = [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]];
+        $count = static fn (string $what): array => [
+            'method' => 'POST',
+            'path' => '/api/app-messages/{id:\d+}/' . $what,
+            'requiredRole' => null,
+            'requiredPermission' => null,
+            'schema' => [
+                'summary' => 'Count that an app ' . $what . ' an in-app message (public, anonymous)',
+                'description' => 'Adds one to the message total. No person, device or address is kept. Only a message showing now counts.',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'parameters' => $id,
+                'responses' => [
+                    204 => ['description' => 'Counted'],
+                    404 => self::errorResponse('No such message is showing now'),
+                ],
+            ],
+        ];
+
+        return [
+            [
+                'method' => 'GET',
+                'path' => '/api/app-messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The in-app messages for this build of the app (public)',
+                    'description' => 'For the workspace the workspace handle, the session or token, or the host names: the '
+                        . 'operator messages for its plan and its own, showing now, for this app id, platform and version. '
+                        . 'Its own endpoint rather than part of /api/v1/branding: branding is the same for every build and '
+                        . 'changes when saved, while messages depend on the build and come and go on their dates. '
+                        . 'Cache-Control public, max-age=300, with an ETag.',
+                    'tags' => ['app-messages'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [
+                        ['name' => 'app_id', 'in' => 'query', 'required' => false, 'description' => 'The build package or bundle id.', 'schema' => ['type' => 'string']],
+                        ['name' => 'platform', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+                        ['name' => 'app_version', 'in' => 'query', 'required' => false, 'description' => 'The version the app runs, bare semver.', 'schema' => ['type' => 'string']],
+                        ['name' => 'workspace', 'in' => 'query', 'required' => false, 'description' => 'A workspace handle, as for /api/v1/branding.', 'schema' => ['type' => 'string']],
+                        ['name' => 'If-None-Match', 'in' => 'header', 'required' => false, 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The messages to show, newest first', 'AppMessageListResponse'),
+                        304 => ['description' => 'Unchanged since the ETag in If-None-Match'],
+                        400 => self::errorResponse('An app id, platform or version that is not allowed'),
+                        404 => self::errorResponse('There is no workspace with that handle here'),
+                    ],
+                ],
+            ],
+            $count('shown'),
+            $count('tapped'),
+            self::permissionRoute('GET', '/api/app-messages/manage', 'settings:write', [
+                'summary' => 'List this workspace in-app messages, with their totals',
+                'description' => 'In the system workspace, the operator messages for every workspace.',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The messages', 'AppMessageManagedListResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/app-messages/manage', 'settings:write', [
+                'summary' => 'Post an in-app message to this workspace apps (or, from the system workspace, to every workspace)',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'request' => 'AppMessageInput',
+                'responses' => [
+                    201 => self::jsonResponse('The message', 'AppMessageManagedResponse'),
+                    422 => self::errorResponse('A value that needs fixing, by field'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/app-messages/manage/{id:\d+}', 'settings:write', [
+                'summary' => 'Change an in-app message; fields not sent keep their value',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'parameters' => $id,
+                'request' => 'AppMessageInput',
+                'responses' => [
+                    200 => self::jsonResponse('The message', 'AppMessageManagedResponse'),
+                    404 => self::errorResponse('No such message in this workspace'),
+                    422 => self::errorResponse('A value that needs fixing, by field'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/app-messages/manage/{id:\d+}', 'settings:write', [
+                'summary' => 'Remove an in-app message',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'parameters' => $id,
+                'responses' => [
+                    204 => ['description' => 'Removed'],
+                    404 => self::errorResponse('No such message in this workspace'),
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
      * @return array<string, array<string, mixed>>
      */
     private static function desktopAppUpdateComponents(): array
@@ -23435,6 +23540,56 @@ final class CoreApiSchemas
             'AppVersionResponse' => self::dataEnvelope(SchemaBuilder::ref('AppVersion')),
             'AppVersionCheckResponse' => self::dataEnvelope(SchemaBuilder::ref('AppVersionCheck')),
             'AppVersionListResponse' => self::listEnvelope('AppVersion'),
+            // WHIT-1605.
+            'AppMessageLink' => self::object([
+                'url' => self::str() + ['description' => 'https, or a path on the workspace site.'],
+                'label' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+            ], ['url', 'label']),
+            'AppMessage' => self::object([
+                'id' => ['type' => 'integer'],
+                'style' => ['type' => 'string', 'enum' => ['banner', 'card']],
+                'title' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'body' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'link' => ['allOf' => [SchemaBuilder::ref('AppMessageLink')], 'nullable' => true],
+                'dismissible' => ['type' => 'boolean'],
+                'from' => ['type' => 'string', 'enum' => ['operator', 'workspace']],
+                'starts_at' => self::str(true),
+                'ends_at' => self::str(true),
+            ], ['id', 'style', 'title', 'body', 'link', 'dismissible', 'from', 'starts_at', 'ends_at']),
+            'AppMessageManaged' => self::object([
+                'id' => ['type' => 'integer'],
+                'style' => ['type' => 'string', 'enum' => ['banner', 'card']],
+                'title' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'body' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'link' => ['allOf' => [SchemaBuilder::ref('AppMessageLink')], 'nullable' => true],
+                'plans' => ['type' => 'array', 'items' => self::str()],
+                'platforms' => ['type' => 'array', 'items' => self::str()],
+                'app_ids' => ['type' => 'array', 'items' => self::str()],
+                'min_version' => self::str(),
+                'max_version' => self::str(),
+                'dismissible' => ['type' => 'boolean'],
+                'starts_at' => self::str(true),
+                'ends_at' => self::str(true),
+                'shown_count' => ['type' => 'integer'],
+                'tapped_count' => ['type' => 'integer'],
+            ], ['id', 'style', 'title', 'body', 'link', 'plans', 'platforms', 'app_ids', 'min_version', 'max_version', 'dismissible', 'starts_at', 'ends_at', 'shown_count', 'tapped_count']),
+            'AppMessageInput' => self::object([
+                'style' => ['type' => 'string', 'enum' => ['banner', 'card']],
+                'title' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'body' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'link' => ['allOf' => [SchemaBuilder::ref('AppMessageLink')], 'nullable' => true],
+                'plans' => ['type' => 'array', 'description' => 'Plan keys; only from the system workspace.', 'items' => self::str()],
+                'platforms' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+                'app_ids' => ['type' => 'array', 'items' => self::str()],
+                'min_version' => self::str(),
+                'max_version' => self::str(),
+                'dismissible' => ['type' => 'boolean'],
+                'starts_at' => self::str(true) + ['format' => 'date-time'],
+                'ends_at' => self::str(true) + ['format' => 'date-time'],
+            ], ['title']),
+            'AppMessageListResponse' => self::listEnvelope('AppMessage'),
+            'AppMessageManagedListResponse' => self::listEnvelope('AppMessageManaged'),
+            'AppMessageManagedResponse' => self::dataEnvelope(SchemaBuilder::ref('AppMessageManaged')),
             'DesktopAppUpdateManifest' => self::object([
                 'version' => self::str() + ['description' => 'The newer version, bare semver'],
                 'notes' => self::str() + ['description' => 'Release notes, possibly empty'],

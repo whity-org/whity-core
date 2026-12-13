@@ -13417,6 +13417,639 @@
                 ]
             }
         },
+        "/api/v1/app-messages": {
+            "get": {
+                "operationId": "get_api_v1_app_messages",
+                "summary": "The in-app messages for this build of the app (public)",
+                "tags": [
+                    "app-messages"
+                ],
+                "description": "For the workspace the workspace handle, the session or token, or the host names: the operator messages for its plan and its own, showing now, for this app id, platform and version. Its own endpoint rather than part of /api/v1/branding: branding is the same for every build and changes when saved, while messages depend on the build and come and go on their dates. Cache-Control public, max-age=300, with an ETag.",
+                "parameters": [
+                    {
+                        "name": "app_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "The build package or bundle id.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "platform",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "android",
+                                "ios",
+                                "windows",
+                                "macos",
+                                "linux"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "app_version",
+                        "in": "query",
+                        "required": false,
+                        "description": "The version the app runs, bare semver.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "workspace",
+                        "in": "query",
+                        "required": false,
+                        "description": "A workspace handle, as for /api/v1/branding.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "If-None-Match",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The messages to show, newest first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppMessageListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "304": {
+                        "description": "Unchanged since the ETag in If-None-Match"
+                    },
+                    "400": {
+                        "description": "An app id, platform or version that is not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "There is no workspace with that handle here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/app-messages/manage": {
+            "get": {
+                "operationId": "get_api_v1_app_messages_manage",
+                "summary": "List this workspace in-app messages, with their totals",
+                "tags": [
+                    "app-messages"
+                ],
+                "description": "In the system workspace, the operator messages for every workspace.",
+                "responses": {
+                    "200": {
+                        "description": "The messages",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppMessageManagedListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_app_messages_manage",
+                "summary": "Post an in-app message to this workspace apps (or, from the system workspace, to every workspace)",
+                "tags": [
+                    "app-messages"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AppMessageInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The message",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppMessageManagedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that needs fixing, by field",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/app-messages/manage/{id}": {
+            "delete": {
+                "operationId": "delete_api_v1_app_messages_manage_id",
+                "summary": "Remove an in-app message",
+                "tags": [
+                    "app-messages"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such message in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_api_v1_app_messages_manage_id",
+                "summary": "Change an in-app message; fields not sent keep their value",
+                "tags": [
+                    "app-messages"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AppMessageInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The message",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AppMessageManagedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such message in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that needs fixing, by field",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/app-messages/{id}/shown": {
+            "post": {
+                "operationId": "post_api_v1_app_messages_id_shown",
+                "summary": "Count that an app shown an in-app message (public, anonymous)",
+                "tags": [
+                    "app-messages"
+                ],
+                "description": "Adds one to the message total. No person, device or address is kept. Only a message showing now counts.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Counted"
+                    },
+                    "404": {
+                        "description": "No such message is showing now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/app-messages/{id}/tapped": {
+            "post": {
+                "operationId": "post_api_v1_app_messages_id_tapped",
+                "summary": "Count that an app tapped an in-app message (public, anonymous)",
+                "tags": [
+                    "app-messages"
+                ],
+                "description": "Adds one to the message total. No person, device or address is kept. Only a message showing now counts.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Counted"
+                    },
+                    "404": {
+                        "description": "No such message is showing now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/app-modules": {
             "get": {
                 "operationId": "get_api_v1_app_modules",
@@ -161510,6 +162143,308 @@
                         "required": [
                             "revokedCredentials"
                         ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppMessage": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "style": {
+                        "type": "string",
+                        "enum": [
+                            "banner",
+                            "card"
+                        ]
+                    },
+                    "title": {
+                        "type": "object",
+                        "description": "Language code => text.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "body": {
+                        "type": "object",
+                        "description": "Language code => text.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "link": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AppMessageLink"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "dismissible": {
+                        "type": "boolean"
+                    },
+                    "from": {
+                        "type": "string",
+                        "enum": [
+                            "operator",
+                            "workspace"
+                        ]
+                    },
+                    "starts_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "style",
+                    "title",
+                    "body",
+                    "link",
+                    "dismissible",
+                    "from",
+                    "starts_at",
+                    "ends_at"
+                ]
+            },
+            "AppMessageInput": {
+                "type": "object",
+                "properties": {
+                    "style": {
+                        "type": "string",
+                        "enum": [
+                            "banner",
+                            "card"
+                        ]
+                    },
+                    "title": {
+                        "type": "object",
+                        "description": "Language code => text.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "body": {
+                        "type": "object",
+                        "description": "Language code => text.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "link": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AppMessageLink"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "plans": {
+                        "type": "array",
+                        "description": "Plan keys; only from the system workspace.",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "platforms": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "android",
+                                "ios",
+                                "windows",
+                                "macos",
+                                "linux"
+                            ]
+                        }
+                    },
+                    "app_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "min_version": {
+                        "type": "string"
+                    },
+                    "max_version": {
+                        "type": "string"
+                    },
+                    "dismissible": {
+                        "type": "boolean"
+                    },
+                    "starts_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date-time"
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "title"
+                ]
+            },
+            "AppMessageLink": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": "https, or a path on the workspace site."
+                    },
+                    "label": {
+                        "type": "object",
+                        "description": "Language code => text.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "url",
+                    "label"
+                ]
+            },
+            "AppMessageListResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AppMessage"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppMessageManaged": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "style": {
+                        "type": "string",
+                        "enum": [
+                            "banner",
+                            "card"
+                        ]
+                    },
+                    "title": {
+                        "type": "object",
+                        "description": "Language code => text.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "body": {
+                        "type": "object",
+                        "description": "Language code => text.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "link": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AppMessageLink"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "plans": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "platforms": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "app_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "min_version": {
+                        "type": "string"
+                    },
+                    "max_version": {
+                        "type": "string"
+                    },
+                    "dismissible": {
+                        "type": "boolean"
+                    },
+                    "starts_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "ends_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "shown_count": {
+                        "type": "integer"
+                    },
+                    "tapped_count": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "style",
+                    "title",
+                    "body",
+                    "link",
+                    "plans",
+                    "platforms",
+                    "app_ids",
+                    "min_version",
+                    "max_version",
+                    "dismissible",
+                    "starts_at",
+                    "ends_at",
+                    "shown_count",
+                    "tapped_count"
+                ]
+            },
+            "AppMessageManagedListResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AppMessageManaged"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AppMessageManagedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/AppMessageManaged"
                     }
                 },
                 "required": [

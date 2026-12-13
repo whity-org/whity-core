@@ -7924,6 +7924,35 @@ $brandingHandler = new \Whity\Api\BrandingApiHandler(
     new \Whity\Core\Branding\AppBrandingFields($db->getPdo(), $brandingService),
 );
 $router->register('GET',    '/api/branding',                        [$brandingHandler, 'get'],          null, null, null);
+// WHIT-1605: in-app messages for the phone and desktop apps. Reading and
+// counting are public (EnforceTenantIsolation), for the workspace a handle,
+// the session or token, or the host names, as branding resolves it; each
+// workspace manages its own, the system workspace the operator's.
+$appMessagesHandler = new \Whity\Api\AppMessagesApiHandler(
+    $db->getPdo(),
+    static function (\Whity\Core\Request $request) use ($brandingHostRepo, $hostResolver, $jwtParser): ?int {
+        $raw = $_GET['workspace'] ?? null;
+        $query = parse_url($request->getPath(), PHP_URL_QUERY);
+        if (is_string($query) && $query !== '') {
+            parse_str($query, $params);
+            $raw = $params['workspace'] ?? $raw;
+        }
+        $handle = is_string($raw) ? strtolower(ltrim(trim($raw), '@')) : '';
+        if ($handle !== '') {
+            return $brandingHostRepo->findIdBySlug($handle);
+        }
+
+        return (new \Whity\Core\Branding\DisplayTenantResolver($hostResolver, $jwtParser))->resolve($request);
+    },
+    $auditLogger,
+);
+$router->register('GET',    '/api/app-messages',                   [$appMessagesHandler, 'check'],      null, null, null, ['mcp' => ['expose' => false]]);
+$router->register('POST',   '/api/app-messages/{id:\d+}/shown',    [$appMessagesHandler, 'shown'],      null, null, null, ['mcp' => ['expose' => false]]);
+$router->register('POST',   '/api/app-messages/{id:\d+}/tapped',   [$appMessagesHandler, 'tapped'],     null, null, null, ['mcp' => ['expose' => false]]);
+$router->register('GET',    '/api/app-messages/manage',            [$appMessagesHandler, 'manageList'], null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('POST',   '/api/app-messages/manage',            [$appMessagesHandler, 'create'],     null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('PATCH',  '/api/app-messages/manage/{id:\d+}',   [$appMessagesHandler, 'update'],     null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('DELETE', '/api/app-messages/manage/{id:\d+}',   [$appMessagesHandler, 'delete'],     null, null, CorePermissions::SETTINGS_WRITE);
 $router->register('GET',    '/api/branding/asset/{tenantId}/{name}', [$brandingHandler, 'serveAsset'],   null, null, null);
 $router->register('POST',   '/api/branding/assets/{key}',           [$brandingHandler, 'uploadTenant'],  null, null, CorePermissions::SETTINGS_WRITE);
 $router->register('DELETE', '/api/branding/assets/{key}',           [$brandingHandler, 'clearTenant'],   null, null, CorePermissions::SETTINGS_WRITE);
