@@ -89,6 +89,26 @@ final class ChatRealEngineTest extends TestCase
         self::assertSame('How many gift boxes for the first week?', $list[0]['last_message']['body']);
     }
 
+    /** WHIT-1613: two roles in the workspace are two memberships of one person. */
+    public function testTheDirectoryListsAPersonWithTwoRolesOnceAndItsLimitCountsPeople(): void
+    {
+        $secretary = $this->scalar("SELECT id FROM roles WHERE name <> 'user' AND tenant_id IS NULL ORDER BY id LIMIT 1");
+        self::assertGreaterThan(0, $secretary);
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, is_primary, status, kind, created_at) VALUES
+            (" . self::AHMAD . ", " . self::A . ", {$secretary}, false, 'active', 'member', CURRENT_TIMESTAMP),
+            (" . self::OTHER_WORKSPACE . ", " . self::B . ", {$secretary}, false, 'active', 'member', CURRENT_TIMESTAMP)");
+
+        $all = $this->ok($this->handler->directory($this->person(self::AMRO)));
+        self::assertSame([self::AHMAD, self::AMRO, self::EMAD], array_column($all['people'], 'id'), 'each once, by name; no customer and nobody from another workspace');
+
+        $found = $this->ok($this->handler->directory($this->person(self::AMRO, [], 'GET', '/api/chat/directory?q=ahmad')));
+        self::assertSame([self::AHMAD], array_column($found['people'], 'id'));
+
+        // The limit counts people, so a second role never pushes somebody off the list.
+        $repo = new ChatRepository($this->pdo);
+        self::assertSame([self::AHMAD, self::AMRO], array_column($repo->staff(self::A, '', 2), 'id'));
+    }
+
     public function testAnAgentReadsOnlyFromWhenItJoinedAndNeverOtherChats(): void
     {
         $chat = $this->ok($this->handler->create($this->person(self::AHMAD, ['type' => 'group', 'title' => 'Ramadan boxes', 'people' => [self::AMRO]])), 201);

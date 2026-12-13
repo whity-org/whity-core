@@ -420,6 +420,7 @@
         "progress.final.stage": "المستند النهائي",
         "progress.final.waiting": "المستند النهائي قيد الانتظار",
         "progress.final.waitingBody": "تمت الموافقة عليه. يجري إنشاء المستند النهائي وسيظهر هنا.",
+        "progress.final.waitingBodyOffice": "تمت الموافقة عليه. يجري إنشاء المستند النهائي.",
         "progress.notApproved": "لم تتم الموافقة",
         "progress.note.notApproved": "سبب عدم الموافقة",
         "progress.note.note": "ملاحظة",

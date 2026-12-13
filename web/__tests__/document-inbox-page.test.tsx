@@ -30,8 +30,10 @@ jest.mock('@/lib/toast-context', () => ({
 }));
 
 const push = jest.fn();
+let mockSearch = '';
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
+  useSearchParams: () => new URLSearchParams(mockSearch),
 }));
 
 import InboxPage from '@/app/(protected)/admin/inbox/page';
@@ -108,6 +110,7 @@ function wire(sources: unknown[], items: unknown[]) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSearch = '';
 });
 
 describe('InboxPage', () => {
@@ -162,6 +165,96 @@ describe('InboxPage', () => {
         .map((url) => new URLSearchParams(url.slice(url.indexOf('?') + 1)).get('source'))
     );
     expect(requested).toEqual(new Set(['document_routing']));
+  });
+
+  describe('which source it opens on (WHIT-1613)', () => {
+    const EMPTY_SOURCE = { ...OTHER_SOURCE, key: 'accounting_stock_cost', label: 'Stock with no cost', open_count: 0 };
+    const requestedSources = () =>
+      mockApiClient.mock.calls
+        .map((call) => String(call[0]))
+        .filter((url) => url.startsWith('/api/v1/me/inbox?'))
+        .map((url) => new URLSearchParams(url.slice(url.indexOf('?') + 1)).get('source'));
+    const selectedTab = () =>
+      within(screen.getByRole('tablist', { name: 'Inbox sources' })).getByRole('tab', { selected: true });
+    /** Serve the agents' proposals when `ready` resolves. */
+    const withProposals = (proposals: unknown[], ready: Promise<void> = Promise.resolve()) => {
+      const wired = mockApiClient.getMockImplementation();
+      mockApiClient.mockImplementation((url: string, init?: unknown) =>
+        url.startsWith('/api/v1/me/agent-proposals')
+          ? ready.then(() => jsonResponse(200, { data: proposals }))
+          : wired!(url, init)
+      );
+    };
+    const PROPOSAL = { id: 7, summary: 'Reorder flour', agent: { name: 'Stock assistant' }, createdAt: '2026-11-16T08:00:00Z', status: 'waiting' };
+
+    it('opens the first source with something waiting, not the first in the list', async () => {
+      wire([EMPTY_SOURCE, ROUTING_SOURCE, OTHER_SOURCE], [routingItem()]);
+      render(<InboxPage />);
+
+      await screen.findByText('Purchase order 9912');
+      expect(selectedTab()).toHaveTextContent('Documents awaiting you');
+      expect(new Set(requestedSources())).toEqual(new Set(['document_routing']));
+    });
+
+    it('opens the first source when nothing is waiting anywhere', async () => {
+      wire([EMPTY_SOURCE, { ...ROUTING_SOURCE, open_count: 0 }], []);
+      render(<InboxPage />);
+
+      await screen.findByText('Nothing is waiting for you');
+      expect(selectedTab()).toHaveTextContent('Stock with no cost');
+    });
+
+    it('opens the agents asking when only they are waiting', async () => {
+      wire([EMPTY_SOURCE], []);
+      withProposals([PROPOSAL]);
+      render(<InboxPage />);
+
+      expect(await screen.findByTestId('inbox-proposal-7')).toBeInTheDocument();
+      expect(requestedSources()).toEqual([]);
+    });
+
+    it('opens the source named in the address, even with nothing waiting there', async () => {
+      mockSearch = 'source=accounting_stock_cost';
+      wire([ROUTING_SOURCE, EMPTY_SOURCE], []);
+      render(<InboxPage />);
+
+      await screen.findByText('Nothing is waiting for you');
+      expect(selectedTab()).toHaveTextContent('Stock with no cost');
+      expect(new Set(requestedSources())).toEqual(new Set(['accounting_stock_cost']));
+    });
+
+    it('falls back to what is waiting when the address names no known source', async () => {
+      mockSearch = 'source=gone';
+      wire([EMPTY_SOURCE, ROUTING_SOURCE], [routingItem()]);
+      render(<InboxPage />);
+
+      await screen.findByText('Purchase order 9912');
+      expect(selectedTab()).toHaveTextContent('Documents awaiting you');
+    });
+
+    it('keeps a click on an empty source', async () => {
+      wire([EMPTY_SOURCE, ROUTING_SOURCE], [routingItem()]);
+      render(<InboxPage />);
+      await screen.findByText('Purchase order 9912');
+
+      await userEvent.click(screen.getByRole('tab', { name: 'Stock with no cost' }));
+      await waitFor(() => expect(requestedSources()).toContain('accounting_stock_cost'));
+      expect(selectedTab()).toHaveTextContent('Stock with no cost');
+    });
+
+    it('stays where it opened when more arrives afterwards', async () => {
+      let arrive: () => void = () => undefined;
+      wire([EMPTY_SOURCE, ROUTING_SOURCE], [routingItem()]);
+      withProposals([PROPOSAL], new Promise<void>((resolve) => { arrive = resolve; }));
+      render(<InboxPage />);
+      // It did not wait for the proposals: something before them was waiting.
+      await screen.findByText('Purchase order 9912');
+
+      arrive();
+      await screen.findByRole('tab', { name: /Agents asking you/ });
+      expect(selectedTab()).toHaveTextContent('Documents awaiting you');
+      expect(new Set(requestedSources())).toEqual(new Set(['document_routing']));
+    });
   });
 
   it('switching source requests the other source and resets to page 1', async () => {

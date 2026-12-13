@@ -26,7 +26,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
 
 const draft = { form_id: 9, form_name: { en: 'Leave request' }, step: 1, updated_at: '2026-11-05T08:00:00Z' };
 
-function setUp(rows: unknown[], drafts: unknown[] = [], withdrawStatus = 200, withdrawBody: unknown = { data: row({ state: 'withdrawn' }) }) {
+function setUp(rows: unknown[], drafts: unknown[] = [], withdrawStatus = 200, withdrawBody: unknown = { data: row({ state: 'withdrawn' }) }, progress?: unknown) {
   const calls: Array<[string, string]> = [];
   let current = rows;
   const notify = jest.fn();
@@ -50,6 +50,7 @@ function setUp(rows: unknown[], drafts: unknown[] = [], withdrawStatus = 200, wi
               data: {
                 ...row({ data: { supplier: 'Example Mill', delivery: '2026-11-20', licence: true } }),
                 form_version_now: 1,
+                progress,
                 fields: [
                   { field_key: 'supplier', field_type: 'text', label: { en: 'Supplier' }, options: [], validation: [] },
                   { field_key: 'delivery', field_type: 'date', label: { en: 'Delivery day' }, options: [], validation: [] },
@@ -132,6 +133,34 @@ describe('My submissions', () => {
     expect(screen.queryByText('Customs number')).toBeNull();
     expect(calls).toContainEqual(['GET', '/api/v1/me/form-submissions/5']);
     expect(calls.some(([, path]) => path.startsWith('/api/v1/form-submissions/'))).toBe(false);
+  });
+
+  describe('while the final document is being made (WHIT-1613)', () => {
+    const making = (final_document: Record<string, unknown>) => ({
+      state: 'approved',
+      stages: [{ position: 2, label: null, kind: 'finalise', status: 'current', outcome: null }],
+      notes: [],
+      can_resubmit: false,
+      resume_from: null,
+      shows_reviewers: false,
+      final_document: { status: 'waiting', can_open: false, ...final_document },
+    });
+    const open = async (final_document: Record<string, unknown>) => {
+      setUp([row()], [], 200, undefined, making(final_document));
+      await userEvent.click(await screen.findByText('SUP-0005'));
+      await screen.findByText('Final document waiting');
+    };
+
+    it('says it will appear here when the form gives it to the sender', async () => {
+      await open({ to_applicant: true });
+      expect(screen.getByText(/will appear here/)).toBeTruthy();
+    });
+
+    it.each([[{ to_applicant: false }], [{}]])('does not promise it otherwise: %j', async (flag) => {
+      await open(flag);
+      expect(screen.getByText('It has been approved. The final document is being made.')).toBeTruthy();
+      expect(screen.queryByText(/will appear here/)).toBeNull();
+    });
   });
 
   it('lists drafts first, and opening one carries on with it', async () => {

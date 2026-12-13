@@ -31345,6 +31345,8 @@ export interface components {
                 /** @enum {string} */
                 status: "waiting" | "ready" | "failed";
                 can_open: boolean;
+                /** @description Whether the form gives its final document to the person who sent it. False: do not tell them it will appear. */
+                to_applicant: boolean;
             } | null;
         };
         FormSubmissionResubmitRequest: {

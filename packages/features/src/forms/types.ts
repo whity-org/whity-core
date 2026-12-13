@@ -205,8 +205,10 @@ export interface SubmissionProgress {
   /**
    * WHIT-921: the route's final document, once its final stage is reached.
    * `can_open`: the PDF exists and the form lets the applicant have it.
+   * `to_applicant`: the form lets them have it, made yet or not (WHIT-1613);
+   * absent from an older server.
    */
-  final_document?: { status: "waiting" | "ready" | "failed"; can_open: boolean } | null
+  final_document?: { status: "waiting" | "ready" | "failed"; can_open: boolean; to_applicant?: boolean } | null
 }
 
 /** WHIT-921: a published document template a form's final document can be made with. */

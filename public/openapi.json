@@ -186933,11 +186933,16 @@
                             },
                             "can_open": {
                                 "type": "boolean"
+                            },
+                            "to_applicant": {
+                                "type": "boolean",
+                                "description": "Whether the form gives its final document to the person who sent it. False: do not tell them it will appear."
                             }
                         },
                         "required": [
                             "status",
-                            "can_open"
+                            "can_open",
+                            "to_applicant"
                         ],
                         "nullable": true
                     }
