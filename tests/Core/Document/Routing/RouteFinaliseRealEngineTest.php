@@ -658,9 +658,10 @@ final class RouteFinaliseRealEngineTest extends TestCase
             ['position' => 2, 'kind' => 'finalise', 'rule_config' => ['certificate' => [
                 'title' => ['en' => 'Certificate of supplier approval'],
                 'subject' => 'supplier',
+                'signatures' => [['label' => 'Buyer', 'name' => 'Awss Haddad']],
             ]], 'canvas_x' => 0, 'canvas_y' => 0],
         ], [], 10, self::TENANT);
-        self::assertSame(['certificate' => ['title' => ['en' => 'Certificate of supplier approval'], 'subject' => 'supplier']], $valid['steps'][1]['rule_config']);
+        self::assertSame(['certificate' => ['title' => ['en' => 'Certificate of supplier approval'], 'subject' => 'supplier', 'signatures' => [['label' => ['en' => 'Buyer'], 'name' => 'Awss Haddad']]]], $valid['steps'][1]['rule_config']);
 
         $formId = $this->form($this->clerkThenFinalise(null, [], $valid['steps'][1]['rule_config']), null);
         $this->approve($formId, ['supplier' => 'Example Mill']);

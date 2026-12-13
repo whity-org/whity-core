@@ -611,6 +611,27 @@ final class FormPrintoutTest extends TestCase
         self::assertSame('12 تشرين الثاني 2026، 10:14', $cover[5]['rows'][0]['at'], 'Western digits');
     }
 
+    public function testTheCertificateEndsInAPlaceToSignByHandWhenAskedFor(): void
+    {
+        $config = ApprovalCertificate::config(['signatures' => [
+            ['label' => ['en' => 'Board secretary', 'ar' => 'أمين سر المجلس'], 'name' => 'Awss Haddad'],
+            ['label' => ['en' => 'Board chair', 'ar' => 'رئيس المجلس']],
+        ]]);
+
+        foreach (['en' => ['Signature', 'Date', 'Board secretary', 'Board chair'], 'ar' => ['التوقيع', 'التاريخ', 'أمين سر المجلس', 'رئيس المجلس']] as $lang => [$signature, $date, $secretary, $chair]) {
+            $without = $this->build(lang: $lang, extra: ['certificate' => []]);
+            $with = $this->build(lang: $lang, extra: ['certificate' => $config]);
+
+            self::assertNotContains('signByHand', array_column($without['content'], 'type'));
+            $cover = self::cover($with);
+            self::assertSame([
+                'type' => 'signByHand', 'signature' => $signature, 'date' => $date,
+                'signers' => [['role' => $secretary, 'name' => 'Awss Haddad'], ['role' => $chair]],
+            ], array_pop($cover));
+            self::assertSame(self::cover($without), $cover, 'the rest of the certificate is the same');
+        }
+    }
+
     public function testNoCertificateWithoutTheOptionOrAnApproval(): void
     {
         $plain = $this->build();

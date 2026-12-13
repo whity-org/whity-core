@@ -46,6 +46,8 @@ const MAX_STROKES = 200;
 const MAX_STROKE_LENGTH = 20000;
 const MAX_APPROVERS = 40;
 const MAX_ITEMS = 8;
+/** Two people sign side by side; a third would leave no room to sign in. */
+const MAX_HAND_SIGNERS = 2;
 const MAX_QR_VALUE = 512;
 /**
  * Split points (WHIT-1370). A question, a list of approvals or a notice that
@@ -68,6 +70,7 @@ const FORM_BLOCK_TYPES = [
   'decisionBlock',
   'approvals',
   'officeStrip',
+  'signByHand',
 ];
 
 function isPlainObject(value) {
@@ -238,6 +241,13 @@ function validateFormPrintBlock(block, i) {
     case 'officeStrip':
       if (!optionalString(block.title) || !labelled(block.items, 4) || block.items.length === 0) {
         return `"${at}" must be {title?, items: 1-4 {label, value}}`;
+      }
+      return null;
+    case 'signByHand':
+      if (!isString(block.signature) || !isString(block.date) || !Array.isArray(block.signers)
+        || block.signers.length === 0 || block.signers.length > MAX_HAND_SIGNERS
+        || !block.signers.every((s) => isPlainObject(s) && isString(s.role) && optionalString(s.name))) {
+        return `"${at}" must be {signature, date, signers: 1-${MAX_HAND_SIGNERS} {role, name?}}`;
       }
       return null;
     default:
@@ -503,6 +513,14 @@ function renderFormBlock(block, direction, renderQrMarkup) {
       const items = block.items.map((it) => `<div><span>${t(it.label, direction)}</span>`
         + `${it.status ? word(it.status, it.value, direction) : `<b${it.mono ? ' class="ff-mono"' : ''}>${t(it.value, direction)}</b>`}</div>`).join('');
       return unit('officeStrip', 'ff-ostrip', `${block.title ? `<div class="ff-ostrip-t">${t(block.title, direction)}</div>` : ''}<div class="ff-ostrip-g ff-ostrip-${block.items.length}">${items}</div>`, ' data-keep-together="1"');
+    }
+    case 'signByHand': {
+      // Blank on purpose: printed, then signed on paper. Nothing here says
+      // anybody signed, unlike signatureRow.
+      const line = (label) => `<div><i></i><span>${t(label, direction)}</span></div>`;
+      const signers = block.signers.map((s) => `<div class="ff-hand"><b>${t(s.role, direction)}</b>${s.name ? `<em>${t(s.name, direction)}</em>` : ''}`
+        + `<div class="ff-hand-lines">${line(block.signature)}${line(block.date)}</div></div>`).join('');
+      return unit('signByHand', 'ff-hands', signers, ' data-keep-together="1"');
     }
     default:
       return '';

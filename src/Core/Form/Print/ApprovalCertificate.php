@@ -13,8 +13,10 @@ namespace Whity\Core\Form\Print;
  * the certificate's title; a sentence certifying the decision; the subject
  * (the form's project-title answer, not the form's name); the reference,
  * decision, decided date and conditions; the people the route template names
- * (the applicant, the student…); the approvals, one row per stage; and the
- * verification QR with its reference when the workspace prints QR codes.
+ * (the applicant, the student…), with the verification QR and its reference
+ * beside them when the workspace prints QR codes; the approvals, one row per
+ * stage; and, when the template asks for it, a place for one or two people to
+ * sign the printed page by hand.
  *
  * Every heading is unnumbered, and every text is capped so the page holds in
  * both languages: Whity Render refuses a cover that runs over its page
@@ -37,6 +39,9 @@ final class ApprovalCertificate
     public const ROWS_MAX = 4;
     public const ROW_VALUE_MAX = 64;
     public const APPROVALS_MAX = 6;
+    public const SIGNATURES_MAX = 2;
+    public const SIGNATURE_LABEL_MAX = 80;
+    public const SIGNATURE_NAME_MAX = 64;
 
     /** Field keys taken for the subject when the template names none. */
     private const SUBJECT_KEYS = ['project_title', 'title', 'subject'];
@@ -50,8 +55,11 @@ final class ApprovalCertificate
      *   keyed `project_title`, `title` or `subject`, else the form's title.
      * - `rows`: up to four people or facts, each `{label, field}` or
      *   `{label, fields: [from, to]}` (a period); default the person who submitted.
+     * - `signatures`: one or two people who sign the printed page by hand, each
+     *   `{label, name?}`: the role ({en, ar} or a string) and, when known, the
+     *   name. Each prints a blank line to sign on and one for the date; default none.
      *
-     * @return array{title?: array<string, string>, issuer?: array<string, string>, subject?: string, rows?: list<array{label: array<string, string>, fields: list<string>}>}
+     * @return array{title?: array<string, string>, issuer?: array<string, string>, subject?: string, rows?: list<array{label: array<string, string>, fields: list<string>}>, signatures?: list<array{label: array<string, string>, name?: string}>}
      *
      * @throws \InvalidArgumentException with a message for the template's author
      */
@@ -63,9 +71,9 @@ final class ApprovalCertificate
         if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
             throw new \InvalidArgumentException("'certificate' must be an object.");
         }
-        $unknown = array_diff(array_keys($raw), ['title', 'issuer', 'subject', 'rows']);
+        $unknown = array_diff(array_keys($raw), ['title', 'issuer', 'subject', 'rows', 'signatures']);
         if ($unknown !== []) {
-            throw new \InvalidArgumentException("'certificate' has no option '" . (string) reset($unknown) . "'; use title, issuer, subject or rows.");
+            throw new \InvalidArgumentException("'certificate' has no option '" . (string) reset($unknown) . "'; use title, issuer, subject, rows or signatures.");
         }
         $out = [];
         foreach (['title' => self::TITLE_MAX, 'issuer' => self::ISSUER_MAX] as $key => $max) {
@@ -95,6 +103,35 @@ final class ApprovalCertificate
                     'fields' => array_map(static fn (mixed $f): string => self::fieldKey($f, "{$at}.field"), $fields),
                 ];
             }
+        }
+        if (isset($raw['signatures'])) {
+            $out['signatures'] = self::signatures($raw['signatures']);
+        }
+
+        return $out;
+    }
+
+    /** @return list<array{label: array<string, string>, name?: string}> */
+    private static function signatures(mixed $raw): array
+    {
+        if (!is_array($raw) || !array_is_list($raw) || $raw === [] || count($raw) > self::SIGNATURES_MAX) {
+            throw new \InvalidArgumentException("'certificate.signatures' must be a list of 1 to " . self::SIGNATURES_MAX . ' people who sign.');
+        }
+        $out = [];
+        foreach ($raw as $i => $signer) {
+            $at = "'certificate.signatures[" . $i . "]'";
+            if (!is_array($signer) || array_diff(array_keys($signer), ['label', 'name']) !== []) {
+                throw new \InvalidArgumentException("{$at} must be {label, name?}.");
+            }
+            $entry = ['label' => self::text($signer['label'] ?? null, "{$at}.label", self::SIGNATURE_LABEL_MAX)];
+            $name = $signer['name'] ?? '';
+            if (!is_string($name) || mb_strlen($name) > self::SIGNATURE_NAME_MAX) {
+                throw new \InvalidArgumentException("{$at}.name must be text of " . self::SIGNATURE_NAME_MAX . ' characters or fewer.');
+            }
+            if (trim($name) !== '') {
+                $entry['name'] = trim($name);
+            }
+            $out[] = $entry;
         }
 
         return $out;
@@ -201,6 +238,15 @@ final class ApprovalCertificate
         }
         if ($approvals !== []) {
             $blocks[] = ['type' => 'approvals', 'title' => $t->get('approvals'), 'rows' => $approvals];
+        }
+
+        // Last on the page: a place to sign the printed page by hand.
+        $signers = [];
+        foreach ($config['signatures'] ?? [] as $signer) {
+            $signers[] = ['role' => $t->pick($signer['label'])] + (isset($signer['name']) ? ['name' => $signer['name']] : []);
+        }
+        if ($signers !== []) {
+            $blocks[] = ['type' => 'signByHand', 'signature' => $t->get('signHere'), 'date' => $t->get('date'), 'signers' => $signers];
         }
 
         return $blocks;

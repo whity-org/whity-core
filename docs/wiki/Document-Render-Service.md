@@ -607,9 +607,10 @@ fit fails the render rather than overflowing:
 | `list` | `title?`, `tone: plain\|outline\|tint`, `ordered?`, `items: [string]` (1–30) | a list in a panel |
 | `question` | `number?`, `text`, `marks?`, `note?`, `choices?: {columns: 1–4, items: [{label?, text}] (1–12)}`, `answer?: {kind: lines, lines: 1–25} \| {kind: box, unit?, widthMm?}` | a numbered question with its marks, its choices in columns (a choice with no label prints an empty bubble), and its answer space |
 | `divider` | `text?` | a rule, with words in the middle if given |
+| `signByHand` | `signature`, `date` (the words under the lines), `signers: [{role, name?}]` (1–2) | a place for one or two people to sign on paper, 15 mm clear above each line. On a one-page cover (`coverPages: 1`) the blocks above give way to it: smaller type, then the oldest `approvals` rows go |
 
 `render-service/scripts/generate-flow-form-fixture.js` builds a document using
-all of them; CI renders it in both directions.
+all of them but `signByHand` (that one is in `generate-flow-cover-fixture.js`); CI renders it in both directions.
 
 ### Flowing-mode configuration
 
