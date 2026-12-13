@@ -217055,6 +217055,13 @@
                             "type": "string"
                         }
                     },
+                    "unlisted_domains": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Email domains that may sign up too but are never shown on the join page or a public form (WHIT-1611)."
+                    },
                     "customer_invites": {
                         "type": "boolean"
                     },
@@ -217103,6 +217110,7 @@
                     "role_name",
                     "role_customer_safe",
                     "allowed_domains",
+                    "unlisted_domains",
                     "customer_invites",
                     "invites_per_customer",
                     "eligible_roles",
@@ -217148,6 +217156,13 @@
                             "type": "string"
                         },
                         "description": "Email domains that may sign up, like `example-bakery.com`. Empty means any address."
+                    },
+                    "unlisted_domains": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Email domains that may sign up too, but are never shown on the join page or a public form. They change nothing while `allowed_domains` is empty. Leave out to keep what is saved."
                     },
                     "customer_invites": {
                         "type": "boolean",

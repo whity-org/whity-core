@@ -6517,6 +6517,8 @@
         "settings.customerSignup.teamInvites": "دعوات الفريق",
         "settings.customerSignup.teamInvites.hint": "يمكن لشركة عميلة أن تدعو موظفيها بنفسها، فلا تحتاج أنت إلى ذلك. تُرسل الدعوات بالبريد، فيلزم إعداد البريد لهذه النسخة.",
         "settings.customerSignup.title": "التسجيل",
+        "settings.customerSignup.unlisted": "مقبولة أيضًا، لكنها لا تظهر",
+        "settings.customerSignup.unlisted.hint": "يمكن لأصحاب هذه النطاقات التسجيل أيضًا، لكن صفحة الانضمام والنماذج لا تذكرها.",
         "settings.description": "اسم مساحة عملك وأساسياتها. الحقل الذي تفرغه يستخدم القيمة الافتراضية للمنصة.",
         "settings.description.permission": "التعديل يحتاج إلى الصلاحية settings:write.",
         "settings.documentCheck.description": "ما يعرفه أي شخص يمسح الرمز المطبوع على مستنداتك.",

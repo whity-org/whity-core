@@ -118,22 +118,14 @@ final class WorkspaceSignupApiHandler
             ]);
         }
 
-        $rawDomains = array_key_exists('allowed_domains', $body) ? $body['allowed_domains'] : $current['allowed_domains'];
-        $domains = WorkspaceSignupSettings::normaliseDomains($rawDomains);
-        if ($domains === null) {
-            $bad = WorkspaceSignupSettings::firstInvalidDomain($rawDomains);
-
-            return Response::error('Validation failed', 422, $bad === null
-                ? [
-                    'allowed_domains' => 'List at most ' . WorkspaceSignupSettings::MAX_DOMAINS . ' domains.',
-                    'code' => 'domains_too_many',
-                    'max' => WorkspaceSignupSettings::MAX_DOMAINS,
-                ]
-                : [
-                    'allowed_domains' => 'Enter domain names such as example.com. This one is not: ' . $bad,
-                    'code' => 'domain_invalid',
-                    'value' => $bad,
-                ]);
+        $domains = $this->domainList('allowed_domains', $body, $current['allowed_domains']);
+        if ($domains instanceof Response) {
+            return $domains;
+        }
+        // WHIT-1611: may sign up too, but only this settings API shows them.
+        $unlisted = $this->domainList('unlisted_domains', $body, $current['unlisted_domains']);
+        if ($unlisted instanceof Response) {
+            return $unlisted;
         }
 
         // #1872: whether customers may invite their own team. Off by default.
@@ -165,7 +157,7 @@ final class WorkspaceSignupApiHandler
         }
 
         try {
-            $this->settings->save($tenantId, $mode, $roleId, $domains, $ctx['userId'], $customerInvites, $perCustomer);
+            $this->settings->save($tenantId, $mode, $roleId, $domains, $ctx['userId'], $customerInvites, $perCustomer, $unlisted);
             $this->settings->saveRouteTemplate($tenantId, $routeTemplateId);
         } catch (\Throwable $e) {
             error_log('[customer-signup] settings save failed: ' . $e->getMessage());
@@ -182,6 +174,7 @@ final class WorkspaceSignupApiHandler
                 'mode' => $mode,
                 'role_id' => $roleId,
                 'allowed_domains' => $domains,
+                'unlisted_domains' => $unlisted,
                 'customer_invites' => $customerInvites,
                 'invites_per_customer' => $perCustomer,
                 'route_template_id' => $routeTemplateId,
@@ -294,6 +287,36 @@ final class WorkspaceSignupApiHandler
             409,
             ['code' => 'already_decided', 'status' => (string) $row['status'], 'decided_by' => $who !== '' ? $who : null]
         );
+    }
+
+    /**
+     * A domain list from the body, normalised, or what is saved when the body
+     * leaves it out; a 422 naming the field when it can't be read.
+     *
+     * @param array<string, mixed> $body
+     * @param list<string> $saved
+     * @return list<string>|Response
+     */
+    private function domainList(string $field, array $body, array $saved): array|Response
+    {
+        $raw = array_key_exists($field, $body) ? $body[$field] : $saved;
+        $domains = WorkspaceSignupSettings::normaliseDomains($raw);
+        if ($domains !== null) {
+            return $domains;
+        }
+        $bad = WorkspaceSignupSettings::firstInvalidDomain($raw);
+
+        return Response::error('Validation failed', 422, $bad === null
+            ? [
+                $field => 'List at most ' . WorkspaceSignupSettings::MAX_DOMAINS . ' domains.',
+                'code' => 'domains_too_many',
+                'max' => WorkspaceSignupSettings::MAX_DOMAINS,
+            ]
+            : [
+                $field => 'Enter domain names such as example.com. This one is not: ' . $bad,
+                'code' => 'domain_invalid',
+                'value' => $bad,
+            ]);
     }
 
     private function templateExists(int $tenantId, int $templateId): bool
@@ -425,6 +448,8 @@ final class WorkspaceSignupApiHandler
             // are refused until an admin chooses again.
             'role_customer_safe' => $current['role_id'] === null ? null : $roleSafe,
             'allowed_domains' => $current['allowed_domains'],
+            // WHIT-1611: accepted too, and shown only here, to the admins.
+            'unlisted_domains' => $current['unlisted_domains'],
             // #1872: customers may invite colleagues into their own role.
             'customer_invites' => $current['customer_invites'],
             // WHIT-1043: 0 is no limit.

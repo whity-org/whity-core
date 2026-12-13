@@ -252,7 +252,7 @@ final class CustomerSignupService
             // Re-checked here, not trusted from request time: the workspace may
             // have closed sign-up, narrowed its domains or changed its role.
             if ($settings['mode'] === WorkspaceSignupSettings::MODE_OFF
-                || !WorkspaceSignupSettings::emailAllowed($email, $settings['allowed_domains'])
+                || !WorkspaceSignupSettings::emailAllowed($email, WorkspaceSignupSettings::acceptedDomains($settings))
             ) {
                 return $this->finish($ownTx, ['result' => self::CONFIRM_CLOSED, 'tenant_id' => $tenantId, 'profile_id' => null]);
             }
@@ -407,7 +407,7 @@ final class CustomerSignupService
             // WHIT-1547: any confirmed address of the person may match the
             // domain list, not only the one they signed in with. The one that
             // matched is the address this workspace knows them by.
-            $matched = $this->matchingAddress($profileId, strtolower(trim($verifiedEmail)), $settings['allowed_domains']);
+            $matched = $this->matchingAddress($profileId, strtolower(trim($verifiedEmail)), WorkspaceSignupSettings::acceptedDomains($settings));
             if ($matched === null) {
                 return $this->finishJoin($ownTx, $out(self::CONFIRM_DOMAIN));
             }

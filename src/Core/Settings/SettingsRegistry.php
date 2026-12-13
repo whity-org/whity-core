@@ -1006,10 +1006,14 @@ final class SettingsRegistry
     //   - mode: off, approval (an admin approves each request) or open.
     //   - role_id: the starting role; 0 is "not chosen", which refuses sign-ups.
     //   - allowed_domains: a JSON list of email domains; [] allows every address.
+    //   - unlisted_domains: a JSON list of domains that may sign up too but
+    //     are never shown publicly; means nothing while allowed_domains is []
+    //     (WHIT-1611).
     //   - customer_invites: whether customers may invite colleagues.
     public const SIGNUP_MODE = 'signup.mode';
     public const SIGNUP_ROLE_ID = 'signup.role_id';
     public const SIGNUP_ALLOWED_DOMAINS = 'signup.allowed_domains';
+    public const SIGNUP_UNLISTED_DOMAINS = 'signup.unlisted_domains';
     public const SIGNUP_CUSTOMER_INVITES = 'signup.customer_invites';
     //   - invites_per_customer: how many people one customer may invite (open,
     //     accepted and not sent count); 0 is no limit (WHIT-1043, SC.11).
@@ -1157,6 +1161,7 @@ final class SettingsRegistry
         self::SIGNUP_MODE,
         self::SIGNUP_ROLE_ID,
         self::SIGNUP_ALLOWED_DOMAINS,
+        self::SIGNUP_UNLISTED_DOMAINS,
         self::SIGNUP_CUSTOMER_INVITES,
         self::SIGNUP_INVITES_PER_CUSTOMER,
         self::SIGNUP_ROUTE_TEMPLATE_ID,
@@ -1765,6 +1770,7 @@ final class SettingsRegistry
         self::SIGNUP_MODE => 'off',
         self::SIGNUP_ROLE_ID => '0',
         self::SIGNUP_ALLOWED_DOMAINS => '[]',
+        self::SIGNUP_UNLISTED_DOMAINS => '[]',
         self::SIGNUP_CUSTOMER_INVITES => 'false',
         // No limit, as before the setting existed.
         self::SIGNUP_INVITES_PER_CUSTOMER => '0',
@@ -2328,7 +2334,7 @@ final class SettingsRegistry
             self::SIGNUP_ROLE_ID => preg_match('/^(0|[1-9][0-9]{0,9})$/', $value) === 1
                 ? null
                 : self::SIGNUP_ROLE_ID . ' must be a role id, or 0 for none.',
-            self::SIGNUP_ALLOWED_DOMAINS => self::validateSignupDomains($value),
+            self::SIGNUP_ALLOWED_DOMAINS, self::SIGNUP_UNLISTED_DOMAINS => self::validateSignupDomains($value, $key),
             self::SIGNUP_CUSTOMER_INVITES => self::validateBoolean($value, self::SIGNUP_CUSTOMER_INVITES),
             self::SIGNUP_INVITES_PER_CUSTOMER => self::validateWholeNumberBetween($value, self::SIGNUP_INVITES_PER_CUSTOMER, 0, 1000),
             self::SIGNUP_ROUTE_TEMPLATE_ID => preg_match('/^(0|[1-9][0-9]{0,18})$/', $value) === 1
@@ -2422,7 +2428,7 @@ final class SettingsRegistry
      * A JSON list of plain email domains, already normalised, at most
      * {@see \Whity\Core\Signup\WorkspaceSignupSettings::MAX_DOMAINS}.
      */
-    private static function validateSignupDomains(string $value): ?string
+    private static function validateSignupDomains(string $value, string $key): ?string
     {
         $list = json_decode($value, true);
         $normalised = is_array($list) && array_is_list($list)
@@ -2431,7 +2437,7 @@ final class SettingsRegistry
 
         return $normalised !== null && $normalised === $list
             ? null
-            : self::SIGNUP_ALLOWED_DOMAINS . ' must be a JSON list of lowercase email domains.';
+            : $key . ' must be a JSON list of lowercase email domains.';
     }
 
     /**

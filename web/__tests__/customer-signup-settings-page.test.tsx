@@ -245,6 +245,49 @@ test('allowed domains are chips: Enter adds one, its button takes it off, and th
   expect(sent[0]).toMatchObject({ allowed_domains: ['ammancoffee.jo'] });
 });
 
+test('domains accepted but not shown have their own box, only beside a public list (WHIT-1611)', async () => {
+  const sent: Record<string, unknown>[] = [];
+  routes({
+    'GET /api/v1/signup/settings': () => json(settings({ allowed_domains: ['uni.example'], unlisted_domains: ['operator.example'] })),
+    'GET /api/v1/signup/requests': () => json({ data: [], pagination: {} }),
+    'PUT /api/v1/signup/settings': (init) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return json(settings());
+    },
+  });
+
+  render(<CustomerSignupSettingsPage />);
+  const box = await screen.findByLabelText('[t] Also accepted, but not shown');
+  expect(screen.getByText('operator.example')).toBeInTheDocument();
+  fireEvent.change(box, { target: { value: 'partner.example' } });
+  expect(await screen.findByText('[t] [t] Also accepted, but not shown changed')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '[t] Save changes' }));
+
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatchObject({ allowed_domains: ['uni.example'], unlisted_domains: ['operator.example', 'partner.example'] });
+});
+
+test('with no allowed domain the second box is hidden, and a save leaves its list alone (WHIT-1611)', async () => {
+  const sent: Record<string, unknown>[] = [];
+  routes({
+    'GET /api/v1/signup/settings': () => json(settings({ allowed_domains: ['uni.example'], unlisted_domains: ['operator.example'] })),
+    'GET /api/v1/signup/requests': () => json({ data: [], pagination: {} }),
+    'PUT /api/v1/signup/settings': (init) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return json(settings());
+    },
+  });
+
+  render(<CustomerSignupSettingsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: '[t] Remove uni.example' }));
+  expect(screen.queryByLabelText('[t] Also accepted, but not shown')).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: '[t] Save changes' }));
+
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0].allowed_domains).toEqual([]);
+  expect(sent[0]).not.toHaveProperty('unlisted_domains');
+});
+
 test('Approve all lets everyone waiting in, oldest first', async () => {
   const approved: string[] = [];
   const second = { ...REQUEST, id: 10, email: 'emad@example.com', display_name: 'Emad Nasser' };

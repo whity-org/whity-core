@@ -24,6 +24,7 @@ import { useCurrentLanguage, useTranslation } from '@whity/features/i18n';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { PublicShell } from '@/components/auth/public-shell';
 import { PublicOutcome } from '@/components/auth/public-outcome';
+import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import type { WorkspaceBrand } from '@/lib/branding-context';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { ProviderIcon, providerName, type SsoProvider } from '@/components/sso-login-buttons';
@@ -346,6 +347,20 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
             </Alert>
           )}
 
+          {/* WHIT-1611: before every way to join, because it holds for all of them. */}
+          {info.allowedDomains.length > 0 && (
+            <p id="join-domains" className="rounded-lg bg-muted px-3 py-2 text-base text-foreground" data-testid="join-domains">
+              <DomainSentence
+                text={
+                  info.allowedDomains.length === 1
+                    ? t('join.domains.one', 'Only {domains} email addresses can join.')
+                    : t('join.domains.many', 'Only addresses ending in {domains} can join.')
+                }
+                domains={info.allowedDomains}
+              />
+            </p>
+          )}
+
           {info.providers.length > 0 && (
             <div className="space-y-3" data-testid="join-providers">
               {info.providers.map((provider) => (
@@ -409,16 +424,12 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
                 type="email"
                 dir="ltr"
                 autoComplete="email"
+                placeholder={info.allowedDomains.length > 0 ? `name@${info.allowedDomains[0]}` : undefined}
+                aria-describedby={info.allowedDomains.length > 0 ? 'join-domains' : undefined}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={submitting}
               />
-              {info.allowedDomains.length > 0 && (
-                <p className="text-sm text-muted-foreground" data-testid="join-domains">
-                  {t('join.email.domains', 'Use an address ending in')}{' '}
-                  <span dir="ltr">{info.allowedDomains.map((d) => `@${d}`).join(', ')}</span>
-                </p>
-              )}
             </div>
 
             {info.botCheck && (
@@ -463,7 +474,7 @@ function ssoOutcomeText(outcome: SsoOutcome, t: ReturnType<typeof useTranslation
     case 'domain':
       // WHIT-1546: say which addresses, and how to get to one.
       return domains.length > 0
-        ? t('join.sso.domainNamed', 'The account you signed in with uses an email address this workspace doesn’t accept. It accepts addresses ending in {domains}. Continue again and pick or add an account with one of those addresses.', { domains: domains.map((d) => `@${d}`).join(', ') })
+        ? t('join.sso.domainNamed', 'The account you signed in with uses an email address this workspace doesn’t accept. It accepts addresses ending in {domains}. Continue again and pick or add an account with one of those addresses.', { domains: domainList(domains) })
         : t('join.sso.domain', 'The account you signed in with uses an email address this workspace doesn’t accept. Continue again and pick or add an account with an address it accepts.');
     case 'refused':
       return t('join.sso.refused', 'That account can’t join this workspace by signing up. Contact the workspace if you think this is wrong.');

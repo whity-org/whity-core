@@ -37,7 +37,7 @@ final class SignupSettingsRegistryRealEngineTest extends TestCase
     public function testANewWorkspaceIsOff(): void
     {
         self::assertSame(
-            ['mode' => 'off', 'role_id' => null, 'allowed_domains' => [], 'customer_invites' => false, 'invites_per_customer' => 0, 'route_template_id' => null, 'updated_at' => null],
+            ['mode' => 'off', 'role_id' => null, 'allowed_domains' => [], 'unlisted_domains' => [], 'customer_invites' => false, 'invites_per_customer' => 0, 'route_template_id' => null, 'updated_at' => null],
             (new WorkspaceSignupSettings($this->pdo))->get(self::BAKERY)
         );
     }
@@ -45,12 +45,15 @@ final class SignupSettingsRegistryRealEngineTest extends TestCase
     public function testSavedValuesReadBackForTheirOwnWorkspaceOnly(): void
     {
         $settings = new WorkspaceSignupSettings($this->pdo);
-        $settings->save(self::BAKERY, 'approval', $this->roleId, ['example-bakery.com'], null, true);
+        $settings->save(self::BAKERY, 'approval', $this->roleId, ['example-bakery.com'], null, true, null, ['operator.example']);
 
         $read = $settings->get(self::BAKERY);
         self::assertSame('approval', $read['mode']);
         self::assertSame($this->roleId, $read['role_id']);
         self::assertSame(['example-bakery.com'], $read['allowed_domains']);
+        self::assertSame(['operator.example'], $read['unlisted_domains']);
+        self::assertSame(['example-bakery.com', 'operator.example'], WorkspaceSignupSettings::acceptedDomains($read));
+        self::assertSame([], $settings->get(self::PHARMACY)['unlisted_domains']);
         self::assertTrue($read['customer_invites']);
         self::assertNotNull($read['updated_at']);
         self::assertSame('off', $settings->get(self::PHARMACY)['mode']);
@@ -59,6 +62,9 @@ final class SignupSettingsRegistryRealEngineTest extends TestCase
         $settings->save(self::BAKERY, 'open', $this->roleId, [], null);
         self::assertTrue($settings->get(self::BAKERY)['customer_invites']);
         self::assertSame([], $settings->get(self::BAKERY)['allowed_domains']);
+        self::assertSame(['operator.example'], $settings->get(self::BAKERY)['unlisted_domains']);
+        // No public list is "any address", whatever is unlisted (WHIT-1611).
+        self::assertSame([], WorkspaceSignupSettings::acceptedDomains($settings->get(self::BAKERY)));
     }
 
     public function testADeletedRoleReadsAsNotChosen(): void

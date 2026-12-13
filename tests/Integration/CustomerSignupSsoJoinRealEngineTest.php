@@ -240,6 +240,19 @@ final class CustomerSignupSsoJoinRealEngineTest extends TestCase
         self::assertSame('https://app.test/dashboard', $this->location($ok));
     }
 
+    /** WHIT-1611: accepted from a provider too, though the join page never names it. */
+    public function testAnUnlistedDomainJoinsThroughAProvider(): void
+    {
+        $this->signupSettings->save($this->workspaceId, WorkspaceSignupSettings::MODE_OPEN, $this->customerRole, ['uni.example'], null, null, null, ['operator.example']);
+
+        $this->returnFromProvider('sub-unlisted', 'amro@operator.example');
+
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM customer_signups WHERE email = 'amro@operator.example' AND status = 'joined'"));
+
+        $res = $this->returnFromProvider('sub-outside', 'someone@gmail.example');
+        self::assertSame('https://app.test/join/bakery?sso=domain', $this->location($res));
+    }
+
     public function testAnUnverifiedProviderEmailCannotJoin(): void
     {
         $this->open('open');

@@ -247,6 +247,8 @@ final class SettingsRegistryCorePinTest extends TestCase
             'signup.mode',
             'signup.role_id',
             'signup.allowed_domains',
+            // WHIT-1611: accepted too, never shown publicly.
+            'signup.unlisted_domains',
             'signup.customer_invites',
             // WHIT-1043: how many people one customer may invite.
             'signup.invites_per_customer',
@@ -560,6 +562,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'signup.mode' => 'off',
             'signup.role_id' => '0',
             'signup.allowed_domains' => '[]',
+            'signup.unlisted_domains' => '[]',
             'signup.customer_invites' => 'false',
             'signup.invites_per_customer' => '0',
             'signup.route_template_id' => '0',

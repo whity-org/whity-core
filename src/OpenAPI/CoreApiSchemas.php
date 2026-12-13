@@ -14058,6 +14058,7 @@ final class CoreApiSchemas
                 'role_name' => self::str(true),
                 'role_customer_safe' => self::bool(true),
                 'allowed_domains' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'unlisted_domains' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Email domains that may sign up too but are never shown on the join page or a public form (WHIT-1611).'],
                 'customer_invites' => self::bool(),
                 'invites_per_customer' => self::int() + ['description' => 'How many people one customer may invite; 0 is no limit (WHIT-1043).'],
                 'route_template_id' => self::int(true) + ['description' => 'The route template join requests travel on; null is the default, one step for everyone who can manage sign-ups.'],
@@ -14069,7 +14070,7 @@ final class CoreApiSchemas
                 'join_providers' => ['type' => 'array', 'items' => SchemaBuilder::ref('SignupJoinProvider')],
                 'updated_at' => self::str(true),
             ], [
-                'mode', 'role_id', 'role_name', 'role_customer_safe', 'allowed_domains', 'customer_invites', 'invites_per_customer',
+                'mode', 'role_id', 'role_name', 'role_customer_safe', 'allowed_domains', 'unlisted_domains', 'customer_invites', 'invites_per_customer',
                 'eligible_roles', 'pending_count', 'workspace_slug', 'bot_check_ready',
                 'email_signup_ready', 'join_providers', 'updated_at',
             ]),
@@ -14087,6 +14088,11 @@ final class CoreApiSchemas
                     'type' => 'array',
                     'items' => ['type' => 'string'],
                     'description' => 'Email domains that may sign up, like `example-bakery.com`. Empty means any address.',
+                ],
+                'unlisted_domains' => [
+                    'type' => 'array',
+                    'items' => ['type' => 'string'],
+                    'description' => 'Email domains that may sign up too, but are never shown on the join page or a public form. They change nothing while `allowed_domains` is empty. Leave out to keep what is saved.',
                 ],
                 'customer_invites' => self::bool() + [
                     'description' => 'Whether customers may invite colleagues into their own role, as customers (POST /api/v1/team-invitations). Off by default.',

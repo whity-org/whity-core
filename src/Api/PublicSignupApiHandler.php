@@ -130,6 +130,7 @@ final class PublicSignupApiHandler
             'workspace_name' => $workspace['name'],
             'workspace_slug' => $workspace['slug'],
             'approval_required' => $workspace['settings']['mode'] === WorkspaceSignupSettings::MODE_APPROVAL,
+            // The public list only, never `unlisted_domains` (WHIT-1611).
             'allowed_domains' => $workspace['settings']['allowed_domains'],
             'bot_check' => $this->bot->provider() !== null
                 ? ['provider' => $this->bot->provider(), 'site_key' => $this->bot->siteKey()]
@@ -200,9 +201,9 @@ final class PublicSignupApiHandler
             }
         }
 
-        // Says nothing about the address beyond what the workspace publishes:
-        // its domain list is public on the info endpoint already.
-        if (!WorkspaceSignupSettings::emailAllowed($email, $workspace['settings']['allowed_domains'])) {
+        // The refusal never names a domain: the workspace may accept some it
+        // does not show (WHIT-1611). The page shows the public list itself.
+        if (!WorkspaceSignupSettings::emailAllowed($email, WorkspaceSignupSettings::acceptedDomains($workspace['settings']))) {
             return FieldValidator::refusal('This workspace only accepts sign-ups from some email domains', [
                 'email' => Messages::problem(Messages::NOT_ALLOWED, [
                     'This workspace only accepts sign-ups from some email domains.',
@@ -369,7 +370,7 @@ final class PublicSignupApiHandler
      * The workspace this request is for, only when its sign-up is on.
      *
      * @param array<string, mixed> $params
-     * @return array{id: int, name: string, slug: string, settings: array{mode: string, role_id: int|null, allowed_domains: list<string>, updated_at: string|null}}|null
+     * @return array{id: int, name: string, slug: string, settings: array{mode: string, role_id: int|null, allowed_domains: list<string>, unlisted_domains: list<string>, updated_at: string|null}}|null
      */
     private function workspace(Request $request, array $params): ?array
     {
