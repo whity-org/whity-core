@@ -516,7 +516,13 @@ final class PublicFormsApiRealEngineTest extends TestCase
     {
         $formId = $this->publishedForm();
         $slug = $this->openLink($formId);
-        $roleId = (int) $this->pdo->query('SELECT id FROM roles WHERE tenant_id = ' . self::TENANT . ' OR tenant_id IS NULL ORDER BY id LIMIT 1')->fetchColumn();
+        $scalar = function (string $sql): mixed {
+            $stmt = $this->pdo->query($sql);
+            self::assertNotFalse($stmt);
+
+            return $stmt->fetchColumn();
+        };
+        $roleId = (int) $scalar('SELECT id FROM roles WHERE tenant_id = ' . self::TENANT . ' OR tenant_id IS NULL ORDER BY id LIMIT 1');
         $join = function () use ($slug): mixed {
             TenantContext::reset();
 
@@ -530,7 +536,7 @@ final class PublicFormsApiRealEngineTest extends TestCase
         self::assertNull($join(), 'no sign-in, no join page');
 
         $this->pdo->exec('UPDATE forms SET public_requires_sign_in = TRUE WHERE id = ' . $formId);
-        self::assertSame($this->pdo->query('SELECT slug FROM tenants WHERE id = ' . self::TENANT)->fetchColumn(), $join());
+        self::assertSame($scalar('SELECT slug FROM tenants WHERE id = ' . self::TENANT), $join());
 
         $this->signupSettings->save(self::TENANT, 'open', null, [], null);
         self::assertNull($join(), 'no role chosen, so sign-ups are refused');
