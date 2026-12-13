@@ -491,13 +491,17 @@ final class PublicFormsApiRealEngineTest extends TestCase
             ))['allowed_domains'];
         };
 
-        $settings->save(self::TENANT, 'open', null, ['ammanu.edu.jo'], null);
+        $settings->save(self::TENANT, 'open', null, ['uni.example'], null);
         self::assertSame([], $domains(), 'no sign-in, no list');
 
         $this->pdo->exec('UPDATE forms SET public_requires_sign_in = TRUE WHERE id = ' . $formId);
-        self::assertSame(['ammanu.edu.jo'], $domains());
+        self::assertSame(['uni.example'], $domains());
 
-        $settings->save(self::TENANT, 'off', null, ['ammanu.edu.jo'], null);
+        // WHIT-1611: a domain accepted but not shown stays out of it.
+        $settings->save(self::TENANT, 'open', null, ['uni.example'], null, null, null, ['operator.example']);
+        self::assertSame(['uni.example'], $domains());
+
+        $settings->save(self::TENANT, 'off', null, ['uni.example'], null);
         self::assertSame([], $domains(), 'sign-ups off');
     }
 

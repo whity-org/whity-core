@@ -83,14 +83,29 @@ test('a sign-in the workspace could not take is explained on the form', async ()
 });
 
 // WHIT-1546: a workspace that takes sign-ups only from some domains.
-const DOMAIN_FORM = { data: { ...SIGN_IN_FORM.data, allowed_domains: ['ammanu.edu.jo'] } };
+const DOMAIN_FORM = { data: { ...SIGN_IN_FORM.data, allowed_domains: ['uni.example'] } };
 
 test('the accepted domains are named before anyone signs in', async () => {
   global.fetch = jest.fn().mockResolvedValue(json(200, DOMAIN_FORM));
 
   await renderForm();
 
-  expect(await screen.findByTestId('form-sign-in-domains')).toHaveTextContent('@ammanu.edu.jo');
+  const rule = await screen.findByTestId('form-sign-in-domains');
+  expect(rule).toHaveTextContent('Sign in or create your account with your @uni.example email address.');
+  expect(screen.getByRole('link', { name: 'Sign in to fill it in' })).toHaveAccessibleDescription(/@uni\.example/);
+  expect(rule.querySelector('strong')).toHaveAttribute('dir', 'ltr');
+});
+
+test('several accepted domains are named together', async () => {
+  global.fetch = jest
+    .fn()
+    .mockResolvedValue(json(200, { data: { ...SIGN_IN_FORM.data, allowed_domains: ['uni.example', 'partner.example'] } }));
+
+  await renderForm();
+
+  expect(await screen.findByTestId('form-sign-in-domains')).toHaveTextContent(
+    'an email address ending in @uni.example, @partner.example.'
+  );
 });
 
 test('no domain line when the workspace takes any address', async () => {
@@ -106,7 +121,7 @@ test('a domain refusal names the domains and signs in again asking which account
 
   await renderForm();
 
-  expect(await screen.findByTestId('form-sso-outcome')).toHaveTextContent('It accepts addresses ending in @ammanu.edu.jo');
+  expect(await screen.findByTestId('form-sso-outcome')).toHaveTextContent('It accepts addresses ending in @uni.example');
   const link = screen.getByRole('link', { name: 'Sign in with another account' });
   const href = new URL(link.getAttribute('href') ?? '', 'https://app.test');
   expect(href.searchParams.get('form')).toBe(SLUG);

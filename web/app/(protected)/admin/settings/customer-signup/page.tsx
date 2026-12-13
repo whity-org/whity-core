@@ -56,6 +56,8 @@ interface SignupSettings {
   role_name: string | null;
   role_customer_safe: boolean | null;
   allowed_domains: string[];
+  /** Accepted too, but never named on the join page or a form (WHIT-1611). */
+  unlisted_domains?: string[];
   /** Whether customers may invite colleagues into their own role (#1872). */
   customer_invites?: boolean;
   /** How many people one customer may invite; 0 is no limit (WHIT-1043). */
@@ -91,6 +93,9 @@ interface Draft {
   domains: string[];
   /** What is typed in the domain box and not yet a chip; it is saved too. */
   domainInput: string;
+  /** The same two for the domains that are accepted but not shown. */
+  unlisted: string[];
+  unlistedInput: string;
   customerInvites: boolean;
   /** Text as typed; empty is no limit. */
   perCustomer: string;
@@ -104,6 +109,8 @@ function draftOf(settings: SignupSettings): Draft {
     roleId: settings.role_id === null ? '' : String(settings.role_id),
     domains: settings.allowed_domains,
     domainInput: '',
+    unlisted: settings.unlisted_domains ?? [],
+    unlistedInput: '',
     customerInvites: settings.customer_invites === true,
     perCustomer: settings.invites_per_customer ? String(settings.invites_per_customer) : '',
     routeTemplateId: settings.route_template_id ? String(settings.route_template_id) : '',
@@ -115,6 +122,17 @@ function domainsOf(draft: Draft): string[] {
   return [...draft.domains, ...splitChips(draft.domainInput)];
 }
 
+function unlistedOf(draft: Draft): string[] {
+  return [...draft.unlisted, ...splitChips(draft.unlistedInput)];
+}
+
+/**
+ * Whether the unlisted domains changed. With no allowed domain every address
+ * is accepted, so the box is hidden, and what is saved stays as it is.
+ */
+function unlistedChanged(draft: Draft, saved: Draft): boolean {
+  return domainsOf(draft).length > 0 && unlistedOf(draft).join(',') !== unlistedOf(saved).join(',');
+}
 
 /**
  * The server's refusal in the reader's language (WHIT-916). The server sends a
@@ -225,7 +243,8 @@ export default function CustomerSignupSettingsPage() {
       current.customerInvites !== saved.customerInvites ||
       current.perCustomer.trim() !== saved.perCustomer ||
       current.routeTemplateId !== saved.routeTemplateId ||
-      domainsOf(current).join(',') !== domainsOf(saved).join(','));
+      domainsOf(current).join(',') !== domainsOf(saved).join(',') ||
+      unlistedChanged(current, saved));
 
   if (!capabilitiesLoading && !canManage) {
     return (
@@ -252,6 +271,8 @@ export default function CustomerSignupSettingsPage() {
         mode: current.mode,
         role_id: current.roleId === '' ? null : Number(current.roleId),
         allowed_domains: domainsOf(current),
+        // Left out while its box is hidden, which keeps what is saved.
+        ...(domainsOf(current).length > 0 && { unlisted_domains: unlistedOf(current) }),
         customer_invites: current.customerInvites,
         // Empty is no limit (0); anything else the server checks is a whole number.
         invites_per_customer: current.perCustomer.trim() === '' ? 0 : Number(current.perCustomer.trim()),
@@ -294,6 +315,8 @@ export default function CustomerSignupSettingsPage() {
     if (current.roleId !== saved.roleId) changed.push(t('settings.customerSignup.role', 'Starting role'));
     if (domainsOf(current).join(',') !== domainsOf(saved).join(','))
       changed.push(t('settings.customerSignup.domains', 'Allowed email domains'));
+    if (unlistedChanged(current, saved))
+      changed.push(t('settings.customerSignup.unlisted', 'Also accepted, but not shown'));
     if (current.customerInvites !== saved.customerInvites)
       changed.push(t('settings.customerSignup.invites', 'Customers can invite their team'));
     if (current.perCustomer.trim() !== saved.perCustomer)
@@ -444,24 +467,46 @@ export default function CustomerSignupSettingsPage() {
                   )}
                 </ChangedField>
 
-                <ChangedField changed={domainsOf(current).join(',') !== (saved ? domainsOf(saved).join(',') : '')}>
-                  <label htmlFor="signup-domains" className="text-sm font-medium text-foreground">
-                    {t('settings.customerSignup.domains', 'Allowed email domains')}
-                  </label>
-                  <ChipsInput
-                    id="signup-domains"
-                    testId="customer-signup-domains"
-                    values={current.domains}
-                    input={current.domainInput}
-                    onChange={(domains, domainInput) => update({ domains, domainInput })}
-                    placeholder={t('settings.customerSignup.domains.add', 'Add a domain…')}
-                    emptyChip={t('settings.customerSignup.domains.any', 'Any domain')}
-                    removeLabel={(domain) => t('settings.customerSignup.domains.remove', 'Remove {domain}', { domain })}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('settings.customerSignup.domains.chipsHint', 'Like example-bakery.com. Leave empty to accept any email address.')}
-                  </p>
-                </ChangedField>
+                <div className="space-y-4">
+                  <ChangedField changed={domainsOf(current).join(',') !== (saved ? domainsOf(saved).join(',') : '')}>
+                    <label htmlFor="signup-domains" className="text-sm font-medium text-foreground">
+                      {t('settings.customerSignup.domains', 'Allowed email domains')}
+                    </label>
+                    <ChipsInput
+                      id="signup-domains"
+                      testId="customer-signup-domains"
+                      values={current.domains}
+                      input={current.domainInput}
+                      onChange={(domains, domainInput) => update({ domains, domainInput })}
+                      placeholder={t('settings.customerSignup.domains.add', 'Add a domain…')}
+                      emptyChip={t('settings.customerSignup.domains.any', 'Any domain')}
+                      removeLabel={(domain) => t('settings.customerSignup.domains.remove', 'Remove {domain}', { domain })}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {t('settings.customerSignup.domains.chipsHint', 'Like example-bakery.com. Leave empty to accept any email address.')}
+                    </p>
+                  </ChangedField>
+
+                  {domainsOf(current).length > 0 && (
+                    <ChangedField changed={saved !== null && unlistedChanged(current, saved)}>
+                      <label htmlFor="signup-unlisted-domains" className="text-sm font-medium text-foreground">
+                        {t('settings.customerSignup.unlisted', 'Also accepted, but not shown')}
+                      </label>
+                      <ChipsInput
+                        id="signup-unlisted-domains"
+                        testId="customer-signup-unlisted-domains"
+                        values={current.unlisted}
+                        input={current.unlistedInput}
+                        onChange={(unlisted, unlistedInput) => update({ unlisted, unlistedInput })}
+                        placeholder={t('settings.customerSignup.domains.add', 'Add a domain…')}
+                        removeLabel={(domain) => t('settings.customerSignup.domains.remove', 'Remove {domain}', { domain })}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        {t('settings.customerSignup.unlisted.hint', 'These can sign up too, but your join page and forms don’t name them.')}
+                      </p>
+                    </ChangedField>
+                  )}
+                </div>
               </div>
 
               {current.mode === 'approval' && (

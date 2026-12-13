@@ -43,6 +43,7 @@ import {
 } from '@/components/forms/form-fields';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import { ContentDirection } from '@whity/ui/content-direction';
+import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { api } from '@/lib/api/client';
 import { localizedText } from '@whity/ui/localized-text';
@@ -115,11 +116,6 @@ function signInHref(slug: string, formId: number, choose = false): string {
 
 /** Refusals another account can get past: trying again lets the person pick or add one. */
 const PICK_ANOTHER: readonly SsoOutcome[] = ['domain', 'refused', 'email_unverified'];
-
-/** `@a.edu, @b.edu`, written left to right in both languages. */
-function domainList(domains: string[]): string {
-  return domains.map((d) => `@${d}`).join(', ');
-}
 
 export default function PublicFormPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
@@ -355,6 +351,9 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     );
   }
 
+  // WHIT-1611: the sign-in button is read out with the addresses it takes.
+  const domainsNote = (form.allowed_domains ?? []).length > 0 ? 'form-sign-in-domains' : undefined;
+
   return shell(
     // A banner leads in place of the brand-coloured top edge.
     <Card className={form.banner ? undefined : 'border-t-4 border-t-primary'}>
@@ -372,18 +371,24 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
               {t('fill.signInRequired', 'Sign in to fill in this form. It is sent under your own name, so you can follow it and make changes if you are asked to.')}
             </p>
             {(form.allowed_domains ?? []).length > 0 && (
-              <p className="text-sm text-muted-foreground" data-testid="form-sign-in-domains">
-                {t('fill.signInDomains', 'Sign in or create your account with an address ending in')}{' '}
-                <span dir="ltr" className="font-medium text-foreground">{domainList(form.allowed_domains ?? [])}</span>
+              <p id="form-sign-in-domains" className="rounded-lg bg-muted px-3 py-2 text-base text-foreground" data-testid="form-sign-in-domains">
+                <DomainSentence
+                  text={
+                    form.allowed_domains?.length === 1
+                      ? t('fill.signInDomains.one', 'Sign in or create your account with your {domains} email address.')
+                      : t('fill.signInDomains.many', 'Sign in or create your account with an email address ending in {domains}.')
+                  }
+                  domains={form.allowed_domains ?? []}
+                />
               </p>
             )}
             <Button asChild>
               {ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome) ? (
-                <a href={signInHref(slug, form.form_id, true)} data-testid="form-sign-in-another">
+                <a href={signInHref(slug, form.form_id, true)} aria-describedby={domainsNote} data-testid="form-sign-in-another">
                   {t('fill.signInAnother', 'Sign in with another account')}
                 </a>
               ) : (
-                <a href={signInHref(slug, form.form_id)}>{t('fill.signIn', 'Sign in to fill it in')}</a>
+                <a href={signInHref(slug, form.form_id)} aria-describedby={domainsNote}>{t('fill.signIn', 'Sign in to fill it in')}</a>
               )}
             </Button>
           </div>

@@ -40192,6 +40192,8 @@ export interface components {
             role_name: string | null;
             role_customer_safe: boolean | null;
             allowed_domains: string[];
+            /** @description Email domains that may sign up too but are never shown on the join page or a public form (WHIT-1611). */
+            unlisted_domains: string[];
             customer_invites: boolean;
             /** @description How many people one customer may invite; 0 is no limit (WHIT-1043). */
             invites_per_customer: number;
@@ -40218,6 +40220,8 @@ export interface components {
             role_id?: number | null;
             /** @description Email domains that may sign up, like `example-bakery.com`. Empty means any address. */
             allowed_domains?: string[];
+            /** @description Email domains that may sign up too, but are never shown on the join page or a public form. They change nothing while `allowed_domains` is empty. Leave out to keep what is saved. */
+            unlisted_domains?: string[];
             /** @description Whether customers may invite colleagues into their own role, as customers (POST /api/v1/team-invitations). Off by default. */
             customer_invites?: boolean;
             /** @description How many people one customer may invite, 0 to 1000; 0 is no limit. Open, accepted and not-sent invitations take a place; withdrawn and expired ones free it (WHIT-1043). */

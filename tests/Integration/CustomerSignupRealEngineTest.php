@@ -632,6 +632,77 @@ final class CustomerSignupRealEngineTest extends TestCase
         self::assertSame(422, $this->saveSettings(self::TENANT_A, self::ADMIN_A, ['allowed_domains' => ['10.0.0.1']])->getStatusCode());
     }
 
+    /** WHIT-1611: an unlisted domain gets in, and no public answer or email names it. */
+    public function testAnUnlistedDomainMaySignUpAndIsNeverNamed(): void
+    {
+        $save = $this->saveSettings(self::TENANT_A, self::ADMIN_A, [
+            'mode' => 'open',
+            'role_id' => $this->customerRole,
+            'allowed_domains' => ['uni.example'],
+            'unlisted_domains' => ['@Operator.Example'],
+        ]);
+        self::assertSame(200, $save->getStatusCode(), $save->getBody());
+        self::assertSame(['operator.example'], $this->decode($save)['data']['unlisted_domains']);
+        self::assertSame(['operator.example'], $this->decode($this->getSettings(self::TENANT_A, self::ADMIN_A))['data']['unlisted_domains']);
+
+        $info = $this->info('tenant-a');
+        self::assertSame(['uni.example'], $this->decode($info)['data']['allowed_domains']);
+        $refused = $this->request('tenant-a', 'outsider@gmail.example', 'Outsider');
+        self::assertSame(422, $refused->getStatusCode());
+        $accepted = $this->request('tenant-a', 'amro@operator.example', 'Amro Saleh');
+        self::assertSame(202, $accepted->getStatusCode());
+        $token = $this->tokenFromMail(0);
+        $joined = $this->confirm($token, 'a-long-enough-password');
+        self::assertSame('joined', $this->decode($joined)['data']['status']);
+        self::assertSame(1, $this->membershipCount(self::TENANT_A, 'amro@operator.example'));
+
+        // A student's answers and email never name the other domain.
+        $this->request('tenant-a', 'student@uni.example', 'Student');
+        foreach ([$info->getBody(), $refused->getBody(), $accepted->getBody(), $joined->getBody(), (string) json_encode($this->sent[1])] as $public) {
+            self::assertStringNotContainsStringIgnoringCase('operator.example', $public);
+            self::assertStringNotContainsString('unlisted', $public);
+        }
+
+        // Left out of a save: kept. Taken off before the link is used: the link no longer gets in.
+        $this->request('tenant-a', 'awss@operator.example', 'Awss Haddad');
+        $kept = $this->saveSettings(self::TENANT_A, self::ADMIN_A, ['allowed_domains' => ['uni.example']]);
+        self::assertSame(['operator.example'], $this->decode($kept)['data']['unlisted_domains']);
+        $this->saveSettings(self::TENANT_A, self::ADMIN_A, ['unlisted_domains' => []]);
+        $closed = $this->confirm($this->tokenFromMail(2), 'a-long-enough-password');
+        self::assertSame(409, $closed->getStatusCode());
+        self::assertStringNotContainsString('operator.example', $closed->getBody());
+    }
+
+    /** WHIT-1611: with no public list any address may sign up, whatever is unlisted. */
+    public function testUnlistedDomainsMeanNothingWithoutAPublicList(): void
+    {
+        $this->saveSettings(self::TENANT_A, self::ADMIN_A, [
+            'mode' => 'open',
+            'role_id' => $this->customerRole,
+            'allowed_domains' => [],
+            'unlisted_domains' => ['operator.example'],
+        ]);
+
+        self::assertSame([], $this->decode($this->info('tenant-a'))['data']['allowed_domains']);
+        self::assertSame(202, $this->request('tenant-a', 'someone@gmail.example')->getStatusCode());
+    }
+
+    public function testABadUnlistedDomainIsRefusedUnderItsOwnField(): void
+    {
+        $bad = $this->saveSettings(self::TENANT_A, self::ADMIN_A, ['unlisted_domains' => ['not a domain']]);
+        self::assertSame(422, $bad->getStatusCode());
+        $details = $this->decode($bad)['details'];
+        self::assertSame('domain_invalid', $details['code']);
+        self::assertSame('not a domain', $details['value']);
+        self::assertArrayHasKey('unlisted_domains', $details);
+        self::assertArrayNotHasKey('allowed_domains', $details);
+
+        $many = array_map(static fn (int $i): string => "d{$i}.example", range(1, 51));
+        $tooMany = $this->decode($this->saveSettings(self::TENANT_A, self::ADMIN_A, ['unlisted_domains' => $many]))['details'];
+        self::assertSame('domains_too_many', $tooMany['code']);
+        self::assertArrayHasKey('unlisted_domains', $tooMany);
+    }
+
     public function testAWorkspaceWithNoSlugCannotTurnSignupOn(): void
     {
         // Its sign-up page lives at /join/<slug>; with no slug nobody could reach it (WHIT-916).

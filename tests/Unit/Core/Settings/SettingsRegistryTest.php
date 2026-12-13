@@ -162,7 +162,7 @@ final class SettingsRegistryTest extends TestCase
              'website.plans',
              'website.contact_workspace',
              // WHIT-1035: customer sign-up, moved from workspace_signup_settings.
-             'signup.mode', 'signup.role_id', 'signup.allowed_domains', 'signup.customer_invites',
+             'signup.mode', 'signup.role_id', 'signup.allowed_domains', 'signup.unlisted_domains', 'signup.customer_invites',
              // WHIT-1043.
              'signup.invites_per_customer', 'signup.route_template_id', 'messaging.webchat_enabled', 'messaging.webchat_greeting', 'messaging.inbound_email_address',
              // WHIT-1496.
@@ -575,7 +575,8 @@ final class SettingsRegistryTest extends TestCase
         // 194 since WHIT-1535: accounting.customer_prices.
         // 197 since WHIT-1553: the two dark logos and the wide logo's size.
         // 198 since WHIT-1607: notifications.push_show_content.
-        self::assertCount(198, $describe);
+        // 199 since WHIT-1611: signup.unlisted_domains.
+        self::assertCount(199, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]
@@ -845,7 +846,7 @@ final class SettingsRegistryTest extends TestCase
 
     public function testSignupKeysHaveTheirOwnScreenAndStayOffTheSettingsApi(): void
     {
-        foreach (['signup.mode', 'signup.role_id', 'signup.allowed_domains', 'signup.customer_invites'] as $key) {
+        foreach (['signup.mode', 'signup.role_id', 'signup.allowed_domains', 'signup.unlisted_domains', 'signup.customer_invites'] as $key) {
             self::assertTrue(SettingsRegistry::isOwnScreen($key), $key);
             self::assertNotContains($key, SettingsRegistry::textKeys(), $key);
             self::assertNotContains($key, SettingsRegistry::tenantTextKeys(), $key);
@@ -865,11 +866,14 @@ final class SettingsRegistryTest extends TestCase
         self::assertNull(SettingsRegistry::validate('signup.role_id', '42'));
         self::assertNotNull(SettingsRegistry::validate('signup.role_id', '-1'));
         self::assertNotNull(SettingsRegistry::validate('signup.role_id', '07'));
-        self::assertNull(SettingsRegistry::validate('signup.allowed_domains', '[]'));
-        self::assertNull(SettingsRegistry::validate('signup.allowed_domains', '["example-bakery.com"]'));
-        self::assertNotNull(SettingsRegistry::validate('signup.allowed_domains', '["Example-Bakery.com"]'), 'stored normalised');
-        self::assertNotNull(SettingsRegistry::validate('signup.allowed_domains', '["10.0.0.1"]'));
-        self::assertNotNull(SettingsRegistry::validate('signup.allowed_domains', '{"a":"example.com"}'));
+        foreach (['signup.allowed_domains', 'signup.unlisted_domains'] as $key) {
+            self::assertSame('[]', SettingsRegistry::defaultFor($key), $key);
+            self::assertNull(SettingsRegistry::validate($key, '[]'), $key);
+            self::assertNull(SettingsRegistry::validate($key, '["example-bakery.com"]'), $key);
+            self::assertNotNull(SettingsRegistry::validate($key, '["Example-Bakery.com"]'), $key . ' is stored normalised');
+            self::assertNotNull(SettingsRegistry::validate($key, '["10.0.0.1"]'), $key);
+            self::assertStringStartsWith($key . ' ', (string) SettingsRegistry::validate($key, '{"a":"example.com"}'));
+        }
         self::assertNull(SettingsRegistry::validate('signup.customer_invites', 'true'));
         self::assertNotNull(SettingsRegistry::validate('signup.customer_invites', '1'));
     }

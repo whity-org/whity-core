@@ -6516,6 +6516,8 @@
         "settings.customerSignup.teamInvites": "Team invites",
         "settings.customerSignup.teamInvites.hint": "A customer company can invite its own people, so you don’t have to. Invitations go by email, so this needs email set up for this instance.",
         "settings.customerSignup.title": "Sign-up",
+        "settings.customerSignup.unlisted": "Also accepted, but not shown",
+        "settings.customerSignup.unlisted.hint": "These can sign up too, but your join page and forms don’t name them.",
         "settings.description": "Your workspace’s name and basics. A cleared field uses the platform default.",
         "settings.description.permission": "Editing needs the settings:write permission.",
         "settings.documentCheck.description": "What anyone who scans the code printed on your documents is told.",

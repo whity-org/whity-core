@@ -248,7 +248,8 @@ final class PublicFormsApiHandler
      * WHIT-1546: the email domains a person signing in from this form must
      * use to join its workspace. Empty when the form needs no sign-in, when
      * the workspace takes no sign-ups, or when it takes every address. The
-     * join page already shows the same list, so nothing new is disclosed.
+     * join page already shows the same list, so nothing new is disclosed;
+     * domains accepted but not shown are left out here too (WHIT-1611).
      *
      * @param array<string, mixed> $form
      * @return list<string>
