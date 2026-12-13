@@ -85,4 +85,26 @@ describe('LoginPage "New here?" link', () => {
     expect(link).toHaveAttribute('href', '/join/example-bakery');
     expect(screen.queryByText('Create a workspace')).not.toBeInTheDocument();
   });
+
+  // WHIT-1616: a password-only server has no "above" to continue with.
+  test("from a form with no sign-in provider: the form's own workspace, and the way back", async () => {
+    signUp = { workspace: false, joinSlug: 'another-workspace' };
+    const slug = 'ab12'.repeat(16);
+    window.history.replaceState(null, '', `/login?form=${slug}&next=/forms/5&join=example-bakery`);
+    renderLogin();
+
+    const link = await screen.findByRole('link', { name: 'Create your account' });
+    expect(link).toHaveAttribute('href', `/join/example-bakery?form=${slug}&next=%2Fforms%2F5`);
+    expect(screen.queryByTestId('form-sign-in-note')).not.toBeInTheDocument();
+    window.history.replaceState(null, '', '/login');
+  });
+
+  test('from a form whose workspace takes no sign-ups: no link', async () => {
+    signUp = { workspace: false, joinSlug: 'another-workspace' };
+    window.history.replaceState(null, '', `/login?form=${'ab12'.repeat(16)}&next=/forms/5`);
+    renderLogin();
+
+    await waitFor(() => expect(screen.queryByTestId('login-sign-up')).not.toBeInTheDocument());
+    window.history.replaceState(null, '', '/login');
+  });
 });

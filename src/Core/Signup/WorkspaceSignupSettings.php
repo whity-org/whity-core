@@ -220,6 +220,24 @@ final class WorkspaceSignupSettings
     }
 
     /**
+     * The workspace's slug when its join page takes sign-ups, else null. A
+     * workspace with no role chosen refuses every sign-up, so its link would
+     * not work (WHIT-1616).
+     */
+    public function openJoinSlug(int $tenantId): ?string
+    {
+        $settings = $this->get($tenantId);
+        if ($settings['mode'] === self::MODE_OFF || $settings['role_id'] === null) {
+            return null;
+        }
+        $stmt = $this->db->prepare('SELECT slug FROM tenants WHERE id = :tenant_id');
+        $stmt->execute([':tenant_id' => $tenantId]);
+        $slug = $stmt->fetchColumn();
+
+        return is_string($slug) && trim($slug) !== '' ? trim($slug) : null;
+    }
+
+    /**
      * Every domain that may sign up: the public list and the unlisted ones
      * (WHIT-1611). Empty means any address, which is what an empty public list
      * says, so unlisted domains mean nothing then. For checking an address

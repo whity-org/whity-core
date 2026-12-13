@@ -232,7 +232,9 @@ final class PublicSignupApiHandler
         }
 
         try {
-            $this->mailer->send($email, $workspace['name'], $token);
+            // WHIT-1616: somebody who came from a form gets a link that leads back to it.
+            $formId = $body['form_id'] ?? null;
+            $this->mailer->send($email, $workspace['name'], $token, is_int($formId) && $formId > 0 ? $formId : null);
         } catch (\Throwable $e) {
             error_log('[customer-signup] mail failed: ' . $e->getMessage());
         }

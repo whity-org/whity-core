@@ -330,6 +330,7 @@
         "fill.changesAsked": "Changes asked for: {note}",
         "fill.closed": "This form is not accepting responses.",
         "fill.closedOn": "This form is not accepting responses. It closed on {date}.",
+        "fill.createAccount": "Create your account",
         "fill.draftFailed": "Your draft could not be saved. You can still send the form.",
         "fill.draftRestored": "You started this earlier. Your answers are back, so you can carry on.",
         "fill.draftSaved": "Draft saved at {time}",

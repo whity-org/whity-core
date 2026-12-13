@@ -30,6 +30,7 @@ import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { ProviderIcon, providerName, type SsoProvider } from '@/components/sso-login-buttons';
 import { api } from '@/lib/api/client';
 import { friendCode } from '@/lib/loyalty/friend-code';
+import { formIdFromPath, formSignInHref, readFormSlug } from '@/lib/form-return';
 
 type JoinProvider = SsoProvider;
 
@@ -61,10 +62,11 @@ const SSO_OUTCOMES: readonly SsoOutcome[] = [
 ];
 
 /** A full-page navigation: the backend 302s to the provider and back. */
-function joinStartUrl(providerKey: string, workspace: string, choose = false): string {
+function joinStartUrl(providerKey: string, workspace: string, form: string | null, choose = false): string {
   // WHIT-1546: after a refusal the provider asks which account to use, so the
   // refused one isn't signed straight back in.
-  return `/api/v1/auth/sso/${encodeURIComponent(providerKey)}/start?join=${encodeURIComponent(workspace)}${choose ? '&choose=1' : ''}`;
+  // WHIT-1616: from a form, the form names its workspace and is returned to.
+  return `/api/v1/auth/sso/${encodeURIComponent(providerKey)}/start?${form !== null ? `form=${form}` : `join=${encodeURIComponent(workspace)}`}${choose ? '&choose=1' : ''}`;
 }
 
 /** Refusals another account can get past. */
@@ -86,6 +88,9 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ssoOutcome, setSsoOutcome] = useState<SsoOutcome | null>(null);
+  // WHIT-1616: the form they came from, to lead them back to it.
+  const [from, setFrom] = useState<{ form: string | null; formId: number | null }>({ form: null, formId: null });
+  const signInHref = formSignInHref({ ...from, join: from.form === null ? null : workspace });
 
   useEffect(() => {
     let cancelled = false;
@@ -124,6 +129,8 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
           providers: Array.isArray(body.data.providers) ? body.data.providers : [],
           brand: body.data.brand ?? null,
         };
+        const query = new URLSearchParams(window.location.search);
+        setFrom({ form: readFormSlug(query.get('form')), formId: formIdFromPath(query.get('next')) });
         setInfo(next);
         if (outcome === 'pending') {
           setPhase('pending');
@@ -170,7 +177,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
       const { error: refusal, response: res } = await api.POST('/api/v1/public/signup/workspaces/{workspace}', {
         params: { path: { workspace } },
         // A friend's code goes along when they came by an invite link (WHIT-1551).
-        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '', ...(friendCode(workspace) !== null && { referral_code: friendCode(workspace) }) } as never,
+        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '', ...(from.formId !== null && { form_id: from.formId }), ...(friendCode(workspace) !== null && { referral_code: friendCode(workspace) }) } as never,
       });
 
       if (res.status === 202) {
@@ -371,7 +378,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
                   className="w-full gap-2"
                   data-testid={`join-provider-${provider.provider_key}`}
                 >
-                  <a href={joinStartUrl(provider.provider_key, workspace, ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome))}>
+                  <a href={joinStartUrl(provider.provider_key, workspace, from.form, ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome))}>
                     <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} />
                     {t('sso.signInWith', 'Continue with {provider}', { provider: providerName(provider, currentLanguage ?? null) })}
                   </a>
@@ -389,7 +396,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
 
           {!info.emailSignup ? (
             <p className="text-center text-sm text-muted-foreground">
-              <Link href="/login" className="font-medium text-primary hover:underline">
+              <Link href={signInHref} className="font-medium text-primary hover:underline">
                 {t('join.signIn', 'Already have access? Sign in')}
               </Link>
             </p>
@@ -456,7 +463,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
 
             <p className="text-center text-sm text-muted-foreground">
               {t('join.alreadyJoined', 'Already joined?')}{' '}
-              <Link href="/login" className="font-medium text-primary hover:underline">
+              <Link href={signInHref} className="font-medium text-primary hover:underline">
                 {t('join.signInLink', 'Sign in')}
               </Link>
             </p>

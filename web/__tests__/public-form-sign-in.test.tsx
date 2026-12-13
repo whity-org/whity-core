@@ -147,6 +147,26 @@ test('an unknown outcome in the address says nothing', async () => {
   expect(screen.queryByTestId('form-sso-outcome')).toBeNull();
 });
 
+// WHIT-1616: with no sign-in provider, signing in never makes an account.
+test('a newcomer can make an account, and the way back to the form goes along', async () => {
+  global.fetch = jest.fn().mockResolvedValue(json(200, { data: { ...SIGN_IN_FORM.data, join_slug: 'uni' } }));
+
+  await renderForm();
+
+  const create = new URL((await screen.findByRole('link', { name: 'Create your account' })).getAttribute('href') ?? '', 'https://app.test');
+  expect(create.pathname).toBe('/join/uni');
+  expect(create.searchParams.get('form')).toBe(SLUG);
+  expect(create.searchParams.get('next')).toBe('/forms/5');
+  const signIn = new URL(screen.getByRole('link', { name: 'Sign in to fill it in' }).getAttribute('href') ?? '', 'https://app.test');
+  expect(signIn.searchParams.get('join')).toBe('uni');
+});
+
+test('no account button when the workspace takes no sign-ups, or one waits for approval', async () => {
+  await renderForm();
+  await screen.findByRole('link', { name: 'Sign in to fill it in' });
+  expect(screen.queryByTestId('form-create-account')).toBeNull();
+});
+
 const OPEN_FORM = {
   data: { ...SIGN_IN_FORM.data, sign_in_required: false, form_id: null, fields: [{ field_key: 'name', field_type: 'text', label: 'Name', help_text: null, is_required: false, options: [], multi_valued: false, position: 1 }] },
 };

@@ -265,6 +265,21 @@ final class PublicFormsApiHandler
     }
 
     /**
+     * WHIT-1616: whose join page a newcomer makes their account on. Null when
+     * the form needs no sign-in or its workspace takes no sign-ups.
+     *
+     * @param array<string, mixed> $form
+     */
+    private function joinSlug(array $form): ?string
+    {
+        if ($this->signup === null || ($form['public_requires_sign_in'] ?? false) !== true) {
+            return null;
+        }
+
+        return $this->signup->openJoinSlug((int) $form['tenant_id']);
+    }
+
+    /**
      * `GET /api/v1/public/forms/{slug}` — the form, as a stranger may see it.
      *
      * A form outside its submission window still RENDERS, with
@@ -313,6 +328,7 @@ final class PublicFormsApiHandler
             ]) + [
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
                 'allowed_domains' => $this->signUpDomains($form),
+                'join_slug' => $this->joinSlug($form),
                 // The page shows the check above the send button only when
                 // the submit will ask for its token.
                 'bot_check' => $this->bot !== null && $this->bot->isRequired() && $this->bot->isReady()

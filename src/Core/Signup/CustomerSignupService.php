@@ -6,12 +6,15 @@ namespace Whity\Core\Signup;
 
 use PDO;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\CustomerSafeRole;
 use Whity\Core\Identity\EmailAddress;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\Identity\UnconfirmedEmailClaimException;
 use Whity\Core\Security\PublicToken;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsRegistry;
 
 /**
  * Workspace-controlled customer sign-up (WHIT-915).
@@ -216,7 +219,7 @@ final class CustomerSignupService
             'tenant_id' => (int) $row['tenant_id'],
             'workspace_name' => (string) ($row['tenant_name'] ?? ''),
             'email' => (string) $row['email'],
-            'requires_password' => $this->profileIdForEmail((string) $row['email']) === null,
+            'requires_password' => $this->needsPassword($this->profileIdForEmail((string) $row['email'])),
         ];
     }
 
@@ -224,7 +227,8 @@ final class CustomerSignupService
      * Consume a token.
      *
      * @param string|null $passwordHash Already hashed; used only when the
-     *        address has no profile. An existing credential is never changed.
+     *        address has no profile, or one with nothing to sign in with
+     *        (WHIT-1616). An existing credential is never changed.
      * @return array{result: string, tenant_id: int|null, profile_id: int|null}
      */
     public function confirm(string $rawToken, ?string $passwordHash): array
@@ -264,10 +268,12 @@ final class CustomerSignupService
             }
 
             $profileId = $this->profileIdForEmail($email);
-            if ($profileId === null && ($passwordHash === null || $passwordHash === '')) {
+            $needsPassword = $this->needsPassword($profileId);
+            if ($needsPassword && ($passwordHash === null || $passwordHash === '')) {
                 // Nothing written; the link stays usable.
                 return $this->finish($ownTx, ['result' => self::CONFIRM_PASSWORD_REQUIRED, 'tenant_id' => $tenantId, 'profile_id' => null]);
             }
+            $existed = $profileId !== null;
             if ($profileId === null) {
                 try {
                     // #2245: the link proved this person holds the address; an
@@ -325,6 +331,9 @@ final class CustomerSignupService
                 }
 
                 return $none;
+            }
+            if ($existed && $needsPassword && $outcome !== self::CONFIRM_REFUSED) {
+                (new AuthMethod($this->db))->setPasswordHash($profileId, (string) $passwordHash);
             }
 
             $contactId = $this->linkContact($tenantId, $signupId);
@@ -794,6 +803,26 @@ final class CustomerSignupService
         )->execute([$profileId, $email]);
 
         return $profileId;
+    }
+
+    /**
+     * Whether finishing needs a password: the address has no account, or one
+     * with no password and no provider, such as an account left over from a
+     * sign-in provider that was removed (WHIT-1616). The emailed link proves
+     * the mailbox, as a password reset does; where an administrator must
+     * approve resets, it doesn't set one either.
+     */
+    private function needsPassword(?int $profileId): bool
+    {
+        if ($profileId === null) {
+            return true;
+        }
+        if (!(new AuthMethod($this->db))->hasNoWayIn($profileId)) {
+            return false;
+        }
+        $global = (new GlobalSettingsRepository($this->db))->all();
+
+        return ($global[SettingsRegistry::PASSWORD_RESET_APPROVAL_REQUIRED] ?? 'false') !== 'true';
     }
 
     /**

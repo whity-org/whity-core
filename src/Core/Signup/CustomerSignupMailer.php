@@ -30,13 +30,15 @@ final class CustomerSignupMailer
     ) {
     }
 
-    public function send(string $email, string $workspaceName, string $rawToken): void
+    /** @param int|null $formId The form they came from, for the page to lead back to (WHIT-1616). */
+    public function send(string $email, string $workspaceName, string $rawToken, ?int $formId = null): void
     {
         $branding = $this->sender->branding(0);
         $workspace = trim($workspaceName) !== '' ? trim($workspaceName) : $branding->siteName;
 
         $base = rtrim($this->confirmUrlBase, '?&');
-        $link = $base . (str_contains($base, '?') ? '&' : '?') . 'token=' . urlencode($rawToken);
+        $link = $base . (str_contains($base, '?') ? '&' : '?') . 'token=' . urlencode($rawToken)
+            . ($formId !== null ? '&form_id=' . $formId : '');
 
         $this->sender->deliver(
             0,
