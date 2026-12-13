@@ -271,6 +271,9 @@ final class DocumentVerificationApiHandler
                 $detail === VerificationPresenter::DETAIL_SIGNED
                     ? $this->signing($tenantId, (int) $tokenRow['document_id'], $effective)
                     : null,
+                $this->artifacts === null
+                    ? null
+                    : $this->artifacts->findLatestForDocument((int) $tokenRow['document_id'], $tenantId) !== null,
         );
         // Only where the answer already names the issuer, so the logo tells a
         // reader nothing the page does not.

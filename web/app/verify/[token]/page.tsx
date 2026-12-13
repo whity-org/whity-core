@@ -55,6 +55,8 @@ type Verification = {
   revoked_on?: string | null;
   reference?: string;
   issuer?: string;
+  /** False when no PDF is stored, so there is nothing to check a file against. */
+  has_file?: boolean;
   issued_on?: string | null;
   stage?: string;
   stage_on?: string | null;
@@ -341,7 +343,7 @@ export default function VerifyDocumentPage({ params }: { params: Promise<{ token
           </DateDisplayProvider>
         )}
 
-        {phase.kind === 'ready' && phase.data.verified && (
+        {phase.kind === 'ready' && phase.data.verified && phase.data.has_file !== false && (
           <FileCheck t={t} token={token} issuer={phase.data.issuer} />
         )}
 

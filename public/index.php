@@ -4627,6 +4627,7 @@ $documentsHandler = new \Whity\Api\DocumentsApiHandler(
     $documentFieldLabels,
     // WHIT-922: `signatures` on GET /api/documents/{id}.
     new \Whity\Core\Document\Signing\SignatureRepository($db->getPdo()),
+    $auditLogger,
 );
 // The one issuing path (WHIT-742), registered for plugin code and automations
 // running in a request. BaseCommand registers the same for CLI commands, and
@@ -4747,6 +4748,8 @@ $router->register('GET',  '/api/documents/{id:\d+}/artifacts/{artifactId:\d+}/co
 // WHIT-902: a person a route reached can open that document with no documents:read.
 \Whity\Core\Document\RecipientDocumentAccess::allowOn($router, $routeRecipientRepository);
 $router->register('POST', '/api/documents/{id:\d+}/render',                            [$documentsHandler, 'rerender'],        null, null, CorePermissions::DOCUMENTS_ISSUE);
+// WHIT-1610: a PDF made outside Whity, as the document's newest version.
+$router->register('POST', '/api/documents/{id:\d+}/files',                             [$documentsHandler, 'addFile'],         null, null, CorePermissions::DOCUMENTS_ISSUE);
 
 // #1036: the document's verification code.
 //

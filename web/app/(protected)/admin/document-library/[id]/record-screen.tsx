@@ -783,7 +783,11 @@ export function DocumentRecordScreen({ documentId, onBack }: DocumentRecordScree
             </TabsTrigger>
           </TabsList>
         </Tabs>
-        <DocumentHeaderActions record={record} onWithdrawn={() => window.location.reload()} />
+        <DocumentHeaderActions
+          record={record}
+          onWithdrawn={() => window.location.reload()}
+          onFileAdded={() => window.location.reload()}
+        />
       </div>
       {awaitingYou && (
         <p
