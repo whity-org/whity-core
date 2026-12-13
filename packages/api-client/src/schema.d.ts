@@ -2326,6 +2326,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask for a six-digit sign-in code by email (public, rate-limited, no enumeration) */
+        post: operations["post_api_v1_auth_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email-code/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign in with an emailed code, joining the form's workspace when they came from one */
+        post: operations["post_api_v1_auth_email_code_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -30791,6 +30825,28 @@ export interface components {
             featureId: string | null;
             reason: string;
         };
+        EmailCodeRequest: {
+            email: string;
+            /** @description The public slug of the form they came from. Its workspace is the one they join. */
+            form?: string;
+            /** @enum {string} */
+            language?: "en" | "ar";
+            bot_token?: string;
+        };
+        EmailCodeSentResponse: {
+            data: {
+                /** @description Send it back with the code. */
+                challenge: string;
+                expires_in: number;
+                message: string;
+            };
+        };
+        EmailCodeVerifyRequest: {
+            challenge: string;
+            code: string;
+            /** @description Needed once, when the address has no account yet. */
+            name?: string;
+        };
         EmailOnlyRequest: {
             email: string;
         };
@@ -33101,6 +33157,8 @@ export interface components {
                 phone?: string | null;
                 role: string;
                 tenant_id: number;
+                /** @description GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617). */
+                no_password?: boolean;
             } | null;
             requires_tenant_selection?: boolean | null;
             memberships?: {
@@ -33476,6 +33534,8 @@ export interface components {
                 phone?: string | null;
                 role: string;
                 tenant_id: number;
+                /** @description GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617). */
+                no_password?: boolean;
             };
             memberships: {
                 tenant_id: number;
@@ -34423,6 +34483,8 @@ export interface components {
                 phone?: string | null;
                 role: string;
                 tenant_id: number;
+                /** @description GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617). */
+                no_password?: boolean;
             };
             next: string;
             access_token?: string;
@@ -37812,6 +37874,8 @@ export interface components {
                 built_on_whity?: boolean;
                 /** @description When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise. */
                 allowed_domains?: string[];
+                /** @description When true, the page signs people in with an email address and a six-digit code (WHIT-1617). */
+                email_code?: boolean;
                 /** @description When sign-in is required and the workspace takes sign-ups: its slug, for the join page. Null otherwise. */
                 join_slug?: string | null;
                 /** @description With `?intake=` from a booking's form link: what the customer gave when they booked, to fill in. Left out otherwise. */
@@ -39813,6 +39877,8 @@ export interface components {
                 phone?: string | null;
                 role: string;
                 tenant_id: number;
+                /** @description GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617). */
+                no_password?: boolean;
             };
             access_token?: string;
             refresh_token?: string;
@@ -40302,6 +40368,13 @@ export interface components {
                 workspace: boolean;
                 join_slug: string | null;
             };
+            /** @description Whether people may sign in with an emailed code (WHIT-1617). */
+            email_code?: boolean;
+            /** @description The check to show before asking for a code; null when there is none. */
+            bot_check?: {
+                provider?: string;
+                site_key?: string;
+            } | null;
         };
         SsoWorkspaceCreateRequest: {
             name: string;
@@ -54166,6 +54239,207 @@ export interface operations {
                 };
             };
             /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_auth_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Always the same answer, whether or not a code was sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailCodeSentResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Turned off on this server, or no such form */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No bot check is set up */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not an email address, or one the form does not accept */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many codes asked for */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The code could not be sent */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_auth_email_code_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Session issued, or a workspace to choose */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Two-step code needed */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Login2faRequiredResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Wrong or expired code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace can't take this person */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A new person's name is needed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
             500: {
                 headers: {
                     [name: string]: unknown;

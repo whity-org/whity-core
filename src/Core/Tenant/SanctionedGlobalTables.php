@@ -93,6 +93,10 @@ final class SanctionedGlobalTables
         // memberships, not via a column on this table.
         'password_resets' => 'Password-reset tokens for the global profiles identity (WC-password-reset-2fa-recovery); rows join only to profiles — no tenant_id column.',
 
+        // WHIT-1617 (migration 444) — codes emailed to sign in with. Like
+        // password_resets, about a person, who may have no account yet.
+        'email_sign_in_codes' => 'One-time emailed sign-in codes (WHIT-1617); keyed by address, a form only names where the person came from — no tenant_id column.',
+
         // WC-password-reset-2fa-recovery (migration 077) — "lost my 2FA device"
         // recovery requests for a global profile. Same rationale as
         // password_resets above: identity is per-person, not per-tenant.

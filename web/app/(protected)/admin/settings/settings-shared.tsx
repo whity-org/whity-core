@@ -460,6 +460,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'Off: people sign in and sign up only with the identity provider. Password sign-in, reset and two-step set-up stop. The server can turn it back on with whity-cli auth password-sign-in on.'
       ),
     },
+    'auth.email_code_sign_in': {
+      label: t('settings.meta.auth.email_code_sign_in.label', 'Sign in with an emailed code'),
+      help: t(
+        'settings.meta.auth.email_code_sign_in.help',
+        'On: people can sign in with a 6-digit code sent to their email, with no password. A form that asks for sign-in then asks only for an email address, and the workspace’s sign-up rules decide who may join. Customers are not asked to set up an authenticator app.'
+      ),
+    },
     'storage.driver': {
       label: t('settings.meta.storage.driver.label', 'Storage driver'),
       help: t(
@@ -751,7 +758,7 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         'settings.section.signin.description',
         'Federated sign-in across the whole instance.'
       ),
-      keys: ['auth.sso_enabled', 'auth.password_sign_in'],
+      keys: ['auth.sso_enabled', 'auth.password_sign_in', 'auth.email_code_sign_in'],
     },
     {
       id: 'integrations',

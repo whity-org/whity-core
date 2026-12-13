@@ -107,6 +107,10 @@ class EnforceTenantIsolation
         '/api/v1/auth/password/reset',
         '/api/v1/auth/2fa-recovery/request',
         '/api/v1/auth/2fa-recovery/confirm',
+        // WHIT-1617: signing in with an emailed code. Nobody is signed in yet;
+        // the form the person came from names the workspace, never the body.
+        '/api/v1/auth/email-code',
+        '/api/v1/auth/email-code/verify',
         // WHIT-1350: the one-time sign-in link `whity-cli auth operator-link`
         // prints. Whoever opens it has no session by definition (it exists for
         // an operator who cannot sign in), so it must be reachable without one.

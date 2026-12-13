@@ -406,6 +406,34 @@ final class RateLimits
         return RateLimitRule::keyed('public_signup.confirm_address', 30, self::HOUR);
     }
 
+    /**
+     * Asking for an emailed sign-in code (WHIT-1617), per network address. A
+     * campus or an office often shares one, so it is wide; the limits per
+     * email and per workspace are the tight ones.
+     */
+    public static function emailCodePerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('email_code.address', 100, self::HOUR);
+    }
+
+    /** Emailed sign-in codes to one address. */
+    public static function emailCodePerEmail(): RateLimitRule
+    {
+        return RateLimitRule::keyed('email_code.email', 6, self::HOUR);
+    }
+
+    /** Emailed sign-in codes asked for from one workspace's forms. */
+    public static function emailCodePerWorkspace(): RateLimitRule
+    {
+        return RateLimitRule::keyed('email_code.workspace', 500, self::HOUR);
+    }
+
+    /** Trying emailed sign-in codes, per network address. */
+    public static function emailCodeVerifyPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('email_code.verify_address', 200, self::HOUR);
+    }
+
     /** Submitting a plugin's public form, per address and form. */
     public static function pluginFormPerAddress(): RateLimitRule
     {

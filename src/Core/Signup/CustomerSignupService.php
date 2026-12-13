@@ -477,6 +477,53 @@ final class CustomerSignupService
         return $result;
     }
 
+    /**
+     * Join a workspace as a customer by an address a code has just proved
+     * (WHIT-1617). Somebody new gets an account with no password: they come
+     * back with another code, or set one later. The rules are
+     * {@see self::joinVerified()}'s; an account is only made where they would
+     * let it in.
+     *
+     * @return array{result: string, profile_id: int|null}
+     */
+    public function joinByEmail(int $tenantId, string $email, string $displayName): array
+    {
+        $profileId = $this->profileIdForEmail($email);
+        if ($profileId === null) {
+            $settings = $this->settings->get($tenantId);
+            if ($settings['mode'] === WorkspaceSignupSettings::MODE_OFF
+                || $settings['role_id'] === null
+                || !$this->safeRoles->isCustomerSafe($settings['role_id'], $tenantId)
+                || !WorkspaceSignupSettings::emailAllowed($email, WorkspaceSignupSettings::acceptedDomains($settings))
+            ) {
+                return ['result' => self::CONFIRM_CLOSED, 'profile_id' => null];
+            }
+
+            $ownTx = !$this->db->inTransaction();
+            if ($ownTx) {
+                $this->db->beginTransaction();
+            }
+            try {
+                // #2245: the code proved this person holds the address.
+                (new ProfileProvisioner($this->db))->releaseUnconfirmedClaim($email);
+                $profileId = $this->createProfile($email, $displayName, '');
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+            } catch (\Throwable $e) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                if ($e instanceof UnconfirmedEmailClaimException) {
+                    return ['result' => self::CONFIRM_CLOSED, 'profile_id' => null];
+                }
+                throw $e;
+            }
+        }
+
+        return ['result' => $this->joinVerified($tenantId, $profileId, $email, $displayName)['result'], 'profile_id' => $profileId];
+    }
+
     /** What arrived as a referral code, kept as typed when it could be one; null otherwise. */
     private static function referralCode(?string $code): ?string
     {

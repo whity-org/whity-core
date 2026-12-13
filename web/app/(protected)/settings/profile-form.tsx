@@ -85,6 +85,44 @@ interface ProfilePayload {
   password?: string;
 }
 
+function CreatePassword({ email }: { email: string }) {
+  const t = useTranslation('auth');
+  const { addToast } = useToast();
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+
+  async function send() {
+    setState('sending');
+    try {
+      const { response } = await api.POST('/api/v1/auth/password/forgot', { body: { email } });
+      if (response.ok) {
+        setState('sent');
+        return;
+      }
+    } catch {
+      // Said below.
+    }
+    setState('idle');
+    addToast(t('profile.createPassword.failed', 'We could not send the link. Try again in a few minutes.'), 'error');
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        {t('profile.createPassword.intro', 'You sign in as {email} with a code we email you. You can create a password too, if you prefer one.', { email })}
+      </p>
+      {state === 'sent' ? (
+        <p role="status" className="text-sm text-foreground">
+          {t('profile.createPassword.sent', 'We sent a link to {email}. Open it to choose your password.', { email })}
+        </p>
+      ) : (
+        <Button type="button" disabled={state === 'sending'} onClick={() => void send()}>
+          {t('profile.createPassword.button', 'Create a password')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function ProfileForm() {
   const { user, refreshAuth } = useAuth();
   const { addToast } = useToast();
@@ -206,6 +244,13 @@ export function ProfileForm() {
       setIsSubmitting(false);
     }
   };
+
+  // WHIT-1617: signed in with an emailed code and never had a password, so
+  // there is no current one to prove a change with. Creating one is optional,
+  // and goes through a link to their own mailbox.
+  if (user?.no_password === true) {
+    return <CreatePassword email={currentEmail} />;
+  }
 
   return (
     <Form {...form}>

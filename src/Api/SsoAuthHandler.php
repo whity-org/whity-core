@@ -1152,6 +1152,14 @@ final class SsoAuthHandler
 
     private ?\Whity\Core\Signup\SignInSignUpHint $signUpHint = null;
 
+    private ?\Whity\Core\Plugin\PublicForm\BotCheck $emailCodeBot = null;
+
+    /** WHIT-1617: the bot check the sign-in page shows before asking for an emailed code. */
+    public function useEmailCodeBotCheck(\Whity\Core\Plugin\PublicForm\BotCheck $bot): void
+    {
+        $this->emailCodeBot = $bot;
+    }
+
     /** What the sign-in page offers a newcomer; without it the page keeps "Create a workspace". */
     public function useSignUpHint(\Whity\Core\Signup\SignInSignUpHint $hint): void
     {
@@ -1173,8 +1181,16 @@ final class SsoAuthHandler
         // What "New here?" may point to: workspace sign-up only when it is
         // open, or the one workspace's join link.
         $signUp = $this->signUpHint?->forSignInPage() ?? ['workspace' => true, 'join_slug' => null];
+        $rest = [
+            'password_sign_in' => $passwordSignIn,
+            'sign_up' => $signUp,
+            'email_code' => \Whity\Auth\EmailSignInCodes::allowed($this->settings),
+            'bot_check' => $this->emailCodeBot !== null && $this->emailCodeBot->isRequired() && $this->emailCodeBot->isReady()
+                ? ['provider' => $this->emailCodeBot->provider(), 'site_key' => $this->emailCodeBot->siteKey()]
+                : null,
+        ];
         if (!$this->ssoEnabled()) {
-            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
+            return Response::json(['data' => []] + $rest);
         }
 
         $tenantId = $this->resolveTenantId($request);
@@ -1192,7 +1208,7 @@ final class SsoAuthHandler
             }
         }
 
-        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
+        return Response::json(['data' => $out] + $rest);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

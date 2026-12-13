@@ -46,7 +46,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                 'Before a workspace is chosen, the person is the only scope. Each handler resolves the workspace from the '
                 . 'person\'s own memberships, a one-time code or an invitation token, never from the request.',
                 [
-                    'POST /api/v1/auth/2fa-recovery/confirm', 'POST /api/v1/auth/2fa-recovery/request', 'POST /api/v1/auth/logout',
+                    'POST /api/v1/auth/2fa-recovery/confirm', 'POST /api/v1/auth/2fa-recovery/request', 'POST /api/v1/auth/email-code',
+                    'POST /api/v1/auth/email-code/verify', 'POST /api/v1/auth/logout',
                     'POST /api/v1/auth/operator-link', 'POST /api/v1/auth/password/forgot', 'POST /api/v1/auth/password/reset',
                     'POST /api/v1/auth/refresh', 'GET /api/v1/auth/select-tenant', 'POST /api/v1/auth/select-tenant',
                     'POST /api/v1/auth/sso/native/exchange', 'GET /api/v1/auth/sso/providers', 'GET /api/v1/auth/sso/workspace',
@@ -172,7 +173,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
     {
         // Every entry is a route that scopes itself. Growth is a review.
         // 117: the apps' in-app messages and their two anonymous counters (WHIT-1605).
-        self::assertLessThanOrEqual(117, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 119: asking for and using an emailed sign-in code, before anybody is signed in (WHIT-1617).
+        self::assertLessThanOrEqual(119, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

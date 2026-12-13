@@ -5439,6 +5439,8 @@ $publicFormsHandler = new \Whity\Api\PublicFormsApiHandler(
     new \Whity\Core\Calendar\IntakeForms($db->getPdo(), ''),
     // WHIT-1546: which addresses the workspace accepts, for a sign-in form.
     new \Whity\Core\Signup\WorkspaceSignupSettings($db->getPdo()),
+    // WHIT-1617: whether a sign-in form asks for an email and a code.
+    $settingsService,
 );
 $publicFormKeysHandler = new \Whity\Api\PublicFormKeysApiHandler(
     $publicFormKeyRepository,
@@ -8017,6 +8019,24 @@ $publicSignupHandler = new \Whity\Api\PublicSignupApiHandler(
     // WHIT-1168: off, people join only through the identity provider.
     $settingsService,
 );
+// WHIT-1617: signing in with an emailed code, from a form or the sign-in page.
+$emailCodeHandler = new \Whity\Api\EmailCodeSignInHandler(
+    $db->getPdo(),
+    new \Whity\Auth\EmailSignInCodes($db->getPdo()),
+    new \Whity\Core\Signup\EmailSignInCodeMailer($brandedEmailSender),
+    $authHandler,
+    $customerSignupService,
+    $signupSettings,
+    $formRepository,
+    $hostResolver,
+    $brandingHostRepo,
+    $publicFormBotCheck,
+    new DatabaseSharedStore($db->getPdo()),
+    $auditLogger,
+    $settingsService,
+);
+$router->register('POST', '/api/auth/email-code', [$emailCodeHandler, 'request'], null);
+$router->register('POST', '/api/auth/email-code/verify', [$emailCodeHandler, 'verify'], null);
 // The confirm pair first, so it can never be read as a workspace slug.
 $router->register('GET',  '/api/public/signup/confirm',               [$publicSignupHandler, 'preview'], null);
 $router->register('POST', '/api/public/signup/confirm',               $passwordRoute([$publicSignupHandler, 'confirm']), null);
@@ -8658,6 +8678,7 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
 // Public list of ENABLED providers for the current tenant, so the login page can
 // render "Sign in with …" buttons (display-safe fields only; no secrets).
 $ssoAuthHandler->useSignUpHint(new \Whity\Core\Signup\SignInSignUpHint($db->getPdo(), $settingsService));
+$ssoAuthHandler->useEmailCodeBotCheck($publicFormBotCheck);
 $router->register('GET', '/api/auth/sso/providers',                      [$ssoAuthHandler, 'providers'], null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/start',    [$ssoAuthHandler, 'start'],    null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/callback', [$ssoAuthHandler, 'callback'], null);

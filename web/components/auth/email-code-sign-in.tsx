@@ -1,0 +1,312 @@
+'use client';
+
+/**
+ * Signing in with an email address and a six-digit code (WHIT-1617): the
+ * email, then the code, and for somebody new their name. No account to make
+ * and no password. A form's public page and the sign-in page both use it.
+ *
+ * It never says whether the address has an account: the code step looks the
+ * same either way, as the server's answer does.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AlertDescription } from '@whity/ui/alert';
+import { Button } from '@whity/ui/button';
+import { OtpInput } from '@whity/ui/otp-input';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { Input } from '@/components/ui/input';
+import { TurnstileWidget } from '@/components/auth/turnstile-widget';
+import { api } from '@/lib/api/client';
+import { useThemeMode } from '@/lib/theme-mode-context';
+
+/** What a right code led to. */
+export type EmailCodeResult =
+  | { kind: 'signed-in' }
+  | { kind: 'pending' }
+  | { kind: 'two-step' }
+  | { kind: 'enrol'; token: string | null }
+  | { kind: 'choose'; memberships: unknown[] };
+
+interface Refusal {
+  error?: string;
+  details?: Record<string, unknown>;
+}
+
+/** Seconds before another code may be asked for. */
+const RESEND_AFTER = 30;
+
+export function EmailCodeSignIn({
+  form,
+  botCheck,
+  onDone,
+  describedBy,
+  initialEmail = '',
+}: {
+  /** The public slug of the form they came from; its workspace takes them in. */
+  form?: string;
+  botCheck?: { provider: string; site_key: string } | null;
+  onDone: (result: EmailCodeResult) => void | Promise<void>;
+  /** The id of text that says which addresses are accepted. */
+  describedBy?: string;
+  initialEmail?: string;
+}) {
+  const t = useTranslation('auth');
+  const language = useLanguageCode();
+  const { resolved: theme } = useThemeMode();
+  const [email, setEmail] = useState(initialEmail);
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [askName, setAskName] = useState(false);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(0);
+  const [botToken, setBotToken] = useState<string | null>(null);
+  const [resetKey, setResetKey] = useState(0);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const onBotError = useCallback(() => setBotToken(null), []);
+
+  useEffect(() => {
+    if (wait <= 0) return undefined;
+    const timer = setTimeout(() => setWait((left) => left - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+
+  useEffect(() => {
+    if (askName) nameRef.current?.focus();
+  }, [askName]);
+
+  async function send() {
+    if (busy) return;
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setError(t('emailCode.email.invalid', 'Enter your email address, like name@example.com.'));
+      return;
+    }
+    if (botCheck && botToken === null) {
+      setError(t('emailCode.botPending', 'Wait for the check below to finish, then try again.'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const { data, error: refused, response } = await api.POST('/api/v1/auth/email-code', {
+        body: {
+          email: email.trim(),
+          language: language?.startsWith('ar') ? 'ar' : 'en',
+          ...(form !== undefined ? { form } : {}),
+          ...(botToken !== null ? { bot_token: botToken } : {}),
+        },
+      });
+      if (botCheck) {
+        setBotToken(null);
+        setResetKey((key) => key + 1);
+      }
+      const sent = (data as { data?: { challenge?: string } } | undefined)?.data?.challenge;
+      if (response.ok && typeof sent === 'string') {
+        setChallenge(sent);
+        setCode('');
+        setAskName(false);
+        setWait(RESEND_AFTER);
+        return;
+      }
+      const details = ((refused ?? {}) as Refusal).details ?? {};
+      if (response.status === 429) {
+        setError(t('emailCode.tooMany', 'Too many tries. Wait a while, then try again.'));
+      } else if (details.email === 'domain') {
+        setError(t('emailCode.domain', 'This form does not accept that email address. Use one of the addresses named above.'));
+      } else if (details.email === 'invalid') {
+        setError(t('emailCode.email.invalid', 'Enter your email address, like name@example.com.'));
+      } else {
+        setError(t('emailCode.sendFailed', 'We could not send the code. Try again in a few minutes.'));
+      }
+    } catch {
+      setError(t('emailCode.sendFailed', 'We could not send the code. Try again in a few minutes.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verify(entered: string) {
+    if (busy || challenge === null || entered.length !== 6) return;
+    if (askName && name.trim() === '') {
+      setError(t('emailCode.name.required', 'Enter your name.'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const { data, error: refused, response } = await api.POST('/api/v1/auth/email-code/verify', {
+        body: { challenge, code: entered, ...(askName ? { name: name.trim() } : {}) },
+      });
+      const body = (data ?? {}) as {
+        data?: { status?: string };
+        requires_2fa_enrollment?: boolean;
+        enrollment_token?: string;
+        requires_tenant_selection?: boolean;
+        memberships?: unknown[];
+      };
+      if (response.status === 202) {
+        await onDone(
+          body.requires_2fa_enrollment ? { kind: 'enrol', token: body.enrollment_token ?? null } : { kind: 'two-step' }
+        );
+        return;
+      }
+      if (response.ok) {
+        if (body.data?.status === 'pending_approval') await onDone({ kind: 'pending' });
+        else if (body.requires_tenant_selection && Array.isArray(body.memberships)) {
+          await onDone({ kind: 'choose', memberships: body.memberships });
+        } else await onDone({ kind: 'signed-in' });
+        return;
+      }
+      const details = ((refused ?? {}) as Refusal).details ?? {};
+      if (response.status === 422 && details.name === 'required') {
+        setAskName(true);
+      } else if (response.status === 401) {
+        setCode('');
+        setAskName(false);
+        setError(t('emailCode.wrong', 'That code is not right, or has expired. Check the latest email, or send a new code.'));
+      } else if (response.status === 429) {
+        setError(t('emailCode.tooMany', 'Too many tries. Wait a while, then try again.'));
+      } else if (response.status === 409) {
+        setError(t('emailCode.refused', 'This address can’t be used here. Contact the organisation if you think this is wrong.'));
+      } else {
+        setError(t('emailCode.failed', 'Something went wrong on our side. Try again in a few minutes.'));
+      }
+    } catch {
+      setError(t('emailCode.failed', 'Something went wrong on our side. Try again in a few minutes.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const bot = botCheck ? (
+    <TurnstileWidget
+      siteKey={botCheck.site_key}
+      theme={theme}
+      language={language ?? 'en'}
+      resetKey={resetKey}
+      onToken={setBotToken}
+      onError={onBotError}
+    />
+  ) : null;
+  const alert = error !== null && (
+    <Alert variant="destructive">
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  );
+
+  if (challenge === null) {
+    return (
+      <form
+        noValidate
+        className="space-y-4"
+        data-testid="email-code-request"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        {alert}
+        <div className="space-y-2">
+          <label htmlFor="email-code-email" className="text-sm font-medium">
+            {t('emailCode.email.label', 'Your email address')}
+          </label>
+          <Input
+            id="email-code-email"
+            type="email"
+            autoComplete="email"
+            dir="ltr"
+            className="text-start"
+            value={email}
+            aria-describedby={describedBy}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setError(null);
+            }}
+          />
+        </div>
+        {bot}
+        <Button type="submit" className="w-full sm:w-auto" disabled={busy}>
+          {busy ? t('emailCode.sending', 'Sending…') : t('emailCode.send', 'Email me a code')}
+        </Button>
+      </form>
+    );
+  }
+
+  return (
+    <form
+      noValidate
+      className="space-y-4"
+      data-testid="email-code-verify"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void verify(code);
+      }}
+    >
+      <p className="text-sm text-muted-foreground" role="status">
+        {t('emailCode.sent', 'If {email} can be used here, we have sent it a 6-digit code. It works for 10 minutes.', {
+          email: email.trim(),
+        })}
+      </p>
+      {alert}
+      {askName ? (
+        <div className="space-y-2">
+          <label htmlFor="email-code-name" className="text-sm font-medium">
+            {t('emailCode.name.label', 'Your full name')}
+          </label>
+          <Input
+            ref={nameRef}
+            id="email-code-name"
+            autoComplete="name"
+            maxLength={120}
+            value={name}
+            aria-describedby="email-code-name-hint"
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(null);
+            }}
+          />
+          <p id="email-code-name-hint" className="text-sm text-muted-foreground">
+            {t('emailCode.name.hint', 'We ask once. What you send goes under this name.')}
+          </p>
+        </div>
+      ) : (
+        <OtpInput
+          label={t('emailCode.code.label', 'Code from the email')}
+          value={code}
+          onChange={(value) => {
+            setCode(value);
+            if (value !== '') setError(null);
+          }}
+          onComplete={(value) => void verify(value)}
+          disabled={busy}
+          autoFocus
+        />
+      )}
+      <Button type="submit" className="w-full sm:w-auto" disabled={busy || code.length !== 6}>
+        {busy ? t('emailCode.checking', 'Checking…') : t('emailCode.continue', 'Continue')}
+      </Button>
+      {bot}
+      <div className="flex flex-wrap gap-3">
+        <Button type="button" variant="outline" disabled={busy || wait > 0} onClick={() => void send()}>
+          {wait > 0
+            ? t('emailCode.resendIn', 'Send a new code in {seconds}s', { seconds: wait })
+            : t('emailCode.resend', 'Send a new code')}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => {
+            setChallenge(null);
+            setCode('');
+            setAskName(false);
+            setError(null);
+          }}
+        >
+          {t('emailCode.otherEmail', 'Use another email')}
+        </Button>
+      </div>
+    </form>
+  );
+}

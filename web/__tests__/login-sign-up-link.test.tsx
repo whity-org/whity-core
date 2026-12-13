@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useRouter } from 'next/navigation';
 import LoginPage from '@/app/login/page';
 import { AuthProvider } from '@/lib/auth-context';
@@ -18,13 +18,15 @@ jest.mock('next/navigation', () => ({
 
 // The buttons report what the providers list said; the real one fetches it.
 let signUp: { workspace: boolean; joinSlug: string | null } | undefined;
+let emailCode = false;
+let passwordSignIn = true;
 jest.mock('@/components/sso-login-buttons', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { useEffect } = require('react');
   return {
-    SsoLoginButtons: ({ onLoaded, form }: { onLoaded?: (info: { providers: unknown[]; passwordSignIn: boolean; signUp: unknown }) => void; form?: string }) => {
+    SsoLoginButtons: ({ onLoaded, form }: { onLoaded?: (info: { providers: unknown[]; passwordSignIn: boolean; signUp: unknown; emailCode: boolean; botCheck: null }) => void; form?: string }) => {
       useEffect(() => {
-        onLoaded?.({ providers: [], passwordSignIn: true, signUp });
+        onLoaded?.({ providers: [], passwordSignIn, signUp, emailCode, botCheck: null });
       }, [onLoaded]);
       return <span data-testid="sso-buttons" data-form={form ?? ''}>Continue with Whity ID</span>;
     },
@@ -35,6 +37,8 @@ jest.mock('@whity/features/i18n', () => ({
   ...jest.requireActual('@whity/features/i18n'),
   LanguageSwitcher: () => null,
 }));
+
+jest.mock('@/lib/theme-mode-context', () => ({ useThemeMode: () => ({ resolved: 'light' }) }));
 
 jest.mock('@/components/auth/sign-in-brand-panel', () => ({
   SignInBrandPanel: () => null,
@@ -106,5 +110,31 @@ describe('LoginPage "New here?" link', () => {
 
     await waitFor(() => expect(screen.queryByTestId('login-sign-up')).not.toBeInTheDocument());
     window.history.replaceState(null, '', '/login');
+  });
+
+  // WHIT-1617: an emailed code, beside the password or in place of it.
+  test('offers an emailed code beside the password', async () => {
+    signUp = { workspace: false, joinSlug: null };
+    emailCode = true;
+    renderLogin();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Email me a code instead' }));
+    expect(screen.getByLabelText('Your email address')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Enter your password')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use my password instead' }));
+    expect(screen.getByPlaceholderText('Enter your password')).toBeInTheDocument();
+    emailCode = false;
+  });
+
+  test('with passwords off, the code is the way in', async () => {
+    signUp = { workspace: false, joinSlug: null };
+    emailCode = true;
+    passwordSignIn = false;
+    renderLogin();
+
+    expect(await screen.findByLabelText('Your email address')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use my password instead' })).not.toBeInTheDocument();
+    emailCode = false;
+    passwordSignIn = true;
   });
 });

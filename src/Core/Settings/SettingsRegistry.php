@@ -197,6 +197,12 @@ final class SettingsRegistry
     // WHITY_PASSWORD_SIGN_IN=force, see Core\Identity\PasswordSignIn.
     public const PASSWORD_SIGN_IN = 'auth.password_sign_in';
 
+    // Sign-in with a six-digit code sent by email, with no password
+    // (WHIT-1617). Global/operator-level. A form that asks for sign-in then
+    // asks only for an email address, and its workspace's sign-up rules decide
+    // who may join. Default 'false'. See Auth\EmailSignInCodes.
+    public const EMAIL_CODE_SIGN_IN = 'auth.email_code_sign_in';
+
     // Desktop-client login TTL (WC-desktop-ttl). The maximum wall-clock a
     // native/desktop client's cached login (its device credential) stays valid
     // before the app must re-authenticate ONLINE — even offline, the client
@@ -1251,6 +1257,7 @@ final class SettingsRegistry
         self::WORKSPACES_ADDITIONAL_PLAN,
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS,
         self::PASSWORD_SIGN_IN,
+        self::EMAIL_CODE_SIGN_IN,
         self::STORAGE_DRIVER,
         self::STORAGE_S3_ENDPOINT,
         self::STORAGE_S3_REGION,
@@ -1352,6 +1359,7 @@ final class SettingsRegistry
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PASSWORD_SIGN_IN,
+        self::EMAIL_CODE_SIGN_IN,
         self::STORAGE_S3_PATH_STYLE,
         self::MAIL_EVENT_WELCOME,
         self::MAIL_EVENT_APPROVAL,
@@ -1538,6 +1546,7 @@ final class SettingsRegistry
         self::WORKSPACES_ADDITIONAL_PLAN => '',
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => '30',
         self::PASSWORD_SIGN_IN => 'true',
+        self::EMAIL_CODE_SIGN_IN => 'false',
         // 72 hours (3 days). A native client offline longer than this must
         // re-authenticate online before it will work again.
         self::AUTH_DESKTOP_LOGIN_MAX_HOURS => '72',
@@ -2172,6 +2181,7 @@ final class SettingsRegistry
             self::WORKSPACES_ADDITIONAL_PLAN => self::validatePlanKey($value),
             self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => self::validateWholeNumberBetween($value, self::WORKSPACES_ADDITIONAL_TRIAL_DAYS, 0, 90),
             self::PASSWORD_SIGN_IN => self::validateBoolean($value, self::PASSWORD_SIGN_IN),
+            self::EMAIL_CODE_SIGN_IN => self::validateBoolean($value, self::EMAIL_CODE_SIGN_IN),
             self::AUTH_DESKTOP_LOGIN_MAX_HOURS => self::validateDesktopLoginMaxHours($value),
             self::STORAGE_DRIVER => self::validateStorageDriver($value),
             self::STORAGE_S3_PATH_STYLE => self::validateBoolean($value, self::STORAGE_S3_PATH_STYLE),

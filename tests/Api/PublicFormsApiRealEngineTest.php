@@ -459,6 +459,8 @@ final class PublicFormsApiRealEngineTest extends TestCase
                 // WHIT-1616: the slug of the workspace's join page, already
                 // public, when it takes sign-ups; null otherwise.
                 'join_slug',
+                // WHIT-1617: whether the page asks for an email and a code.
+                'email_code',
                 // READINESS TM-20: the instance's bot-check provider and its
                 // PUBLIC site key (the same pair the booking page shows), or
                 // null. Never the secret.

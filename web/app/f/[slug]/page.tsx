@@ -33,7 +33,9 @@ import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useBranding } from '@/lib/branding-context';
-import { formSignInHref, joinHref, readJoinSlug } from '@/lib/form-return';
+import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
+import { formSignInHref, joinHref, MY_SUBMISSIONS_PATH, readJoinSlug } from '@/lib/form-return';
+import { openPage } from '@/lib/open-page';
 import { useDirection } from '@/lib/direction-context';
 import { useDateDisplay } from '@whity/features/datetime';
 import { LanguageSwitcher, useCurrentLanguage, useTranslation } from '@whity/features/i18n';
@@ -72,6 +74,8 @@ interface PublicForm {
   allowed_domains?: string[];
   /** WHIT-1616: the workspace's join page, when it takes sign-ups. */
   join_slug?: string | null;
+  /** WHIT-1617: the page asks for an email address and a code, with no account to make. */
+  email_code?: boolean;
   /** READINESS TM-20: set when the submit asks for a bot-check token. */
   bot_check?: { provider: string; site_key: string } | null;
   /** WHIT-1443 (AP.20): from a booking's form link, what the customer gave when they booked. */
@@ -150,6 +154,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [website, setWebsite] = useState('');
   const [intake, setIntake] = useState<string | null>(null);
   const [kiosk, setKiosk] = useState(false);
+  // WHIT-1617: signed in by a code, with something already sent from this form.
+  const [hasSent, setHasSent] = useState(false);
   const onToken = useCallback((token: string | null) => {
     setBotToken(token);
     if (token !== null) setBotFailed(false);
@@ -239,6 +245,34 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     }
 
     return payload.data;
+  }
+
+  /**
+   * WHIT-1617: after the emailed code. Somebody who has already sent this form
+   * chooses between following that and starting another; anyone else goes
+   * straight to the form. A full page load, so the app starts signed in.
+   */
+  async function afterCode(result: EmailCodeResult): Promise<void> {
+    const formId = form?.form_id;
+    if (typeof formId !== 'number') return;
+    if (result.kind === 'pending') {
+      setSsoOutcome('pending');
+      return;
+    }
+    if (result.kind !== 'signed-in') {
+      openPage(formSignInHref({ form: slug, formId, twoStep: result.kind === 'two-step' }));
+      return;
+    }
+    try {
+      const { data } = await api.GET('/api/v1/me/form-submissions', { params: { query: { form_id: formId, limit: 1 } } });
+      if (((data as { data?: unknown[] } | undefined)?.data ?? []).length > 0) {
+        setHasSent(true);
+        return;
+      }
+    } catch {
+      // Not knowing costs the choice, never the form.
+    }
+    openPage(`/forms/${formId}`);
   }
 
   /** Resolves with a refusal, or null once the server has the answers. */
@@ -371,6 +405,48 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
                 <AlertDescription>{ssoOutcomeText(ssoOutcome, t, form.allowed_domains ?? [])}</AlertDescription>
               </Alert>
             )}
+            {hasSent ? (
+              <div className="space-y-3" data-testid="form-already-sent">
+                <p role="status" className="text-sm text-foreground">
+                  {t('fill.alreadySent', 'You have already sent this form. You can see where it stands, or fill in a new one.')}
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <Button type="button" onClick={() => openPage(MY_SUBMISSIONS_PATH)}>
+                    {t('fill.seeStatus', 'See where it stands')}
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => openPage(`/forms/${form.form_id}`)}>
+                    {t('fill.fillNew', 'Fill in a new one')}
+                  </Button>
+                </div>
+              </div>
+            ) : form.email_code === true ? (
+              ssoOutcome !== 'pending' && (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {t('fill.codeIntro', 'Enter your email address and we will send you a 6-digit code. There is no account to create. Use the same address later to see where your request stands.')}
+                  </p>
+                  {(form.allowed_domains ?? []).length > 0 && (
+                    <p id="form-sign-in-domains" className="rounded-lg bg-muted px-3 py-2 text-base text-foreground" data-testid="form-sign-in-domains">
+                      <DomainSentence
+                        text={
+                          form.allowed_domains?.length === 1
+                            ? t('fill.codeDomains.one', 'Use your {domains} email address.')
+                            : t('fill.codeDomains.many', 'Use an email address ending in {domains}.')
+                        }
+                        domains={form.allowed_domains ?? []}
+                      />
+                    </p>
+                  )}
+                  <EmailCodeSignIn form={slug} botCheck={form.bot_check} describedBy={domainsNote} onDone={afterCode} />
+                  <p className="text-sm text-muted-foreground">
+                    <a href={signInHref(slug, form.form_id, joinSlug)} className="font-medium text-primary hover:underline">
+                      {t('fill.signInOther', 'Sign in another way')}
+                    </a>
+                  </p>
+                </>
+              )
+            ) : (
+            <>
             <p className="text-sm text-muted-foreground">
               {t('fill.signInRequired', 'Sign in to fill in this form. It is sent under your own name, so you can follow it and make changes if you are asked to.')}
             </p>
@@ -406,6 +482,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
                 </Button>
               )}
             </div>
+            </>
+            )}
           </div>
         ) : !form.accepts_submissions ? (
           <p className="py-6 text-sm text-muted-foreground">
