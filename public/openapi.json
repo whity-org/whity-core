@@ -177281,6 +177281,42 @@
                             "last_message_at"
                         ],
                         "nullable": true
+                    },
+                    "sent_forms": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "form_name": {
+                                    "description": "A string or {en, ar}, or null.",
+                                    "nullable": true
+                                },
+                                "reference": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "submitted_at": {
+                                    "type": "string"
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "description": "Where it is: `in progress`, `sent back`, `completed`, `not approved`, `withdrawn` or `not routed`."
+                                },
+                                "current_step": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "submitted_at",
+                                "state"
+                            ]
+                        },
+                        "description": "The last five forms they sent here, newest first (WHIT-1617)."
                     }
                 },
                 "required": [
@@ -177288,7 +177324,8 @@
                     "waiting",
                     "time_zone",
                     "next_booking",
-                    "latest_message"
+                    "latest_message",
+                    "sent_forms"
                 ]
             },
             "CustomerAreaInvoice": {

@@ -28418,6 +28418,17 @@ export interface components {
                 last_message_at: string;
                 message?: components["schemas"]["CustomerAreaMessage"];
             } | null;
+            /** @description The last five forms they sent here, newest first (WHIT-1617). */
+            sent_forms: {
+                id: number;
+                /** @description A string or {en, ar}, or null. */
+                form_name?: unknown;
+                reference?: string | null;
+                submitted_at: string;
+                /** @description Where it is: `in progress`, `sent back`, `completed`, `not approved`, `withdrawn` or `not routed`. */
+                state: string;
+                current_step?: string | null;
+            }[];
         };
         CustomerAreaInvoice: {
             kind: string;

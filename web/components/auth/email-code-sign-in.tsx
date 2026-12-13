@@ -41,6 +41,7 @@ export function EmailCodeSignIn({
   onDone,
   describedBy,
   initialEmail = '',
+  wide = false,
 }: {
   /** The public slug of the form they came from; its workspace takes them in. */
   form?: string;
@@ -49,6 +50,8 @@ export function EmailCodeSignIn({
   /** The id of text that says which addresses are accepted. */
   describedBy?: string;
   initialEmail?: string;
+  /** The narrow sign-in page, where buttons fill the width. */
+  wide?: boolean;
 }) {
   const t = useTranslation('auth');
   const language = useLanguageCode();
@@ -226,7 +229,7 @@ export function EmailCodeSignIn({
           />
         </div>
         {bot}
-        <Button type="submit" className="w-full sm:w-auto" disabled={busy}>
+        <Button type="submit" className={wide ? 'w-full' : 'w-full sm:w-auto'} disabled={busy}>
           {busy ? t('emailCode.sending', 'Sending…') : t('emailCode.send', 'Email me a code')}
         </Button>
       </form>
@@ -283,11 +286,11 @@ export function EmailCodeSignIn({
           autoFocus
         />
       )}
-      <Button type="submit" className="w-full sm:w-auto" disabled={busy || code.length !== 6}>
-        {busy ? t('emailCode.checking', 'Checking…') : t('emailCode.continue', 'Continue')}
-      </Button>
       {bot}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        <Button type="submit" disabled={busy || code.length !== 6}>
+          {busy ? t('emailCode.checking', 'Checking…') : t('emailCode.continue', 'Continue')}
+        </Button>
         <Button type="button" variant="outline" disabled={busy || wait > 0} onClick={() => void send()}>
           {wait > 0
             ? t('emailCode.resendIn', 'Send a new code in {seconds}s', { seconds: wait })

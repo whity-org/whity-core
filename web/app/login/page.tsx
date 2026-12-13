@@ -601,6 +601,7 @@ export default function LoginPage() {
                 form={returnTo.form ?? undefined}
                 botCheck={codeSignIn.botCheck}
                 initialEmail={email}
+                wide
                 onDone={handleEmailCode}
               />
               {passwordSignIn && (

@@ -14,6 +14,9 @@ import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@whity/ui/card';
 import { useCurrentLanguage, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
+import { routingVariant, useRoutingLabel } from '@whity/features/forms';
+import { Badge } from '@whity/ui/badge';
+import { MY_SUBMISSIONS_PATH } from '@/lib/form-return';
 import { UserText } from '@/components/ui/user-text';
 import type { components } from '@whity/api-client';
 import { LoadState, Outcome, PageTitle, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
@@ -33,6 +36,9 @@ export default function CustomerHome() {
   const arabic = String(currentLanguage ?? '').startsWith('ar');
   const welcome = area ? (arabic ? area.welcome.ar || area.welcome.en : area.welcome.en || area.welcome.ar) : '';
   const name = area?.me?.name ?? '';
+  const routingLabel = useRoutingLabel();
+  // WHIT-1617: absent from a server older than this page.
+  const sentForms = state.kind === 'ready' ? (state.data.sent_forms ?? []) : [];
 
   return (
     <div className="space-y-6">
@@ -63,6 +69,40 @@ export default function CustomerHome() {
               </CardContent>
             </Card>
           )}
+          {sentForms.length > 0 && (
+            <Card data-testid="customer-home-forms">
+              <CardHeader>
+                <CardTitle>{t('home.sentForms', 'What you have sent')}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <ul className="divide-y divide-border">
+                  {sentForms.map((sent) => (
+                    <li key={sent.id} className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+                      <div className="min-w-0">
+                        <UserText className="block font-medium">
+                          {(typeof sent.form_name === 'string' ? sent.form_name : localized(sent.form_name as Record<string, string> | null)) ||
+                            t('home.sentForm', 'Form')}
+                        </UserText>
+                        <span className="text-sm text-muted-foreground">
+                          {dates.dateTime(sent.submitted_at)}
+                          {sent.reference ? (
+                            <>
+                              {' · '}
+                              <span dir="ltr" className="font-mono">{sent.reference}</span>
+                            </>
+                          ) : null}
+                        </span>
+                      </div>
+                      <Badge variant={routingVariant(sent.state)}>{routingLabel(sent)}</Badge>
+                    </li>
+                  ))}
+                </ul>
+                <Button asChild variant="outline">
+                  <Link href={MY_SUBMISSIONS_PATH}>{t('home.openSentForms', 'Open what I sent')}</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          )}
           {state.data.next_booking && (
             <Card data-testid="customer-home-booking">
               <CardHeader>
@@ -89,7 +129,7 @@ export default function CustomerHome() {
               </CardContent>
             </Card>
           )}
-          {state.data.cards.length === 0 && state.data.waiting.length === 0 && !state.data.next_booking && !state.data.latest_message && (
+          {state.data.cards.length === 0 && sentForms.length === 0 && state.data.waiting.length === 0 && !state.data.next_booking && !state.data.latest_message && (
             <Outcome
               icon="success"
               tone="ok"
