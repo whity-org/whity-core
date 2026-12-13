@@ -36,6 +36,9 @@ use Whity\Core\Settings\SettingsService;
  * stage. While the PDF is being made (or waits for the render service) it reads
  * "Final document waiting"; once it exists, `final_document.can_open` says
  * whether the applicant may open it, which the form decides.
+ * `final_document.to_applicant` says what the form decided before the PDF
+ * exists too, so a client never promises a document that will not come
+ * (WHIT-1613).
  *
  * Stateless apart from injected handles — worker-safe.
  */
@@ -64,7 +67,7 @@ final class SubmissionProgress
      *
      * @return array{state: string, stages: list<array<string, mixed>>, notes: list<array<string, mixed>>,
      *               can_resubmit: bool, resume_from: ?string, shows_reviewers: bool,
-     *               final_document: array{status: string, can_open: bool}|null}
+     *               final_document: array{status: string, can_open: bool, to_applicant: bool}|null}
      */
     public function forSubmission(int $tenantId, array $submission, ?int $viewerProfileId): array
     {
@@ -160,6 +163,7 @@ final class SubmissionProgress
         $finalisation = $this->finalisations?->findForRoute($tenantId, $routeId);
         $finalDocument = null;
         if ($finalisation !== null && $finalisation['step_id'] !== null) {
+            $toApplicant = $this->applicantGetsFinalDocument($tenantId, (int) $submission['form_id']);
             $finalDocument = [
                 // `waiting` while it is being made or the render service is down;
                 // `ready` once the PDF exists; `failed` when it could not be made.
@@ -168,8 +172,8 @@ final class SubmissionProgress
                     RouteFinalisationRepository::FAILED => 'failed',
                     default => 'waiting',
                 },
-                'can_open' => $finalisation['status'] === RouteFinalisationRepository::DONE
-                    && $this->applicantGetsFinalDocument($tenantId, (int) $submission['form_id']),
+                'can_open' => $finalisation['status'] === RouteFinalisationRepository::DONE && $toApplicant,
+                'to_applicant' => $toApplicant,
             ];
         }
 

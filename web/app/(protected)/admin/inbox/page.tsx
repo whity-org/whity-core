@@ -61,7 +61,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Badge } from '@whity/ui/badge';
 import { Avatar } from '@whity/ui/avatar';
 import { Icon } from '@whity/ui/icon';
@@ -154,7 +154,11 @@ function WaitingForMe() {
   const dates = useDateDisplay();
   const router = useRouter();
 
-  const [selectedSource, setSelectedSource] = useState<string | null>(null);
+  // The source the person asked for: `?source=` in the address, then their click.
+  const searchParams = useSearchParams();
+  const [selectedSource, setSelectedSource] = useState<string | null>(() => searchParams.get('source'));
+  // The source the page opened on by itself. Set once, so counts changing later never move the person.
+  const [openedSource, setOpenedSource] = useState<string | null>(null);
   const [openOnly, setOpenOnly] = useState(true);
   const [page, setPage] = useState(1);
 
@@ -183,15 +187,29 @@ function WaitingForMe() {
   }, [sources.data, waitingProposals.length]);
 
   /**
-   * Which source is in view. Derived, not defaulted in an effect: an explicit
-   * choice wins, otherwise the first registered key.
+   * Where to open when nobody chose: the first source with something waiting,
+   * otherwise the first one (WHIT-1613). Agents' proposals load on their own
+   * and come last, so they are waited for only when nothing before them waits.
    */
+  const sourcesSettled = !sources.loading && sources.data !== null;
+  const firstWaiting = sourceList.find((s) => s.open_count > 0);
+  const landingSource =
+    sourcesSettled && (firstWaiting !== undefined || !proposals.loading)
+      ? ((firstWaiting ?? sourceList[0])?.key ?? null)
+      : null;
+  if (openedSource === null && landingSource !== null) {
+    setOpenedSource(landingSource);
+  }
+
+  /** Which source is in view: an explicit choice wins, then where the page opened. */
   const activeSource = useMemo<string | null>(() => {
-    if (selectedSource !== null && sourceList.some((s) => s.key === selectedSource)) {
-      return selectedSource;
-    }
-    return sourceList.length > 0 ? sourceList[0].key : null;
-  }, [selectedSource, sourceList]);
+    const listed = (key: string | null): key is string => key !== null && sourceList.some((s) => s.key === key);
+    if (listed(selectedSource)) return selectedSource;
+    // Asked for the proposals, which are still loading: wait rather than open another source first.
+    if (selectedSource === PROPOSALS_SOURCE && proposals.loading) return null;
+    if (listed(openedSource)) return openedSource;
+    return landingSource;
+  }, [selectedSource, openedSource, landingSource, sourceList, proposals.loading]);
 
   const items = useFetch<InboxListResponse | null>(async () => {
     if (activeSource === null || activeSource === PROPOSALS_SOURCE) return null;
@@ -419,7 +437,7 @@ function WaitingForMe() {
           columns={columns}
           data={rows}
           getRowId={(row) => row.id}
-          isLoading={items.loading || sources.loading}
+          isLoading={items.loading || sources.loading || activeSource === null}
           ariaLabel={t('inbox.table.label', 'Inbox items')}
           onRowClick={(row) => {
             // Messages (ADR 0016): a conversation assigned to the caller.

@@ -420,6 +420,7 @@
         "progress.final.stage": "Final document",
         "progress.final.waiting": "Final document waiting",
         "progress.final.waitingBody": "It has been approved. The final document is being made and will appear here.",
+        "progress.final.waitingBodyOffice": "It has been approved. The final document is being made.",
         "progress.notApproved": "Not approved",
         "progress.note.notApproved": "Why it was not approved",
         "progress.note.note": "Note",

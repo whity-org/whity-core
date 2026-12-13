@@ -318,7 +318,7 @@ final class RouteFinaliseRealEngineTest extends TestCase
 
         // The applicant sees it ready and may open it; the file is served.
         $progress = $this->progress->forSubmission(self::TENANT, $fresh, self::APPLICANT);
-        self::assertSame(['status' => 'ready', 'can_open' => true], $progress['final_document']);
+        self::assertSame(['status' => 'ready', 'can_open' => true, 'to_applicant' => true], $progress['final_document']);
         $last = $progress['stages'][count($progress['stages']) - 1];
         self::assertSame(RouteStepKind::FINALISE, $last['kind']);
         self::assertSame('done', $last['status']);
@@ -831,7 +831,11 @@ final class RouteFinaliseRealEngineTest extends TestCase
         self::assertNotNull($finalisation);
         self::assertSame(RouteFinalisationRepository::WAITING, $finalisation['status']);
         self::assertSame(RouteFinaliser::REASON_RENDER_UNAVAILABLE, $finalisation['reason']);
-        self::assertSame(['status' => 'waiting', 'can_open' => false], $this->progress->forSubmission(self::TENANT, $fresh, self::APPLICANT)['final_document']);
+        self::assertSame(['status' => 'waiting', 'can_open' => false, 'to_applicant' => true], $this->progress->forSubmission(self::TENANT, $fresh, self::APPLICANT)['final_document']);
+        // WHIT-1613: a form that keeps its document says so while it is being made, so nobody is promised it.
+        $this->forms->update(self::TENANT, (int) $fresh['form_id'], ['final_document_to_applicant' => false]);
+        self::assertSame(['status' => 'waiting', 'can_open' => false, 'to_applicant' => false], $this->progress->forSubmission(self::TENANT, $fresh, self::APPLICANT)['final_document']);
+        $this->forms->update(self::TENANT, (int) $fresh['form_id'], ['final_document_to_applicant' => true]);
         self::assertSame(1, $this->scalar("SELECT COUNT(*) FROM jobs WHERE name = '" . FinaliseRouteJob::NAME . "'"), 'a retry is queued');
         self::assertCount(1, $this->numbered, 'the number is announced as soon as it is handed out, PDF or not');
         self::assertSame('SUP-001', $this->numbered[0]['number']);

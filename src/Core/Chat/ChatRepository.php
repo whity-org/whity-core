@@ -1026,11 +1026,17 @@ final class ChatRepository
         return is_string($name) ? $name : '';
     }
 
-    /** @return list<array{id: int, name: string}> staff of the workspace, by name */
+    /**
+     * Staff of the workspace, by name. Each person once, however many
+     * memberships (roles) they hold here, so $limit counts people (WHIT-1613).
+     *
+     * @return list<array{id: int, name: string}>
+     */
     public function staff(int $tenantId, string $q, int $limit): array
     {
-        $sql = "SELECT p.id, p.display_name FROM memberships ms JOIN profiles p ON p.id = ms.profile_id
-                 WHERE ms.tenant_id = :tid AND ms.kind = 'member' AND ms.status = 'active'";
+        $sql = "SELECT p.id, p.display_name FROM profiles p
+                 WHERE EXISTS (SELECT 1 FROM memberships ms
+                                WHERE ms.profile_id = p.id AND ms.tenant_id = :tid AND ms.kind = 'member' AND ms.status = 'active')";
         $params = [':tid' => $tenantId];
         if ($q !== '') {
             $sql .= ' AND LOWER(p.display_name) LIKE :q';

@@ -11168,10 +11168,12 @@ final class CoreApiSchemas
                 // WHIT-921: the route's final document, when it has a finalise
                 // stage that was reached. `can_open`: the PDF exists and the form
                 // lets the applicant have it (GET .../final-document).
+                // `to_applicant`: the form lets them have it, made yet or not.
                 'final_document' => self::object([
                     'status' => ['type' => 'string', 'enum' => ['waiting', 'ready', 'failed']],
                     'can_open' => self::bool(),
-                ], ['status', 'can_open']) + ['nullable' => true],
+                    'to_applicant' => self::bool() + ['description' => 'Whether the form gives its final document to the person who sent it. False: do not tell them it will appear.'],
+                ], ['status', 'can_open', 'to_applicant']) + ['nullable' => true],
             ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers']),
             'FormSubmissionResubmitRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The changed answers, keyed by field key. A file question left unanswered keeps the file already attached.'],
