@@ -531,6 +531,7 @@ function renderBlock(block, direction) {
     case 'decisionBlock':
     case 'approvals':
     case 'officeStrip':
+    case 'signByHand':
       return renderFormBlock(block, direction, (value) => `<div class="ff-qr">${qrSvg(value)}</div>`);
     case 'spacer':
       return `<div class="flow-spacer" data-flow-unit="spacer" style="height:${mm(Number(block.heightMm) || 5)}"></div>`;

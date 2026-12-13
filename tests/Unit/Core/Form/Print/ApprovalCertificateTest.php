@@ -41,6 +41,21 @@ final class ApprovalCertificateTest extends TestCase
         ]));
     }
 
+    public function testOneOrTwoPeopleWhoSignByHand(): void
+    {
+        $config = ApprovalCertificate::config(['signatures' => [
+            ['label' => ['en' => 'Board secretary', 'ar' => 'أمين سر المجلس'], 'name' => ' Awss Haddad '],
+            ['label' => 'Board chair', 'name' => ''],
+        ]]);
+
+        self::assertSame(['signatures' => [
+            ['label' => ['en' => 'Board secretary', 'ar' => 'أمين سر المجلس'], 'name' => 'Awss Haddad'],
+            ['label' => ['en' => 'Board chair']],
+        ]], $config);
+        self::assertSame($config, ApprovalCertificate::config($config), 'what was stored is accepted again');
+        self::assertSame([], ApprovalCertificate::config(['signatures' => null]));
+    }
+
     /** @return iterable<string, array{0: mixed, 1: string}> */
     public static function refused(): iterable
     {
@@ -52,6 +67,16 @@ final class ApprovalCertificateTest extends TestCase
         yield 'a subject that is no key' => [['subject' => 'Project title!'], "question's key"];
         yield 'too many rows' => [['rows' => array_fill(0, ApprovalCertificate::ROWS_MAX + 1, ['label' => 'x', 'field' => 'x'])], 'up to 4 rows'];
         yield 'a row naming no question' => [['rows' => [['label' => 'Applicant']]], 'must name one question'];
+        $signer = ['label' => 'Chair'];
+        yield 'nobody to sign' => [['signatures' => []], 'a list of 1 to 2'];
+        yield 'three to sign' => [['signatures' => [$signer, $signer, $signer]], 'a list of 1 to 2'];
+        yield 'signatures that are no list' => [['signatures' => $signer], 'a list of 1 to 2'];
+        yield 'a signature with no role' => [['signatures' => [['name' => 'Awss Haddad']]], "signatures[0]'.label must be text"];
+        yield 'a signature with an empty role' => [['signatures' => [['label' => ' ']]], 'must not be empty'];
+        yield 'a role too long to fit' => [['signatures' => [['label' => str_repeat('a', ApprovalCertificate::SIGNATURE_LABEL_MAX + 1)]]], 'characters or fewer'];
+        yield 'a name too long to fit' => [['signatures' => [$signer + ['name' => str_repeat('a', ApprovalCertificate::SIGNATURE_NAME_MAX + 1)]]], '64 characters or fewer'];
+        yield 'a name that is no text' => [['signatures' => [$signer + ['name' => 7]]], '64 characters or fewer'];
+        yield 'a drawn signature' => [['signatures' => [$signer + ['drawing' => 'x']]], '{label, name?}'];
         yield 'a row naming three' => [['rows' => [['label' => 'Period', 'fields' => ['a', 'b', 'c']]]], 'must name one question'];
     }
 

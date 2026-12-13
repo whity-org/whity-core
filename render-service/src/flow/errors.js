@@ -58,6 +58,7 @@ const UNIT_WORDS = {
   decisionBlock: 'decision',
   approvals: 'approvals list',
   officeStrip: 'office details',
+  signByHand: 'place to sign by hand',
   letterhead: 'letterhead',
 };
 

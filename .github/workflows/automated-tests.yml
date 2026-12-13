@@ -1867,6 +1867,10 @@ jobs:
             node scripts/generate-flow-cover-fixture.js --direction "$dir" --out "/tmp/flow-cover-$dir.json"
             curl -fsS -X POST http://127.0.0.1:18130/render/flow -H 'Content-Type: application/json' -H 'X-Render-Secret: ci_render_shared_secret_min_32_chars_zz' --data @"/tmp/flow-cover-$dir.json" -o "/tmp/flow-cover-$dir.pdf"
             node scripts/verify-flow-cover.js --pdf "/tmp/flow-cover-$dir.pdf"
+            # With a place for two people to sign by hand, still one page.
+            node scripts/generate-flow-cover-fixture.js --direction "$dir" --variant signed --out "/tmp/flow-cover-signed-$dir.json"
+            curl -fsS -X POST http://127.0.0.1:18130/render/flow -H 'Content-Type: application/json' -H 'X-Render-Secret: ci_render_shared_secret_min_32_chars_zz' --data @"/tmp/flow-cover-signed-$dir.json" -o "/tmp/flow-cover-signed-$dir.pdf"
+            node scripts/verify-flow-cover.js --pdf "/tmp/flow-cover-signed-$dir.pdf" --signed
             node scripts/generate-flow-cover-fixture.js --direction "$dir" --variant overflow --out "/tmp/flow-cover-over-$dir.json"
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18130/render/flow -H 'Content-Type: application/json' -H 'X-Render-Secret: ci_render_shared_secret_min_32_chars_zz' --data @"/tmp/flow-cover-over-$dir.json")
             echo "a cover longer than its page ($dir): HTTP ${status}"
