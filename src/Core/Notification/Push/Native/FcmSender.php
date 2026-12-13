@@ -59,15 +59,26 @@ final class FcmSender implements NativePushSender
         if ($access === null) {
             return self::FAILED;
         }
-        $data = ['url' => $push['url'], 'tag' => $push['tag'], 'tenant_id' => (string) $push['tenant_id']];
-        if (($push['event'] ?? '') !== '') {
-            // WHIT-1600: the public event, as the apps' event feed names it.
-            $data['event'] = (string) $push['event'];
+        // WHIT-1607: the kind and the notification's id let the app fetch the
+        // rest (event: the public event by the feed's name, WHIT-1600); a private push carries nothing else of what it is about.
+        $data = $push['url'] !== '' ? ['url' => $push['url']] : [];
+        $data += ['tag' => $push['tag'], 'tenant_id' => (string) $push['tenant_id']];
+        foreach (['type', 'id', 'event'] as $key) {
+            if (($push[$key] ?? '') !== '') {
+                $data[$key] = (string) $push[$key];
+            }
+        }
+        if (($push['private'] ?? false) === true) {
+            $data['private'] = '1';
+        }
+        $notification = ['title' => $push['title']];
+        if ($push['body'] !== '') {
+            $notification['body'] = $push['body'];
         }
         $message = [
             'message' => [
                 'token' => $device['token'],
-                'notification' => ['title' => $push['title'], 'body' => $push['body']],
+                'notification' => $notification,
                 'data' => $data,
                 'android' => [
                     'priority' => $push['urgent'] ? 'HIGH' : 'NORMAL',

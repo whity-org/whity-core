@@ -105,7 +105,12 @@ export const GENERAL_SETTING_KEYS: readonly GeneralSettingKey[] = ['support_emai
  * from a bespoke control per key. A second display preference is a string here
  * and nothing else.
  */
-export const DISPLAY_SETTING_KEYS: readonly string[] = ['ui.hide_dates'];
+export const DISPLAY_SETTING_KEYS: readonly string[] = [
+  'ui.hide_dates',
+  // WHIT-1607: what this workspace's pushes to the phone apps say. A row on
+  // this card rather than a tab of its own, for the same reason as above.
+  'notifications.push_show_content',
+];
 
 /**
  * What the public check of a document's QR code tells a holder (#1036, #1730):
@@ -246,6 +251,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.ui.hide_dates.help',
         'Stop showing dates and times anywhere in the interface. Everything is still recorded — timestamps stay in the database, in the audit trail and in the API, and turning this off brings them all back. The public document-verification page is not affected; it has its own setting.'
+      ),
+    },
+    'notifications.push_show_content': {
+      label: t('settings.meta.notifications.push_show_content.label', 'Show message content in phone notifications'),
+      help: t(
+        'settings.meta.notifications.push_show_content.help',
+        'When this is off, notifications on phones only say "You have something new". Messages, names and other details are not sent through Google or Apple, and people see them after they open and unlock the app. Turn it off for clinics and other private work.'
       ),
     },
     'documents.qr_public_detail': {

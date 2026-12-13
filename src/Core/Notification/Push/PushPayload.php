@@ -126,6 +126,24 @@ final class PushPayload
     }
 
     /**
+     * A phone push that says nothing of what it is about (WHIT-1607): the
+     * kind, the notification's id, the workspace's id and a plain title in
+     * the person's language. No body, no link, no workspace name.
+     *
+     * @param array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool, type: string, id: string, private: bool} $phone
+     * @return array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool, type: string, id: string, private: bool}
+     */
+    public static function private(array $phone, string $language): array
+    {
+        $phone['title'] = $language === 'ar' ? 'لديك شيء جديد' : 'You have something new';
+        $phone['body'] = '';
+        $phone['url'] = '';
+        $phone['private'] = true;
+
+        return $phone;
+    }
+
+    /**
      * The page a notification opens: a path the caller gave, else the record
      * its data names, else the inbox.
      *

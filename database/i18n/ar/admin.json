@@ -6829,6 +6829,8 @@
         "settings.meta.navigation.hidden_ids.label": "الصفحات المخفية",
         "settings.meta.navigation.home_path.help": "حيث يصل الناس بعد تسجيل الدخول، وإلى أين يأخذ الشعار وكل رابط للصفحة الرئيسية: مسار على هذا الموقع، مثل /dashboard أو /admin/x/forms-catalog. اتركه فارغاً ليقرّر إعداد WHITY_HOME_PATH في الخادم، وإلا فلوحة البداية.",
         "settings.meta.navigation.home_path.label": "الصفحة الرئيسية",
+        "settings.meta.notifications.push_show_content.help": "عند إيقاف هذا الخيار، لا تقول الإشعارات على الهواتف إلا «لديك شيء جديد». فلا تمرّ الرسائل والأسماء وسائر التفاصيل عبر Google أو Apple، ويراها الأشخاص بعد فتح التطبيق وإلغاء قفله. أوقفه للعيادات وغيرها من الأعمال الخاصة.",
+        "settings.meta.notifications.push_show_content.label": "إظهار محتوى الرسائل في إشعارات الهاتف",
         "settings.meta.plugins.billing_email_senders.help": "الإضافات التي يجوز لها إرسال رسائل الفوترة الخاصة بـ Whity، أي الإيصالات وتعذّر الدفع، إلى من يدفعون عن كل مساحة عمل، باسم هذه النسخة. أسماء الإضافات كما تظهر في صفحة الإضافات تماماً، تفصل بينها فواصل، مثل WhityPay. اتركها فارغة كي لا تستطيع أي إضافة ذلك.",
         "settings.meta.plugins.billing_email_senders.label": "الإضافات التي ترسل رسائل الفوترة",
         "settings.meta.plugins.mcp_prompts_require_mark.help": "اعرض على مساعدي الذكاء الاصطناعي موجّهات إضافة الخادم فقط ما دام متجر Whity قد وسم نسختها المثبّتة بأنها موثّقة. الإضافات المضافة يدويًا أو من متجر آخر لا تحمل وسمًا، فتتوقف موجّهاتها ما دام هذا الخيار مفعّلًا. لا يؤثر ذلك في الأدوات.",

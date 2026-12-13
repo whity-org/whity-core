@@ -865,6 +865,17 @@ final class SettingsRegistry
     public const UI_HIDE_DATES = 'ui.hide_dates';
 
     /**
+     * WHIT-1607: whether a push to the Whity phone apps (FCM, Apple) says what
+     * the notification is about. Off, the phone gets only the kind, the id
+     * and a plain "You have something new", so no chat preview or name passes
+     * through Google or Apple, and the app fetches the rest once it is
+     * unlocked. For clinics and other sensitive workspaces. Web push is
+     * encrypted for the browser end to end and is not affected. See
+     * {@see \Whity\Core\Notification\Push\PushTransport}.
+     */
+    public const NOTIFICATIONS_PUSH_SHOW_CONTENT = 'notifications.push_show_content';
+
+    /**
      * How many ids one `POST /api/labels/resolve` may name, across all kinds
      * (#1019). The endpoint answers "what are these few units and roles called"
      * for a screen that holds their ids; a cap keeps it from becoming a way to
@@ -1353,6 +1364,7 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
+        self::NOTIFICATIONS_PUSH_SHOW_CONTENT,
         self::CALENDAR_BOOKING_PAGE_ENABLED,
         self::CATALOGUE_MENU_PAGE_ENABLED,
         self::CALENDAR_INSTANT_BOOKING,
@@ -1794,6 +1806,8 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
         self::CUSTOMER_AREA_HIDDEN_SCREENS => '[]',
+        // WHIT-1607: on keeps what every workspace had before the switch existed.
+        self::NOTIFICATIONS_PUSH_SHOW_CONTENT => 'true',
     ];
 
     /**
@@ -2253,6 +2267,7 @@ final class SettingsRegistry
             self::I18N_ENABLED => self::validateBoolean($value, self::I18N_ENABLED),
             self::INVITATION_TTL_DAYS => self::validateInvitationTtlDays($value),
             self::UI_HIDE_DATES => self::validateBoolean($value, self::UI_HIDE_DATES),
+            self::NOTIFICATIONS_PUSH_SHOW_CONTENT => self::validateBoolean($value, self::NOTIFICATIONS_PUSH_SHOW_CONTENT),
             self::LABELS_RESOLVE_MAX_IDS => self::validateLabelsResolveMaxIds($value),
             self::CALENDAR_BOOKING_PAGE_ENABLED => self::validateBoolean($value, self::CALENDAR_BOOKING_PAGE_ENABLED),
             self::CALENDAR_MIN_NOTICE_MINUTES => self::validateWholeNumberBetween($value, self::CALENDAR_MIN_NOTICE_MINUTES, 0, 43200),

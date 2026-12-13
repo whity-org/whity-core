@@ -71,18 +71,31 @@ final class ApnsSender implements NativePushSender
         }
         // A client's own build (later) has its own bundle id; until then every device is Whity's app.
         $topic = $device['app_id'] !== '' && preg_match('/^[A-Za-z0-9.-]{3,155}$/', $device['app_id']) === 1 ? $device['app_id'] : $this->topic;
+        $alert = ['title' => $push['title']];
+        if ($push['body'] !== '') {
+            $alert['body'] = $push['body'];
+        }
         $body = [
             'aps' => [
-                'alert' => ['title' => $push['title'], 'body' => $push['body']],
+                'alert' => $alert,
                 'sound' => 'default',
                 'thread-id' => $push['tag'],
             ],
-            'url' => $push['url'],
             'tenant_id' => $push['tenant_id'],
         ];
-        if (($push['event'] ?? '') !== '') {
-            // WHIT-1600: the public event, as the apps' event feed names it.
-            $body['event'] = (string) $push['event'];
+        // WHIT-1607: the kind and the id let the app fetch the rest (event: the
+        // public event by the feed's name, WHIT-1600); a private
+        // push carries nothing else of what it is about.
+        if ($push['url'] !== '') {
+            $body['url'] = $push['url'];
+        }
+        foreach (['type', 'id', 'event'] as $key) {
+            if (($push[$key] ?? '') !== '') {
+                $body[$key] = (string) $push[$key];
+            }
+        }
+        if (($push['private'] ?? false) === true) {
+            $body['private'] = true;
         }
         $host = $this->sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
         $response = $this->http->post($host . '/3/device/' . $device['token'], [

@@ -212,6 +212,58 @@ final class NativePushRealEngineTest extends TestCase
         self::assertFalse($transport->hasDevice(self::BAKERY, self::AMRO));
     }
 
+    public function testAWorkspaceCanKeepWhatItsPhonePushesSayOffGoogleAndApple(): void
+    {
+        $transport = $this->transport();
+        $this->devices->register(self::AMRO, null, 'fcm', 'android', 'tok-amro', '', 'Pixel', '1.0.0');
+        $this->fcm->answers = ['tok-amro' => NativePushSender::SENT];
+        $message = new NotificationMessage('push', (string) self::AMRO, self::BAKERY, 'chat.message', 'Amro Saleh', 'Your test results are ready.', data: ['_notification_id' => 77, 'url' => '/chat/9']);
+
+        // On by default: what every workspace had before the switch.
+        self::assertSame(PushTransport::PROVIDER_SENT, $transport->send($message)->providerId);
+        $sent = end($this->fcm->sent);
+        self::assertNotFalse($sent);
+        self::assertStringContainsString('Your test results are ready.', $sent['push']['body']);
+        self::assertSame('chat.message', $sent['push']['type']);
+        self::assertSame('77', $sent['push']['id']);
+        self::assertFalse($sent['push']['private']);
+
+        $this->pdo->exec("INSERT INTO tenant_settings (tenant_id, setting_key, value) VALUES (1, 'notifications.push_show_content', 'false')");
+        self::assertSame(PushTransport::PROVIDER_SENT, $transport->send($message)->providerId);
+        $sent = end($this->fcm->sent);
+        self::assertNotFalse($sent);
+        self::assertSame('You have something new', $sent['push']['title'], 'no workspace name, no sender');
+        self::assertSame('', $sent['push']['body']);
+        self::assertSame('', $sent['push']['url'], 'no link');
+        self::assertSame('chat.message', $sent['push']['type']);
+        self::assertSame('77', $sent['push']['id']);
+        self::assertSame(self::BAKERY, $sent['push']['tenant_id']);
+        self::assertTrue($sent['push']['private']);
+
+        $arabic = new NotificationMessage('push', (string) self::AMRO, self::BAKERY, 'chat.message', 'x', 'y', data: ['_notification_id' => 78], locale: 'ar');
+        $transport->send($arabic);
+        $sent = end($this->fcm->sent);
+        self::assertNotFalse($sent);
+        self::assertSame('لديك شيء جديد', $sent['push']['title']);
+    }
+
+    private function transport(): PushTransport
+    {
+        return new PushTransport(
+            $this->pdo,
+            new PushSubscriptionRepository($this->pdo),
+            static fn (): never => throw new \LogicException('no browser, so no web push key is needed'),
+            new FakePushService(''),
+            new DatabaseSharedStore($this->pdo),
+            null,
+            'https://app.example.test',
+            null,
+            null,
+            static fn (): int => 1_800_000_000,
+            $this->push,
+        );
+    }
+
     /** @return array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool} */
     private function message(): array
     {
