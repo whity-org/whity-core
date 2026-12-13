@@ -3,8 +3,10 @@
  * renderer depends on. The pictures themselves were checked by eye.
  */
 import { clip, forDisplay, initials, inkOn, isArabic } from '@/lib/share-cards/card';
+import { formShare } from '@/lib/share-cards/data';
 
 jest.mock('next/og', () => ({ ImageResponse: class {} }));
+jest.mock('next/headers', () => ({ headers: async () => new Headers() }));
 
 describe('share card text', () => {
   it('tells Arabic content from Latin', () => {
@@ -32,5 +34,33 @@ describe('share card text', () => {
   it('makes two initials for a workspace with no logo', () => {
     expect(initials('Example Bakery')).toBe('EB');
     expect(initials('default')).toBe('D');
+  });
+});
+
+describe("a form's link preview", () => {
+  const serve = (form: unknown) => {
+    global.fetch = jest.fn(async (url: string) => ({
+      ok: true,
+      json: async () => ({ data: url.includes('/public/forms/') ? form : { siteName: 'Example University' } }),
+    })) as unknown as typeof fetch;
+  };
+  const before = global.fetch;
+  afterEach(() => {
+    global.fetch = before;
+  });
+
+  it('reads a title and description kept in two languages', async () => {
+    serve({ name: { en: 'Ethics form' }, title: { en: 'Ethics application', ar: 'طلب أخلاقيات' }, description: { en: 'Before you start.' } });
+    const share = await formShare('abc');
+    expect(share.title).toBe('Ethics application · Example University');
+    expect(share.description).toBe('Before you start.');
+    expect(share.card).toMatchObject({ title: 'Ethics application', subtitle: 'Before you start.' });
+  });
+
+  it('still reads plain texts, and a form with only Arabic', async () => {
+    serve({ name: 'Contact us', title: null, description: null });
+    expect((await formShare('abc')).title).toBe('Contact us · Example University');
+    serve({ name: { ar: 'نموذج طلب الموافقة الأخلاقية' } });
+    expect((await formShare('abc')).title).toBe('نموذج طلب الموافقة الأخلاقية · Example University');
   });
 });
