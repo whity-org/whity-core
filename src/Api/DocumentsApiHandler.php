@@ -903,7 +903,7 @@ final class DocumentsApiHandler
         } catch (FormRejectedException $e) {
             return Response::error($e->clientMessage, 422);
         } catch (StorageException $e) {
-            error_log('[DocumentsApiHandler] storing an added PDF failed: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[DocumentsApiHandler] storing an added PDF failed', $e);
 
             return Response::error('The file could not be stored. Please try again.', 503);
         }
