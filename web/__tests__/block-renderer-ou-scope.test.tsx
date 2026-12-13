@@ -134,6 +134,14 @@ async function choose(comboboxName: RegExp, optionText: RegExp | string): Promis
   await userEvent.click(await screen.findByRole('option', { name: optionText }));
 }
 
+/** WHIT-1614: a saved create form starts again, so a second save chooses its unit again. */
+async function startedAgain(): Promise<void> {
+  await waitFor(() =>
+    expect(screen.getByRole('combobox', { name: /applies to/i })).not.toHaveTextContent(/Engineering/)
+  );
+  await ready();
+}
+
 /** Wait for the unit dropdown to finish loading. */
 async function ready(): Promise<void> {
   await waitFor(() => expect(screen.getByRole('combobox', { name: /applies to/i })).not.toBeDisabled());
@@ -274,6 +282,8 @@ describe('ouScopePicker — the value it writes', () => {
     await waitFor(() => expect(submittedPayload()?.appliesTo).toBeDefined());
     expect(submittedPayload()?.appliesTo).toEqual({ unit: 1, scope: 'unit', type: null });
 
+    await startedAgain();
+    await choose(/applies to/i, /Engineering/);
     await choose(/scope/i, /everything below it/i);
     await userEvent.click(screen.getByRole('button', { name: /save/i }));
     await waitFor(() =>
@@ -292,6 +302,9 @@ describe('ouScopePicker — the value it writes', () => {
     await waitFor(() => expect(submittedPayload()?.appliesTo).toBeDefined());
     expect(submittedPayload()?.appliesTo).toEqual({ unit: 1, scope: 'subtree', type: 'department' });
 
+    await startedAgain();
+    await choose(/applies to/i, /Engineering/);
+    await choose(/kind/i, /Department/);
     // A kind filter over the single unit the user picked can only subtract it,
     // so the control disappears and the rule is written without it.
     await choose(/scope/i, /this unit only/i);

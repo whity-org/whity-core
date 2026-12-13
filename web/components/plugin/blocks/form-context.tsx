@@ -432,6 +432,52 @@ function collectDefaults(
   return defaults;
 }
 
+// ---- starting again ----
+
+/**
+ * Whether a successful save ADDED something, so the form starts again: a POST
+ * with nothing stored loaded into it. A `dataSource` or a sourced `fieldArray`
+ * means the form is over what is already stored, and that stays on screen.
+ */
+function startsAgainOnceSaved(block: FormBlock): boolean {
+  return (
+    block.submit.method === 'POST' &&
+    block.dataSource === undefined &&
+    !collectFormInputs(block.children).some(
+      (input) => input.type === 'fieldArray' && input.source !== undefined && input.source !== ''
+    )
+  );
+}
+
+/**
+ * The values a saved create form starts again with: its defaults.
+ *
+ * The exception is a field a RECORD on the page filled (`defaultFrom:
+ * 'person.name'`). That record was read before this save, so seeding from it
+ * again would put the old value back and a second press would undo the change.
+ * Those fields keep what was just saved.
+ */
+function valuesToStartAgain(
+  block: FormBlock,
+  saved: Record<string, FormValue>,
+  resolveRef?: (ref: string) => string | undefined
+): Record<string, FormValue> {
+  const next = collectDefaults(block.children, resolveRef);
+  const fromRecord = collectFormInputs(block.children).flatMap((input) => {
+    const { name, defaultFrom } = input as { name: string; defaultFrom?: string };
+    return defaultFrom?.includes('.') === true ? [{ name, defaultFrom }] : [];
+  });
+  // One that resolves means the record is there; its empty fields resolve to
+  // nothing, so every field it names is kept together.
+  if (fromRecord.some(({ defaultFrom }) => resolveRef?.(defaultFrom) !== undefined)) {
+    for (const { name } of fromRecord) {
+      if (name in saved) next[name] = saved[name];
+      else delete next[name];
+    }
+  }
+  return next;
+}
+
 // ---- provider ----
 
 /**
@@ -439,7 +485,7 @@ function collectDefaults(
  * isSubmitting) and the `submit()` action. On submit:
  *   - required fields are validated → `errors` map set
  *   - if valid → `submitPluginAction` is called
- *   - 2xx → success toast
+ *   - 2xx → success toast, and a create form starts again
  *   - 422/issues → issues report rendered + error toast
  *   - other error → error toast
  */
@@ -524,6 +570,10 @@ export function FormProvider({
   const [serverIssues, setServerIssues] = React.useState<ActionIssue[] | null>(null);
   const [isLoading, setIsLoading] = React.useState(block.dataSource !== undefined);
   const [loadError, setLoadError] = React.useState<string | null>(null);
+  // Counts the times this form started again. It keys the children, because some
+  // inputs hold state of their own (a file input its file, a colour picker its
+  // colour) that emptying `values` does not reach.
+  const [round, setRound] = React.useState(0);
   // Reasons descendants have given for why this form is not ready to be sent,
   // keyed by the input name that raised each. See `holdSubmit` on the context.
   const [holds, setHolds] = React.useState<Record<string, string>>({});
@@ -768,6 +818,13 @@ export function FormProvider({
         setIsSubmitting(false);
         if (result.ok) {
           addToast(t('action.toast.completed', 'Completed successfully'), 'success');
+          // WHIT-1614: left filled in, a second press would add the same thing
+          // again, and a till would take the same sale twice.
+          if (startsAgainOnceSaved(block)) {
+            setValues(valuesToStartAgain(block, values, resolveRef));
+            setErrors({});
+            setRound((n) => n + 1);
+          }
           // WC-block-modal-drawer: close the enclosing overlay + refetch the tree.
           onSubmitSuccess?.();
         } else if (result.issues && result.issues.length > 0) {
@@ -813,7 +870,7 @@ export function FormProvider({
           </p>
         )}
         <fieldset disabled={isLoading || isUnbound} className="contents">
-          {children}
+          <React.Fragment key={round}>{children}</React.Fragment>
         </fieldset>
         {serverIssues !== null && serverIssues.length > 0 && (
           <IssuesReport issues={serverIssues} />
