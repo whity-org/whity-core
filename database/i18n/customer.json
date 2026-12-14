@@ -9,6 +9,7 @@
         "account.leaveConfirm": "Leave {business}",
         "account.leaveFailed": "That didn’t work. Try again.",
         "account.otherPlaces": "Your other places",
+        "account.settings": "Name, password and sign-in",
         "account.stay": "Stay",
         "account.teamApp": "Open the team app",
         "account.withdrawn": "Withdrawn",

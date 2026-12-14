@@ -15,6 +15,7 @@ import { LiveUpdates } from '@/components/shell/live-updates';
 import { PushOffer } from '@/components/pwa/push-offer';
 import { AppSwitchSheet } from '@/components/pwa/app-switch-sheet';
 import { CustomerAreaReturn } from '@/components/customer-area/customer-area-return';
+import { CustomerPages } from '@/components/customer-area/customer-pages';
 
 /**
  * The standard app shell: sidebar + a padded, max-width content column; on a
@@ -35,56 +36,65 @@ export default function ProtectedLayout({
       <CustomerAreaReturn />
       {/* WHIT-1495: hears when a chat changes, and says the person is here. */}
       <LiveUpdates />
-      {/* `fixed inset-0` (not `h-screen`, which is only a same-magnitude
-          *coincidence* with the viewport, not a binding to it) takes the shell
-          out of document flow entirely: it always exactly covers the viewport
-          no matter how tall its content wants to be, so `body` never grows past
-          one viewport height and the window itself can never scroll. `main`'s
-          own `overflow-auto` remains the ONLY scroll container — without this,
-          a tall page (e.g. Settings after WC-fbdc31a2 added the email-addresses
-          card) grows `body` too, producing a second, outer window scrollbar
-          that clips the fixed sidebar out of view as you scroll it.
-          Being fixed, it also ignores body's safe-area padding (#1733), so it
-          carries the insets itself (physical sides: the notch doesn't mirror).
-          Under 640px the phone's tab bar (PwNav) takes the bottom 4.5rem, so the
-          shell stops above it and `main`, sticky save bars included, ends where
-          the bar begins; while the keyboard is open the bar is `hidden` and the
-          room comes back. */}
-      <div className="fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
-        {/* Sidebar - responsive widths handled in component */}
-        <Sidebar />
-
-        {/* Main Content */}
-        <WorkspacePauseProvider>
-        <main className="min-w-0 flex-1 overflow-auto">
-          {/* WHIT-147: the top bar holds search (⌘K); the palette mounts once per shell. */}
-          <TopBar />
-          <MaintenanceNotice />
-          {/* TplPlanLimit (BM.11): past a plan limit, for people who can change the plan. */}
-          <PlanLimitBanner />
-          {/* WHIT-1207: a further workspace's trial ending, or read-only after it, with Pay. */}
-          <WorkspaceTrialBanner />
-          {/* 2026-11-22: an expired or canceled workspace: read-only for payers, with Billing. */}
-          <WorkspacePauseBanner />
-          {/* WC-525: a two-step rule's grace period, with the date and the way to set it up. */}
-          <TwoStepReminderBanner />
-          {/* Gutters 16px on phones, 24 from 640, 32 from 768 (register 4.5).
-              A page marked data-full-width (the calendar, CV.1) takes the whole width. */}
-          <div className="p-4 sm:p-6 md:p-8 max-w-7xl has-[[data-full-width]]:max-w-none">
-            {/* WHIT-1077: the notifications ask, after sign-in on any page, until answered. */}
-            <PushOffer className="mb-6" />
-            {/* People who can't pay a paused workspace see why, and who can (2026-11-22). */}
-            <DataTableLabels>
-              <WorkspacePauseGate>{children}</WorkspacePauseGate>
-            </DataTableLabels>
-          </div>
-        </main>
-        </WorkspacePauseProvider>
-        <AppCommandPalette />
-        <PhoneNav />
-        {/* WHIT-1155: on a phone's browser, open the installed app or install it. */}
-        <AppSwitchSheet />
-      </div>
+      {/* WHIT-1619: a customer's form pages wear the customer area, not the staff menu. */}
+      <CustomerPages staff={<StaffShell>{children}</StaffShell>}>{children}</CustomerPages>
     </AuthGate>
+  );
+}
+
+/**
+ * `fixed inset-0` (not `h-screen`, which is only a same-magnitude
+ * *coincidence* with the viewport, not a binding to it) takes the shell
+ * out of document flow entirely: it always exactly covers the viewport
+ * no matter how tall its content wants to be, so `body` never grows past
+ * one viewport height and the window itself can never scroll. `main`'s
+ * own `overflow-auto` remains the ONLY scroll container — without this,
+ * a tall page (e.g. Settings after WC-fbdc31a2 added the email-addresses
+ * card) grows `body` too, producing a second, outer window scrollbar
+ * that clips the fixed sidebar out of view as you scroll it.
+ * Being fixed, it also ignores body's safe-area padding (#1733), so it
+ * carries the insets itself (physical sides: the notch doesn't mirror).
+ * Under 640px the phone's tab bar (PwNav) takes the bottom 4.5rem, so the
+ * shell stops above it and `main`, sticky save bars included, ends where
+ * the bar begins; while the keyboard is open the bar is `hidden` and the
+ * room comes back.
+ */
+function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <div className="fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
+      {/* Sidebar - responsive widths handled in component */}
+      <Sidebar />
+
+      {/* Main Content */}
+      <WorkspacePauseProvider>
+      <main className="min-w-0 flex-1 overflow-auto">
+        {/* WHIT-147: the top bar holds search (⌘K); the palette mounts once per shell. */}
+        <TopBar />
+        <MaintenanceNotice />
+        {/* TplPlanLimit (BM.11): past a plan limit, for people who can change the plan. */}
+        <PlanLimitBanner />
+        {/* WHIT-1207: a further workspace's trial ending, or read-only after it, with Pay. */}
+        <WorkspaceTrialBanner />
+        {/* 2026-11-22: an expired or canceled workspace: read-only for payers, with Billing. */}
+        <WorkspacePauseBanner />
+        {/* WC-525: a two-step rule's grace period, with the date and the way to set it up. */}
+        <TwoStepReminderBanner />
+        {/* Gutters 16px on phones, 24 from 640, 32 from 768 (register 4.5).
+            A page marked data-full-width (the calendar, CV.1) takes the whole width. */}
+        <div className="p-4 sm:p-6 md:p-8 max-w-7xl has-[[data-full-width]]:max-w-none">
+          {/* WHIT-1077: the notifications ask, after sign-in on any page, until answered. */}
+          <PushOffer className="mb-6" />
+          {/* People who can't pay a paused workspace see why, and who can (2026-11-22). */}
+          <DataTableLabels>
+            <WorkspacePauseGate>{children}</WorkspacePauseGate>
+          </DataTableLabels>
+        </div>
+      </main>
+      </WorkspacePauseProvider>
+      <AppCommandPalette />
+      <PhoneNav />
+      {/* WHIT-1155: on a phone's browser, open the installed app or install it. */}
+      <AppSwitchSheet />
+    </div>
   );
 }

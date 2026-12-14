@@ -5482,7 +5482,11 @@ $inboxSourceRegistry->registerCoreSource(
     // WHIT-920: the settings say whether a form's sender sees who reviewed it.
     new \Whity\Core\Document\Routing\DocumentRoutingInboxSource($routeRecipientRepository, $settingsService)
 );
-$meInboxHandler = new \Whity\Api\MeInboxApiHandler($tokenValidator, $inboxSourceRegistry);
+$meInboxHandler = new \Whity\Api\MeInboxApiHandler(
+    $tokenValidator,
+    $inboxSourceRegistry,
+    static fn (): array => \Whity\Core\Navigation\HiddenNavIds::all($settingsService),
+);
 // Session-gated, unpermissioned, like the other /api/me surfaces: an inbox row
 // already names exactly one person.
 $router->register('GET', '/api/me/inbox/sources', [$meInboxHandler, 'sources'], null);

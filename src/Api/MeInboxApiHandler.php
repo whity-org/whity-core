@@ -59,8 +59,25 @@ final class MeInboxApiHandler
     public function __construct(
         private readonly TokenValidator $tokenValidator,
         private readonly InboxSourceRegistry $sources,
+        /** @var (\Closure(): list<string>)|null The page ids hidden here (#2386). */
+        private readonly ?\Closure $hiddenPages = null,
     ) {
     }
+
+    /**
+     * The page each core source's items open on (WHIT-1619). Hiding the page
+     * takes its tab out of the inbox; anything not named here always shows.
+     */
+    private const PAGE_OF_SOURCE = [
+        'accounting_stock_cost' => 'money',
+        'payments' => 'money',
+        'crm' => 'sales',
+        'proposals' => 'sales',
+        'referrals' => 'sales',
+        'platforms' => 'platform',
+        'connections' => 'settings.connections',
+        'webhooks' => 'settings.connections',
+    ];
 
     /**
      * GET /api/me/inbox/sources — what the caller may ask for, with each
@@ -79,8 +96,12 @@ final class MeInboxApiHandler
         }
         [$profileId, $tenantId] = $ctx;
 
+        $hidden = $this->hiddenPages === null ? [] : ($this->hiddenPages)();
         $data = [];
         foreach ($this->sources->catalogue() as $entry) {
+            if (in_array(self::PAGE_OF_SOURCE[$entry['key']] ?? '', $hidden, true)) {
+                continue;
+            }
             $source = $this->sources->get($entry['key']);
             if ($source === null) {
                 continue;
