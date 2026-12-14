@@ -10986,7 +10986,7 @@ final class CoreApiSchemas
             // without saying so.
             'FormShortLinkRequest' => self::object([
                 'alias' => self::str(true) + ['description' => 'The end of the address, or null to remove it.'],
-                'generate' => self::bool(),
+                'generate' => self::bool() + ['description' => 'True to have a short random one made, instead of sending `alias`.'],
             ], []),
             'FormPublicLinkRequest' => self::object([
                 'opens_at' => [
