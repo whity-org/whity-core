@@ -845,6 +845,22 @@ final class DocumentRoutingApiHandlerRealEngineTest extends TestCase
         return $this->inboxHandler($callerId)->sources(new Request('GET', '/api/me/inbox/sources'));
     }
 
+    /** WHIT-1619: a page hidden here takes its inbox tab with it, and no other. */
+    public function testAHiddenPageTakesItsInboxTabWithIt(): void
+    {
+        $source = $this->inboxSources->get(\Whity\Core\Inbox\InboxSourceRegistry::CORE_DOCUMENT_ROUTING);
+        self::assertNotNull($source);
+        $this->inboxSources->registerCoreSource('payments', $source);
+        $this->inboxSources->registerCoreSource('crm', $source);
+
+        $keys = fn (string ...$hidden): array => array_column(
+            $this->json($this->inboxHandler(10, array_values($hidden))->sources(new Request('GET', '/api/me/inbox/sources')))['data'],
+            'key'
+        );
+        self::assertEqualsCanonicalizing(['document_routing', 'payments', 'crm'], $keys());
+        self::assertEqualsCanonicalizing(['document_routing', 'crm'], $keys('money', 'contacts'));
+    }
+
     /**
      * A handler whose token validator answers for one caller.
      *
@@ -852,7 +868,8 @@ final class DocumentRoutingApiHandlerRealEngineTest extends TestCase
      * claim SHAPE the handler reads (`profile_id`, `active_tenant_id`) is the
      * real one: a mock would keep passing if those keys were renamed.
      */
-    private function inboxHandler(int $callerId): MeInboxApiHandler
+    /** @param list<string> $hidden */
+    private function inboxHandler(int $callerId, array $hidden = []): MeInboxApiHandler
     {
         $tenantId = $callerId === self::OUTSIDER ? self::OTHER_TENANT : self::TENANT;
 
@@ -871,7 +888,7 @@ final class DocumentRoutingApiHandlerRealEngineTest extends TestCase
             }
         };
 
-        return new MeInboxApiHandler($validator, $this->inboxSources);
+        return new MeInboxApiHandler($validator, $this->inboxSources, static fn (): array => $hidden);
     }
 
     /**
