@@ -57,11 +57,17 @@ export default function CustomerAccount() {
       {state.kind === 'ready' && (
         <>
           <Card>
-            <CardContent className="space-y-1 py-5">
-              <UserText className="block text-lg font-semibold">{state.data.name || state.data.email}</UserText>
-              <bdi dir="ltr" className="block text-muted-foreground">
-                {state.data.email}
-              </bdi>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-5">
+              <div className="min-w-0 space-y-1">
+                <UserText className="block text-lg font-semibold">{state.data.name || state.data.email}</UserText>
+                <bdi dir="ltr" className="block text-muted-foreground">
+                  {state.data.email}
+                </bdi>
+              </div>
+              {/* WHIT-1619: their own settings, in this same frame. */}
+              <Button asChild variant="outline">
+                <Link href="/settings/profile">{t('account.settings', 'Name, password and sign-in')}</Link>
+              </Button>
             </CardContent>
           </Card>
 
