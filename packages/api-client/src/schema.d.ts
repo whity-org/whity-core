@@ -10849,6 +10849,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/forms/{id}/short-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose, make or remove a form's short address
+         * @description WHIT-1618. `alias` becomes the end of the form's address, as in `/f/irb`; `generate` makes one; `alias: null` removes it. The long address keeps working. An alias is unique across the installation, and readable, so anyone may find the form. Closing the link keeps it for the next time the form opens.
+         */
+        put: operations["put_api_v1_forms_id_short_link"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/forms/{id}/submissions": {
         parameters: {
             query?: never;
@@ -30985,6 +31005,7 @@ export interface components {
             final_document_to_applicant?: boolean;
             document_left_out?: string[];
             public_slug?: string | null;
+            public_alias?: string | null;
             public_url?: string | null;
             public_opens_at?: string | null;
             public_closes_at?: string | null;
@@ -31325,6 +31346,11 @@ export interface components {
                 ar?: string;
                 en?: string;
             };
+        };
+        FormShortLinkRequest: {
+            /** @description The end of the address, or null to remove it. */
+            alias?: string | null;
+            generate?: boolean;
         };
         FormSubmission: {
             id: number;
@@ -99927,6 +99953,104 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_forms_id_short_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormShortLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description The form, with its address */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The public link is off, or another form has this alias */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The alias is not 3 to 40 lowercase letters, digits and hyphens, or may not be used */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

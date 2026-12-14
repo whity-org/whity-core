@@ -218,7 +218,8 @@ final class EmailCodeSignInHandler
     /** @return array{id: int, tenant_id: int}|null A form that asks for sign-in, on this host. */
     private function form(Request $request, mixed $slug): ?array
     {
-        if (!is_string($slug) || !PublicFormLink::looksLikeSlug($slug)) {
+        $slug = is_string($slug) ? PublicFormLink::address($slug) : null;
+        if ($slug === null) {
             return null;
         }
         $form = $this->forms->findByPublicSlug($slug);

@@ -36,6 +36,8 @@ export interface FormRow {
   updated_at: string
   public_enabled: boolean
   public_slug: string | null
+  /** WHIT-1618: the short end of the address; absent from an older server. */
+  public_alias?: string | null
   public_url: string | null
   public_opens_at: string | null
   public_closes_at: string | null

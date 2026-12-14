@@ -57,7 +57,7 @@ final class FormRepository
                                WHERE t.id = forms.route_template_id AND t.tenant_id = forms.tenant_id) AS route_template_name,
                              created_by_profile_id, created_at, updated_at,
                              open_to_members, members_opened_at, members_opened_by_profile_id,
-                             public_enabled, public_slug, public_opens_at, public_closes_at,
+                             public_enabled, public_slug, public_alias, public_opens_at, public_closes_at,
                              public_enabled_at, public_enabled_by_profile_id, public_requires_sign_in,
                              final_template_id, final_document_to_applicant, document_left_out,
                              ' . self::WINDOW_OPEN_SQL . ' AS public_window_open';
@@ -229,7 +229,8 @@ final class FormRepository
      * makes with {@see \Whity\Core\Document\Qr\VerificationPresenter}.
      *
      * The slug is compared with `=` on an indexed column, so a wrong slug costs
-     * one index probe and nothing else.
+     * one index probe and nothing else. `$slug` may be the form's short address
+     * instead (WHIT-1618); the two can't be confused, see {@see PublicFormLink}.
      *
      * @return array<string, mixed>|null
      */
@@ -242,7 +243,7 @@ final class FormRepository
         //
         // @tenant-guard-ignore: the anonymous public-form lookup — this read is what RESOLVES the tenant, from a 256-bit slug under a global unique index (migration 132), on a path where the caller has no account and there is nothing else to resolve one from. Every subsequent read and write in PublicFormsApiHandler binds the tenant_id it returns. Mirrors DocumentQrTokenRepository::findByToken(); recorded against `forms` in TenantOwnedTables.
         $stmt = $this->db->prepare(
-            'SELECT ' . self::COLUMNS . ' FROM forms WHERE public_slug = :public_slug LIMIT 1'
+            'SELECT ' . self::COLUMNS . ' FROM forms WHERE ' . (PublicFormLink::looksLikeSlug($slug) ? 'public_slug' : 'public_alias') . ' = :public_slug LIMIT 1'
         );
         $stmt->execute([':public_slug' => $slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -400,6 +401,29 @@ final class FormRepository
                 'This form already has a public link — close it first if you want a new address'
             );
         }
+    }
+
+    /**
+     * Give a form its short address, or take it away with null (WHIT-1618).
+     *
+     * @return bool False when another form has it.
+     */
+    public function setPublicAlias(int $tenantId, int $id, ?string $alias): bool
+    {
+        try {
+            $stmt = $this->db->prepare(
+                'UPDATE forms SET public_alias = :alias, updated_at = NOW() WHERE tenant_id = :tenant_id AND id = :id'
+            );
+            $stmt->execute([':alias' => $alias, ':tenant_id' => $tenantId, ':id' => $id]);
+        } catch (PDOException $e) {
+            // 23505 on PostgreSQL, 23000 on SQLite: the unique index decides.
+            if (in_array((string) $e->getCode(), ['23505', '23000'], true)) {
+                return false;
+            }
+            throw $e;
+        }
+
+        return true;
     }
 
     /**
@@ -790,6 +814,8 @@ final class FormRepository
             // received. It is withheld from exactly one audience — the anonymous
             // caller, who already has it — see {@see PublicFormView}.
             'public_slug' => $row['public_slug'] === null ? null : (string) $row['public_slug'],
+            // WHIT-1618: the short address, `/f/<this>`, beside the slug.
+            'public_alias' => ($row['public_alias'] ?? null) === null ? null : (string) $row['public_alias'],
             'public_opens_at' => $row['public_opens_at'] === null ? null : (string) $row['public_opens_at'],
             'public_closes_at' => $row['public_closes_at'] === null ? null : (string) $row['public_closes_at'],
             'public_enabled_at' => $row['public_enabled_at'] === null

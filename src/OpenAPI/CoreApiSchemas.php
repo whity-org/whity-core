@@ -1613,6 +1613,22 @@ final class CoreApiSchemas
                     404 => self::errorResponse('Form not found'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('PUT', '/api/forms/{id:\d+}/short-link', 'forms:manage', [
+                'summary' => "Choose, make or remove a form's short address",
+                'description' =>
+                    'WHIT-1618. `alias` becomes the end of the form\'s address, as in `/f/irb`; `generate` makes '
+                    . 'one; `alias: null` removes it. The long address keeps working. An alias is unique across '
+                    . 'the installation, and readable, so anyone may find the form. Closing the link keeps it '
+                    . 'for the next time the form opens.',
+                'tags' => ['forms'],
+                'request' => 'FormShortLinkRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The form, with its address', 'FormResponse'),
+                    404 => self::errorResponse('Form not found'),
+                    409 => self::errorResponse('The public link is off, or another form has this alias'),
+                    422 => self::errorResponse('The alias is not 3 to 40 lowercase letters, digits and hyphens, or may not be used'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/forms/{id:\d+}/responses/summary', 'forms:read', [
                 'summary' => 'What a form\'s responses add up to',
                 'description' => 'A count per choice for each choice question, responses per week for the '
@@ -10611,6 +10627,8 @@ final class CoreApiSchemas
                 // returned to tenant members (who must be able to hand the link
                 // out) and to nobody else. Null when the form has no link.
                 'public_slug' => self::str(true),
+                // WHIT-1618: the short address beside it, null when there is none.
+                'public_alias' => self::str(true),
                 // The absolute address the form is served from, composed from the
                 // slug and this instance's own APP_URL rather than stored — an
                 // instance that moves domain must not serve a column pointing at
@@ -10966,6 +10984,10 @@ final class CoreApiSchemas
             // the column is a naive TIMESTAMP compared against the database's own
             // clock, so accepting one would move the deadline somebody typed
             // without saying so.
+            'FormShortLinkRequest' => self::object([
+                'alias' => self::str(true) + ['description' => 'The end of the address, or null to remove it.'],
+                'generate' => self::bool(),
+            ], []),
             'FormPublicLinkRequest' => self::object([
                 'opens_at' => [
                     'type' => 'string',

@@ -5186,6 +5186,7 @@ $router->register('DELETE', '/api/forms/{id:\d+}', [$formsHandler, 'delete'], nu
 // publish and archive are endpoints: it must not be one stray key away from a
 // body that meant to fix a typo, and the audit must read it as an act.
 $router->register('POST', '/api/forms/{id:\d+}/public-link', [$formsHandler, 'enablePublicLink'], null, null, CorePermissions::FORMS_MANAGE);
+$router->register('PUT', '/api/forms/{id:\d+}/short-link', [$formsHandler, 'setShortLink'], null, null, CorePermissions::FORMS_MANAGE);
 $router->register('DELETE', '/api/forms/{id:\d+}/public-link', [$formsHandler, 'disablePublicLink'], null, null, CorePermissions::FORMS_MANAGE);
 // Opening a form to the workspace's members is authoring, for the same reason.
 $router->register('POST', '/api/forms/{id:\d+}/member-access', [$formsHandler, 'openToMembers'], null, null, CorePermissions::FORMS_MANAGE);
