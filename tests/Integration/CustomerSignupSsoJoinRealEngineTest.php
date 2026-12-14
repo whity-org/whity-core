@@ -136,6 +136,7 @@ final class CustomerSignupSsoJoinRealEngineTest extends TestCase
             $this->signups,
             $hostRepo,
             forms: new \Whity\Core\Form\FormRepository($this->pdo),
+            whityIdEmails: new \Whity\Core\Identity\WhityIdEmails($this->pdo),
         );
 
         $this->seed();
@@ -397,6 +398,53 @@ final class CustomerSignupSsoJoinRealEngineTest extends TestCase
         self::assertSame(0, $this->rows("SELECT COUNT(*) FROM memberships m JOIN profile_emails pe ON pe.profile_id = m.profile_id WHERE pe.email = 'outsider@gmail.test'"));
     }
 
+    /**
+     * WHIT-1549: a provider that sends the person's other addresses (Whity ID)
+     * lets them fix a domain refusal by adding one, so the page may say so.
+     * Any other refusal, or another kind of provider, says nothing about it.
+     */
+    public function testADomainRefusalOffersToAddAnAddressOnlyWhenTheProviderSendsThem(): void
+    {
+        $this->open('open', ['bakery.test']);
+        $claims = [\Whity\Core\Identity\WhityIdEmails::CLAIM => []];
+
+        self::assertSame(
+            'https://app.test/f/' . self::FORM_SLUG . '?sso=domain&add=1',
+            $this->location($this->returnFromProvider('wid-sub', 'amro@gmail.test', true, [], 'form', $claims))
+        );
+        self::assertSame(
+            'https://app.test/join/bakery?sso=domain&add=1',
+            $this->location($this->returnFromProvider('wid-sub', 'amro@gmail.test', true, [], 'join', $claims))
+        );
+
+        // Added there, the same account is let in on the next try.
+        $res = $this->returnFromProvider('wid-sub', 'amro@gmail.test', true, [], 'join', [
+            \Whity\Core\Identity\WhityIdEmails::CLAIM => ['amro@bakery.test'],
+        ]);
+        self::assertSame('https://app.test/dashboard', $this->location($res));
+
+        $this->signupSettings->save($this->workspaceId, 'off', $this->customerRole, [], null);
+        self::assertSame(
+            'https://app.test/join/bakery?sso=closed',
+            $this->location($this->returnFromProvider('wid-two', 'awss@gmail.test', true, [], 'join', $claims))
+        );
+    }
+
+    /** WHIT-1549: the way to a person's own addresses, from the operator's configuration only. */
+    public function testTheAddressesLinkGoesToTheOperatorsWhityId(): void
+    {
+        $ask = fn (): string => $this->location($this->handler->emailAddresses(new Request('GET', '/api/v1/auth/sso/email-addresses', ['Host' => 'app.test'], '')));
+
+        // A provider that is not a Whity ID keeps no addresses for Whity.
+        self::assertSame('https://app.test/login?sso_error=provider_unavailable', $ask());
+
+        $this->http->discovery = ['scopes_supported' => ['openid', 'email', 'whity_emails']] + (array) $this->http->discovery;
+        self::assertSame(self::ISSUER . '/email/addresses', $ask());
+
+        $this->settings->setGlobal(SettingsRegistry::SSO_ENABLED, 'false');
+        self::assertSame('https://app.test/login?sso_error=sso_disabled', $ask());
+    }
+
     public function testAFormLinkWithSignupsOffNeverOffersANewWorkspace(): void
     {
         $tenants = $this->rows('SELECT COUNT(*) FROM tenants');
@@ -442,8 +490,9 @@ final class CustomerSignupSsoJoinRealEngineTest extends TestCase
      * A callback for a flow that started on bakery's sign-up page.
      *
      * @param array<string, string> $extraQuery
+     * @param array<string, mixed> $extraClaims
      */
-    private function returnFromProvider(string $sub, string $email, bool $verified = true, array $extraQuery = [], string $from = 'join'): \Whity\Sdk\Http\Response
+    private function returnFromProvider(string $sub, string $email, bool $verified = true, array $extraQuery = [], string $from = 'join', array $extraClaims = []): \Whity\Sdk\Http\Response
     {
         $flow = [
             'state' => 'state-1',
@@ -464,7 +513,7 @@ final class CustomerSignupSsoJoinRealEngineTest extends TestCase
             'iss' => self::ISSUER, 'aud' => self::CLIENT_ID, 'sub' => $sub,
             'email' => $email, 'email_verified' => $verified, 'name' => 'Person ' . $sub,
             'nonce' => 'nonce-1', 'iat' => $now, 'exp' => $now + 3600,
-        ], $this->privatePem, 'RS256', 'kid-a'), 'access_token' => 'at'];
+        ] + $extraClaims, $this->privatePem, 'RS256', 'kid-a'), 'access_token' => 'at'];
 
         $_GET = ['code' => 'authcode', 'state' => 'state-1'] + $extraQuery;
 

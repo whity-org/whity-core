@@ -8685,6 +8685,8 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
 $ssoAuthHandler->useSignUpHint(new \Whity\Core\Signup\SignInSignUpHint($db->getPdo(), $settingsService));
 $ssoAuthHandler->useEmailCodeBotCheck($publicFormBotCheck);
 $router->register('GET', '/api/auth/sso/providers',                      [$ssoAuthHandler, 'providers'], null);
+// WHIT-1549: on to the operator's Whity ID, where people manage their own addresses.
+$router->register('GET', '/api/auth/sso/email-addresses',                [$ssoAuthHandler, 'emailAddresses'], null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/start',    [$ssoAuthHandler, 'start'],    null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/callback', [$ssoAuthHandler, 'callback'], null);
 // WHIT-1406: a native app exchanges the one-time code from its loopback

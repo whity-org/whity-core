@@ -5919,7 +5919,10 @@ final class CoreApiSchemas
                 'verified' => self::bool(),
                 'isPrimary' => self::bool(),
                 'createdAt' => self::str(),
-            ], ['id', 'email', 'verified', 'isPrimary', 'createdAt']),
+                // WHIT-1549: `whity_id` when the address is kept in the person's
+                // Whity ID and can only be removed there; null otherwise.
+                'managedBy' => self::str(true),
+            ], ['id', 'email', 'verified', 'isPrimary', 'createdAt', 'managedBy']),
             'MeEmailListResponse' => self::listEnvelope('MeEmail'),
             'MeEmailResponse' => self::dataEnvelope(SchemaBuilder::ref('MeEmail')),
             'MeEmailAddRequest' => self::object([
@@ -15212,7 +15215,7 @@ final class CoreApiSchemas
                         204 => ['description' => 'Email address removed'],
                         401 => self::errorResponse('Authentication required'),
                         404 => self::errorResponse('Email address not found'),
-                        409 => self::errorResponse('Cannot remove the only or the primary email address'),
+                        409 => self::errorResponse('Cannot remove the only or the primary email address, or one kept in Whity ID'),
                     ],
                 ],
             ],

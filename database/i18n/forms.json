@@ -372,6 +372,8 @@
         "fill.signInDomains.one": "Sign in or create your account with your {domains} email address.",
         "fill.signInOther": "Sign in another way",
         "fill.signInRequired": "Sign in to fill in this form. It is sent under your own name, so you can follow it and make changes if you are asked to.",
+        "fill.sso.addAddress": "You can also add an address it accepts to your account, then sign in again.",
+        "fill.sso.addAddressLink": "Add an address to your Whity ID",
         "fill.sso.closed": "This workspace isn’t taking sign-ups, so only its members can fill in this form. Ask the workspace to invite you.",
         "fill.sso.conflict": "An account with that email already exists but its email isn’t confirmed. Sign in with email and confirm it first.",
         "fill.sso.domain": "The account you signed in with uses an email address this workspace doesn’t accept. Sign in again and pick or add an account with an address it accepts.",

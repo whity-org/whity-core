@@ -27,7 +27,7 @@ import { PublicOutcome } from '@/components/auth/public-outcome';
 import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import type { WorkspaceBrand } from '@/lib/branding-context';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
-import { ProviderIcon, providerName, type SsoProvider } from '@/components/sso-login-buttons';
+import { ProviderIcon, providerName, WHITY_ID_ADDRESSES_HREF, type SsoProvider } from '@/components/sso-login-buttons';
 import { api } from '@/lib/api/client';
 import { friendCode } from '@/lib/loyalty/friend-code';
 import { formIdFromPath, formSignInHref, readFormSlug } from '@/lib/form-return';
@@ -88,13 +88,16 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ssoOutcome, setSsoOutcome] = useState<SsoOutcome | null>(null);
+  // WHIT-1549: the refused address can be fixed in the person's Whity ID.
+  const [canAddAddress, setCanAddAddress] = useState(false);
   // WHIT-1616: the form they came from, to lead them back to it.
   const [from, setFrom] = useState<{ form: string | null; formId: number | null }>({ form: null, formId: null });
   const signInHref = formSignInHref({ ...from, join: from.form === null ? null : workspace });
 
   useEffect(() => {
     let cancelled = false;
-    const returned = new URLSearchParams(window.location.search).get('sso');
+    const search = new URLSearchParams(window.location.search);
+    const returned = search.get('sso');
     const outcome = SSO_OUTCOMES.find((o) => o === returned) ?? null;
     api.GET('/api/v1/public/signup/workspaces/{workspace}', { params: { path: { workspace } } })
       .then(({ data: infoBody, response: res }) => {
@@ -138,6 +141,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
           setPhase('notReady');
         } else {
           setSsoOutcome(outcome);
+          setCanAddAddress(outcome === 'domain' && search.get('add') === '1');
           setPhase('form');
         }
       })
@@ -350,7 +354,17 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
         <CardContent className="space-y-4">
           {ssoOutcome !== null && (
             <Alert variant="destructive" data-testid="join-sso-outcome">
-              <AlertDescription>{ssoOutcomeText(ssoOutcome, t, info.allowedDomains)}</AlertDescription>
+              <AlertDescription>
+                {ssoOutcomeText(ssoOutcome, t, info.allowedDomains)}
+                {canAddAddress && (
+                  <span className="mt-2 block">
+                    {t('join.sso.addAddress', 'You can also add an address it accepts to your account, then sign in again.')}{' '}
+                    <a href={WHITY_ID_ADDRESSES_HREF} target="_blank" rel="noopener noreferrer" className="font-medium underline" data-testid="join-add-address">
+                      {t('join.sso.addAddressLink', 'Add an address to your Whity ID')}
+                    </a>
+                  </span>
+                )}
+              </AlertDescription>
             </Alert>
           )}
 

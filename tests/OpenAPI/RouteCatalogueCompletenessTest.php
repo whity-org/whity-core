@@ -94,6 +94,8 @@ final class RouteCatalogueCompletenessTest extends TestCase
         // start/callback are 302 browser redirects, not JSON APIs.
         'GET /api/auth/sso/{provider}/start',
         'GET /api/auth/sso/{provider}/callback',
+        // WHIT-1549: a 302 browser redirect to the operator's Whity ID.
+        'GET /api/auth/sso/email-addresses',
         // WC-d279a9b3: MCP Streamable-HTTP endpoints — OpenAPI schema not
         // applicable (MCP uses its own JSON-RPC discovery surface, not OpenAPI).
         'GET /mcp',

@@ -229,6 +229,22 @@ test('a refusal from the provider round trip is explained on the form', async ()
   window.history.pushState({}, '', '/');
 });
 
+// WHIT-1549: said only when the sign-in service can hold another address.
+test.each([
+  ['sso=domain&add=1', true],
+  ['sso=domain', false],
+])('after %s the link to add an address is shown: %s', async (query, shown) => {
+  window.history.pushState({}, '', `/join/example-bakery?${query}`);
+  (global.fetch as jest.Mock).mockResolvedValueOnce(
+    json(200, { data: { ...OPEN_INFO.data, providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }] } })
+  );
+  await renderJoin();
+  expect(await screen.findByTestId('join-sso-outcome')).toBeInTheDocument();
+  const link = screen.queryByTestId('join-add-address');
+  expect(link?.getAttribute('href') ?? null).toBe(shown ? '/api/v1/auth/sso/email-addresses' : null);
+  window.history.pushState({}, '', '/');
+});
+
 // WHIT-1546: the refusal names the domains, and trying again asks which account.
 test('a domain refusal names the domains and continues again asking which account', async () => {
   window.history.pushState({}, '', '/join/example-bakery?sso=domain');

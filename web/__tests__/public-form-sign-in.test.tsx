@@ -128,6 +128,22 @@ test('a domain refusal names the domains and signs in again asking which account
   expect(href.searchParams.get('choose')).toBe('1');
 });
 
+// WHIT-1549: said only when the sign-in service can hold another address.
+test('a domain refusal leads to adding an address when the server says it helps', async () => {
+  window.history.replaceState(null, '', `/f/${SLUG}?sso=domain&add=1`);
+  await renderForm();
+  const link = await screen.findByRole('link', { name: 'Add an address to your Whity ID' });
+  expect(link).toHaveAttribute('href', '/api/v1/auth/sso/email-addresses');
+  expect(link).toHaveAttribute('target', '_blank');
+});
+
+test.each(['sso=domain', 'sso=refused&add=1'])('no such link after %s', async (query) => {
+  window.history.replaceState(null, '', `/f/${SLUG}?${query}`);
+  await renderForm();
+  expect(await screen.findByTestId('form-sso-outcome')).toBeInTheDocument();
+  expect(screen.queryByTestId('form-add-address')).toBeNull();
+});
+
 test('waiting for approval is not a refusal: the usual sign-in, no account chooser', async () => {
   window.history.replaceState(null, '', `/f/${SLUG}?sso=pending`);
 
