@@ -2789,6 +2789,10 @@
   "put_api_forms_id_fields": {
     "ar": "حفظ كل حقول نموذج دفعة واحدة"
   },
+  "put_api_forms_id_short_link": {
+    "en": "Set a form's short link",
+    "ar": "تعيين الرابط القصير لنموذج"
+  },
   "put_api_inventory_counts_id_lines": {
     "en": "Record counted stock",
     "ar": "تسجيل الكميات المعدودة"

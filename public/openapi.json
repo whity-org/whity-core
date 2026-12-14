@@ -187079,7 +187079,8 @@
                         "description": "The end of the address, or null to remove it."
                     },
                     "generate": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "True to have a short random one made, instead of sending `alias`."
                     }
                 }
             },

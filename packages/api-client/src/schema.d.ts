@@ -31350,6 +31350,7 @@ export interface components {
         FormShortLinkRequest: {
             /** @description The end of the address, or null to remove it. */
             alias?: string | null;
+            /** @description True to have a short random one made, instead of sending `alias`. */
             generate?: boolean;
         };
         FormSubmission: {
