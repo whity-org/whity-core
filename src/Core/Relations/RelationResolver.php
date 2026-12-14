@@ -257,7 +257,7 @@ class RelationResolver
             // System tenant: resolve the profile from its first membership.
             // @tenant-guard-ignore: system tenant (id 0) has no acting tenant to scope to — deliberate cross-tenant by-PK read of the profile's first membership (system-tenant global authority, ADR 0005). The regular-tenant branch below IS tenant-scoped.
             $stmt = $this->db->prepare(
-                'SELECT p.id, m.tenant_id, pe.email
+                'SELECT p.id, m.tenant_id, COALESCE(m.contact_email, pe.email) AS email
                  FROM profiles p
                  JOIN memberships m ON m.profile_id = p.id
                  LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true
@@ -269,7 +269,7 @@ class RelationResolver
             // Regular tenant: only return the profile when it holds a membership
             // in the acting tenant.
             $stmt = $this->db->prepare(
-                'SELECT p.id, m.tenant_id, pe.email
+                'SELECT p.id, m.tenant_id, COALESCE(m.contact_email, pe.email) AS email
                  FROM profiles p
                  JOIN memberships m ON m.profile_id = p.id AND m.tenant_id = :tenant_id
                  LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true

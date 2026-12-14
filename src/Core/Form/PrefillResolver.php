@@ -129,7 +129,7 @@ final class PrefillResolver
     {
         return match ($source) {
             PrefillSource::DISPLAY_NAME => $this->displayName($profileId),
-            PrefillSource::EMAIL => $this->email($profileId),
+            PrefillSource::EMAIL => $this->email($tenantId, $profileId),
             PrefillSource::OU => $this->ouName($tenantId, $profileId),
             PrefillSource::OU_ID => $this->ouId($tenantId, $profileId),
             // PHONE and JOB_TITLE are declared but unbacked — no column in this
@@ -162,8 +162,10 @@ final class PrefillResolver
     }
 
     /**
-     * The address to pre-fill with, in the order a person would expect: their
-     * PRIMARY address, then a VERIFIED one, then whatever is on file.
+     * The address to pre-fill with, in the order a person would expect: the one
+     * THIS workspace knows them by (WHIT-1547: a workspace that takes only some
+     * domains is filled in with the address that matched), then their PRIMARY
+     * address, then a VERIFIED one, then whatever is on file.
      *
      * The ordering is explicit for the reason
      * {@see \Whity\Core\Ou\PrimaryMembershipOu} spells out about its own: a
@@ -173,19 +175,21 @@ final class PrefillResolver
      * for no reason anybody could reproduce.
      *
      * `profile_emails` is a sanctioned global table (migration 029,
-     * `UNIQUE (email)` across the whole install), so the read binds `profile_id`
-     * only and the scanner requires no annotation.
+     * `UNIQUE (email)` across the whole install), so that read binds `profile_id`
+     * only; the membership read binds the tenant.
      */
-    private function email(int $profileId): ?string
+    private function email(int $tenantId, int $profileId): ?string
     {
         $stmt = $this->db->prepare(
-            'SELECT email
-               FROM profile_emails
-              WHERE profile_id = :profile_id
-              ORDER BY is_primary DESC, verified DESC, id ASC
+            'SELECT COALESCE((SELECT cm.contact_email FROM memberships cm
+                               WHERE cm.tenant_id = :tenant_id AND cm.profile_id = pe.profile_id AND cm.contact_email IS NOT NULL
+                               ORDER BY cm.id LIMIT 1), pe.email) AS email
+               FROM profile_emails pe
+              WHERE pe.profile_id = :profile_id
+              ORDER BY pe.is_primary DESC, pe.verified DESC, pe.id ASC
               LIMIT 1'
         );
-        $stmt->execute([':profile_id' => $profileId]);
+        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($row === false) {

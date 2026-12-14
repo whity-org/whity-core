@@ -200,8 +200,8 @@ final class DocumentCollab
     // ── people to @mention ───────────────────────────────────────────────
 
     /**
-     * Active members of the workspace whose display name or primary email
-     * contains $query (case- and accent-insensitive), newest first, at most
+     * Active members of the workspace whose display name or email (the one this
+     * workspace knows them by) contains $query (case- and accent-insensitive), newest first, at most
      * $limit. The caller narrows these to who can read the document.
      *
      * @return list<array{id: int, name: string, email: ?string}>
@@ -210,13 +210,13 @@ final class DocumentCollab
     {
         $pattern = SearchText::containsPattern(SearchText::fold($query));
         $stmt = $this->db->prepare(
-            "SELECT DISTINCT p.id, p.display_name, pe.email
+            "SELECT DISTINCT p.id, p.display_name, COALESCE(m.contact_email, pe.email) AS email
                FROM memberships m
                JOIN profiles p ON p.id = m.profile_id
                LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true
               WHERE m.tenant_id = :tenant_id AND m.status = 'active'
                 AND (" . SearchText::sqlFold('p.display_name') . " LIKE :pattern ESCAPE '\\'
-                     OR LOWER(pe.email) LIKE :pattern ESCAPE '\\')
+                     OR LOWER(COALESCE(m.contact_email, pe.email)) LIKE :pattern ESCAPE '\\')
               ORDER BY p.id DESC LIMIT " . max(1, min(500, $limit))
         );
         $stmt->execute([':tenant_id' => $tenantId, ':pattern' => $pattern]);
