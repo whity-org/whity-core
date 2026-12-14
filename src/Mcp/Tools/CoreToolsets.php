@@ -149,6 +149,11 @@ final class CoreToolsets
             'titleAr'     => 'الفترات الزمنية',
             'description' => 'Working hours, periods and other time windows.',
         ],
+        'core.goals' => [
+            'title'       => 'KPIs',
+            'titleAr'     => 'مؤشرات الأداء',
+            'description' => 'The numbers a company watches, their targets and whether they are reached.',
+        ],
         'core.timelog' => [
             'title'       => 'Time log',
             'titleAr'     => 'سجل الوقت',
@@ -229,6 +234,7 @@ final class CoreToolsets
         'data-types'               => 'core.taxonomy',
         'time-windows'             => 'core.time',
         'time-log'                 => 'core.timelog',
+        'goals'                    => 'core.goals',
         'proposals'                => 'core.proposals',
         'settings'                 => 'core.settings',
         'webhooks'                 => 'core.settings',

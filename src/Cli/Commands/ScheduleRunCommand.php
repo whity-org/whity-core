@@ -302,6 +302,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1511: KPIs, once an hour; each workspace is counted once after
+        // its own day ends.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Goals\KpiCountJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'goals-count-kpis-' . $bucket,
+            ]);
+        }
+
         // WHIT-1440 (AP.17): external-calendar failures older than a week
         // are deleted once a day, so that log never grows.
         if ($now->format('H:i') === '03:20') {

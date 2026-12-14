@@ -66,6 +66,8 @@ final class PermissionAreas
         'promotions' => ['promotions', 'Coupons and offers', self::GROUP_WORKSPACE],
         'loyalty' => ['loyalty', 'Loyalty', self::GROUP_WORKSPACE],
         'time' => ['time', 'Time log', self::GROUP_PEOPLE],
+        'goals' => ['goals', 'Goals and KPIs', self::GROUP_WORKSPACE],
+        'kpis' => ['goals', 'Goals and KPIs', self::GROUP_WORKSPACE],
         'proposals' => ['proposals', 'Proposals', self::GROUP_WORKSPACE],
         'accounting' => ['accounting', 'Accounting', self::GROUP_WORKSPACE],
         'invoices' => ['invoices', 'Invoices', self::GROUP_WORKSPACE],

@@ -30,6 +30,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
 import { useNavigation } from '@/lib/navigation-context';
 import { AppWidgetBody } from './app-widget';
+import { KpiWidgetBody } from './kpi-widget';
 import { LockedCard } from './locked-card';
 import type { Dashboard, DashboardOffer, DashboardWidget, WidgetSize } from './use-dashboard';
 
@@ -170,11 +171,14 @@ export function HomeApps({ dashboard, onDashboardChange }: { dashboard: Dashboar
   const shown = all.filter((item) => !item.hidden);
   // The view's one filled button is the first locked card's trial.
   const firstOffer = shown.find((item) => item.kind === 'offer')?.key;
-  const hidden = all.filter((item) => item.hidden);
+  // KPIs wait in one menu: a workspace can have many, and none was ever on this Home.
+  const isKpi = (item: Item) => item.kind === 'widget' && Boolean(item.widget.kpiId);
+  const hidden = all.filter((item) => item.hidden && !isKpi(item));
+  const kpis = all.filter((item) => item.hidden && isKpi(item));
   if (all.length === 0) return null;
 
   return (
-    <section aria-labelledby="dashboard-apps" className="grid gap-3">
+    <section aria-labelledby={shown.length > 0 ? 'dashboard-apps' : undefined} className="grid gap-3">
       {shown.length > 0 && (
         <>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -234,6 +238,23 @@ export function HomeApps({ dashboard, onDashboardChange }: { dashboard: Dashboar
             </li>
           ))}
         </ul>
+      )}
+      {kpis.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="justify-self-start" data-testid="home-add-kpi">
+              <Icon name="plus" size={16} />
+              {t('dashboard.apps.addKpi', 'Add a KPI to home')}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+            {kpis.map((item) => (
+              <DropdownMenuItem key={item.key} onClick={() => change(item.key, { hidden: false })}>
+                {name(item)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
     </section>
   );
@@ -347,7 +368,7 @@ function WidgetCard({
     <Card className="gap-3 p-4" data-slot="app-widget" data-kind={widget.kind}>
       <ItemHeader icon={widget.icon} name={name} href={widget.href} onHide={onHide} />
       {widget.description && <p className="text-sm text-muted-foreground">{widget.description}</p>}
-      <AppWidgetBody widget={widget} onDenied={denied} />
+      {widget.kpiId ? <KpiWidgetBody id={widget.kpiId} onDenied={denied} /> : <AppWidgetBody widget={widget} onDenied={denied} />}
     </Card>
   );
 }

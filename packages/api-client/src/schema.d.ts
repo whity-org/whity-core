@@ -12310,6 +12310,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kpis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List KPIs
+         * @description The workspace's KPIs with the last number, the target and the verdict. Without the permission of the data behind a KPI, its amounts are null and `number_visible` is false.
+         */
+        get: operations["get_api_v1_kpis"];
+        put?: never;
+        /**
+         * Add a KPI
+         * @description A number to watch, counted by Whity (`metric`), typed by its owner, or sent by another system. A counted one has its first numbers at once. Where its number comes from, its unit, currency and period can't be changed later.
+         */
+        post: operations["post_api_v1_kpis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kpis/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what a KPI can be made of
+         * @description The numbers Whity and the installed apps can count that you may see, who can own a KPI, the branches you reach and the workspace's currency.
+         */
+        get: operations["get_api_v1_kpis_choices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kpis/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show a KPI */
+        get: operations["get_api_v1_kpis_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change or archive a KPI
+         * @description Its name, description, owner, who sees its number, and whether it is archived. Only a person who can see the number may show it to everyone, and the audit log keeps that.
+         */
+        patch: operations["patch_api_v1_kpis_id"];
+        trace?: never;
+    };
+    "/api/v1/kpis/{id}/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a KPI now
+         * @description For its owner and the people who manage KPIs. Whity counts it every night anyway. When it can't be counted, `count_failed` is true and the last number stays.
+         */
+        post: operations["post_api_v1_kpis_id_count"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kpis/{id}/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a KPI's targets
+         * @description Replaces them with the list given, each a number to reach by a date.
+         */
+        put: operations["put_api_v1_kpis_id_targets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kpis/{id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a KPI's numbers
+         * @description Newest period first, with the numbers that were replaced later. Refused without the permission of the data behind the KPI.
+         */
+        get: operations["get_api_v1_kpis_id_values"];
+        put?: never;
+        /**
+         * Type or send a KPI's number
+         * @description For the period `date` is in. A typed KPI takes numbers from its owner and the people who manage KPIs; a sent one from an API key. A number already there is replaced and kept in the history.
+         */
+        post: operations["post_api_v1_kpis_id_values"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labels/resolve": {
         parameters: {
             query?: never;
@@ -28777,6 +28906,8 @@ export interface components {
             blocks: {
                 [key: string]: unknown;
             }[];
+            /** @description WHIT-1511: the KPI this stat shows, from GET /api/kpis/{id}. Its plugin is `core`, it has no blocks, and it is hidden until the person adds it. */
+            kpiId?: number | null;
         };
         DataType: {
             key: string;
@@ -33132,6 +33263,283 @@ export interface components {
             state: "live" | "used" | "expired" | "revoked";
             issued_at: string;
             revoked_at: string | null;
+        };
+        Kpi: {
+            id: number;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            description: string;
+            /** @enum {string} */
+            source: "counted" | "typed" | "sent";
+            /** @description What Whity counts; `available` is false when its app is off. */
+            metric: {
+                key: string;
+                label?: {
+                    en?: string;
+                    ar?: string;
+                } | null;
+                available: boolean;
+            } | null;
+            /** @enum {string} */
+            unit: "number" | "percent" | "money";
+            currency: string | null;
+            /**
+             * @description Whether more (`up`) or less (`down`) is better.
+             * @enum {string}
+             */
+            direction: "up" | "down";
+            /** @enum {string} */
+            cadence: "week" | "month" | "quarter";
+            /** @description The branch or team it is about; its id is null once the branch was deleted. */
+            branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            owner: {
+                profile_id: number;
+                name: string;
+            } | null;
+            shown_to_all: boolean;
+            archived: boolean;
+            number_visible: boolean;
+            /** @description The last count didn't work, so the numbers are from the one before. */
+            count_failed: boolean;
+            latest: components["schemas"]["KpiValue"] | null;
+            last_complete: components["schemas"]["KpiValue"] | null;
+            target: components["schemas"]["KpiTarget"] | null;
+            /**
+             * @description The last complete period against its target. A running period is not judged.
+             * @enum {string}
+             */
+            verdict: "no_target" | "not_counted" | "reached" | "not_yet" | "missed";
+            /** @description The last 12 periods, oldest first; empty when you may not see the number. */
+            trend: components["schemas"]["KpiValue"][];
+            can: {
+                edit: boolean;
+                edit_targets: boolean;
+                show_to_all: boolean;
+                enter: boolean;
+                count: boolean;
+            };
+        };
+        KpiChoices: {
+            metrics: {
+                key: string;
+                label: {
+                    en?: string;
+                    ar?: string;
+                };
+                description: {
+                    en?: string;
+                    ar?: string;
+                };
+                /** @enum {string} */
+                unit: "number" | "percent" | "money";
+                /**
+                 * @description Whether more (`up`) or less (`down`) is better.
+                 * @enum {string}
+                 */
+                direction: "up" | "down";
+                cadences: ("week" | "month" | "quarter")[];
+                by_branch: boolean;
+                counts_past: boolean;
+            }[];
+            people: {
+                profile_id: number;
+                name: string;
+            }[];
+            branches: {
+                id: number;
+                name: string;
+            }[];
+            currency: string;
+        };
+        KpiHistoryValue: {
+            id: number;
+            replaces_id: number | null;
+            /** @description Set when a later number took its place. */
+            replaced_at: string | null;
+            note: string;
+            /** Format: date */
+            period_from: string;
+            /** Format: date */
+            period_to: string;
+            /** @description The period isn't over, or wasn't when this was counted. */
+            running: boolean;
+            /** @description A decimal number as text, such as "312.000" or "25.5"; null when you may not see it. */
+            value: string | null;
+            /** @enum {string} */
+            source: "counted" | "typed" | "sent";
+            by: {
+                profile_id: number;
+                name: string;
+            } | null;
+            /** @description When it was counted, typed or sent, UTC. */
+            at: string | null;
+            /** @description Currencies with amounts this number leaves out. */
+            other_currencies: string[];
+        };
+        KpiRecord: {
+            id: number;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            description: string;
+            /** @enum {string} */
+            source: "counted" | "typed" | "sent";
+            /** @description What Whity counts; `available` is false when its app is off. */
+            metric: {
+                key: string;
+                label?: {
+                    en?: string;
+                    ar?: string;
+                } | null;
+                available: boolean;
+            } | null;
+            /** @enum {string} */
+            unit: "number" | "percent" | "money";
+            currency: string | null;
+            /**
+             * @description Whether more (`up`) or less (`down`) is better.
+             * @enum {string}
+             */
+            direction: "up" | "down";
+            /** @enum {string} */
+            cadence: "week" | "month" | "quarter";
+            /** @description The branch or team it is about; its id is null once the branch was deleted. */
+            branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            owner: {
+                profile_id: number;
+                name: string;
+            } | null;
+            shown_to_all: boolean;
+            archived: boolean;
+            number_visible: boolean;
+            /** @description The last count didn't work, so the numbers are from the one before. */
+            count_failed: boolean;
+            latest: components["schemas"]["KpiValue"] | null;
+            last_complete: components["schemas"]["KpiValue"] | null;
+            target: components["schemas"]["KpiTarget"] | null;
+            /**
+             * @description The last complete period against its target. A running period is not judged.
+             * @enum {string}
+             */
+            verdict: "no_target" | "not_counted" | "reached" | "not_yet" | "missed";
+            /** @description The last 12 periods, oldest first; empty when you may not see the number. */
+            trend: components["schemas"]["KpiValue"][];
+            can: {
+                edit: boolean;
+                edit_targets: boolean;
+                show_to_all: boolean;
+                enter: boolean;
+                count: boolean;
+            };
+            targets: components["schemas"]["KpiTarget"][];
+        };
+        KpiRequest: {
+            /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+            name: string | {
+                en?: string;
+                ar?: string;
+            };
+            description?: string;
+            /** @enum {string} */
+            source: "counted" | "typed" | "sent";
+            /** @description For a counted KPI: a key from GET /api/kpis/choices. */
+            metric?: string;
+            /**
+             * @description For a typed or sent KPI.
+             * @enum {string}
+             */
+            unit?: "number" | "percent" | "money";
+            /** @description For money: three letters; the workspace's by default. */
+            currency?: string;
+            /**
+             * @description Whether more (`up`) or less (`down`) is better.
+             * @enum {string}
+             */
+            direction?: "up" | "down";
+            /** @enum {string} */
+            cadence?: "week" | "month" | "quarter";
+            branch_id?: number | null;
+            /** @description You, unless given. */
+            owner_profile_id?: number | null;
+            /** @description Show the number to everyone who sees KPIs. False by default for a counted KPI. */
+            shown_to_all?: boolean;
+            targets?: {
+                /** Format: date */
+                by_date: string;
+                /** @description A number, or a decimal as text such as "312.500". */
+                value: number | string;
+            }[];
+        };
+        KpiTarget: {
+            /** Format: date */
+            by_date: string;
+            /** @description A decimal number as text, such as "312.000" or "25.5"; null when you may not see it. */
+            value: string | null;
+        };
+        KpiTargetsRequest: {
+            targets: {
+                /** Format: date */
+                by_date: string;
+                /** @description A number, or a decimal as text such as "312.500". */
+                value: number | string;
+            }[];
+        };
+        KpiUpdateRequest: {
+            /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+            name?: string | {
+                en?: string;
+                ar?: string;
+            };
+            description?: string;
+            /**
+             * @description Whether more (`up`) or less (`down`) is better.
+             * @enum {string}
+             */
+            direction?: "up" | "down";
+            owner_profile_id?: number | null;
+            shown_to_all?: boolean;
+            archived?: boolean;
+        };
+        KpiValue: {
+            /** Format: date */
+            period_from: string;
+            /** Format: date */
+            period_to: string;
+            /** @description The period isn't over, or wasn't when this was counted. */
+            running: boolean;
+            /** @description A decimal number as text, such as "312.000" or "25.5"; null when you may not see it. */
+            value: string | null;
+            /** @enum {string} */
+            source: "counted" | "typed" | "sent";
+            by: {
+                profile_id: number;
+                name: string;
+            } | null;
+            /** @description When it was counted, typed or sent, UTC. */
+            at: string | null;
+            /** @description Currencies with amounts this number leaves out. */
+            other_currencies: string[];
+        };
+        KpiValueRequest: {
+            /**
+             * Format: date
+             * @description Any day of the period.
+             */
+            date: string;
+            /** @description A number, or a decimal as text such as "312.500". */
+            value: number | string;
+            note?: string;
         };
         Language: {
             id: number;
@@ -108281,6 +108689,742 @@ export interface operations {
             };
             /** @description Too many invitations sent */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_kpis: {
+        parameters: {
+            query?: {
+                /** @description `true` for the archived ones. */
+                archived?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The KPIs, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Kpi"][];
+                        can: {
+                            create: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_kpis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiRequest"];
+            };
+        };
+        responses: {
+            /** @description The KPI */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiRecord"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace has as many KPIs as it can */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_kpis_choices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiChoices"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_kpis_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The KPI with all its targets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiRecord"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such KPI, or a branch's you don't reach */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_kpis_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The KPI */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiRecord"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such KPI, or a branch's you don't reach */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_kpis_id_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The KPI */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiRecord"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such KPI, or a branch's you don't reach */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible for this KPI: it is archived, or its number comes from elsewhere */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_kpis_id_targets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiTargetsRequest"];
+            };
+        };
+        responses: {
+            /** @description The KPI */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiRecord"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such KPI, or a branch's you don't reach */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_kpis_id_values: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiHistoryValue"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such KPI, or a branch's you don't reach */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_kpis_id_values: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiValueRequest"];
+            };
+        };
+        responses: {
+            /** @description The KPI */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiRecord"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such KPI, or a branch's you don't reach */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible for this KPI: it is archived, or its number comes from elsewhere */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

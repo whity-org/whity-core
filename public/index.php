@@ -788,6 +788,18 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'requiredPermission' => \Whity\Core\RBAC\CorePermissions::TIME_LOG,
     ];
     $items[] = [
+        'id' => 'goals',
+        'label' => 'Goals',
+        'href' => '/goals',
+        'icon' => 'chart',
+        // Work › Goals (WHIT-1511, design section 48 §10): the company's KPIs,
+        // and its goals once they arrive.
+        'group' => 'work',
+        'order' => 5,
+        // Mirrors GET /api/kpis.
+        'requiredPermission' => \Whity\Core\RBAC\CorePermissions::GOALS_READ,
+    ];
+    $items[] = [
         'id' => 'contacts',
         'label' => 'Contacts',
         'href' => '/contacts',
@@ -4438,6 +4450,27 @@ $router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/rows', [$report
 $feedDatasets = \Whity\Core\Report\Feed\FeedDatasetRegistry::core($db->getPdo());
 \Whity\register_service(\Whity\Core\Report\Feed\FeedDatasetRegistry::class, $feedDatasets); // @phpstan-ignore-line
 $feedEnabled = \Whity\Api\ODataFeedHandler::enabledFromEnv($_ENV);
+// WHIT-1511: KPIs (design section 48): what is watched, its targets and its
+// numbers. A number follows the permission of the data behind it, checked in
+// the handler for a person, an agent and an API key alike.
+$metricRegistry = \Whity\Core\Goals\GoalsServices::metrics($db->getPdo(), $settingsService);
+\Whity\register_service(\Whity\Core\Goals\MetricRegistry::class, $metricRegistry); // @phpstan-ignore-line
+$kpis = \Whity\Core\Goals\GoalsServices::kpis($db->getPdo(), $settingsService, $metricRegistry, $auditLogger);
+$kpisHandler = new \Whity\Api\KpisApiHandler(
+    $kpis,
+    \Whity\Core\Goals\GoalsServices::counter($db->getPdo(), $kpis, $metricRegistry, $logger),
+    $roleChecker,
+    static fn (int $tenantId, int $profileId): \Closure => $ouReachResolver->reachFor($tenantId, $profileId),
+);
+$router->register('GET',    '/api/kpis',                  [$kpisHandler, 'list'],       null, null, CorePermissions::GOALS_READ);
+$router->register('POST',   '/api/kpis',                  [$kpisHandler, 'create'],     null, null, CorePermissions::GOALS_MANAGE);
+$router->register('GET',    '/api/kpis/choices',          [$kpisHandler, 'choices'],    null, null, CorePermissions::GOALS_MANAGE);
+$router->register('GET',    '/api/kpis/{id:\d+}',         [$kpisHandler, 'show'],       null, null, CorePermissions::GOALS_READ);
+$router->register('PATCH',  '/api/kpis/{id:\d+}',         [$kpisHandler, 'update'],     null, null, CorePermissions::GOALS_MANAGE);
+$router->register('PUT',    '/api/kpis/{id:\d+}/targets', [$kpisHandler, 'setTargets'], null, null, CorePermissions::GOALS_MANAGE);
+$router->register('GET',    '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'history'],    null, null, CorePermissions::GOALS_READ);
+$router->register('POST',   '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'enter'],      null, null, CorePermissions::KPIS_ENTER);
+$router->register('POST',   '/api/kpis/{id:\d+}/count',   [$kpisHandler, 'count'],      null, null, CorePermissions::GOALS_READ);
 $feedKeys = new \Whity\Core\Report\Feed\Keys\FeedKeys($db->getPdo());
 $feedPermissionsFor = static fn (int $profileId, int $tenantId): callable
     => \Whity\Core\RBAC\ScopedPermissionSet::forProfile($roleChecker, $profileId, $tenantId);
@@ -9082,6 +9115,8 @@ $dashboardHandler = new \Whity\Api\DashboardApiHandler(
     $homeCardsHandler,
     static fn (): string => $serverLabels->languageCode(),
 );
+// WHIT-1511: each KPI a person sees the number of can be a stat on their Home.
+$dashboardHandler->useKpis(static fn (\Whity\Core\Request $request, int $tenantId, int $profileId): array => $kpis->forHome($tenantId, $kpisHandler->viewer($request, $tenantId, $profileId)));
 // WHIT-1195: the template's steps join Finish setting up.
 // WHIT-1202: locked cards for the paid plugins a workspace's template offers.
 $dashboardHandler->useTemplateOffers(static fn (int $tenantId): array => $workspaceTemplatesHandler->lockedOffers($tenantId));
@@ -9435,6 +9470,8 @@ $messageChannelRegistry->setWorkspaceGate($pluginLoader);
 $pluginLoader->setWalletIssuers($walletIssuers);
 // WHIT-1554: plugins' row-level datasets in the data feed (SDK 1.202).
 $pluginLoader->setFeedDatasets($feedDatasets);
+// WHIT-1511: plugins' metrics for KPIs (SDK 1.221).
+$pluginLoader->setMetrics($metricRegistry);
 $walletIssuers->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the
 // trusted issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER) for a client on

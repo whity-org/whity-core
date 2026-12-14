@@ -106,6 +106,15 @@ final class ApiKeyScopes
             'read' => [CorePermissions::CALENDAR_READ, CorePermissions::CALENDAR_FRONT_DESK, CorePermissions::CALENDAR_REPORTS],
             'write' => [CorePermissions::CALENDAR_WRITE, CorePermissions::CALENDAR_SHARED_MANAGE, CorePermissions::CALENDAR_UNIT_POST],
         ],
+        'goals' => [
+            'en' => 'KPIs',
+            'ar' => 'مؤشرات الأداء',
+            'paths' => '#^/kpis(?:/|$)#',
+            // Making KPIs and choosing their targets is a person's.
+            'except' => '#^/kpis/(?:choices|[^/]+/targets)(?:/|$)#',
+            'read' => [CorePermissions::GOALS_READ],
+            'write' => [CorePermissions::KPIS_ENTER],
+        ],
         'documents' => [
             'en' => 'Documents',
             'ar' => 'المستندات',

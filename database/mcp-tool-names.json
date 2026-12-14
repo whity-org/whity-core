@@ -3416,6 +3416,42 @@
     "en": "Reopen a closed year",
     "ar": "إعادة فتح سنة مقفلة"
   },
+  "get_api_kpis": {
+    "en": "List KPIs",
+    "ar": "عرض مؤشرات الأداء"
+  },
+  "post_api_kpis": {
+    "en": "Add a KPI",
+    "ar": "إضافة مؤشر أداء"
+  },
+  "get_api_kpis_choices": {
+    "en": "List what a KPI can be made of",
+    "ar": "عرض ما يمكن قياسه بمؤشر أداء"
+  },
+  "get_api_kpis_id": {
+    "en": "Show a KPI",
+    "ar": "عرض مؤشر أداء"
+  },
+  "patch_api_kpis_id": {
+    "en": "Change or archive a KPI",
+    "ar": "تعديل مؤشر أداء أو أرشفته"
+  },
+  "put_api_kpis_id_targets": {
+    "en": "Set a KPI's targets",
+    "ar": "تحديد أهداف مؤشر أداء"
+  },
+  "get_api_kpis_id_values": {
+    "en": "List a KPI's numbers",
+    "ar": "عرض أرقام مؤشر أداء"
+  },
+  "post_api_kpis_id_values": {
+    "en": "Type or send a KPI's number",
+    "ar": "كتابة رقم مؤشر أداء أو إرساله"
+  },
+  "post_api_kpis_id_count": {
+    "en": "Count a KPI now",
+    "ar": "حساب مؤشر أداء الآن"
+  },
   "get_api_time_codes": {
     "en": "List time codes",
     "ar": "عرض رموز الوقت"

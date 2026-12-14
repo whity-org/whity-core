@@ -765,6 +765,11 @@ final class TenantOwnedTables
         // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
         'time_codes' => '381_create_time_log.php',
         'time_entries' => '381_create_time_log.php',
+        // KPIs (WHIT-1511, design section 48 §7). Every query binds tenant_id,
+        // except the nightly count's list of workspaces to count.
+        'kpis' => '446_create_kpis.php',
+        'kpi_targets' => '446_create_kpis.php',
+        'kpi_values' => '446_create_kpis.php',
         // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;
         // published option versions and price checks never change (triggers).
         'prop_catalogs' => '382_create_proposal_catalog.php',
