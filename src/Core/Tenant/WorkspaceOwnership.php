@@ -407,7 +407,7 @@ final class WorkspaceOwnership
     {
         $this->expireDue($tenantId);
         $stmt = $this->db->prepare(
-            "SELECT DISTINCT m.profile_id, p.display_name, pe.email
+            "SELECT DISTINCT m.profile_id, p.display_name, COALESCE(m.contact_email, pe.email) AS email
                FROM memberships m
                JOIN profiles p ON p.id = m.profile_id
                LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = TRUE

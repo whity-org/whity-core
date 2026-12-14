@@ -55,7 +55,7 @@ final class DocumentPeople
 
         $placeholders = implode(', ', array_fill(0, count($ids), '?'));
         $stmt = $this->db->prepare(
-            "SELECT DISTINCT p.id, p.display_name, pe.email
+            "SELECT DISTINCT p.id, p.display_name, COALESCE(m.contact_email, pe.email) AS email
                FROM memberships m
                JOIN profiles p ON p.id = m.profile_id
                LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true

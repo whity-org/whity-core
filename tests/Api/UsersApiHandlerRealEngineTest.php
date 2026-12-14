@@ -1476,6 +1476,44 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         $this->assertSame(1, $primaries, 'exactly one primary row survives');
     }
 
+    /** WHIT-1549: a second role keeps the address the workspace knows the person by. */
+    public function testAddMembershipKeepsTheAddressTheWorkspaceKnows(): void
+    {
+        $this->seedProfile(71, 'p71@private.example.com');
+        $this->seedMembership(71, 1, 2, 'active');
+        $this->pdo->exec("UPDATE memberships SET contact_email = 'p71@uni.example.com' WHERE profile_id = 71 AND tenant_id = 1");
+
+        MockRequestFactory::setTestTenant(1);
+        $response = $this->handler()->addMembership(
+            $this->authedRequest('POST', '/api/users/71/memberships', ['role_id' => 1]),
+            ['id' => '71']
+        );
+
+        $this->assertSame(201, $response->getStatusCode(), $response->getBody());
+        $this->assertSame(2, $this->countRows("SELECT COUNT(*) FROM memberships WHERE profile_id = 71 AND tenant_id = 1 AND contact_email = 'p71@uni.example.com'"));
+    }
+
+    /** WHIT-1549: the goodbye email goes to the address the workspace knows the person by. */
+    public function testRemovingAPersonReportsTheAddressTheWorkspaceKnows(): void
+    {
+        $this->seedProfile(72, 'p72@private.example.com');
+        $this->seedMembership(72, 1, 2, 'active');
+        $this->pdo->exec("UPDATE memberships SET contact_email = 'p72@uni.example.com' WHERE profile_id = 72 AND tenant_id = 1");
+        $hooks = new HookManager();
+        $sent = new \ArrayObject();
+        $hooks->listen('user.deleted', static function (array $payload) use ($sent): array {
+            $sent[] = $payload['email'] ?? null;
+
+            return $payload;
+        });
+
+        MockRequestFactory::setTestTenant(1);
+        $response = (new UsersApiHandler($this->pdo, $hooks))->delete($this->authedRequest('DELETE', '/api/users/72'), ['id' => '72']);
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+        $this->assertSame(['p72@uni.example.com'], $sent->getArrayCopy());
+    }
+
     /**
      * Granting a role the profile already holds is a success, not a duplicate.
      *

@@ -545,7 +545,7 @@ final class MessagingService implements HostWiredService
     private function addressOf(int $tenantId, int $profileId, string $channel): array
     {
         $stmt = $this->db->prepare(
-            'SELECT p.display_name, e.email
+            'SELECT p.display_name, COALESCE(m.contact_email, e.email) AS email
                FROM memberships m
                JOIN profiles p ON p.id = m.profile_id
                LEFT JOIN profile_emails e ON e.profile_id = m.profile_id

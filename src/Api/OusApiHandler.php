@@ -1141,14 +1141,15 @@ class OusApiHandler
             }
 
             // ROLE/IDENTITY data: memberships.ou_id + memberships.tenant_id scope the
-            // set; profile_emails supplies the login email (IDENTITY, ADR 0005 §2);
+            // set; the email is the one this workspace knows the person by (WHIT-1547),
+            // else the login email from profile_emails (IDENTITY, ADR 0005 §2);
             // roles supplies the role name (ROLE, ADR 0005 §3).
             // The tenant predicate is on memberships.tenant_id — the OU guard above
             // already enforced that this ou_id belongs to $tenantId.
             // Only ACTIVE members are listed, matching the active semantics of the
             // stat/list/delete-guard queries (invited/suspended members are excluded).
             $stmt = $this->db->prepare("
-                SELECT m.id, pe.email, p.display_name, m.created_at, m.tenant_id,
+                SELECT m.id, COALESCE(m.contact_email, pe.email) AS email, p.display_name, m.created_at, m.tenant_id,
                        m.profile_id, r.name AS role
                 FROM memberships m
                 JOIN profiles p ON p.id = m.profile_id

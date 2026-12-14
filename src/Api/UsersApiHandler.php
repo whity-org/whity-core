@@ -1086,6 +1086,12 @@ class UsersApiHandler
             if (isset($body['email']) && is_string($body['email']) && trim($body['email']) !== '') {
                 $candidateEmail = strtolower(trim($body['email']));
                 if ($candidateEmail !== $currentEmail) {
+                    // WHIT-1549: the address shown is one the person proved and joined with,
+                    // not their sign-in address. Writing here would change the sign-in
+                    // address, which this workspace never sees, and leave this one as it was.
+                    if (!empty($membership['contact_email'])) {
+                        return Response::error('Only this person can change the email address they joined with', 409);
+                    }
                     // Bound the email (VARCHAR(255)) before the write.
                     if ($tooLong = InputLimits::firstViolation(['email' => [$candidateEmail, InputLimits::NAME_MAX]])) {
                         return $tooLong;
@@ -1592,12 +1598,8 @@ class UsersApiHandler
             $recipientEmail = '';
             $tenantName = '';
             try {
-                // Profile_emails is a sanctioned GLOBAL table (ADR 0005 §2)
-                $peStmt = $this->db->prepare(
-                    'SELECT email FROM profile_emails WHERE profile_id = :pid AND is_primary = true'
-                );
-                $peStmt->execute([':pid' => $profileId]);
-                $recipientEmail = (string) ($peStmt->fetchColumn() ?: '');
+                // The address this workspace knew them by, read before the delete.
+                $recipientEmail = (string) ($membership['email'] ?? '');
 
                 $tnStmt = $this->db->prepare('SELECT name FROM tenants WHERE id = :id');
                 $tnStmt->execute([':id' => $ownerTenantId]);
@@ -2048,10 +2050,14 @@ class UsersApiHandler
                 return $noSeat;
             }
             $insert = $this->db->prepare(
-                "INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, is_primary, status, created_at)
-                 VALUES (?, ?, ?, ?, {$primaryLiteral}, 'active', NOW())"
+                "INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, is_primary, status, contact_email, created_at)
+                 VALUES (?, ?, ?, ?, {$primaryLiteral}, 'active',
+                         (SELECT cm.contact_email FROM memberships cm
+                           WHERE cm.tenant_id = ? AND cm.profile_id = ? AND cm.contact_email IS NOT NULL
+                           ORDER BY cm.id LIMIT 1), NOW())"
             );
-            $insert->execute([$profileId, $ownerTenantId, $roleId, $ouId]);
+            // The extra row keeps the address the workspace knows them by (WHIT-1549).
+            $insert->execute([$profileId, $ownerTenantId, $roleId, $ouId, $ownerTenantId, $profileId]);
             $newId = (int) $this->db->lastInsertId();
 
             // #2650: invalidate the worker-level permission cache on membership add.
@@ -2244,7 +2250,7 @@ class UsersApiHandler
         if ($tenantId === self::SYSTEM_TENANT_ID) {
             // System-tenant (id 0) resolves a profile's membership in any tenant; scoped else-branch binds m.tenant_id = ?
             $stmt = $this->db->prepare("
-                SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
+                SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, m.contact_email, r.name AS role,
                        m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                        p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,
@@ -2260,7 +2266,7 @@ class UsersApiHandler
             $stmt->execute([$profileId]);
         } else {
             $stmt = $this->db->prepare("
-                SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, r.name AS role,
+                SELECT m.profile_id AS id, COALESCE(m.contact_email, pe.email) AS email, m.contact_email, r.name AS role,
                        m.tenant_id, m.ou_id, m.created_at, m.status, m.role_id, m.kind,
                        p.status AS account_status, p.auth_method, p.display_name, p.two_factor_enabled,
                             (SELECT ou.name FROM organizational_units ou WHERE ou.id = m.ou_id AND ou.tenant_id = m.tenant_id) AS ou_name,

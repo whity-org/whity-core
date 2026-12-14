@@ -87,7 +87,7 @@ final class SigningService
                 'method' => $factor['method'],
                 'provider_key' => $factor['provider_key'],
                 'email_hint' => $factor['method'] === SigningSecondFactor::EMAIL_CODE
-                    ? self::maskEmail($this->signer($actorId)['email'])
+                    ? self::maskEmail($this->signer($tenantId, $actorId)['email'])
                     : null,
                 'signed_in_again' => $factor['method'] === SigningSecondFactor::FRESH_SIGN_IN
                     && $this->challenges->hasFreshSignIn($tenantId, $actorId, (int) $route['id']),
@@ -120,7 +120,7 @@ final class SigningService
                 'This account confirms signatures another way.',
             );
         }
-        $email = $this->signer($actorId)['email'];
+        $email = $this->signer($tenantId, $actorId)['email'];
         if ($email === null) {
             throw new SigningRefusedException(
                 SigningRefusedException::SECOND_FACTOR_REQUIRED,
@@ -216,7 +216,7 @@ final class SigningService
         // one inside the act's transaction.
         $seen = $this->versions->record($tenantId, $subjectType, $subjectId, $snapshot, $actorId);
 
-        $signer = $this->signer($actorId);
+        $signer = $this->signer($tenantId, $actorId);
         $documentId = (int) $route['document_id'];
         $encodedAppearance = SignatureAppearance::encode($appearance);
         $written = null;
@@ -335,7 +335,7 @@ final class SigningService
                 'method' => $factor['method'],
                 'provider_key' => $factor['provider_key'],
                 'email_hint' => $factor['method'] === SigningSecondFactor::EMAIL_CODE
-                    ? self::maskEmail($this->signer($actorId)['email'])
+                    ? self::maskEmail($this->signer($tenantId, $actorId)['email'])
                     : null,
                 'signed_in_again' => $factor['method'] === SigningSecondFactor::FRESH_SIGN_IN
                     && $this->challenges->hasFreshSignIn($tenantId, $actorId, (int) $route['id']),
@@ -418,7 +418,7 @@ final class SigningService
 
         $seen = $this->versions->record($tenantId, $subjectType, $subjectId, $snapshot, $actorId);
 
-        $holder = $this->signer($actorId);
+        $holder = $this->signer($tenantId, $actorId);
         $documentId = (int) $route['document_id'];
         $image = (string) $stamp['image'];
         $written = null;
@@ -790,17 +790,24 @@ final class SigningService
         }
     }
 
-    /** @return array{name: string, email: ?string} */
-    private function signer(int $profileId): array
+    /**
+     * The signer's name, and the address this workspace knows them by (WHIT-1547).
+     *
+     * @return array{name: string, email: ?string}
+     */
+    private function signer(int $tenantId, int $profileId): array
     {
         // profiles / profile_emails are sanctioned GLOBAL identity tables (ADR 0005 §1-2)
         $stmt = $this->db->prepare(
-            'SELECT p.display_name, pe.email
+            'SELECT p.display_name,
+                    COALESCE((SELECT cm.contact_email FROM memberships cm
+                               WHERE cm.tenant_id = :tenant_id AND cm.profile_id = p.id AND cm.contact_email IS NOT NULL
+                               ORDER BY cm.id LIMIT 1), pe.email) AS email
                FROM profiles p
                LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = TRUE
               WHERE p.id = :id'
         );
-        $stmt->execute([':id' => $profileId]);
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $profileId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $stmt->closeCursor();
 

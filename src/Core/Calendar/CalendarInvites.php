@@ -212,7 +212,7 @@ final class CalendarInvites
         if ($this->sender === null || !$this->sender->gate()->allows($tenantId, $profileId, $type)) {
             return;
         }
-        $address = $this->primaryEmail($profileId);
+        $address = $this->memberEmail($tenantId, $profileId);
         if ($address === null) {
             return;
         }
@@ -260,11 +260,17 @@ final class CalendarInvites
         return (int) $stmt->fetchColumn();
     }
 
-    private function primaryEmail(int $profileId): ?string
+    /** The address this workspace knows the person by (WHIT-1547), else their main one. */
+    private function memberEmail(int $tenantId, int $profileId): ?string
     {
         // profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §1)
-        $stmt = $this->db->prepare('SELECT email FROM profile_emails WHERE profile_id = :id AND is_primary = TRUE LIMIT 1');
-        $stmt->execute([':id' => $profileId]);
+        $stmt = $this->db->prepare(
+            'SELECT COALESCE((SELECT cm.contact_email FROM memberships cm
+                               WHERE cm.tenant_id = :tenant_id AND cm.profile_id = pe.profile_id AND cm.contact_email IS NOT NULL
+                               ORDER BY cm.id LIMIT 1), pe.email)
+               FROM profile_emails pe WHERE pe.profile_id = :id AND pe.is_primary = TRUE LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $profileId]);
         $email = $stmt->fetchColumn();
 
         return is_string($email) && $email !== '' ? $email : null;

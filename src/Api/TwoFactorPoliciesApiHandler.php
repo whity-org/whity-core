@@ -237,7 +237,7 @@ final class TwoFactorPoliciesApiHandler
             return Response::json(['data' => []]);
         }
 
-        $identity = $this->identityRows(array_keys($inScope));
+        $identity = $this->identityRows($tenantId, array_keys($inScope));
         $reminded = $this->lastReminders($tenantId, array_keys($inScope));
 
         $data = [];
@@ -283,7 +283,7 @@ final class TwoFactorPoliciesApiHandler
             return Response::error('No two-step rule in this workspace covers that person', 404);
         }
 
-        $identity = $this->identityRows([$profileId])[$profileId] ?? null;
+        $identity = $this->identityRows($tenantId, [$profileId])[$profileId] ?? null;
         if ($identity === null) {
             return Response::error('No two-step rule in this workspace covers that person', 404);
         }
@@ -469,21 +469,25 @@ final class TwoFactorPoliciesApiHandler
     }
 
     /**
-     * Email + two_factor_enabled for a set of profile ids.
+     * Email (the one this workspace knows the person by, WHIT-1547) and
+     * two_factor_enabled for a set of profile ids.
      *
      * @param list<int> $profileIds
      * @return array<int, array{name: string, email: string, enabled: bool}>
      */
-    private function identityRows(array $profileIds): array
+    private function identityRows(int $tenantId, array $profileIds): array
     {
         $placeholders = implode(', ', array_fill(0, count($profileIds), '?'));
         $stmt = $this->db->prepare(
-            "SELECT p.id, p.display_name, p.two_factor_enabled, pe.email
+            "SELECT p.id, p.display_name, p.two_factor_enabled,
+                    COALESCE((SELECT cm.contact_email FROM memberships cm
+                               WHERE cm.tenant_id = ? AND cm.profile_id = p.id AND cm.contact_email IS NOT NULL
+                               ORDER BY cm.id LIMIT 1), pe.email) AS email
              FROM profiles p
              JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true
              WHERE p.id IN ({$placeholders})"
         );
-        $stmt->execute($profileIds);
+        $stmt->execute([$tenantId, ...$profileIds]);
 
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
