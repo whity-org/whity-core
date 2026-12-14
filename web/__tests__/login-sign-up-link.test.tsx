@@ -112,17 +112,35 @@ describe('LoginPage "New here?" link', () => {
     window.history.replaceState(null, '', '/login');
   });
 
-  // WHIT-1617: an emailed code, beside the password or in place of it.
-  test('offers an emailed code beside the password', async () => {
-    signUp = { workspace: false, joinSlug: null };
+  // WHIT-1617, WHIT-1620: an emailed code, before the password or in place of it.
+  test('puts the emailed code first, with the password and the sign-up link beside it', async () => {
+    signUp = { workspace: false, joinSlug: 'example-bakery' };
     emailCode = true;
     renderLogin();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Email me a code instead' }));
-    expect(screen.getByLabelText('Your email address')).toBeInTheDocument();
+    const email = await screen.findByLabelText('Your email address');
+    expect(email).toHaveFocus();
     expect(screen.queryByPlaceholderText('Enter your password')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create your account' })).toHaveAttribute('href', '/join/example-bakery');
+
+    fireEvent.change(email, { target: { value: 'sam@example.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use my password instead' }));
     expect(screen.getByPlaceholderText('Enter your password')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Enter your email')).toHaveValue('sam@example.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Email me a code instead' }));
+    expect(screen.getByLabelText('Your email address')).toHaveValue('sam@example.com');
+    emailCode = false;
+  });
+
+  test("from a form, the password is first: the form's page already offered the code", async () => {
+    signUp = { workspace: false, joinSlug: null };
+    emailCode = true;
+    window.history.replaceState(null, '', `/login?form=${'ab12'.repeat(16)}&next=/forms/5`);
+    renderLogin();
+
+    expect(await screen.findByRole('button', { name: 'Email me a code instead' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Enter your password')).toBeInTheDocument();
+    window.history.replaceState(null, '', '/login');
     emailCode = false;
   });
 
