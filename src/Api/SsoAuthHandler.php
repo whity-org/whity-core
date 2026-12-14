@@ -413,7 +413,7 @@ final class SsoAuthHandler
             try {
                 $discovery = $this->engine->discover($this->discoveryUrl($row));
             } catch (\Throwable $e) {
-                error_log('[sso] discovery failed for provider ' . (int) $row['id'] . ': ' . $e->getMessage());
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[sso] discovery failed for provider ' . (int) $row['id'], $e);
                 continue;
             }
             if (in_array(\Whity\Core\Identity\WhityIdEmails::CLAIM, (array) ($discovery['scopes_supported'] ?? []), true)) {
