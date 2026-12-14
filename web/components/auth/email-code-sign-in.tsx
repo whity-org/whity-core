@@ -41,6 +41,7 @@ export function EmailCodeSignIn({
   onDone,
   describedBy,
   initialEmail = '',
+  onEmailChange,
   wide = false,
 }: {
   /** The public slug of the form they came from; its workspace takes them in. */
@@ -50,7 +51,9 @@ export function EmailCodeSignIn({
   /** The id of text that says which addresses are accepted. */
   describedBy?: string;
   initialEmail?: string;
-  /** The narrow sign-in page, where buttons fill the width. */
+  /** Told what was typed, so another way to sign in starts with the same address. */
+  onEmailChange?: (email: string) => void;
+  /** The narrow sign-in page: buttons fill the width, and typing starts here. */
   wide?: boolean;
 }) {
   const t = useTranslation('auth');
@@ -220,10 +223,12 @@ export function EmailCodeSignIn({
             autoComplete="email"
             dir="ltr"
             className="text-start"
+            autoFocus={wide}
             value={email}
             aria-describedby={describedBy}
             onChange={(event) => {
               setEmail(event.target.value);
+              onEmailChange?.(event.target.value);
               setError(null);
             }}
           />
