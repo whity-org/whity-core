@@ -1088,7 +1088,8 @@ final class SsoAuthHandler
      */
     private function formTarget(Request $request, string $slug): ?array
     {
-        if ($this->forms === null || !\Whity\Core\Form\PublicFormLink::looksLikeSlug($slug)) {
+        $slug = \Whity\Core\Form\PublicFormLink::address($slug);
+        if ($this->forms === null || $slug === null) {
             return null;
         }
 
@@ -1116,7 +1117,8 @@ final class SsoAuthHandler
     /** Back to the form's public page with an outcome the page explains. */
     private function formOutcome(string $slug, string $outcome): Response
     {
-        if (!\Whity\Core\Form\PublicFormLink::looksLikeSlug($slug)) {
+        $slug = \Whity\Core\Form\PublicFormLink::address($slug);
+        if ($slug === null) {
             return $this->fail('failed');
         }
 

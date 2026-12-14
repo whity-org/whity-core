@@ -468,6 +468,19 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
     setLoaded((current) => (current === null ? current : { ...current, form: { ...current.form, ...result.data } }))
   }
 
+  /** WHIT-1618: the short address. Resolves to why it was refused, or null when it was kept. */
+  async function setShortLink(change: { alias: string | null } | { generate: true }): Promise<string | null> {
+    setPublicBusy(true)
+    const result = await api.setShortLink(formId, change, t("builder.action.failed", "That did not work. Try again."))
+    setPublicBusy(false)
+    if (!result.ok) {
+      if (result.status === 409) return t("builder.settings.short.taken", "Another form already uses this ending. Choose another.")
+      return result.status === 422 ? t("builder.settings.short.refused", "This ending can't be used for a form. Choose another.") : result.message
+    }
+    setLoaded((current) => (current === null ? current : { ...current, form: { ...current.form, ...result.data } }))
+    return null
+  }
+
   async function setMemberAccess(open: boolean) {
     if (loaded === null) return
     setPublicBusy(true)
@@ -715,6 +728,7 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
             onChange={setSettings}
             onPublicLink={(enabled) => void setPublicLink(enabled)}
             onCopyLink={copyLink}
+            onShortLink={setShortLink}
             onMemberAccess={(open) => void setMemberAccess(open)}
             onSignInRequired={(required) => void setSignInRequired(required)}
             onUploadBanner={uploadBanner}

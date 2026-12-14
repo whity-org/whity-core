@@ -940,6 +940,65 @@ final class PublicFormsApiRealEngineTest extends TestCase
         return $value;
     }
 
+    /** @param array<string, mixed> $body */
+    private function shortLink(int $formId, array $body): Response
+    {
+        $this->request('PUT', '/x');
+
+        return $this->manage->setShortLink(
+            new Request('PUT', '/x', ['Content-Type' => 'application/json'], (string) json_encode($body)),
+            ['id' => (string) $formId]
+        );
+    }
+
+    /** WHIT-1618: a chosen address opens the form beside the long one, typed in any case. */
+    public function testAFormOpensAtItsShortAddressToo(): void
+    {
+        $formId = $this->publishedForm();
+        $slug = $this->openLink($formId);
+
+        $set = $this->shortLink($formId, ['alias' => ' Ethics-2027 ']);
+        self::assertSame(200, $set->getStatusCode(), (string) $set->getBody());
+        $form = json_decode((string) $set->getBody(), true)['data'];
+        self::assertSame('ethics-2027', $form['public_alias']);
+        self::assertStringEndsWith('/ethics-2027', $form['public_url']);
+
+        foreach (['ethics-2027', 'ETHICS-2027', $slug] as $address) {
+            self::assertSame(200, $this->render($address)->getStatusCode(), $address);
+        }
+
+        // Closed: the same 404 as any other address. Open again: back, with a new long link.
+        $this->manage->disablePublicLink($this->request('DELETE', '/x'), ['id' => (string) $formId]);
+        self::assertSame(404, $this->render('ethics-2027')->getStatusCode());
+        $this->openLink($formId);
+        self::assertSame(200, $this->render('ethics-2027')->getStatusCode());
+        self::assertSame(404, $this->render($slug)->getStatusCode());
+
+        $this->shortLink($formId, ['alias' => null]);
+        self::assertSame(404, $this->render('ethics-2027')->getStatusCode());
+    }
+
+    public function testAShortAddressIsRefusedWhenTakenMisleadingOrMalformed(): void
+    {
+        $first = $this->publishedForm();
+        self::assertSame(409, $this->shortLink($first, ['alias' => 'apply'])->getStatusCode(), 'the link is off');
+        $this->openLink($first);
+        self::assertSame(200, $this->shortLink($first, ['alias' => 'apply'])->getStatusCode());
+
+        $second = $this->publishedForm();
+        $this->openLink($second);
+        self::assertSame(409, $this->shortLink($second, ['alias' => 'apply'])->getStatusCode());
+        foreach (['ab', 'a b c', '-apply', 'apply--now', 'نموذج', str_repeat('a', 41), str_repeat('a', 64), 'login', 'whity-form', 5] as $bad) {
+            self::assertSame(422, $this->shortLink($second, ['alias' => $bad])->getStatusCode(), (string) $bad);
+        }
+        self::assertSame(422, $this->shortLink($second, [])->getStatusCode());
+
+        $made = json_decode((string) $this->shortLink($second, ['generate' => true])->getBody(), true)['data']['public_alias'];
+        self::assertMatchesRegularExpression('/^[a-z0-9]{7}$/', $made);
+        self::assertSame(200, $this->render($made)->getStatusCode());
+        self::assertSame(404, $this->shortLink(999999, ['alias' => 'other'])->getStatusCode());
+    }
+
     private function render(string $slug): Response
     {
         TenantContext::reset();

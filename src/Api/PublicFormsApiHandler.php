@@ -664,8 +664,8 @@ final class PublicFormsApiHandler
      */
     private function resolve(array $params): ?array
     {
-        $slug = $params['slug'] ?? '';
-        if (!PublicFormLink::looksLikeSlug($slug)) {
+        $slug = PublicFormLink::address($params['slug'] ?? '');
+        if ($slug === null) {
             return null;
         }
 

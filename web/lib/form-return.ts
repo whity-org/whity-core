@@ -5,9 +5,9 @@
  * are read, so an address can't be made to send anyone off the site.
  */
 
-/** A form's public slug, or null. */
+/** A form's public slug or short address (WHIT-1618), or null. */
 export function readFormSlug(value: string | null): string | null {
-  return value !== null && /^[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null;
+  return value !== null && /^(?:[0-9a-f]{64}|(?=.{3,40}$)[a-z0-9]+(?:-[a-z0-9]+)*)$/i.test(value) ? value.toLowerCase() : null;
 }
 
 /** The id in `/forms/<id>`, or null for any other path. */

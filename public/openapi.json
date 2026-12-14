@@ -76910,6 +76910,133 @@
                 ]
             }
         },
+        "/api/v1/forms/{id}/short-link": {
+            "put": {
+                "operationId": "put_api_v1_forms_id_short_link",
+                "summary": "Choose, make or remove a form's short address",
+                "tags": [
+                    "forms"
+                ],
+                "description": "WHIT-1618. `alias` becomes the end of the form's address, as in `/f/irb`; `generate` makes one; `alias: null` removes it. The long address keeps working. An alias is unique across the installation, and readable, so anyone may find the form. Closing the link keeps it for the next time the form opens.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormShortLinkRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The form, with its address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The public link is off, or another form has this alias",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The alias is not 3 to 40 lowercase letters, digits and hyphens, or may not be used",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/forms/{id}/submissions": {
             "post": {
                 "operationId": "post_api_v1_forms_id_submissions",
@@ -185772,6 +185899,10 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "public_alias": {
+                        "type": "string",
+                        "nullable": true
+                    },
                     "public_url": {
                         "type": "string",
                         "nullable": true
@@ -186938,6 +187069,20 @@
                 "required": [
                     "key"
                 ]
+            },
+            "FormShortLinkRequest": {
+                "type": "object",
+                "properties": {
+                    "alias": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The end of the address, or null to remove it."
+                    },
+                    "generate": {
+                        "type": "boolean",
+                        "description": "True to have a short random one made, instead of sending `alias`."
+                    }
+                }
             },
             "FormSubmission": {
                 "type": "object",

@@ -133,6 +133,60 @@ final class PublicFormLink
     }
 
     /**
+     * The short address a form may have beside its slug (WHIT-1618), as in
+     * `/f/irb`: lowercase letters, digits and single hyphens, 3 to 40 long, so
+     * it can never be mistaken for a 64-character slug.
+     *
+     * It gives up the slug's secrecy on purpose, for that one form: somebody
+     * with `forms:manage` chose an address people can read out and type. Every
+     * other form keeps only its slug. Closing the link keeps the alias, so the
+     * address on a poster works again when the form reopens; while the link is
+     * closed it answers the same 404 as any other address.
+     */
+    private const ALIAS_RE = '/^(?=.{3,40}$)[a-z0-9]+(?:-[a-z0-9]+)*$/';
+
+    /** No look-alikes (0/o, 1/l/i), and no vowels, so it never spells a word. */
+    private const SHORT_ALPHABET = '23456789bcdfghjkmnpqrstvwxz';
+
+    private const SHORT_LENGTH = 7;
+
+    /** Addresses that would pass for a sign-in page, on a public page anyone can be sent to. */
+    private const REFUSED_ALIASES = ['account', 'admin', 'login', 'logout', 'password', 'reset-password', 'sign-in', 'signin', 'verify'];
+
+    public static function looksLikeAlias(string $value): bool
+    {
+        return preg_match(self::ALIAS_RE, $value) === 1;
+    }
+
+    public static function aliasIsRefused(string $alias): bool
+    {
+        return in_array($alias, self::REFUSED_ALIASES, true) || str_contains($alias, 'whity');
+    }
+
+    /** A short address nobody had to think of. */
+    public static function newShortAlias(): string
+    {
+        $alias = '';
+        for ($i = 0; $i < self::SHORT_LENGTH; $i++) {
+            $alias .= self::SHORT_ALPHABET[random_int(0, strlen(self::SHORT_ALPHABET) - 1)];
+        }
+
+        return $alias;
+    }
+
+    /**
+     * What to look a form up by, from the address somebody opened: its slug or
+     * its alias, in lowercase because people type what is on a poster. Null
+     * when it is neither.
+     */
+    public static function address(string $value): ?string
+    {
+        $value = strtolower($value);
+
+        return self::looksLikeSlug($value) || self::looksLikeAlias($value) ? $value : null;
+    }
+
+    /**
      * Whether this instance knows its own address well enough to compose a link.
      */
     public function isConfigured(): bool
