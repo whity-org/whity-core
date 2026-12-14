@@ -321,6 +321,24 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
         self::assertNull($this->emails->findById($id));
     }
 
+    /** WHIT-1549: kept in the person's Whity ID, so removed here it would only come back. */
+    public function testAnAddressFromWhityIdIsMarkedAndCannotBeRemovedHere(): void
+    {
+        $this->emails->insert($this->profileId, 'a@example.com', verified: true, isPrimary: true);
+        $id = $this->emails->insert($this->profileId, 'b@example.com', verified: true);
+        $this->pdo->exec("UPDATE profile_emails SET source = 'whity_id' WHERE id = {$id}");
+
+        $list = $this->decode($this->handlerFor($this->profileId)->list(new Request('GET', '/api/me/emails', [], '')));
+        self::assertSame([null, 'whity_id'], array_column($list['data'], 'managedBy'));
+
+        $res = $this->handlerFor($this->profileId)->remove(
+            new Request('DELETE', "/api/me/emails/{$id}", [], ''),
+            ['id' => (string) $id]
+        );
+        self::assertSame(409, $res->getStatusCode());
+        self::assertNotNull($this->emails->findById($id));
+    }
+
     public function testCannotRemoveTheOnlyEmail(): void
     {
         $id = $this->emails->insert($this->profileId, 'only@example.com', verified: true, isPrimary: true);

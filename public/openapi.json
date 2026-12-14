@@ -95357,7 +95357,7 @@
                         }
                     },
                     "409": {
-                        "description": "Cannot remove the only or the primary email address",
+                        "description": "Cannot remove the only or the primary email address, or one kept in Whity ID",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -194423,6 +194423,10 @@
                     },
                     "createdAt": {
                         "type": "string"
+                    },
+                    "managedBy": {
+                        "type": "string",
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -194430,7 +194434,8 @@
                     "email",
                     "verified",
                     "isPrimary",
-                    "createdAt"
+                    "createdAt",
+                    "managedBy"
                 ]
             },
             "MeEmailAddRequest": {

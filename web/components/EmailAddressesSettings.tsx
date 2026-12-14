@@ -7,7 +7,8 @@ import { Button } from '@whity/ui/button';
 import { Badge } from '@whity/ui/badge';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@whity/features/i18n';
-import { IconMail, IconPlus } from '@tabler/icons-react';
+import { WHITY_ID_ADDRESSES_HREF } from '@/components/sso-login-buttons';
+import { IconExternalLink, IconMail, IconPlus } from '@tabler/icons-react';
 
 /**
  * Self-service multi-email management (WC-54fb5c37): list/add/verify/
@@ -27,6 +28,8 @@ interface ProfileEmail {
   verified: boolean;
   isPrimary: boolean;
   createdAt: string;
+  /** `whity_id` when the address is kept in the person's Whity ID (WHIT-1549). */
+  managedBy?: string | null;
 }
 
 export function EmailAddressesSettings() {
@@ -178,6 +181,7 @@ export function EmailAddressesSettings() {
           {emails.map((item) => {
             const canRemove = !item.isPrimary && emails.length > 1;
             const busy = busyId === item.id;
+            const inWhityId = item.managedBy === 'whity_id';
             return (
               <li
                 key={item.id}
@@ -204,6 +208,11 @@ export function EmailAddressesSettings() {
                         </Badge>
                       )}
                     </p>
+                    {inWhityId && (
+                      <p className="text-sm text-muted-foreground" data-testid={`email-managed-${item.id}`}>
+                        {t('emails.managed', 'Comes from your Whity ID. To remove it, remove it there.')}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-2">
@@ -231,6 +240,14 @@ export function EmailAddressesSettings() {
                       {t('emails.setPrimary', 'Set as primary')}
                     </Button>
                   )}
+                  {inWhityId ? (
+                  <Button asChild size="sm" variant="outline" className="gap-2">
+                    <a href={WHITY_ID_ADDRESSES_HREF} target="_blank" rel="noopener noreferrer" data-testid={`email-manage-${item.id}`}>
+                      <IconExternalLink className="w-4 h-4" aria-hidden="true" />
+                      {t('emails.manage', 'Manage in Whity ID')}
+                    </a>
+                  </Button>
+                  ) : (
                   <Button
                     type="button"
                     size="sm"
@@ -255,6 +272,7 @@ export function EmailAddressesSettings() {
                   >
                     {t('emails.remove', 'Remove')}
                   </Button>
+                  )}
                 </div>
               </li>
             );

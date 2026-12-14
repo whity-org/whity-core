@@ -202,6 +202,8 @@ final class ProfileEmailRepository
             'verified'   => self::toBool($row['verified']),
             'is_primary' => self::toBool($row['is_primary']),
             'created_at' => (string) $row['created_at'],
+            // `whity_id` when the person's Whity ID sent it (WHIT-1547).
+            'source'     => isset($row['source']) ? (string) $row['source'] : null,
         ];
     }
 

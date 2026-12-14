@@ -46,6 +46,7 @@ import {
 } from '@/components/forms/form-fields';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import { ContentDirection } from '@whity/ui/content-direction';
+import { WHITY_ID_ADDRESSES_HREF } from '@/components/sso-login-buttons';
 import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { api } from '@/lib/api/client';
@@ -144,6 +145,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [submitted, setSubmitted] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
   const [ssoOutcome, setSsoOutcome] = useState<SsoOutcome | null>(null);
+  // WHIT-1549: the refused address can be fixed in the person's Whity ID.
+  const [canAddAddress, setCanAddAddress] = useState(false);
   // The bot check (TM-20): a token is single use, so a fresh one is asked
   // for after every send. `website` is the trap only a bot fills in.
   const { currentLanguage } = useCurrentLanguage();
@@ -191,6 +194,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
           setAnswers((current) => ({ ...filled, ...current }));
         }
         setSsoOutcome(outcome);
+        setCanAddAddress(outcome === 'domain' && search.get('add') === '1');
       })
       .catch(() => {
         if (!cancelled) setLoadError('loadFailed');
@@ -402,7 +406,17 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
           <div className="space-y-3 py-6">
             {ssoOutcome !== null && (
               <Alert variant={ssoOutcome === 'pending' ? 'info' : 'warning'} data-testid="form-sso-outcome">
-                <AlertDescription>{ssoOutcomeText(ssoOutcome, t, form.allowed_domains ?? [])}</AlertDescription>
+                <AlertDescription>
+                  {ssoOutcomeText(ssoOutcome, t, form.allowed_domains ?? [])}
+                  {canAddAddress && (
+                    <span className="mt-2 block">
+                      {t('fill.sso.addAddress', 'You can also add an address it accepts to your account, then sign in again.')}{' '}
+                      <a href={WHITY_ID_ADDRESSES_HREF} target="_blank" rel="noopener noreferrer" className="font-medium underline" data-testid="form-add-address">
+                        {t('fill.sso.addAddressLink', 'Add an address to your Whity ID')}
+                      </a>
+                    </span>
+                  )}
+                </AlertDescription>
               </Alert>
             )}
             {hasSent ? (

@@ -51,6 +51,9 @@ function startUrl(providerKey: string, invite?: string, form?: string, choose?: 
   return form ? `${base}?form=${encodeURIComponent(form)}${choose ? '&choose=1' : ''}` : base;
 }
 
+/** WHIT-1549: sends the browser on to the operator's Whity ID, where a person keeps their own addresses. */
+export const WHITY_ID_ADDRESSES_HREF = '/api/v1/auth/sso/email-addresses';
+
 /** What the sign-in, sign-up and invitation pages learn from the providers list. */
 export interface SsoSignInInfo {
   providers: SsoProvider[];

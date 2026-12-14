@@ -141,6 +141,21 @@ final class WhityIdEmailsRealEngineTest extends TestCase
 
     // ------------------------------------------------------------------ joining by domain
 
+    /**
+     * WHIT-1549: made the main address in Whity ID, it leaves the claim's list
+     * of OTHER addresses, but the person still holds it.
+     */
+    public function testAnAddressMadeMainInWhityIdIsKept(): void
+    {
+        $this->emails()->sync(self::IBRAHIM, ['ibrahim@uni.example.test'], 'ibrahim@example.test');
+
+        $out = $this->emails()->sync(self::IBRAHIM, ['ibrahim@example.test'], 'Ibrahim@uni.example.test');
+        self::assertSame([], $out['removed']);
+
+        $out = $this->emails()->sync(self::IBRAHIM, [], 'ibrahim@example.test');
+        self::assertSame(['ibrahim@uni.example.test'], $out['removed']);
+    }
+
     public function testAnyProvedAddressMatchesTheWorkspacesDomainsAndBecomesTheOneItKnows(): void
     {
         $this->openTo(['uni.example.test']);

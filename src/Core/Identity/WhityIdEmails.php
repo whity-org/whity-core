@@ -88,10 +88,14 @@ final class WhityIdEmails
     /**
      * Bring the profile's Whity ID addresses in step with the claim.
      *
+     * `$mainEmail` is the claim's own main address. The claim never repeats it,
+     * so without it an address the person has just made their main one in
+     * Whity ID would look removed, and be taken off their profile (WHIT-1549).
+     *
      * @param list<string> $emails
      * @return array{added: list<string>, removed: list<string>, skipped: list<string>}
      */
-    public function sync(int $profileId, array $emails): array
+    public function sync(int $profileId, array $emails, ?string $mainEmail = null): array
     {
         $added = [];
         $skipped = [];
@@ -105,7 +109,10 @@ final class WhityIdEmails
             }
         }
 
-        $removed = $this->detachMissing($profileId, $emails);
+        $removed = $this->detachMissing(
+            $profileId,
+            $mainEmail !== null ? [...$emails, strtolower(trim($mainEmail))] : $emails,
+        );
 
         // After the writes, so a policy failure can never undo them. The same
         // DNS-proven domain rule as an address confirmed in core.

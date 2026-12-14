@@ -33,6 +33,7 @@ interface ProfileEmail {
   verified: boolean;
   isPrimary: boolean;
   createdAt: string;
+  managedBy?: string | null;
 }
 
 function jsonResponse(status: number, body: unknown) {
@@ -104,6 +105,22 @@ describe('EmailAddressesSettings — remove gating (never present a rejected act
     await waitFor(() => expect(screen.getByTestId('email-remove-1')).toBeInTheDocument());
     expect(screen.getByTestId('email-remove-1')).toBeDisabled();
   });
+});
+
+// WHIT-1549: removed here, it would be back on the next sign-in.
+it('sends an address kept in Whity ID there instead of offering Remove', async () => {
+  const managed: ProfileEmail = { ...SECONDARY_UNVERIFIED, verified: true, managedBy: 'whity_id' };
+  mockApiClient.mockImplementation(() => jsonResponse(200, { data: [PRIMARY, managed] }));
+
+  render(<EmailAddressesSettings />);
+
+  expect(await screen.findByTestId('email-managed-2')).toHaveTextContent('Comes from your Whity ID');
+  const link = screen.getByRole('link', { name: 'Manage in Whity ID' });
+  expect(link).toHaveAttribute('href', '/api/v1/auth/sso/email-addresses');
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(screen.queryByTestId('email-remove-2')).toBeNull();
+  expect(screen.getByTestId('email-set-primary-2')).toBeInTheDocument();
+  expect(screen.queryByTestId('email-managed-1')).toBeNull();
 });
 
 describe('EmailAddressesSettings — actions', () => {

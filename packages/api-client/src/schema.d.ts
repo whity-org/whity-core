@@ -33554,6 +33554,7 @@ export interface components {
             verified: boolean;
             isPrimary: boolean;
             createdAt: string;
+            managedBy: string | null;
         };
         MeEmailAddRequest: {
             email: string;
@@ -113760,7 +113761,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Cannot remove the only or the primary email address */
+            /** @description Cannot remove the only or the primary email address, or one kept in Whity ID */
             409: {
                 headers: {
                     [name: string]: unknown;
