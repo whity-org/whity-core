@@ -1411,6 +1411,26 @@
       "since": "0.2.24"
     },
     {
+      "path": "/goals",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.35"
+    },
+    {
+      "path": "/goals/kpis/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.35"
+    },
+    {
       "path": "/inventory",
       "kind": "page",
       "area": "protected",

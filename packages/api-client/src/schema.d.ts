@@ -33450,8 +33450,12 @@ export interface components {
                 en?: string;
                 ar?: string;
             };
+            /** @description A sentence on what the number shows. */
             description?: string;
-            /** @enum {string} */
+            /**
+             * @description `counted` by Whity, `typed` by its owner, or `sent` by another system with an API key.
+             * @enum {string}
+             */
             source: "counted" | "typed" | "sent";
             /** @description For a counted KPI: a key from GET /api/kpis/choices. */
             metric?: string;
@@ -33467,13 +33471,18 @@ export interface components {
              * @enum {string}
              */
             direction?: "up" | "down";
-            /** @enum {string} */
+            /**
+             * @description How often there is a number: every `week`, `month` or `quarter`.
+             * @enum {string}
+             */
             cadence?: "week" | "month" | "quarter";
+            /** @description The branch or team it is about; the whole workspace when null. */
             branch_id?: number | null;
             /** @description You, unless given. */
             owner_profile_id?: number | null;
             /** @description Show the number to everyone who sees KPIs. False by default for a counted KPI. */
             shown_to_all?: boolean;
+            /** @description Numbers to reach, each by a date. */
             targets?: {
                 /** Format: date */
                 by_date: string;
@@ -33488,6 +33497,7 @@ export interface components {
             value: string | null;
         };
         KpiTargetsRequest: {
+            /** @description The whole list of numbers to reach, each by a date; it replaces the list there. */
             targets: {
                 /** Format: date */
                 by_date: string;
@@ -33501,14 +33511,18 @@ export interface components {
                 en?: string;
                 ar?: string;
             };
+            /** @description A sentence on what the number shows. */
             description?: string;
             /**
              * @description Whether more (`up`) or less (`down`) is better.
              * @enum {string}
              */
             direction?: "up" | "down";
+            /** @description The person who owns it. */
             owner_profile_id?: number | null;
+            /** @description Show the number to everyone who sees KPIs. Only a person who can see the number may turn it on. */
             shown_to_all?: boolean;
+            /** @description `true` to archive it, `false` to bring it back. */
             archived?: boolean;
         };
         KpiValue: {
@@ -33539,6 +33553,7 @@ export interface components {
             date: string;
             /** @description A number, or a decimal as text such as "312.500". */
             value: number | string;
+            /** @description Why the number is what it is; kept in the history. */
             note?: string;
         };
         Language: {

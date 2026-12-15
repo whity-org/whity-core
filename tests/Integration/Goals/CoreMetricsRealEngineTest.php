@@ -94,7 +94,7 @@ final class CoreMetricsRealEngineTest extends TestCase
         $totals = (new Receivables($books, new AccountingWorkspace($books, static fn (int $t): string => 'USD')))->aged(1, '2026-12-31')['totals'];
 
         self::assertSame(130000, $this->value('overdue_receivables')?->amount);
-        self::assertSame($totals['days_1_30'] + $totals['days_31_60'] + $totals['days_61_90'] + $totals['days_over_90'], $this->value('overdue_receivables')?->amount);
+        self::assertSame($totals['days_1_30'] + $totals['days_31_60'] + $totals['days_61_90'] + $totals['days_over_90'], $this->value('overdue_receivables')->amount);
         self::assertSame(100000, $this->value('overdue_receivables', month: '2026-11')?->amount, 'as it was on the last day of November');
     }
 

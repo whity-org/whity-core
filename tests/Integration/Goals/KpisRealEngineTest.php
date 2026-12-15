@@ -175,7 +175,9 @@ final class KpisRealEngineTest extends TestCase
         $this->now = new \DateTimeImmutable('2026-12-14 20:30:00', new \DateTimeZone('UTC'));
         self::assertSame(['counted' => 1, 'failed' => 0], $this->counter->night());
         self::assertSame(['2026-11-01', '2026-12-01'], array_map(static fn (MetricRequest $r): string => $r->from, $this->asked));
-        self::assertSame('2026-12-13', $this->asked[1]->asOf);
+        /** @var list<MetricRequest> $asked */
+        $asked = $this->asked;
+        self::assertSame('2026-12-13', $asked[1]->asOf);
         self::assertSame(['counted' => 0, 'failed' => 0], $this->counter->night(), 'once for each day');
 
         $this->now = new \DateTimeImmutable('2026-12-14 21:00:00', new \DateTimeZone('UTC'));
