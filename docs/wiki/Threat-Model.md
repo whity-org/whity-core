@@ -2,7 +2,7 @@
 
 A trust-boundary-driven threat model for Whity Core, grounded in the current source — every claim below cites the file that enforces (or fails to enforce) it. Written as part of an adversarial internal security audit (WC-security-audit); see [Pen-Test-Scoping-Brief](Pen-Test-Scoping-Brief.md) for the external-facing companion document (what still needs professional testing, and what this pass already found/fixed).
 
-**Refreshed 2026-11-22 (WHIT-1335)** against develop `2a7247613` for the security readiness audit: Whity ID SSO, plugin signing and the kill switch, plugin UI frames, MCP approvals, usage meters, chat and the public surfaces are new sections; the open gaps they found (TM-1 to TM-25) are tracked in [READINESS](../security/READINESS.md#b3-whity-core-threat-model-gaps).
+**Refreshed 2026-11-22 (WHIT-1335)** against develop `2a7247613` for the security readiness audit: Whity ID SSO, plugin signing and the kill switch, plugin UI frames, MCP approvals, usage meters, chat and the public surfaces are new sections; the findings they raised are TM-1 to TM-25; closed ones are listed in [READINESS](../security/READINESS.md).
 
 Related: [Architecture](Architecture.md) · [TENANT_ISOLATION](TENANT_ISOLATION.md) · [PERMISSION_SYSTEM](PERMISSION_SYSTEM.md) · [Plugin-Development](Plugin-Development.md) · [AUDIT_TRAIL](AUDIT_TRAIL.md).
 
@@ -318,6 +318,6 @@ The workspace comes only from a 256-bit slug or token, or a host-checked workspa
 | 3 | Plugin execution has no runtime sandbox — full trust once loaded | Elevation of Privilege | **High while package signing is inactive (TM-1)**; accepted architectural risk once operator-only signed installs are live | Tracked as TM-1 to TM-3 in [READINESS](../security/READINESS.md) |
 | 4 | Known committed example secrets are long enough to pass strength guards if copied verbatim into production | Information Disclosure | Low (operational hygiene) | Not fixed — flagged as lower-confidence observation |
 
-The 2026-11-22 refresh added TM-1 to TM-25; see [READINESS, section B.3](../security/READINESS.md#b3-whity-core-threat-model-gaps).
+The 2026-11-22 refresh added TM-1 to TM-25; closed ones are listed in [READINESS](../security/READINESS.md).
 
 Everything else checked in the original pass (tenant isolation across all tables including new ones, JWT alg-pinning, CORS/CSRF enforcement, IDOR spot-checks, backup-code single-use, generic-error convention, parameterized queries) held up under adversarial review with no exploitable gap found. See the [Pen-Test-Scoping-Brief](Pen-Test-Scoping-Brief.md) for what was and wasn't dynamically exercised, and what still warrants independent professional testing.
