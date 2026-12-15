@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "path";
-import { webContentId } from "./lib/build/web-content";
+import { webContentId } from "./lib/web-content";
 
 /**
  * Security response headers for the Next.js FRONTEND (WC-187).
