@@ -429,7 +429,7 @@ Phases A and B are the minimum that delivers the owner's sentence: users and the
 
 ## 6. Risks
 
-- **Scope.** Phase A is several engineer-months of core work on a framework with one maintainer, under a freeze meant to stop exactly this growth. Mitigation: each prerequisite is useful to code plugins first (P1, P2, P4 reduce boilerplate in Elmak-style plugins), and the owner has ruled (WHIT-667, 31 Oct 2026) that it extends the plugin host, so it is in scope.
+- **Scope.** Phase A is several engineer-months of core work on a framework with one maintainer, under a freeze meant to stop exactly this growth. Mitigation: each prerequisite is useful to code plugins first (P1, P2, P4 reduce boilerplate in first-party plugins), and the owner has ruled (WHIT-667, 31 Oct 2026) that it extends the plugin host, so it is in scope.
 - **Two ways to do everything.** If manifest plugins grow features PHP plugins lack, or the other way round, the "one runtime" promise breaks. Mitigation: every manifest feature is a declaration a PHP plugin can make too, and the conformance kit runs both.
 - **Performance of the record store.** JSON rows with declared indexes are slower than tables. Mitigation: indexes are declared and enforced, limits are entitlements, and table-backed export exists for the plugins that outgrow it.
 - **Per-tenant MCP and OpenAPI.** Tools and the OpenAPI document are derived once per worker today. Tenant plugins make both per tenant. Mitigation: designed with the MCP tool-surface session (P3); the published `openapi.json` stays core-only.

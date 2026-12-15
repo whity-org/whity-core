@@ -59,11 +59,11 @@ Handles are Latin and left to right in both languages, like codes and amounts. T
 
 ### 3.1 What a handle is
 
-The handle is the `tenants.slug` value, shown with an `@` in front (`@aau-irb`). We keep the column's name, so no code that reads `slug` changes meaning. Only the rules, the history and the screens are new. A handle names a workspace on this installation, the way an @name does on a social network.
+The handle is the `tenants.slug` value, shown with an `@` in front (`@example-bakery`). We keep the column's name, so no code that reads `slug` changes meaning. Only the rules, the history and the screens are new. A handle names a workspace on this installation, the way an @name does on a social network.
 
 ### 3.2 Rules (HD.1)
 
-- **Characters.** `a–z`, `0–9` and `-`; 3 to 30 characters; starts with a letter; ends with a letter or digit; no `--`. This keeps every handle a valid DNS label, because handles are also subdomains (`aau-irb.<base domain>`), and it leaves room for a later `@handle@installation` form (section 6), since a handle never holds `@` or `.`.
+- **Characters.** `a–z`, `0–9` and `-`; 3 to 30 characters; starts with a letter; ends with a letter or digit; no `--`. This keeps every handle a valid DNS label, because handles are also subdomains (`example-bakery.<base domain>`), and it leaves room for a later `@handle@installation` form (section 6), since a handle never holds `@` or `.`.
 - **Case.** Stored in lower case. Typing `Example-Bakery` gives `example-bakery`. Uniqueness is on `LOWER(slug)`, which closes today's case-sensitive gap.
 - **Unique on the installation.** A handle in use, or one held after a change or a deletion (3.5), can't be taken.
 - **The `ws-` prefix.** Kept for handles Whity makes itself (`ws-` plus 12 hex). Nobody can choose a handle that starts with `ws-`.
@@ -102,12 +102,12 @@ Handles stay Latin. When the name has no Latin letters, the handle field **sugge
 
 | Place | Address | Change |
 | --- | --- | --- |
-| Workspace page (new, question 10) | `/@aau-irb` | A public page in the workspace's brand (SU.1, SU.10): logo, name, and buttons for whatever is switched on (Book, Chat, Join, public forms). It's the address to share, and it's the share card. Next.js treats `@` folders as parallel-route slots, so `web/proxy.ts` rewrites `/@:handle` to `web/app/w/[handle]`. The manifest gets `/w/:handle` |
-| Booking | `/book/aau-irb` | Unchanged. Its page and share card show `@aau-irb` under the name |
-| Join (customer sign-up) | `/join/aau-irb` | Unchanged; shows the handle |
-| Public chat | `/chat/aau-irb` | Unchanged; shows the handle |
-| Forms | `/f/{form public slug}` | The link stays as is, because a form's slug is already unique on the installation. The form page shows "by @aau-irb" under the workspace's name |
-| Subdomain | `aau-irb.<base domain>` | Unchanged. It is now protected by the reserved list instead of only by opaque handles |
+| Workspace page (new, question 10) | `/@example-bakery` | A public page in the workspace's brand (SU.1, SU.10): logo, name, and buttons for whatever is switched on (Book, Chat, Join, public forms). It's the address to share, and it's the share card. Next.js treats `@` folders as parallel-route slots, so `web/proxy.ts` rewrites `/@:handle` to `web/app/w/[handle]`. The manifest gets `/w/:handle` |
+| Booking | `/book/example-bakery` | Unchanged. Its page and share card show `@example-bakery` under the name |
+| Join (customer sign-up) | `/join/example-bakery` | Unchanged; shows the handle |
+| Public chat | `/chat/example-bakery` | Unchanged; shows the handle |
+| Forms | `/f/{form public slug}` | The link stays as is, because a form's slug is already unique on the installation. The form page shows "by @example-bakery" under the workspace's name |
+| Subdomain | `example-bakery.<base domain>` | Unchanged. It is now protected by the reserved list instead of only by opaque handles |
 | Share cards | `opengraph-image` of book, join, chat, and the new workspace page | Show `@handle` |
 | Emails | "Book again" and the sign-up links | Use the handle as today; the footer shows `@handle` |
 | Inbound channels | `/api/public/messages/inbound/{channel}/{handle}` | Unchanged, with the warning in 3.5 |
@@ -295,11 +295,11 @@ The SDK gets the events `workspace.deletion_scheduled`, `workspace.deletion_canc
 
 ## 6. Later: messages between workspaces (not built now)
 
-The owner: "we might later enable cross tenant communication". The handle is designed so that it can address a workspace from another one: Example Bakery sends a message to `@aau-irb`.
+Cross-workspace communication may come later. The handle is designed so that it can address a workspace from another one: Example Bakery sends a message to `@example-clinic`.
 
 **The address:**
-- On the same installation, `@aau-irb`.
-- Between installations later, `@aau-irb@app.whity.dev`. A handle never contains `@` or `.`, so the address always splits cleanly.
+- On the same installation, `@example-clinic`.
+- Between installations later, `@example-clinic@app.whity.dev`. A handle never contains `@` or `.`, so the address always splits cleanly.
 - Conversations store the other workspace's `tenant_id`, never its handle, so renaming doesn't break them.
 
 **Recommended model: another workspace is a channel.** UC.1 already puts customers "on any channel" in one list, with the channel as a badge. A workspace-to-workspace chat is a new channel, `whity`:

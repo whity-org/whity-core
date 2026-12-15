@@ -307,7 +307,7 @@ Add order states and transitions; add checkout fee lines; add fulfilment kinds (
 
 ### 6.8 Sections and add-on groups from plugins (WHIT-1578, SDK 1.208)
 
-**The gap.** `Catalogue\Listings` (SDK 1.196) makes and changes listings, and a listing already takes `category_id` and `addon_group_ids`. But a plugin can't make the sections or the add-on groups those ids point at, so a menu brought in from a till (Foodics, from the Almolakhas modules) arrives flat: every listing without a section and without its choices. The tables and the routes are there since MK3 (`cat_categories`, `cat_addon_groups`, `cat_addons`, `cat_listing_groups`; `/api/catalogue/categories`, `/api/catalogue/addon-groups`); only the SDK is missing.
+**The gap.** `Catalogue\Listings` (SDK 1.196) makes and changes listings, and a listing already takes `category_id` and `addon_group_ids`. But a plugin can't make the sections or the add-on groups those ids point at, so a menu brought in from a till (such as Foodics) arrives flat: every listing without a section and without its choices. The tables and the routes are there since MK3 (`cat_categories`, `cat_addon_groups`, `cat_addons`, `cat_listing_groups`; `/api/catalogue/categories`, `/api/catalogue/addon-groups`); only the SDK is missing.
 
 **What is added.** Two host services, resolved from the container like `Listings`, in the workspace the call runs in:
 

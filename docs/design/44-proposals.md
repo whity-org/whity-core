@@ -4,7 +4,7 @@
 
 Business model (BM, 21 November 2026): proposals are core and free on every plan and self-hosted. What is paid is seats and volume, and outside integrations a proposal may use later (a provider price feed, an outside e-signature service). Nothing in this section is a paid plugin.
 
-A proposal is how a service business (an agency, a builder, a consultant, a clinic fitting out a branch) answers "what will it cost?": it picks options from its own catalog, each with a written scope and its hours, and the price comes from what an hour really costs the business. The working example is the Almolakhas quote site (`almolakhas/quote-site`, outside this repository): a three-app builder, a 141-option marketplace in 10 phases, a running-costs calculator with dated provider prices, and a bilingual PDF whose scope becomes Annex A of the contract. This section takes its rules, not its code.
+A proposal is how a service business (an agency, a builder, a consultant, a clinic fitting out a branch) answers "what will it cost?": it picks options from its own catalog, each with a written scope and its hours, and the price comes from what an hour really costs the business. The working example is an existing quote tool outside this repository: a three-app builder, a 141-option marketplace in 10 phases, a running-costs calculator with dated provider prices, and a bilingual PDF whose scope becomes Annex A of the contract. This section takes its rules, not its code.
 
 ## 1. What exists today (origin/develop at a1088f389)
 
