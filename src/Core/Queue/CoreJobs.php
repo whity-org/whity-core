@@ -209,6 +209,16 @@ final class CoreJobs
                     isset($GLOBALS['whity_services'][\Whity\Core\Hooks\HookManager::class]) ? \Whity\app(\Whity\Core\Hooks\HookManager::class) : null,
                 )
             ), false);
+            // WHIT-1511: the KPIs of each workspace whose day ended. Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Goals\KpiCountJob::NAME, new \Whity\Core\Goals\KpiCountJob(
+                static function () use ($pdo, $calendarSettings, $calendarLogger): \Whity\Core\Goals\KpiCounter {
+                    $metrics = isset($GLOBALS['whity_services'][\Whity\Core\Goals\MetricRegistry::class])
+                        ? \Whity\app(\Whity\Core\Goals\MetricRegistry::class)
+                        : \Whity\Core\Goals\GoalsServices::metrics($pdo, $calendarSettings);
+
+                    return \Whity\Core\Goals\GoalsServices::counter($pdo, \Whity\Core\Goals\GoalsServices::kpis($pdo, $calendarSettings, $metrics), $metrics, $calendarLogger);
+                }
+            ), false);
             // WHIT-1484: once a month, the hourly rate and the usual hours looked at again. Internal.
             $registry->register(\Whity\Core\Proposals\ProposalsMonthlyJob::NAME, new \Whity\Core\Proposals\ProposalsMonthlyJob(
                 static fn (): array => \Whity\Core\Proposals\ProposalsFactory::monthly(

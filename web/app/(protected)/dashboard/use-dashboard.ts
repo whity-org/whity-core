@@ -41,6 +41,8 @@ export interface DashboardWidget {
   hidden: boolean;
   position?: number | null;
   blocks: Block[];
+  /** WHIT-1511: the KPI this stat shows; it has no blocks and is hidden until the person adds it. */
+  kpiId?: number | null;
 }
 
 /**

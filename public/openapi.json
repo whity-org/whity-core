@@ -88283,6 +88283,1003 @@
                 ]
             }
         },
+        "/api/v1/kpis": {
+            "get": {
+                "operationId": "get_api_v1_kpis",
+                "summary": "List KPIs",
+                "tags": [
+                    "goals"
+                ],
+                "description": "The workspace's KPIs with the last number, the target and the verdict. Without the permission of the data behind a KPI, its amounts are null and `number_visible` is false.",
+                "parameters": [
+                    {
+                        "name": "archived",
+                        "in": "query",
+                        "required": false,
+                        "description": "`true` for the archived ones.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The KPIs, by name",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Kpi"
+                                            }
+                                        },
+                                        "can": {
+                                            "type": "object",
+                                            "properties": {
+                                                "create": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "create"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "can"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_kpis",
+                "summary": "Add a KPI",
+                "tags": [
+                    "goals"
+                ],
+                "description": "A number to watch, counted by Whity (`metric`), typed by its owner, or sent by another system. A counted one has its first numbers at once. Where its number comes from, its unit, currency and period can't be changed later.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/KpiRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The KPI",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/KpiRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The workspace has as many KPIs as it can",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/kpis/choices": {
+            "get": {
+                "operationId": "get_api_v1_kpis_choices",
+                "summary": "List what a KPI can be made of",
+                "tags": [
+                    "goals"
+                ],
+                "description": "The numbers Whity and the installed apps can count that you may see, who can own a KPI, the branches you reach and the workspace's currency.",
+                "responses": {
+                    "200": {
+                        "description": "The choices",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/KpiChoices"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/kpis/{id}": {
+            "get": {
+                "operationId": "get_api_v1_kpis_id",
+                "summary": "Show a KPI",
+                "tags": [
+                    "goals"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The KPI with all its targets",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/KpiRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such KPI, or a branch's you don't reach",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_api_v1_kpis_id",
+                "summary": "Change or archive a KPI",
+                "tags": [
+                    "goals"
+                ],
+                "description": "Its name, description, owner, who sees its number, and whether it is archived. Only a person who can see the number may show it to everyone, and the audit log keeps that.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/KpiUpdateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The KPI",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/KpiRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such KPI, or a branch's you don't reach",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/kpis/{id}/count": {
+            "post": {
+                "operationId": "post_api_v1_kpis_id_count",
+                "summary": "Count a KPI now",
+                "tags": [
+                    "goals"
+                ],
+                "description": "For its owner and the people who manage KPIs. Whity counts it every night anyway. When it can't be counted, `count_failed` is true and the last number stays.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The KPI",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/KpiRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such KPI, or a branch's you don't reach",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible for this KPI: it is archived, or its number comes from elsewhere",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/kpis/{id}/targets": {
+            "put": {
+                "operationId": "put_api_v1_kpis_id_targets",
+                "summary": "Set a KPI's targets",
+                "tags": [
+                    "goals"
+                ],
+                "description": "Replaces them with the list given, each a number to reach by a date.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/KpiTargetsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The KPI",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/KpiRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such KPI, or a branch's you don't reach",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/kpis/{id}/values": {
+            "get": {
+                "operationId": "get_api_v1_kpis_id_values",
+                "summary": "List a KPI's numbers",
+                "tags": [
+                    "goals"
+                ],
+                "description": "Newest period first, with the numbers that were replaced later. Refused without the permission of the data behind the KPI.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The numbers",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/KpiHistoryValue"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such KPI, or a branch's you don't reach",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_kpis_id_values",
+                "summary": "Type or send a KPI's number",
+                "tags": [
+                    "goals"
+                ],
+                "description": "For the period `date` is in. A typed KPI takes numbers from its owner and the people who manage KPIs; a sent one from an API key. A number already there is replaced and kept in the history.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/KpiValueRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The KPI",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/KpiRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such KPI, or a branch's you don't reach",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not possible for this KPI: it is archived, or its number comes from elsewhere",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/labels/resolve": {
             "post": {
                 "operationId": "post_api_v1_labels_resolve",
@@ -178744,6 +179741,11 @@
                             "type": "object",
                             "additionalProperties": true
                         }
+                    },
+                    "kpiId": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "WHIT-1511: the KPI this stat shows, from GET /api/kpis/{id}. Its plugin is `core`, it has no blocks, and it is hidden until the person adds it."
                     }
                 },
                 "required": [
@@ -192950,6 +193952,1007 @@
                     "state",
                     "issued_at",
                     "revoked_at"
+                ]
+            },
+            "Kpi": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "counted",
+                            "typed",
+                            "sent"
+                        ]
+                    },
+                    "metric": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "What Whity counts; `available` is false when its app is off.",
+                        "properties": {
+                            "key": {
+                                "type": "string"
+                            },
+                            "label": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            },
+                            "available": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "key",
+                            "available"
+                        ]
+                    },
+                    "unit": {
+                        "type": "string",
+                        "enum": [
+                            "number",
+                            "percent",
+                            "money"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": [
+                            "up",
+                            "down"
+                        ],
+                        "description": "Whether more (`up`) or less (`down`) is better."
+                    },
+                    "cadence": {
+                        "type": "string",
+                        "enum": [
+                            "week",
+                            "month",
+                            "quarter"
+                        ]
+                    },
+                    "branch": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "The branch or team it is about; its id is null once the branch was deleted.",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ]
+                    },
+                    "owner": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "profile_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "profile_id",
+                            "name"
+                        ]
+                    },
+                    "shown_to_all": {
+                        "type": "boolean"
+                    },
+                    "archived": {
+                        "type": "boolean"
+                    },
+                    "number_visible": {
+                        "type": "boolean"
+                    },
+                    "count_failed": {
+                        "type": "boolean",
+                        "description": "The last count didn't work, so the numbers are from the one before."
+                    },
+                    "latest": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/KpiValue"
+                            }
+                        ]
+                    },
+                    "last_complete": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/KpiValue"
+                            }
+                        ]
+                    },
+                    "target": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/KpiTarget"
+                            }
+                        ]
+                    },
+                    "verdict": {
+                        "type": "string",
+                        "enum": [
+                            "no_target",
+                            "not_counted",
+                            "reached",
+                            "not_yet",
+                            "missed"
+                        ],
+                        "description": "The last complete period against its target. A running period is not judged."
+                    },
+                    "trend": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/KpiValue"
+                        },
+                        "description": "The last 12 periods, oldest first; empty when you may not see the number."
+                    },
+                    "can": {
+                        "type": "object",
+                        "properties": {
+                            "edit": {
+                                "type": "boolean"
+                            },
+                            "edit_targets": {
+                                "type": "boolean"
+                            },
+                            "show_to_all": {
+                                "type": "boolean"
+                            },
+                            "enter": {
+                                "type": "boolean"
+                            },
+                            "count": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "edit",
+                            "edit_targets",
+                            "show_to_all",
+                            "enter",
+                            "count"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "names",
+                    "description",
+                    "source",
+                    "metric",
+                    "unit",
+                    "currency",
+                    "direction",
+                    "cadence",
+                    "branch",
+                    "owner",
+                    "shown_to_all",
+                    "archived",
+                    "number_visible",
+                    "count_failed",
+                    "latest",
+                    "last_complete",
+                    "target",
+                    "verdict",
+                    "trend",
+                    "can"
+                ]
+            },
+            "KpiChoices": {
+                "type": "object",
+                "properties": {
+                    "metrics": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "label": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "description": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "unit": {
+                                    "type": "string",
+                                    "enum": [
+                                        "number",
+                                        "percent",
+                                        "money"
+                                    ]
+                                },
+                                "direction": {
+                                    "type": "string",
+                                    "enum": [
+                                        "up",
+                                        "down"
+                                    ],
+                                    "description": "Whether more (`up`) or less (`down`) is better."
+                                },
+                                "cadences": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "enum": [
+                                            "week",
+                                            "month",
+                                            "quarter"
+                                        ]
+                                    }
+                                },
+                                "by_branch": {
+                                    "type": "boolean"
+                                },
+                                "counts_past": {
+                                    "type": "boolean"
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "label",
+                                "description",
+                                "unit",
+                                "direction",
+                                "cadences",
+                                "by_branch",
+                                "counts_past"
+                            ]
+                        }
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "profile_id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "profile_id",
+                                "name"
+                            ]
+                        }
+                    },
+                    "branches": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
+                    "currency": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "metrics",
+                    "people",
+                    "branches",
+                    "currency"
+                ]
+            },
+            "KpiHistoryValue": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "replaces_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "replaced_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Set when a later number took its place."
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "period_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "running": {
+                        "type": "boolean",
+                        "description": "The period isn't over, or wasn't when this was counted."
+                    },
+                    "value": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A decimal number as text, such as \"312.000\" or \"25.5\"; null when you may not see it."
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "counted",
+                            "typed",
+                            "sent"
+                        ]
+                    },
+                    "by": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "profile_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "profile_id",
+                            "name"
+                        ]
+                    },
+                    "at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When it was counted, typed or sent, UTC."
+                    },
+                    "other_currencies": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Currencies with amounts this number leaves out."
+                    }
+                },
+                "required": [
+                    "id",
+                    "replaces_id",
+                    "replaced_at",
+                    "note",
+                    "period_from",
+                    "period_to",
+                    "running",
+                    "value",
+                    "source",
+                    "by",
+                    "at",
+                    "other_currencies"
+                ]
+            },
+            "KpiRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "counted",
+                            "typed",
+                            "sent"
+                        ]
+                    },
+                    "metric": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "What Whity counts; `available` is false when its app is off.",
+                        "properties": {
+                            "key": {
+                                "type": "string"
+                            },
+                            "label": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            },
+                            "available": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "key",
+                            "available"
+                        ]
+                    },
+                    "unit": {
+                        "type": "string",
+                        "enum": [
+                            "number",
+                            "percent",
+                            "money"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": [
+                            "up",
+                            "down"
+                        ],
+                        "description": "Whether more (`up`) or less (`down`) is better."
+                    },
+                    "cadence": {
+                        "type": "string",
+                        "enum": [
+                            "week",
+                            "month",
+                            "quarter"
+                        ]
+                    },
+                    "branch": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "The branch or team it is about; its id is null once the branch was deleted.",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ]
+                    },
+                    "owner": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "profile_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "profile_id",
+                            "name"
+                        ]
+                    },
+                    "shown_to_all": {
+                        "type": "boolean"
+                    },
+                    "archived": {
+                        "type": "boolean"
+                    },
+                    "number_visible": {
+                        "type": "boolean"
+                    },
+                    "count_failed": {
+                        "type": "boolean",
+                        "description": "The last count didn't work, so the numbers are from the one before."
+                    },
+                    "latest": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/KpiValue"
+                            }
+                        ]
+                    },
+                    "last_complete": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/KpiValue"
+                            }
+                        ]
+                    },
+                    "target": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/KpiTarget"
+                            }
+                        ]
+                    },
+                    "verdict": {
+                        "type": "string",
+                        "enum": [
+                            "no_target",
+                            "not_counted",
+                            "reached",
+                            "not_yet",
+                            "missed"
+                        ],
+                        "description": "The last complete period against its target. A running period is not judged."
+                    },
+                    "trend": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/KpiValue"
+                        },
+                        "description": "The last 12 periods, oldest first; empty when you may not see the number."
+                    },
+                    "can": {
+                        "type": "object",
+                        "properties": {
+                            "edit": {
+                                "type": "boolean"
+                            },
+                            "edit_targets": {
+                                "type": "boolean"
+                            },
+                            "show_to_all": {
+                                "type": "boolean"
+                            },
+                            "enter": {
+                                "type": "boolean"
+                            },
+                            "count": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "edit",
+                            "edit_targets",
+                            "show_to_all",
+                            "enter",
+                            "count"
+                        ]
+                    },
+                    "targets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/KpiTarget"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "names",
+                    "description",
+                    "source",
+                    "metric",
+                    "unit",
+                    "currency",
+                    "direction",
+                    "cadence",
+                    "branch",
+                    "owner",
+                    "shown_to_all",
+                    "archived",
+                    "number_visible",
+                    "count_failed",
+                    "latest",
+                    "last_complete",
+                    "target",
+                    "verdict",
+                    "trend",
+                    "can",
+                    "targets"
+                ]
+            },
+            "KpiRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "description": "Text, or {\"en\": \u2026, \"ar\": \u2026}. Text alone is English.",
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "A sentence on what the number shows."
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "counted",
+                            "typed",
+                            "sent"
+                        ],
+                        "description": "`counted` by Whity, `typed` by its owner, or `sent` by another system with an API key."
+                    },
+                    "metric": {
+                        "type": "string",
+                        "description": "For a counted KPI: a key from GET /api/kpis/choices."
+                    },
+                    "unit": {
+                        "type": "string",
+                        "enum": [
+                            "number",
+                            "percent",
+                            "money"
+                        ],
+                        "description": "For a typed or sent KPI."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "description": "For money: three letters; the workspace's by default."
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": [
+                            "up",
+                            "down"
+                        ],
+                        "description": "Whether more (`up`) or less (`down`) is better."
+                    },
+                    "cadence": {
+                        "type": "string",
+                        "enum": [
+                            "week",
+                            "month",
+                            "quarter"
+                        ],
+                        "description": "How often there is a number: every `week`, `month` or `quarter`."
+                    },
+                    "branch_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The branch or team it is about; the whole workspace when null."
+                    },
+                    "owner_profile_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "You, unless given."
+                    },
+                    "shown_to_all": {
+                        "type": "boolean",
+                        "description": "Show the number to everyone who sees KPIs. False by default for a counted KPI."
+                    },
+                    "targets": {
+                        "type": "array",
+                        "maxItems": 24,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "by_date": {
+                                    "type": "string",
+                                    "format": "date"
+                                },
+                                "value": {
+                                    "description": "A number, or a decimal as text such as \"312.500\".",
+                                    "oneOf": [
+                                        {
+                                            "type": "number"
+                                        },
+                                        {
+                                            "type": "string"
+                                        }
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "by_date",
+                                "value"
+                            ]
+                        },
+                        "description": "Numbers to reach, each by a date."
+                    }
+                },
+                "required": [
+                    "name",
+                    "source"
+                ]
+            },
+            "KpiTarget": {
+                "type": "object",
+                "properties": {
+                    "by_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "value": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A decimal number as text, such as \"312.000\" or \"25.5\"; null when you may not see it."
+                    }
+                },
+                "required": [
+                    "by_date",
+                    "value"
+                ]
+            },
+            "KpiTargetsRequest": {
+                "type": "object",
+                "properties": {
+                    "targets": {
+                        "type": "array",
+                        "maxItems": 24,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "by_date": {
+                                    "type": "string",
+                                    "format": "date"
+                                },
+                                "value": {
+                                    "description": "A number, or a decimal as text such as \"312.500\".",
+                                    "oneOf": [
+                                        {
+                                            "type": "number"
+                                        },
+                                        {
+                                            "type": "string"
+                                        }
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "by_date",
+                                "value"
+                            ]
+                        },
+                        "description": "The whole list of numbers to reach, each by a date; it replaces the list there."
+                    }
+                },
+                "required": [
+                    "targets"
+                ]
+            },
+            "KpiUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "description": "Text, or {\"en\": \u2026, \"ar\": \u2026}. Text alone is English.",
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "A sentence on what the number shows."
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": [
+                            "up",
+                            "down"
+                        ],
+                        "description": "Whether more (`up`) or less (`down`) is better."
+                    },
+                    "owner_profile_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The person who owns it."
+                    },
+                    "shown_to_all": {
+                        "type": "boolean",
+                        "description": "Show the number to everyone who sees KPIs. Only a person who can see the number may turn it on."
+                    },
+                    "archived": {
+                        "type": "boolean",
+                        "description": "`true` to archive it, `false` to bring it back."
+                    }
+                }
+            },
+            "KpiValue": {
+                "type": "object",
+                "properties": {
+                    "period_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "running": {
+                        "type": "boolean",
+                        "description": "The period isn't over, or wasn't when this was counted."
+                    },
+                    "value": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A decimal number as text, such as \"312.000\" or \"25.5\"; null when you may not see it."
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "counted",
+                            "typed",
+                            "sent"
+                        ]
+                    },
+                    "by": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "profile_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "profile_id",
+                            "name"
+                        ]
+                    },
+                    "at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When it was counted, typed or sent, UTC."
+                    },
+                    "other_currencies": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Currencies with amounts this number leaves out."
+                    }
+                },
+                "required": [
+                    "period_from",
+                    "period_to",
+                    "running",
+                    "value",
+                    "source",
+                    "by",
+                    "at",
+                    "other_currencies"
+                ]
+            },
+            "KpiValueRequest": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Any day of the period."
+                    },
+                    "value": {
+                        "description": "A number, or a decimal as text such as \"312.500\".",
+                        "oneOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "Why the number is what it is; kept in the history."
+                    }
+                },
+                "required": [
+                    "date",
+                    "value"
                 ]
             },
             "Language": {

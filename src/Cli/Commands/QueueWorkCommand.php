@@ -257,7 +257,10 @@ final class QueueWorkCommand implements CliCommand
             );
             $killList = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
             $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
-            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings, $walletIssuers);
+            // WHIT-1511: what KPIs are counted from, plugins' metrics included once they load below.
+            $metricRegistry = \Whity\Core\Goals\GoalsServices::metrics($pdo, $workerSettings);
+            \Whity\register_service(\Whity\Core\Goals\MetricRegistry::class, $metricRegistry);
+            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings, $walletIssuers, $metricRegistry);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.
             $registry->register(
                 \Whity\Core\Document\Issuing\IssueBatchJob::NAME,

@@ -181,6 +181,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
     private ?\Whity\Core\Report\Feed\FeedDatasetRegistry $feedDatasets = null;
 
+    /** What KPIs can be counted from (SDK 1.221, WHIT-1511). */
+    private ?\Whity\Core\Goals\MetricRegistry $metrics = null;
+
     /** Where a plugin's licence seller goes (SDK 1.86); null means plugins cannot sell licences. */
     private ?HostLicenceSales $licenceSales = null;
 
@@ -572,6 +575,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setFeedDatasets(\Whity\Core\Report\Feed\FeedDatasetRegistry $feedDatasets): void
     {
         $this->feedDatasets = $feedDatasets;
+    }
+
+    /** Accept plugins' metrics for KPIs (SDK 1.221, WHIT-1511). */
+    public function setMetrics(\Whity\Core\Goals\MetricRegistry $metrics): void
+    {
+        $this->metrics = $metrics;
     }
 
     /** Accept plugins' loyalty card issuers (SDK 1.201, WHIT-1525). */
@@ -5700,6 +5709,29 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 }
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getFeedDatasets');
+            }
+        }
+
+        // 2a-quater-quinquies. Accept a plugin's METRICS for KPIs (SDK 1.221,
+        //     WHIT-1511), each under the plugin's namespace and offered only
+        //     where the plugin is on. A bad one is left out with a logged reason.
+        if ($this->metrics !== null && $feedSlug !== null && $plugin instanceof \Whity\Sdk\Contribute\WorkspaceMetrics) {
+            try {
+                $coreNames = array_flip(\Whity\Core\RBAC\CorePermissions::all());
+                $refusedMetrics = $this->metrics->registerPlugin(
+                    $feedSlug,
+                    $plugin->getWorkspaceMetrics(),
+                    array_values(array_map('strval', $plugin->getPermissions())),
+                    static fn (string $permission): bool => isset($coreNames[$permission]),
+                    fn (int $tenantId): bool => !isset($this->administrativelyDisabled[$pluginKey])
+                        && ($this->lifecycles[$pluginKey] ?? null)?->isActive() === true
+                        && !$this->isOffForWorkspace($pluginKey, $tenantId),
+                );
+                foreach ($refusedMetrics as $refusedMetric) {
+                    $this->logWarning("Plugin {$pluginKey} offers a metric that was left out: {$refusedMetric}.");
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getWorkspaceMetrics');
             }
         }
 
