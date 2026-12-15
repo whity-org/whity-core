@@ -120,6 +120,24 @@ final class IdentityProviderRepository
     }
 
     /**
+     * A provider by its key for a tenant, enabled or not (secret omitted).
+     * WHIT-1623: Connect to Whity ID updates the `whity_id` provider in place.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findByProviderKey(int $tenantId, string $providerKey): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT * FROM identity_providers
+             WHERE tenant_id = :tenant_id AND provider_key = :provider_key
+             LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':provider_key' => $providerKey]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row !== false ? $this->normalizeRow($row) : null;
+    }
+
+    /**
      * Read the encrypted client secret for a provider — used ONLY by the OIDC
      * engine's token exchange, never surfaced to an API response. Tenant-scoped.
      */

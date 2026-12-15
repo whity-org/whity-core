@@ -7,6 +7,7 @@ namespace Whity\Auth\Service;
 use Whity\Auth\Oidc\JwksProvider;
 use Whity\Core\Http\HttpClient;
 use Whity\Mcp\Auth\OAuth\IssuerJwtVerifier;
+use Whity\Mcp\Auth\OAuth\OAuthIssuer;
 use Whity\Sdk\Http\ServiceCall;
 
 /**
@@ -18,7 +19,8 @@ use Whity\Sdk\Http\ServiceCall;
  * that JWT is the whole credential. So every condition below has to hold, and
  * missing configuration means NO service call is accepted:
  *
- *   - signed by the issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER) with
+ *   - signed by the issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER, else the
+ *     issuer saved by Connect to Whity ID, WHIT-1623) with
  *     an asymmetric key from its JWKS. A shared secret would let anyone holding
  *     it mint calls, so it is not accepted;
  *   - audience is this deployment's API, APP_URL + /api/v1, so a token minted
@@ -50,13 +52,29 @@ final class ServiceTokenVerifier
     ) {
     }
 
-    public static function fromEnv(string $appUrl, HttpClient $http, JwksProvider $jwks): ?self
+    /**
+     * WHIT-1623: given a resolver, with no SERVICE_TOKEN_ISSUER the issuer is
+     * the OAuth one in force (MCP_OAUTH_ISSUER, else the saved Whity ID
+     * connection), read on each call. SERVICE_TOKEN_CLIENTS is still required.
+     */
+    public static function fromEnv(string $appUrl, HttpClient $http, JwksProvider $jwks, ?OAuthIssuer $oauthIssuer = null): ?self
     {
         $issuer = self::env('SERVICE_TOKEN_ISSUER') ?: self::env('MCP_OAUTH_ISSUER');
         $appUrl = rtrim(trim($appUrl), '/');
         $clients = array_values(array_filter(array_map('trim', explode(',', self::env('SERVICE_TOKEN_CLIENTS')))));
-        if ($issuer === '' || $appUrl === '' || $clients === []) {
+        if ($appUrl === '' || $clients === []) {
             return null;
+        }
+        if ($issuer === '') {
+            if ($oauthIssuer === null) {
+                return null;
+            }
+            return new self(
+                new IssuerJwtVerifier($oauthIssuer, $http, $jwks),
+                $appUrl . '/api/v1',
+                $clients,
+                self::env('SERVICE_TOKEN_ACTING_CLIENT') ?: self::DEFAULT_ACTING_CLIENT,
+            );
         }
 
         $jwksUri = self::env('SERVICE_TOKEN_JWKS_URI') ?: self::env('MCP_OAUTH_JWKS_URI');
@@ -105,7 +123,10 @@ final class ServiceTokenVerifier
             }
         }
 
-        return new ServiceCall($this->issuer->issuer(), $client, $scopes, $onBehalf);
+        // The verifier checked `iss` against the issuer in force (WHIT-1623: it can change).
+        $issuer = is_string($claims['iss'] ?? null) ? $claims['iss'] : (string) $this->issuer->issuer();
+
+        return new ServiceCall($issuer, $client, $scopes, $onBehalf);
     }
 
     /**

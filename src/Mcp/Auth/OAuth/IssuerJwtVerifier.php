@@ -25,51 +25,78 @@ use Whity\Sdk\Auth\Jwt\IssuerTokenVerifier;
  */
 final class IssuerJwtVerifier
 {
-    private readonly IssuerTokenVerifier $verifier;
+    private ?IssuerTokenVerifier $verifier = null;
 
+    /** The issuer and JWKS address {@see $verifier} was built for. */
+    private ?string $builtFor = null;
+
+    /**
+     * @param string|OAuthIssuer $issuer A fixed issuer, or where to read it on each use (WHIT-1623).
+     * @param string|null        $jwksUri With a fixed issuer, its key set's address; with an
+     *                                    {@see OAuthIssuer}, ignored in favour of its own.
+     */
     public function __construct(
-        private readonly string $issuer,
-        HttpClient $http,
-        JwksProvider $jwks,
-        ?string $jwksUri = null,
-    ) {
-        $this->verifier = new IssuerTokenVerifier(
-            $issuer,
-            $jwks,
-            static fn (string $url): ?array => $http->getJson($url),
-            $jwksUri,
-        );
-    }
+        private readonly string|OAuthIssuer $issuer,
+        private readonly HttpClient $http,
+        private readonly JwksProvider $jwks,
+        private readonly ?string $jwksUri = null,
+    ) {}
 
     /**
      * Built when {@see ProtectedResource} is on, with MCP_OAUTH_JWKS_URI
-     * (optional; discovered otherwise).
+     * (optional; discovered otherwise). Given a resolver, built whenever the
+     * resource is known, and off for as long as no issuer is configured.
      */
-    public static function fromEnv(ProtectedResource $resource, HttpClient $http, JwksProvider $jwks): ?self
+    public static function fromEnv(ProtectedResource $resource, HttpClient $http, JwksProvider $jwks, ?OAuthIssuer $issuer = null): ?self
     {
-        $issuer = $resource->issuer();
-        if ($issuer === null) {
+        if ($issuer !== null) {
+            return $resource->knowsResource() ? new self($issuer, $http, $jwks) : null;
+        }
+        $fixed = $resource->issuer();
+        if ($fixed === null) {
             return null;
         }
-        return new self($issuer, $http, $jwks, self::env('MCP_OAUTH_JWKS_URI'));
+        return new self($fixed, $http, $jwks, self::env('MCP_OAUTH_JWKS_URI'));
     }
 
-    /** The issuer every verified JWT comes from. */
-    public function issuer(): string
+    /** The issuer every verified JWT comes from, or null while none is configured. */
+    public function issuer(): ?string
     {
-        return $this->issuer;
+        return $this->issuer instanceof OAuthIssuer ? $this->issuer->current() : $this->issuer;
     }
 
     /**
      * The verified claims, or null when the JWT is not valid for `$audience`
-     * (and, when given, of type `$type`).
+     * (and, when given, of type `$type`), or no issuer is configured.
      *
      * @param string|\Closure(list<mixed>): bool $audience
      * @return array<string, mixed>|null
      */
     public function verify(string $token, string|\Closure $audience, ?string $type = null): ?array
     {
-        return $this->verifier->verify($token, $audience, $type);
+        $verifier = $this->verifier();
+        return $verifier?->verify($token, $audience, $type);
+    }
+
+    private function verifier(): ?IssuerTokenVerifier
+    {
+        $issuer = $this->issuer();
+        if ($issuer === null) {
+            return null;
+        }
+        $jwksUri = $this->issuer instanceof OAuthIssuer ? $this->issuer->jwksUri() : $this->jwksUri;
+        $key = $issuer . ' ' . ($jwksUri ?? '');
+        if ($this->verifier === null || $this->builtFor !== $key) {
+            $http = $this->http;
+            $this->verifier = new IssuerTokenVerifier(
+                $issuer,
+                $this->jwks,
+                static fn (string $url): ?array => $http->getJson($url),
+                $jwksUri,
+            );
+            $this->builtFor = $key;
+        }
+        return $this->verifier;
     }
 
     private static function env(string $name): ?string

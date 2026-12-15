@@ -1930,6 +1930,10 @@ $profileEmailRepository = new ProfileEmailRepository($db->getPdo());
 // plus a per-link override), so a headless deployment can point them at its
 // own frontend. See docs/wiki/Headless.md.
 $frontendUrls = \Whity\Core\Http\FrontendUrls::fromEnv();
+// WHIT-1623: the OAuth authorization server in force: MCP_OAUTH_ISSUER, else
+// the issuer saved by Connect to Whity ID. Read on use, so a connect takes
+// effect without a restart.
+$mcpOAuthIssuer = new \Whity\Mcp\Auth\OAuth\OAuthIssuer($globalSettingsRepository);
 $verifyUrlBase = $frontendUrls->linkOrPath(\Whity\Core\Http\FrontendUrls::EMAIL_VERIFICATION);
 // EM.1: one sender for every email core sends (E2): a workspace's in its brand
 // and language, the instance's own (tenant 0) in the instance's brand. The
@@ -8649,6 +8653,32 @@ $router->register('POST',   '/api/identity-providers',          [$identityProvid
 $router->register('PATCH',  '/api/identity-providers/{id:\d+}', [$identityProvidersHandler, 'update'], null, null, CorePermissions::AUTH_PROVIDERS_MANAGE);
 $router->register('DELETE', '/api/identity-providers/{id:\d+}', [$identityProvidersHandler, 'delete'], null, null, CorePermissions::AUTH_PROVIDERS_MANAGE);
 
+// WHIT-1623: Connect to Whity ID. Operator only (checked in the handler too):
+// claims the instance's single sign-on client, saves it as the global-trust
+// `whity_id` provider and the issuer as a setting, then checks it.
+$whityIdConnectionHandler = new \Whity\Api\WhityIdConnectionApiHandler(
+    new \Whity\Core\Identity\WhityIdConnector(
+        $globalSettingsRepository,
+        $secretStore,
+        new \Whity\Core\Identity\IdentityProviderRepository($db->getPdo()),
+        $mcpOAuthIssuer,
+        \Whity\Core\Plugin\Store\WhityStoreConnector::issuersFromEnv()[0] ?? \Whity\Core\Plugin\Store\WhityStoreConnector::DEFAULT_ISSUER,
+        (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
+        $frontendUrls->base(),
+        ($globalSettingsRepository->get(\Whity\Core\Settings\SettingsRegistry::SITE_NAME) ?? '') !== ''
+            ? (string) $globalSettingsRepository->get(\Whity\Core\Settings\SettingsRegistry::SITE_NAME)
+            : ((string) parse_url((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''), PHP_URL_HOST) ?: 'Whity'),
+        static fn (string $url, array $params): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: 10))->postForm($url, $params),
+        static fn (string $url, array $payload, array $headers = []): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: 10))->postJson($url, $payload, $headers),
+    ),
+    $auditLogger,
+);
+$router->register('GET',    '/api/whity-id/connection',       [$whityIdConnectionHandler, 'status'],     null, null, CorePermissions::AUTH_PROVIDERS_MANAGE);
+$router->register('POST',   '/api/whity-id/connect',          [$whityIdConnectionHandler, 'connect'],    null, null, CorePermissions::AUTH_PROVIDERS_MANAGE);
+$router->register('POST',   '/api/whity-id/connect/complete', [$whityIdConnectionHandler, 'complete'],   null, null, CorePermissions::AUTH_PROVIDERS_MANAGE);
+$router->register('POST',   '/api/whity-id/check',            [$whityIdConnectionHandler, 'check'],      null, null, CorePermissions::AUTH_PROVIDERS_MANAGE);
+$router->register('DELETE', '/api/whity-id/connection',       [$whityIdConnectionHandler, 'disconnect'], null, null, CorePermissions::AUTH_PROVIDERS_MANAGE);
+
 // 13f. Federated sign-in ("Sign in with Google") over OIDC (WC-ae16). Two PUBLIC
 // GET routes (unauthenticated by design; a pre-login user has no session). GET is
 // CSRF-exempt; `state` is the CSRF defense. The engine's outbound fetches use the
@@ -9232,8 +9262,9 @@ $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?st
 // catalogue through the handlers above. Everything else -- auth, the tenant switch, rate limits, resources,
 // prompts -- is the same. Its tool list never changes, so it announces no
 // list_changed.
-// WHIT-709: where an OAuth client signs in (MCP_OAUTH_ISSUER). Off when unset.
-$mcpProtectedResource = ProtectedResource::fromEnv(McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')));
+// WHIT-709: where an OAuth client signs in (MCP_OAUTH_ISSUER, else the issuer
+// saved by Connect to Whity ID, WHIT-1623). Off when neither is set.
+$mcpProtectedResource = ProtectedResource::fromEnv(McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')), $mcpOAuthIssuer);
 // ...and accept the access tokens it issues, mapped to a profile through the
 // SSO links (external_identities) and checked against a live membership.
 $mcpOAuthJwks = new \Whity\Auth\Oidc\JwksProvider(
@@ -9249,6 +9280,7 @@ $mcpOAuthVerifier = \Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier::fromEnv(
     $mcpOAuthJwks,
     $db->getPdo(),
     $mcpWorkspaceChoices,
+    $mcpOAuthIssuer,
 );
 // WHIT-802: the authorization server asks which workspaces a person belongs to,
 // for its consent screen, with an assertion signed by the same key. No RBAC:
@@ -9259,6 +9291,7 @@ $mcpOAuthWorkspacesHandler = \Whity\Mcp\Auth\OAuth\OAuthWorkspacesHandler::fromE
     new \Whity\Core\Http\HttpFetcher(),
     $mcpOAuthJwks,
     $db->getPdo(),
+    $mcpOAuthIssuer,
 );
 $router->register('GET', '/api/oauth/workspaces', [$mcpOAuthWorkspacesHandler, 'list']);
 if ($mcpOAuthVerifier !== null) {
@@ -9436,6 +9469,7 @@ $mcpConnectHandler = new McpConnectHandler(
     $mcpServerEnabled,
     McpConnectHandler::endpointFor((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
     $mcpOAuthVerifier !== null ? $mcpSignIns : null,
+    static fn (): bool => $mcpProtectedResource->enabled(),
 );
 $router->register('GET',  '/api/mcp/connect',         [$mcpConnectHandler, 'info']);
 $router->register('POST', '/api/mcp/connect/preview', [$mcpConnectHandler, 'preview']);
@@ -9483,6 +9517,7 @@ $walletIssuers->setWorkspaceGate($pluginLoader);
         static fn(string $uri): array => (new \Whity\Core\Http\HttpFetcher())->getJson($uri) ?? [],
         minRefreshSeconds: 60,
     ),
+    $mcpOAuthIssuer,
 ));
 \Whity\register_service(\Whity\Sdk\Billing\PlanCatalogue::class, new \Whity\Core\Plan\HostPlanCatalogue($db->getPdo()));
 \Whity\register_service(\Whity\Sdk\Identity\LinkedPeople::class, new \Whity\Core\Identity\HostLinkedPeople($db->getPdo(), $roleChecker));

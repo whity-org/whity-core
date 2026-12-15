@@ -154112,6 +154112,448 @@
                 }
             }
         },
+        "/api/v1/whity-id/check": {
+            "post": {
+                "operationId": "post_api_v1_whity_id_check",
+                "summary": "Ask Whity ID again whether this installation is verified",
+                "tags": [
+                    "sso"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The Whity ID connection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WhityIdConnectionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not the operator",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not connected to Whity ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/whity-id/connect": {
+            "post": {
+                "operationId": "post_api_v1_whity_id_connect",
+                "summary": "Begin connecting this installation to Whity ID",
+                "tags": [
+                    "sso"
+                ],
+                "description": "Operator only. Returns the Whity ID address to send the operator's browser to, with PKCE (S256) and state. Whity ID returns them to /admin/settings/whity-id/connected.",
+                "responses": {
+                    "200": {
+                        "description": "Where to approve the connection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WhityIdConnectResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not the operator",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "This installation cannot connect as configured",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/whity-id/connect/complete": {
+            "post": {
+                "operationId": "post_api_v1_whity_id_connect_complete",
+                "summary": "Finish connecting with the code Whity ID sent back",
+                "tags": [
+                    "sso"
+                ],
+                "description": "Operator only. Claims the code with the PKCE verifier, saves the global-trust `whity_id` single sign-on provider (secret encrypted) and the issuer, then checks. Single use.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WhityIdConnectCompleteRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The Whity ID connection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WhityIdConnectionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not the operator who started connecting",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Expired, or not started here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Whity ID did not connect this installation",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/whity-id/connection": {
+            "delete": {
+                "operationId": "delete_api_v1_whity_id_connection",
+                "summary": "Disconnect this installation from Whity ID",
+                "tags": [
+                    "sso"
+                ],
+                "description": "Operator only. Removes the `whity_id` provider and the saved issuer, then asks Whity ID to switch the instance off (best effort).",
+                "responses": {
+                    "200": {
+                        "description": "Disconnected",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WhityIdConnectionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not the operator",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "get": {
+                "operationId": "get_api_v1_whity_id_connection",
+                "summary": "Whether this installation is connected to Whity ID",
+                "tags": [
+                    "sso"
+                ],
+                "description": "Operator only. The Whity ID instance, its client id, the last check and whether the server's configuration (MCP_OAUTH_ISSUER) decides the issuer. Never returns a secret.",
+                "responses": {
+                    "200": {
+                        "description": "The Whity ID connection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WhityIdConnectionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not the operator",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/workspace-plugins": {
             "get": {
                 "operationId": "get_api_v1_workspace_plugins",
@@ -189717,7 +190159,8 @@
                         "enum": [
                             "google",
                             "microsoft",
-                            "oidc"
+                            "oidc",
+                            "whity_id"
                         ]
                     },
                     "display_name": {
@@ -189801,7 +190244,8 @@
                         "enum": [
                             "google",
                             "microsoft",
-                            "oidc"
+                            "oidc",
+                            "whity_id"
                         ]
                     },
                     "display_name": {
@@ -226278,6 +226722,118 @@
                         "description": "Send the record too, as its owner may see it. Off: the kind, the id and a link."
                     }
                 }
+            },
+            "WhityIdConnectCompleteRequest": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "The one-time code Whity ID sent back to /admin/settings/whity-id/connected."
+                    },
+                    "state": {
+                        "type": "string",
+                        "description": "The state sent back with the code; it must match the connect this operator started."
+                    }
+                },
+                "required": [
+                    "code",
+                    "state"
+                ]
+            },
+            "WhityIdConnectResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "url": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "url"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "WhityIdConnection": {
+                "type": "object",
+                "properties": {
+                    "connected": {
+                        "type": "boolean"
+                    },
+                    "whity_id": {
+                        "type": "string",
+                        "description": "The Whity ID this installation connects to."
+                    },
+                    "return_uri": {
+                        "type": "string",
+                        "description": "Where Whity ID returns the operator."
+                    },
+                    "set_by_environment": {
+                        "type": "boolean",
+                        "description": "MCP_OAUTH_ISSUER is set, so it decides the issuer."
+                    },
+                    "environment_issuer": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "issuer": {
+                        "type": "string"
+                    },
+                    "client_id": {
+                        "type": "string"
+                    },
+                    "instance_id": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "provider_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "connected_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Whity ID's answer to the last check (connected, waiting, check_failed, switched_off), or unreachable / provider_missing from here."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Why, in plain words, when not connected."
+                    },
+                    "checked_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "switched_off": {
+                        "type": "boolean",
+                        "description": "After a disconnect: whether Whity ID confirmed it."
+                    }
+                },
+                "required": [
+                    "connected",
+                    "whity_id",
+                    "return_uri",
+                    "set_by_environment"
+                ]
+            },
+            "WhityIdConnectionResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/WhityIdConnection"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
             },
             "WorkspaceCodePlugin": {
                 "type": "object",
