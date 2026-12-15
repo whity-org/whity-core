@@ -4019,5 +4019,25 @@
   "get_api_platform_customers": {
     "en": "List the platform's customers",
     "ar": "عرض عملاء المنصة"
+  },
+  "get_api_whity_id_connection": {
+    "en": "See this installation's Whity ID connection",
+    "ar": "عرض ربط هذا التثبيت بـ Whity ID"
+  },
+  "post_api_whity_id_connect": {
+    "en": "Start connecting to Whity ID",
+    "ar": "بدء الربط بـ Whity ID"
+  },
+  "post_api_whity_id_connect_complete": {
+    "en": "Finish connecting to Whity ID",
+    "ar": "إكمال الربط بـ Whity ID"
+  },
+  "post_api_whity_id_check": {
+    "en": "Check the Whity ID connection again",
+    "ar": "التحقق من الربط بـ Whity ID مرة أخرى"
+  },
+  "delete_api_whity_id_connection": {
+    "en": "Disconnect from Whity ID",
+    "ar": "فصل الربط بـ Whity ID"
   }
 }
