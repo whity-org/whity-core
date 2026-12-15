@@ -31,6 +31,7 @@ final class WorkspaceSignupSettings
         SettingsRegistry::SIGNUP_MODE,
         SettingsRegistry::SIGNUP_ROLE_ID,
         SettingsRegistry::SIGNUP_ALLOWED_DOMAINS,
+        SettingsRegistry::SIGNUP_UNLISTED_DOMAINS,
         SettingsRegistry::SIGNUP_CUSTOMER_INVITES,
         SettingsRegistry::SIGNUP_INVITES_PER_CUSTOMER,
         SettingsRegistry::SIGNUP_ROUTE_TEMPLATE_ID,
@@ -51,7 +52,11 @@ final class WorkspaceSignupSettings
      * workspace that never saved them reads the registry defaults: Off, no
      * role, every domain, no customer invites.
      *
-     * @return array{mode: string, role_id: int|null, allowed_domains: list<string>, customer_invites: bool, invites_per_customer: int, route_template_id: int|null, updated_at: string|null}
+     * `allowed_domains` is the public list. `unlisted_domains` (WHIT-1611) may
+     * sign up too, but only this workspace's admins may see them: check an
+     * address against {@see self::acceptedDomains()}, show `allowed_domains`.
+     *
+     * @return array{mode: string, role_id: int|null, allowed_domains: list<string>, unlisted_domains: list<string>, customer_invites: bool, invites_per_customer: int, route_template_id: int|null, updated_at: string|null}
      */
     public function get(int $tenantId): array
     {
@@ -60,7 +65,11 @@ final class WorkspaceSignupSettings
 
         $mode = $value(SettingsRegistry::SIGNUP_MODE);
         $roleId = (int) $value(SettingsRegistry::SIGNUP_ROLE_ID);
-        $domains = json_decode($value(SettingsRegistry::SIGNUP_ALLOWED_DOMAINS), true);
+        $domains = static function (string $key) use ($value): array {
+            $list = json_decode($value($key), true);
+
+            return is_array($list) ? array_values(array_filter($list, 'is_string')) : [];
+        };
 
         return [
             'mode' => in_array($mode, self::MODES, true) ? $mode : self::MODE_OFF,
@@ -68,7 +77,8 @@ final class WorkspaceSignupSettings
             // ON DELETE SET NULL did, so sign-ups are refused until an admin
             // chooses again.
             'role_id' => $roleId > 0 && $this->roleExists($tenantId, $roleId) ? $roleId : null,
-            'allowed_domains' => is_array($domains) ? array_values(array_filter($domains, 'is_string')) : [],
+            'allowed_domains' => $domains(SettingsRegistry::SIGNUP_ALLOWED_DOMAINS),
+            'unlisted_domains' => $domains(SettingsRegistry::SIGNUP_UNLISTED_DOMAINS),
             'customer_invites' => $value(SettingsRegistry::SIGNUP_CUSTOMER_INVITES) === 'true',
             'invites_per_customer' => max(0, (int) $value(SettingsRegistry::SIGNUP_INVITES_PER_CUSTOMER)),
             // Merge map A4: the route a join request travels on; null is the
@@ -79,23 +89,26 @@ final class WorkspaceSignupSettings
     }
 
     /**
-     * Saves all four values at once, so a reader never sees a new mode with an
+     * Saves all the values at once, so a reader never sees a new mode with an
      * old role.
      *
      * @param list<string> $allowedDomains Already normalised by {@see self::normaliseDomains()}.
      * @param int|null     $actorId        Recorded by the caller's audit entry; kept for callers.
      * @param bool|null    $customerInvites Null keeps what is saved (off for a new workspace).
      * @param int|null     $invitesPerCustomer How many people one customer may invite, 0 for no limit; null keeps what is saved.
+     * @param list<string>|null $unlistedDomains Accepted but never shown (WHIT-1611), already normalised; null keeps what is saved.
      */
-    public function save(int $tenantId, string $mode, ?int $roleId, array $allowedDomains, ?int $actorId, ?bool $customerInvites = null, ?int $invitesPerCustomer = null): void
+    public function save(int $tenantId, string $mode, ?int $roleId, array $allowedDomains, ?int $actorId, ?bool $customerInvites = null, ?int $invitesPerCustomer = null, ?array $unlistedDomains = null): void
     {
         $saved = $this->get($tenantId);
         $customerInvites ??= $saved['customer_invites'];
         $invitesPerCustomer ??= $saved['invites_per_customer'];
+        $unlistedDomains ??= $saved['unlisted_domains'];
         $values = [
             SettingsRegistry::SIGNUP_MODE => $mode,
             SettingsRegistry::SIGNUP_ROLE_ID => (string) ($roleId ?? 0),
             SettingsRegistry::SIGNUP_ALLOWED_DOMAINS => (string) json_encode($allowedDomains),
+            SettingsRegistry::SIGNUP_UNLISTED_DOMAINS => (string) json_encode($unlistedDomains),
             SettingsRegistry::SIGNUP_CUSTOMER_INVITES => $customerInvites ? 'true' : 'false',
             SettingsRegistry::SIGNUP_INVITES_PER_CUSTOMER => (string) $invitesPerCustomer,
         ];
@@ -207,8 +220,42 @@ final class WorkspaceSignupSettings
     }
 
     /**
-     * Whether an address may sign up under a domain list. An empty list allows
-     * every address.
+     * The workspace's slug when its join page takes sign-ups, else null. A
+     * workspace with no role chosen refuses every sign-up, so its link would
+     * not work (WHIT-1616).
+     */
+    public function openJoinSlug(int $tenantId): ?string
+    {
+        $settings = $this->get($tenantId);
+        if ($settings['mode'] === self::MODE_OFF || $settings['role_id'] === null) {
+            return null;
+        }
+        $stmt = $this->db->prepare('SELECT slug FROM tenants WHERE id = :tenant_id');
+        $stmt->execute([':tenant_id' => $tenantId]);
+        $slug = $stmt->fetchColumn();
+
+        return is_string($slug) && trim($slug) !== '' ? trim($slug) : null;
+    }
+
+    /**
+     * Every domain that may sign up: the public list and the unlisted ones
+     * (WHIT-1611). Empty means any address, which is what an empty public list
+     * says, so unlisted domains mean nothing then. For checking an address
+     * only; never send this list to the public.
+     *
+     * @param array{allowed_domains: list<string>, unlisted_domains: list<string>, ...} $settings From {@see self::get()}.
+     * @return list<string>
+     */
+    public static function acceptedDomains(array $settings): array
+    {
+        return $settings['allowed_domains'] === []
+            ? []
+            : array_values(array_unique([...$settings['allowed_domains'], ...$settings['unlisted_domains']]));
+    }
+
+    /**
+     * Whether an address may sign up under a domain list, normally the one
+     * {@see self::acceptedDomains()} gives. An empty list allows every address.
      *
      * @param list<string> $allowedDomains
      */

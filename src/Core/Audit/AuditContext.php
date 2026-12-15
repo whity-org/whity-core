@@ -81,6 +81,27 @@ final class AuditContext
         self::$actor = $actor;
     }
 
+    /**
+     * Run `$work` with `$actor` acting, then put back who was acting before,
+     * whatever `$work` does (WHIT-1592: a plugin's job acting as the plugin).
+     * The IP and the job name are left as they are.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public static function actingAs(Actor $actor, callable $work): mixed
+    {
+        $before = [self::$actorUserId, self::$actor];
+        self::$actorUserId = $actor->profileId;
+        self::$actor = $actor;
+        try {
+            return $work();
+        } finally {
+            [self::$actorUserId, self::$actor] = $before;
+        }
+    }
+
     /** Who is acting: what {@see self::setActor()} set, else a person for the actor id, else the system. */
     public static function getActor(): Actor
     {

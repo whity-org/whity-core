@@ -588,6 +588,30 @@
       "since": "0.2.32"
     },
     {
+      "path": "/admin/settings/connections/oauth",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "connections"
+      ],
+      "since": "0.2.35"
+    },
+    {
+      "path": "/admin/settings/connections/products/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "connections"
+      ],
+      "since": "0.2.35"
+    },
+    {
       "path": "/admin/settings/connections/webhooks/:id",
       "kind": "page",
       "area": "protected",
@@ -718,6 +742,18 @@
         "import"
       ],
       "since": "0.2.31"
+    },
+    {
+      "path": "/admin/settings/import/from",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "import"
+      ],
+      "since": "0.2.34"
     },
     {
       "path": "/admin/settings/menu",
@@ -1373,6 +1409,26 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.24"
+    },
+    {
+      "path": "/goals",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.35"
+    },
+    {
+      "path": "/goals/kpis/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.35"
     },
     {
       "path": "/inventory",
@@ -2043,6 +2099,46 @@
       "since": "0.2.32"
     },
     {
+      "path": "/sales/orders",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.34"
+    },
+    {
+      "path": "/sales/orders/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.34"
+    },
+    {
+      "path": "/sales/orders/:id/deliveries/:deliveryId",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.34"
+    },
+    {
+      "path": "/sales/orders/new",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "sales"
+      ],
+      "settings_ids": [],
+      "since": "0.2.34"
+    },
+    {
       "path": "/sales/pipeline",
       "kind": "page",
       "area": "protected",
@@ -2427,6 +2523,14 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.32"
+    },
+    {
+      "path": "/w/:handle/bills/orders/:id",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.34"
     },
     {
       "path": "/w/:handle/bills/proposals/:id",

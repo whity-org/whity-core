@@ -7,6 +7,7 @@ namespace Whity\Api;
 use PDO;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Identity\IdentityProviderRepository;
+use Whity\Core\Identity\ProviderBrand;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\EncryptedSecretStore;
@@ -22,6 +23,11 @@ use Whity\Http\JsonBody;
  *   POST   /api/identity-providers        → create()
  *   PATCH  /api/identity-providers/{id}   → update()
  *   DELETE /api/identity-providers/{id}   → delete()
+ *
+ * A provider may carry its own brand (WHIT-1595): `display_names`, a map of
+ * language code to name, and `icon_url`, an https address or a path on this
+ * site. The sign-in buttons show them; `display_name` stays required as the
+ * name older clients read.
  *
  * The client secret is accepted as plaintext on write, encrypted at rest via
  * {@see EncryptedSecretStore}, and NEVER returned (the repository omits it and
@@ -97,7 +103,12 @@ final class IdentityProvidersApiHandler
             return Response::error('discovery_url must be an https URL', 422);
         }
 
-        $data = [
+        $brand = $this->brand($body);
+        if (is_string($brand)) {
+            return Response::error($brand, 422);
+        }
+
+        $data = $brand + [
             'provider_key'  => $providerKey,
             'display_name'  => $displayName,
             'client_id'     => $clientId,
@@ -181,6 +192,11 @@ final class IdentityProvidersApiHandler
         if (array_key_exists('enabled', $body)) {
             $data['enabled'] = (bool) $body['enabled'];
         }
+        $brand = $this->brand($body);
+        if (is_string($brand)) {
+            return Response::error($brand, 422);
+        }
+        $data += $brand;
         // Only re-encrypt/replace the secret when the caller actually sends one.
         if (array_key_exists('client_secret', $body)) {
             $data['client_secret_encrypted'] = $this->encryptSecretOrNull($body['client_secret']);
@@ -272,6 +288,34 @@ final class IdentityProvidersApiHandler
             }
         }
         return null;
+    }
+
+    /**
+     * WHIT-1595: the provider's name per language and its icon, for the
+     * columns the body touches; a refusal as text.
+     *
+     * @param array<string, mixed> $body
+     * @return array{display_names?: ?string, icon_url?: ?string}|string
+     */
+    private function brand(array $body): array|string
+    {
+        $out = [];
+        if (array_key_exists('display_names', $body)) {
+            $names = ProviderBrand::names($body['display_names']);
+            if (is_string($names)) {
+                return $names;
+            }
+            $out['display_names'] = ProviderBrand::encodeNames($names);
+        }
+        if (array_key_exists('icon_url', $body)) {
+            $icon = ProviderBrand::iconUrl($body['icon_url']);
+            if (is_string($icon)) {
+                return $icon;
+            }
+            $out['icon_url'] = $icon[0];
+        }
+
+        return $out;
     }
 
     private function encryptSecretOrNull(mixed $secret): ?string

@@ -136,6 +136,9 @@ final class CoreApiSchemas
             self::uiPreferenceRoutes(),
             self::themeRoutes(),
             self::desktopAppUpdateRoutes(),
+            self::appVersionRoutes(),
+            self::appMessageRoutes(),
+            self::appsLicenceRoutes(),
             self::identityRoutes(),
             self::desktopPluginRoutes(),
             self::meEmailsRoutes(),
@@ -187,11 +190,14 @@ final class CoreApiSchemas
             CrmApiSchemas::routes(),
             CatalogueApiSchemas::routes(),
             PlatformApiSchemas::routes(),
+            CustomerAccountApiSchemas::routes(),
             LoyaltyApiSchemas::routes(),
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
+            GoalsApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
+            ConnectorsApiSchemas::routes(),
             PaymentsApiSchemas::routes(),
             ProposalsApiSchemas::routes(),
             CustomerAreaApiSchemas::routes(),
@@ -360,6 +366,48 @@ final class CoreApiSchemas
                     202 => self::jsonResponse('2FA challenge — temp token set in cookie', 'Login2faRequiredResponse'),
                     401 => self::errorResponse('Invalid credentials or unverified email'),
                     429 => self::errorResponse('Too many attempts'),
+                ],
+            ],
+        ];
+
+        // WHIT-1617: the emailed-code pair, EmailCodeSignInHandler.
+        $emailCodeRoutes = [
+            [
+                'method' => 'POST',
+                'path' => '/api/auth/email-code',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Ask for a six-digit sign-in code by email (public, rate-limited, no enumeration)',
+                    'tags' => ['auth'],
+                    'request' => 'EmailCodeRequest',
+                    'responses' => [
+                        202 => self::jsonResponse('Always the same answer, whether or not a code was sent', 'EmailCodeSentResponse'),
+                        404 => self::errorResponse('Turned off on this server, or no such form'),
+                        409 => self::errorResponse('No bot check is set up'),
+                        422 => self::errorResponse('Not an email address, or one the form does not accept'),
+                        429 => self::errorResponse('Too many codes asked for'),
+                        503 => self::errorResponse('The code could not be sent'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/auth/email-code/verify',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Sign in with an emailed code, joining the form\'s workspace when they came from one',
+                    'tags' => ['auth'],
+                    'request' => 'EmailCodeVerifyRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Session issued, or a workspace to choose', 'LoginResponse'),
+                        202 => self::jsonResponse('Two-step code needed', 'Login2faRequiredResponse'),
+                        401 => self::errorResponse('Wrong or expired code'),
+                        409 => self::errorResponse('The workspace can\'t take this person'),
+                        422 => self::errorResponse('A new person\'s name is needed'),
+                        429 => self::errorResponse('Too many attempts'),
+                    ],
                 ],
             ],
         ];
@@ -680,6 +728,7 @@ final class CoreApiSchemas
         return [
             $loginRoute,
             $login2faRoute,
+            ...$emailCodeRoutes,
             $selectTenantRoute,
             $operatorLinkRoute,
             $pendingSelectionRoute,
@@ -1563,6 +1612,22 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('The form, with no public link', 'FormPublicLinkClosedResponse'),
                     404 => self::errorResponse('Form not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/forms/{id:\d+}/short-link', 'forms:manage', [
+                'summary' => "Choose, make or remove a form's short address",
+                'description' =>
+                    'WHIT-1618. `alias` becomes the end of the form\'s address, as in `/f/irb`; `generate` makes '
+                    . 'one; `alias: null` removes it. The long address keeps working. An alias is unique across '
+                    . 'the installation, and readable, so anyone may find the form. Closing the link keeps it '
+                    . 'for the next time the form opens.',
+                'tags' => ['forms'],
+                'request' => 'FormShortLinkRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The form, with its address', 'FormResponse'),
+                    404 => self::errorResponse('Form not found'),
+                    409 => self::errorResponse('The public link is off, or another form has this alias'),
+                    422 => self::errorResponse('The alias is not 3 to 40 lowercase letters, digits and hyphens, or may not be used'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/forms/{id:\d+}/responses/summary', 'forms:read', [
@@ -3142,6 +3207,59 @@ final class CoreApiSchemas
                     ] + self::authErrors(),
                 ],
             ],
+            // WHIT-1608: the business modules for the phone and desktop apps,
+            // assembled from what the frontend-features gate serves the caller.
+            // Same gate as /api/frontend/features: any signed-in person.
+            [
+                'method' => 'GET',
+                'path' => '/api/app-modules',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'List the modules the signed-in person may use in the phone and desktop apps',
+                    'description' => 'The module contract the phone app (ARCHITECTURE.md section 5.10) and the desktop app '
+                        . '(ADR 0004) share. A module is a plugin that is on for the workspace and has at least one '
+                        . 'screen or action the caller may use; destinations and actions are filtered by permission, '
+                        . 'events by the permission each public event needs. The answer is per person: '
+                        . 'Cache-Control private, no-cache, with an ETag.',
+                    'tags' => ['frontend'],
+                    'parameters' => [
+                        ['name' => 'If-None-Match', 'in' => 'header', 'required' => false, 'description' => 'The ETag of the modules the app has; 304 when they are still current.', 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The modules the caller may use (empty data is valid)', 'AppModuleListResponse'),
+                        304 => ['description' => 'The modules have not changed since the ETag in If-None-Match'],
+                    ] + self::authErrors(),
+                ],
+            ],
+            // WHIT-1600: the public events the apps' modules react to, pulled
+            // after a cursor. Any signed-in person or device; each event only
+            // to a caller who may see its record's screen.
+            [
+                'method' => 'GET',
+                'path' => '/api/me/events',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Read the public events the phone and desktop apps react to, after a cursor',
+                    'description' => 'The pull feed for the modules of the apps (whity-mobile ARCHITECTURE.md 5.5, whity-desktop ADR 0004). '
+                        . 'Without since the answer has no events, only the cursor where the feed stands, so a new device '
+                        . 'does not replay the past. Each event is served only to a caller holding the permission its '
+                        . 'record screen asks for. Events are the public event names webhooks use, and push that is about '
+                        . 'one carries the same name in its data (`event`). Events are kept keptDays days.',
+                    'tags' => ['frontend'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [
+                        ['name' => 'since', 'in' => 'query', 'required' => false, 'description' => 'The cursor of the last answer. `after` is read the same way.', 'schema' => ['type' => 'string']],
+                        ['name' => 'events', 'in' => 'query', 'required' => false, 'description' => 'Comma-separated public event names the modules in the app declare. Unknown names are ignored. Without it, the events the plugins of the workspace listen to.', 'schema' => ['type' => 'string']],
+                        ['name' => 'limit', 'in' => 'query', 'required' => false, 'description' => 'At most this many events, 1 to 200 (100 when not given).', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200]],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The events after the cursor, oldest first, and the next cursor', 'DeviceEventPage'),
+                        400 => self::errorResponse('A since that is not a cursor, or a limit out of range'),
+                    ] + self::authErrors(),
+                ],
+            ],
             // #1688: the embed screen's bridge asks for this; the handler checks
             // the screen's own permission and answers 404 for anything else.
             [
@@ -3450,6 +3568,63 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('The remaining devices of the caller', 'PushSubscriptionsResponse'),
                         404 => self::errorResponse('Not a device of the caller'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/push-devices',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The phones of the caller that get native push from the Whity app (FCM, Apple), in every workspace',
+                    'tags' => ['notifications'],
+                    'responses' => [
+                        200 => self::jsonResponse('The phones of the caller, without their tokens', 'NativePushDevicesResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/me/push-devices',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Register this phone\'s push token for the caller, or bring it up to date; it is tied to this session',
+                    'tags' => ['notifications'],
+                    'request' => 'NativePushDeviceRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('Stored; the id with the phones of the caller', 'NativePushDevicesResponse'),
+                        422 => self::errorResponse('Not a known kind of phone, push service or token'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/push-devices',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Forget this phone\'s token (provider and token in the body), as the app signs out',
+                    'tags' => ['notifications'],
+                    'request' => 'NativePushDeviceRemoveRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The remaining phones of the caller', 'NativePushDevicesResponse'),
+                        404 => self::errorResponse('Not a phone of the caller'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/push-devices/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Forget one phone of the caller',
+                    'tags' => ['notifications'],
+                    'responses' => [
+                        200 => self::jsonResponse('The remaining phones of the caller', 'NativePushDevicesResponse'),
+                        404 => self::errorResponse('Not a phone of the caller'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -4463,9 +4638,18 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'Get effective branding for the resolved tenant (public)',
+                    'description' => 'The tenant is the caller\'s (session or token), else the one the host names, else the instance. '
+                        . 'With `workspace`, the workspace that @handle names, whoever asks: how the phone and desktop apps brand themselves before sign-in (WHIT-1597). '
+                        . 'Every answer has an ETag, and a matching If-None-Match gets 304. An anonymous answer is `public, no-cache` (kept, but checked every time); a signed-in one is `no-store`.',
                     'tags' => ['branding'],
+                    'parameters' => [
+                        ['name' => 'workspace', 'in' => 'query', 'required' => false, 'description' => 'A workspace @handle (the @ is optional). Names the workspace whose branding to return, whoever asks.', 'schema' => ['type' => 'string']],
+                        ['name' => 'If-None-Match', 'in' => 'header', 'required' => false, 'description' => 'The ETag of the branding the client has; 304 when it is still current.', 'schema' => ['type' => 'string']],
+                    ],
                     'responses' => [
                         200 => self::jsonResponse('The effective branding', 'BrandingResponse'),
+                        304 => ['description' => 'The branding has not changed since the ETag in If-None-Match'],
+                        404 => self::errorResponse('No workspace has that handle'),
                         500 => self::errorResponse('Internal error'),
                     ],
                 ],
@@ -5007,6 +5191,7 @@ final class CoreApiSchemas
             'phone' => self::str(true) + ['description' => 'Your own phone number in E.164, or null (WHIT-1181).'],
             'role' => self::str(),
             'tenant_id' => self::int(),
+            'no_password' => self::bool() + ['description' => 'GET /api/me only: the account has no password and signs in with emailed codes (WHIT-1617).'],
         ], ['id', 'email', 'role', 'tenant_id']);
 
         // Self-profile (GET /api/me and PATCH /api/me shapeSelf): no tenant_id
@@ -5506,6 +5691,8 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
             ], [
@@ -5526,6 +5713,8 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'client_id', 'issuer']),
             // All fields optional — a partial patch. Sending `client_secret`
             // re-encrypts and replaces it; omitting it leaves the stored one.
@@ -5539,12 +5728,19 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], []),
             // Public login-screen shape — only the safe display fields.
+            // WHIT-1595: display_name stays for older clients; display_names
+            // and icon_url carry the provider's own brand (a white-labelled
+            // Whity ID says its own name in each language).
             'SsoProvider' => self::object([
                 'provider_key' => self::str(),
                 'display_name' => self::str(),
-            ], ['provider_key', 'display_name']),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
+            ], ['provider_key', 'display_name', 'display_names', 'icon_url']),
             // WHIT-1168: `password_sign_in` false = the server signs people in
             // only through these providers; pages then drop the password form.
             // WHIT-1420: what a Whity Desktop device reads to reconcile its plugins.
@@ -5581,7 +5777,27 @@ final class CoreApiSchemas
                     'workspace' => self::bool(),
                     'join_slug' => self::str(true),
                 ], ['workspace', 'join_slug']),
+                'email_code' => self::bool() + ['description' => 'Whether people may sign in with an emailed code (WHIT-1617).'],
+                'bot_check' => ['type' => 'object', 'nullable' => true, 'description' => 'The check to show before asking for a code; null when there is none.', 'properties' => [
+                    'provider' => self::str(), 'site_key' => self::str(),
+                ]],
             ], ['data', 'password_sign_in']),
+            'EmailCodeRequest' => self::object([
+                'email' => self::str(),
+                'form' => self::str() + ['description' => 'The public slug of the form they came from. Its workspace is the one they join.'],
+                'language' => ['type' => 'string', 'enum' => ['en', 'ar']],
+                'bot_token' => self::str(),
+            ], ['email']),
+            'EmailCodeSentResponse' => self::dataEnvelope(self::object([
+                'challenge' => self::str() + ['description' => 'Send it back with the code.'],
+                'expires_in' => self::int(),
+                'message' => self::str(),
+            ], ['challenge', 'expires_in', 'message'])),
+            'EmailCodeVerifyRequest' => self::object([
+                'challenge' => self::str(),
+                'code' => self::str(),
+                'name' => self::str() + ['description' => 'Needed once, when the address has no account yet.'],
+            ], ['challenge', 'code']),
             // WHIT-994: GET /api/auth/sso/workspace. `suggested_name` only with
             // state=create, `workspaces` only with state=waiting.
             'SsoWorkspaceSetupResponse' => self::object([
@@ -5704,7 +5920,10 @@ final class CoreApiSchemas
                 'verified' => self::bool(),
                 'isPrimary' => self::bool(),
                 'createdAt' => self::str(),
-            ], ['id', 'email', 'verified', 'isPrimary', 'createdAt']),
+                // WHIT-1549: `whity_id` when the address is kept in the person's
+                // Whity ID and can only be removed there; null otherwise.
+                'managedBy' => self::str(true),
+            ], ['id', 'email', 'verified', 'isPrimary', 'createdAt', 'managedBy']),
             'MeEmailListResponse' => self::listEnvelope('MeEmail'),
             'MeEmailResponse' => self::dataEnvelope(SchemaBuilder::ref('MeEmail')),
             'MeEmailAddRequest' => self::object([
@@ -8391,6 +8610,52 @@ final class CoreApiSchemas
                 'message' => SchemaBuilder::ref('CustomerMessage'),
             ]]),
             'InboundAcceptedResponse' => self::dataEnvelope(self::object(['accepted' => self::bool()], ['accepted'])),
+            // Conversations a person is a guest in, in any workspace (MK10, WHIT-1594).
+            'GuestConversation' => self::object([
+                'id' => self::int(),
+                'title' => self::str(),
+                'about' => ['type' => 'object', 'nullable' => true, 'properties' => ['type' => self::str(), 'id' => self::str()]],
+                'workspace' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']),
+                'role' => ['type' => 'string', 'enum' => ['customer', 'vendor', 'mover', 'platform']],
+                'unread' => self::int(),
+                'closed' => self::bool(),
+                'can_post' => self::bool(),
+                'last_message_at' => self::str(),
+                'people' => ['type' => 'array', 'items' => SchemaBuilder::ref('GuestConversationPerson')],
+            ], ['id', 'title', 'workspace', 'role', 'unread', 'closed', 'can_post', 'last_message_at']),
+            'GuestConversationPerson' => self::object([
+                'profile_id' => self::int(),
+                'name' => self::str(),
+                'role' => ['type' => 'string', 'enum' => ['staff', 'customer', 'vendor', 'mover', 'platform']],
+                'workspace' => self::str(true),
+                'me' => self::bool(),
+            ], ['profile_id', 'name', 'role']),
+            'GuestConversationMessage' => self::object([
+                'id' => self::int(),
+                'kind' => ['type' => 'string', 'enum' => ['message', 'event']],
+                'event' => self::str(true),
+                'body' => self::str(),
+                'author' => ['type' => 'object', 'nullable' => true, 'properties' => [
+                    'type' => ['type' => 'string', 'enum' => ['person', 'agent']],
+                    'profile_id' => ['type' => 'integer', 'nullable' => true],
+                    'name' => self::str(),
+                    'role' => self::str(),
+                    'workspace' => self::str(true),
+                ]],
+                'mine' => self::bool(),
+                'edited' => self::bool(),
+                'created_at' => self::str(),
+            ], ['id', 'kind', 'body', 'mine', 'created_at']),
+            'GuestConversationListResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('GuestConversation')]),
+            'GuestConversationResponse' => self::dataEnvelope(SchemaBuilder::ref('GuestConversation')),
+            'GuestConversationMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('GuestConversationMessage')]),
+            'GuestConversationMessageResponse' => self::dataEnvelope(SchemaBuilder::ref('GuestConversationMessage')),
+            'GuestConversationPostRequest' => self::object([
+                'body' => self::str(),
+                'client_id' => self::str(),
+            ], ['body']),
+            'GuestConversationReadRequest' => self::object(['message_id' => self::int()], ['message_id']),
+            'GuestConversationReadResponse' => self::dataEnvelope(self::object(['read' => self::int()], ['read'])),
             // One row of GET /api/me/waiting: an inbox item or an agent proposal.
             'WaitingRow' => self::object([
                 'key' => self::str(),
@@ -8444,6 +8709,7 @@ final class CoreApiSchemas
                 'hidden' => ['type' => 'boolean'],
                 'position' => ['type' => 'integer', 'nullable' => true],
                 'blocks' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+                'kpiId' => self::int(true) + ['description' => 'WHIT-1511: the KPI this stat shows, from GET /api/kpis/{id}. Its plugin is `core`, it has no blocks, and it is hidden until the person adds it.'],
             ], ['key', 'plugin', 'kind', 'sizes', 'size', 'hidden', 'blocks']),
             'DashboardOffer' => self::object([
                 'key' => self::str() + ['description' => '`offer:{plugin}`, its key in the dashboard layout'],
@@ -10366,6 +10632,8 @@ final class CoreApiSchemas
                 // returned to tenant members (who must be able to hand the link
                 // out) and to nobody else. Null when the form has no link.
                 'public_slug' => self::str(true),
+                // WHIT-1618: the short address beside it, null when there is none.
+                'public_alias' => self::str(true),
                 // The absolute address the form is served from, composed from the
                 // slug and this instance's own APP_URL rather than stored — an
                 // instance that moves domain must not serve a column pointing at
@@ -10721,6 +10989,10 @@ final class CoreApiSchemas
             // the column is a naive TIMESTAMP compared against the database's own
             // clock, so accepting one would move the deadline somebody typed
             // without saying so.
+            'FormShortLinkRequest' => self::object([
+                'alias' => self::str(true) + ['description' => 'The end of the address, or null to remove it.'],
+                'generate' => self::bool() + ['description' => 'True to have a short random one made, instead of sending `alias`.'],
+            ], []),
             'FormPublicLinkRequest' => self::object([
                 'opens_at' => [
                     'type' => 'string',
@@ -10767,6 +11039,9 @@ final class CoreApiSchemas
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
                 // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
                 'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
+                'email_code' => self::bool() + ['description' => 'When true, the page signs people in with an email address and a six-digit code (WHIT-1617).'],
+                // WHIT-1616: where somebody with no account makes one.
+                'join_slug' => self::str(true) + ['description' => 'When sign-in is required and the workspace takes sign-ups: its slug, for the join page. Null otherwise.'],
                 // WHIT-1443 (AP.20): from the customer's own booking link only.
                 'intake' => ['type' => 'object', 'nullable' => true, 'description' => 'With `?intake=` from a booking\'s form link: what the customer gave when they booked, to fill in. Left out otherwise.', 'properties' => [
                     'name' => self::str(),
@@ -10987,10 +11262,12 @@ final class CoreApiSchemas
                 // WHIT-921: the route's final document, when it has a finalise
                 // stage that was reached. `can_open`: the PDF exists and the form
                 // lets the applicant have it (GET .../final-document).
+                // `to_applicant`: the form lets them have it, made yet or not.
                 'final_document' => self::object([
                     'status' => ['type' => 'string', 'enum' => ['waiting', 'ready', 'failed']],
                     'can_open' => self::bool(),
-                ], ['status', 'can_open']) + ['nullable' => true],
+                    'to_applicant' => self::bool() + ['description' => 'Whether the form gives its final document to the person who sent it. False: do not tell them it will appear.'],
+                ], ['status', 'can_open', 'to_applicant']) + ['nullable' => true],
             ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers']),
             'FormSubmissionResubmitRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The changed answers, keyed by field key. A file question left unanswered keeps the file already attached.'],
@@ -12698,6 +12975,76 @@ final class CoreApiSchemas
                     'expiresIn' => self::int(),
                 ], ['token', 'expiresIn']),
             ], ['data']),
+            // WHIT-1608: GET /api/app-modules.
+            'AppModuleDestination' => self::object([
+                'id' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'icon' => self::str(true),
+                'kind' => ['type' => 'string', 'enum' => ['blocks', 'action', 'web'], 'description' => 'blocks: drawn from the block tree; action: a form that posts to action.path; web: opens in the workspace web app.'],
+                'permission' => self::str(),
+                'order' => self::int(),
+                'blocks' => ['type' => 'array', 'description' => 'Only for kind blocks: the host-validated block tree.', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+                'action' => [
+                    'type' => 'object',
+                    'description' => 'Only for kind action: posts to one of the plugin\'s own POST or PUT routes, under the destination\'s permission.',
+                    'properties' => [
+                        'method' => ['type' => 'string', 'enum' => ['POST', 'PUT']],
+                        'path' => self::str(),
+                        'submitNames' => ['type' => 'object', 'nullable' => true, 'description' => 'The button, language => text; null for the default.', 'additionalProperties' => ['type' => 'string']],
+                        'fields' => [
+                            'type' => 'array',
+                            'items' => self::object([
+                                'name' => self::str(),
+                                'names' => ['type' => 'object', 'description' => 'Language => label.', 'additionalProperties' => ['type' => 'string']],
+                                'kind' => ['type' => 'string', 'enum' => ['text', 'textarea', 'file']],
+                                'required' => self::bool(),
+                            ], ['name', 'names', 'kind', 'required']),
+                        ],
+                    ],
+                    'required' => ['method', 'path', 'submitNames', 'fields'],
+                ],
+            ], ['id', 'names', 'icon', 'kind', 'permission', 'order']),
+            'AppModuleAction' => self::object([
+                'id' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'method' => ['type' => 'string', 'enum' => ['POST', 'PUT']],
+                'path' => self::str(),
+                'permission' => self::str(),
+            ], ['id', 'names', 'method', 'path', 'permission']),
+            'AppModule' => self::object([
+                'id' => self::str(),
+                'names' => ['type' => 'object', 'description' => 'Language code => name, such as {"en": "Orders", "ar": "..."}. A plain label is English only.', 'additionalProperties' => ['type' => 'string']],
+                'version' => self::str(true),
+                'requires' => self::object(['plugin' => self::str()], ['plugin']),
+                'destinations' => ['type' => 'array', 'items' => SchemaBuilder::ref('AppModuleDestination')],
+                'actions' => ['type' => 'array', 'description' => 'Actions with no fields, which run with one tap.', 'items' => SchemaBuilder::ref('AppModuleAction')],
+                'jobs' => [
+                    'type' => 'array',
+                    'description' => 'What the module runs on a schedule on the server (cron in UTC); id is the key the plugin declares, such as orders.sync.',
+                    'items' => self::object(['id' => self::str(), 'cron' => self::str()], ['id', 'cron']),
+                ],
+                'events' => ['type' => 'array', 'description' => 'The public events the module listens to that the caller may see.', 'items' => self::str()],
+            ], ['id', 'names', 'version', 'requires', 'destinations', 'actions', 'jobs', 'events']),
+            'AppModuleListResponse' => self::listEnvelope('AppModule'),
+            // WHIT-1600: GET /api/me/events.
+            'DeviceEvent' => self::object([
+                'id' => self::str() + ['description' => 'Where the event stands in the feed.'],
+                'name' => self::str() + ['description' => 'A public event name, such as deal.won.'],
+                'occurredAt' => self::str() + ['format' => 'date-time'],
+                'payload' => self::object([
+                    'workspace_id' => ['type' => 'integer'],
+                    'record' => self::str() + ['description' => 'The kind of record it is about, such as deal.'],
+                    'id' => ['type' => 'integer'],
+                    'path' => self::str(true) + ['description' => 'Where to read the record with the token of the person, site-relative.'],
+                ], ['workspace_id', 'record', 'id', 'path']),
+            ], ['id', 'name', 'occurredAt', 'payload']),
+            'DeviceEventPage' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('DeviceEvent')],
+                'cursor' => self::str() + ['description' => 'Send it as since next time.'],
+                'more' => ['type' => 'boolean', 'description' => 'More events are waiting after this cursor: ask again now.'],
+                'events' => ['type' => 'array', 'description' => 'The event names this answer was read for.', 'items' => self::str()],
+                'keptDays' => ['type' => 'integer', 'description' => 'How many days events are kept.'],
+            ], ['data', 'cursor', 'more', 'events', 'keptDays']),
             'FrontendFeatureListResponse' => self::object(
                 [
                     'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('FrontendFeature')],
@@ -12816,6 +13163,31 @@ final class CoreApiSchemas
                 'public_key' => self::str(),
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('PushDevice')],
             ], ['public_key', 'data']),
+            'NativePushDevice' => self::object([
+                'id' => self::int(),
+                'platform' => ['type' => 'string', 'enum' => ['android', 'ios']],
+                'device_name' => self::str(),
+                'app_version' => self::str(),
+                'created_at' => self::str(),
+                'last_success_at' => self::str(true),
+                'failing' => self::bool(),
+            ], ['id', 'platform', 'device_name', 'app_version', 'created_at', 'last_success_at', 'failing']),
+            'NativePushDevicesResponse' => self::object([
+                'id' => self::int(),
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('NativePushDevice')],
+            ], ['data']),
+            'NativePushDeviceRequest' => self::object([
+                'platform' => ['type' => 'string', 'enum' => ['android', 'ios']],
+                'provider' => ['type' => 'string', 'enum' => ['fcm', 'apns'], 'description' => 'Defaults to apns on ios and fcm on android.'],
+                'token' => self::str(),
+                'app_id' => self::str(),
+                'device_name' => self::str(),
+                'app_version' => self::str(),
+            ], ['platform', 'token']),
+            'NativePushDeviceRemoveRequest' => self::object([
+                'provider' => ['type' => 'string', 'enum' => ['fcm', 'apns']],
+                'token' => self::str(),
+            ], ['provider', 'token']),
             'NotificationSummaryWorkspace' => self::object([
                 'tenant_id' => self::int(),
                 'current' => self::bool(),
@@ -13134,9 +13506,9 @@ final class CoreApiSchemas
                 ], ['plugin', 'requests', 'grants']),
             ], ['data']),
             'PluginCoreGrantChangeRequest' => self::object([
-                'tenant_id' => array_merge(self::int(), ['description' => 'The workspace whose role this is; 0 or absent for the global roles.']),
+                'tenant_id' => array_merge(self::int(), ['description' => 'The workspace the approval holds in, also for a plugin\'s global role; 0 for every workspace. Required (WHIT-1592).']),
                 'permissions' => ['type' => 'array', 'nullable' => true, 'items' => self::str(), 'description' => 'Only these; absent or null for everything the plugin asks for this role.'],
-            ], []),
+            ], ['tenant_id']),
             'PluginCoreGrantChangeResponse' => self::object([
                 'data' => self::object([
                     'plugin' => self::str(),
@@ -13410,6 +13782,13 @@ final class CoreApiSchemas
                 'logoWideDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The wide logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoSquareDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The square logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
+                // WHIT-1597: what the phone and desktop apps need before sign-in.
+                // On GET /api/branding only.
+                'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace\'s own product name in its main language when it set one, else the workspace\'s name in each language it has. GET only.'],
+                'nameLanguage' => ['type' => 'string', 'description' => 'The language the original name is written in. GET only.'],
+                'iconUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'An icon for the app: the square logo, else the favicon, else null. A path on this site. GET only.'],
+                'iconDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The icon for dark mode: the dark square logo, else iconUrl. GET only.'],
+                'handle' => ['type' => 'string', 'nullable' => true, 'description' => 'The workspace\'s @handle (without the @), or null for the instance itself. GET only.'],
             ], ['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable']),
             // GET /api/branding — the standard data envelope around Branding.
             'BrandingResponse' => self::dataEnvelope(SchemaBuilder::ref('Branding')),
@@ -13732,15 +14111,19 @@ final class CoreApiSchemas
                 'workspace_name', 'workspace_slug', 'approval_required', 'allowed_domains', 'bot_check',
                 'email_signup', 'email_signup_reason', 'providers',
             ])),
+            // WHIT-1595: with the provider's own brand, as on the sign-in page.
             'SignupJoinProvider' => self::object([
                 'provider_key' => self::str(),
                 'display_name' => self::str(),
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+                'icon_url' => self::str(true),
             ], ['provider_key', 'display_name']),
             'PublicSignupRequest' => self::object([
                 'email' => self::str(),
                 'display_name' => self::str(),
                 'bot_token' => self::str(),
                 'referral_code' => self::str() + ['description' => 'The code of the customer who invited them (WHIT-1551). A bad one never stops the sign-up.'],
+                'form_id' => self::int() + ['description' => 'The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form.'],
             ], ['email', 'display_name']),
             'PublicSignupAcceptedResponse' => self::dataEnvelope(self::object([
                 'status' => ['type' => 'string', 'enum' => ['check_email']],
@@ -13772,6 +14155,7 @@ final class CoreApiSchemas
                 'role_name' => self::str(true),
                 'role_customer_safe' => self::bool(true),
                 'allowed_domains' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'unlisted_domains' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Email domains that may sign up too but are never shown on the join page or a public form (WHIT-1611).'],
                 'customer_invites' => self::bool(),
                 'invites_per_customer' => self::int() + ['description' => 'How many people one customer may invite; 0 is no limit (WHIT-1043).'],
                 'route_template_id' => self::int(true) + ['description' => 'The route template join requests travel on; null is the default, one step for everyone who can manage sign-ups.'],
@@ -13783,7 +14167,7 @@ final class CoreApiSchemas
                 'join_providers' => ['type' => 'array', 'items' => SchemaBuilder::ref('SignupJoinProvider')],
                 'updated_at' => self::str(true),
             ], [
-                'mode', 'role_id', 'role_name', 'role_customer_safe', 'allowed_domains', 'customer_invites', 'invites_per_customer',
+                'mode', 'role_id', 'role_name', 'role_customer_safe', 'allowed_domains', 'unlisted_domains', 'customer_invites', 'invites_per_customer',
                 'eligible_roles', 'pending_count', 'workspace_slug', 'bot_check_ready',
                 'email_signup_ready', 'join_providers', 'updated_at',
             ]),
@@ -13801,6 +14185,11 @@ final class CoreApiSchemas
                     'type' => 'array',
                     'items' => ['type' => 'string'],
                     'description' => 'Email domains that may sign up, like `example-bakery.com`. Empty means any address.',
+                ],
+                'unlisted_domains' => [
+                    'type' => 'array',
+                    'items' => ['type' => 'string'],
+                    'description' => 'Email domains that may sign up too, but are never shown on the join page or a public form. They change nothing while `allowed_domains` is empty. Leave out to keep what is saved.',
                 ],
                 'customer_invites' => self::bool() + [
                     'description' => 'Whether customers may invite colleagues into their own role, as customers (POST /api/v1/team-invitations). Off by default.',
@@ -14197,7 +14586,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + WebhooksApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -14828,7 +15217,7 @@ final class CoreApiSchemas
                         204 => ['description' => 'Email address removed'],
                         401 => self::errorResponse('Authentication required'),
                         404 => self::errorResponse('Email address not found'),
-                        409 => self::errorResponse('Cannot remove the only or the primary email address'),
+                        409 => self::errorResponse('Cannot remove the only or the primary email address, or one kept in Whity ID'),
                     ],
                 ],
             ],
@@ -16015,6 +16404,64 @@ final class CoreApiSchemas
                     'tags' => ['messages'],
                     'request' => 'CustomerChatRequest',
                     'responses' => [201 => self::jsonResponse('The message', 'CustomerMessageResponse')] + $notFound + $refused + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/conversations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Conversations the caller takes part in as a guest, in any workspace',
+                    'tags' => ['chat'],
+                    'responses' => [200 => self::jsonResponse('Their conversations', 'GuestConversationListResponse')] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/conversations/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One conversation the caller is a guest in, with who is in it',
+                    'tags' => ['chat'],
+                    'responses' => [200 => self::jsonResponse('The conversation', 'GuestConversationResponse')] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/conversations/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Its messages, from when the caller joined',
+                    'tags' => ['chat'],
+                    'parameters' => [self::queryParam('after', 'integer', 'Only messages after this id'), self::queryParam('before', 'integer', 'Only messages before this id')],
+                    'responses' => [200 => self::jsonResponse('The messages', 'GuestConversationMessagesResponse')] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/conversations/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Write in a conversation the caller is a guest in',
+                    'tags' => ['chat'],
+                    'request' => 'GuestConversationPostRequest',
+                    'responses' => [201 => self::jsonResponse('The message', 'GuestConversationMessageResponse')] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/conversations/{id:\d+}/read',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Mark it read up to a message',
+                    'tags' => ['chat'],
+                    'request' => 'GuestConversationReadRequest',
+                    'responses' => [200 => self::jsonResponse('Read up to', 'GuestConversationReadResponse')] + $notFound + self::authErrors(),
                 ],
             ],
             [
@@ -17842,6 +18289,25 @@ final class CoreApiSchemas
                     503 => self::errorResponse('The revision could not be created'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('POST', '/api/documents/{id:\d+}/files', 'documents:issue', array_merge([
+                'summary' => 'Add a finished PDF to a document as its newest version',
+                // Like a correction, it can't be taken back, so an agent only proposes it.
+                'mcp' => ['agentPolicy' => 'propose'],
+                'description' =>
+                    'MULTIPART, one part named `file`: a PDF made outside Whity (WHIT-1610), decided by its '
+                    . 'LEADING BYTES, at most 10 MiB. It is stored exactly as sent and appended like a '
+                    . 'correction: earlier versions stay, and the verification code does not change. The public '
+                    . '"Check a file" then answers `current` for it.',
+                'tags' => ['documents'],
+                'responses' => [
+                    201 => self::jsonResponse('The document, with the file first in `artifacts`', 'DocumentResponse'),
+                    400 => self::errorResponse('No file part, or the multipart body could not be read'),
+                    404 => self::errorResponse('No such document, or the caller can\'t see it'),
+                    409 => self::errorResponse('details.code is `withdrawn`, `revised` or `signed`'),
+                    422 => self::errorResponse('Too large, empty, or not a PDF'),
+                    503 => self::errorResponse('The file could not be stored, or storing documents is switched off'),
+                ] + self::authErrors(),
+            ], self::formUploadMultipartBody('The PDF, at most 10 MiB.'))),
             self::permissionRoute('POST', '/api/documents/preflight', 'documents:issue', [
                 'summary' => 'Whether a document would issue, and every reason it would not',
                 // It writes nothing, so asking is safe where issuing isn't.
@@ -19519,6 +19985,10 @@ final class CoreApiSchemas
                                             'issuer' => [
                                                 'type' => 'string',
                                                 'description' => 'The issuing ORGANISATION, never a person or a unit',
+                                            ],
+                                            'has_file' => [
+                                                'type' => 'boolean',
+                                                'description' => 'Beside a code that verified: whether a PDF is stored to check a file against. When false, every file would answer `none`.',
                                             ],
                                             'issued_on' => [
                                                 'type' => 'string',
@@ -22962,11 +23432,267 @@ final class CoreApiSchemas
     }
 
     /**
+     * WHIT-1606: the newest and minimum version of each app build, per platform.
+     * The check is public (the app asks before sign-in); the operator sets the
+     * versions from the system workspace.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function appVersionRoutes(): array
+    {
+        $pathParams = [
+            ['name' => 'appId', 'in' => 'path', 'required' => true, 'description' => 'The build\'s package or bundle id, such as com.example.bakery.', 'schema' => ['type' => 'string']],
+            ['name' => 'platform', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+        ];
+
+        return [
+            [
+                'method' => 'GET',
+                'path' => '/api/app-versions',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether this app build may or must update (public)',
+                    'description' => 'The app asks before anyone signs in. With current_version, `update` is `none`, '
+                        . '`available` (below the latest: show that a new version is ready) or `required` (below the '
+                        . 'minimum: stop at the update screen). The desktop app still downloads its signed builds from '
+                        . '/api/v1/desktop-app-updates/latest; this is the notice and the minimum for every app.',
+                    'tags' => ['app-versions'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [
+                        ['name' => 'app_id', 'in' => 'query', 'required' => true, 'description' => 'The build\'s package or bundle id.', 'schema' => ['type' => 'string']],
+                        ['name' => 'platform', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+                        ['name' => 'current_version', 'in' => 'query', 'required' => false, 'description' => 'The version the app runs, bare semver.', 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The versions, and what this build should do', 'AppVersionCheckResponse'),
+                        400 => self::errorResponse('No app id, an unknown platform, or a current_version that is not a version'),
+                        404 => self::errorResponse('No version is published for this app on this platform'),
+                    ],
+                ],
+            ],
+            self::permissionRoute('GET', '/api/app-versions/catalog', 'settings:manage', [
+                'summary' => 'List every app build\'s versions (operator, system workspace)',
+                'tags' => ['app-versions'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('Every app build and platform', 'AppVersionListResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/app-versions/{appId}/{platform}', 'settings:manage', [
+                'summary' => 'Set the newest and minimum version of an app build on a platform (operator, system workspace)',
+                'description' => 'Creates or replaces the row. A build pipeline may call it with an operator\'s token.',
+                'tags' => ['app-versions'],
+                'mcp' => ['expose' => false],
+                'parameters' => $pathParams,
+                'request' => 'AppVersionInput',
+                'responses' => [
+                    200 => self::jsonResponse('The versions, replaced', 'AppVersionResponse'),
+                    201 => self::jsonResponse('The versions, set for the first time', 'AppVersionResponse'),
+                    400 => self::errorResponse('An app id or platform that is not allowed'),
+                    422 => self::errorResponse('A value that needs fixing, by field'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/app-versions/{appId}/{platform}', 'settings:manage', [
+                'summary' => 'Stop publishing versions for an app build on a platform (operator, system workspace)',
+                'tags' => ['app-versions'],
+                'mcp' => ['expose' => false],
+                'parameters' => $pathParams,
+                'responses' => [
+                    204 => ['description' => 'Removed'],
+                    404 => self::errorResponse('No version is published for this app on this platform'),
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
+     * WHIT-1605: in-app messages for the phone and desktop apps. Reading and
+     * counting are public; each workspace manages its own, the system
+     * workspace the operator's.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function appMessageRoutes(): array
+    {
+        $id = [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]];
+        $count = static fn (string $what): array => [
+            'method' => 'POST',
+            'path' => '/api/app-messages/{id:\d+}/' . $what,
+            'requiredRole' => null,
+            'requiredPermission' => null,
+            'schema' => [
+                'summary' => 'Count that an app ' . $what . ' an in-app message (public, anonymous)',
+                'description' => 'Adds one to the message total. No person, device or address is kept. Only a message showing now counts.',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'parameters' => $id,
+                'responses' => [
+                    204 => ['description' => 'Counted'],
+                    404 => self::errorResponse('No such message is showing now'),
+                ],
+            ],
+        ];
+
+        return [
+            [
+                'method' => 'GET',
+                'path' => '/api/app-messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The in-app messages for this build of the app (public)',
+                    'description' => 'For the workspace the workspace handle, the session or token, or the host names: the '
+                        . 'operator messages for its plan and its own, showing now, for this app id, platform and version. '
+                        . 'Its own endpoint rather than part of /api/v1/branding: branding is the same for every build and '
+                        . 'changes when saved, while messages depend on the build and come and go on their dates. '
+                        . 'Cache-Control public, max-age=300, with an ETag.',
+                    'tags' => ['app-messages'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [
+                        ['name' => 'app_id', 'in' => 'query', 'required' => false, 'description' => 'The build package or bundle id.', 'schema' => ['type' => 'string']],
+                        ['name' => 'platform', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+                        ['name' => 'app_version', 'in' => 'query', 'required' => false, 'description' => 'The version the app runs, bare semver.', 'schema' => ['type' => 'string']],
+                        ['name' => 'workspace', 'in' => 'query', 'required' => false, 'description' => 'A workspace handle, as for /api/v1/branding.', 'schema' => ['type' => 'string']],
+                        ['name' => 'If-None-Match', 'in' => 'header', 'required' => false, 'schema' => ['type' => 'string']],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The messages to show, newest first', 'AppMessageListResponse'),
+                        304 => ['description' => 'Unchanged since the ETag in If-None-Match'],
+                        400 => self::errorResponse('An app id, platform or version that is not allowed'),
+                        404 => self::errorResponse('There is no workspace with that handle here'),
+                    ],
+                ],
+            ],
+            $count('shown'),
+            $count('tapped'),
+            self::permissionRoute('GET', '/api/app-messages/manage', 'settings:write', [
+                'summary' => 'List this workspace in-app messages, with their totals',
+                'description' => 'In the system workspace, the operator messages for every workspace.',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The messages', 'AppMessageManagedListResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/app-messages/manage', 'settings:write', [
+                'summary' => 'Post an in-app message to this workspace apps (or, from the system workspace, to every workspace)',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'request' => 'AppMessageInput',
+                'responses' => [
+                    201 => self::jsonResponse('The message', 'AppMessageManagedResponse'),
+                    422 => self::errorResponse('A value that needs fixing, by field'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/app-messages/manage/{id:\d+}', 'settings:write', [
+                'summary' => 'Change an in-app message; fields not sent keep their value',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'parameters' => $id,
+                'request' => 'AppMessageInput',
+                'responses' => [
+                    200 => self::jsonResponse('The message', 'AppMessageManagedResponse'),
+                    404 => self::errorResponse('No such message in this workspace'),
+                    422 => self::errorResponse('A value that needs fixing, by field'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/app-messages/manage/{id:\d+}', 'settings:write', [
+                'summary' => 'Remove an in-app message',
+                'tags' => ['app-messages'],
+                'mcp' => ['expose' => false],
+                'parameters' => $id,
+                'responses' => [
+                    204 => ['description' => 'Removed'],
+                    404 => self::errorResponse('No such message in this workspace'),
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
      * @return array<string, array<string, mixed>>
      */
     private static function desktopAppUpdateComponents(): array
     {
         return [
+            // WHIT-1606.
+            'AppVersion' => self::object([
+                'app_id' => self::str(),
+                'platform' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']],
+                'latest_version' => self::str(),
+                'minimum_version' => self::str(),
+                'store_url' => self::str(true),
+                'release_notes' => ['type' => 'object', 'description' => 'Language code => release note.', 'additionalProperties' => ['type' => 'string']],
+                'updated_at' => self::str(true),
+            ], ['app_id', 'platform', 'latest_version', 'minimum_version', 'store_url', 'release_notes', 'updated_at']),
+            'AppVersionCheck' => [
+                'allOf' => [
+                    SchemaBuilder::ref('AppVersion'),
+                    self::object([
+                        'update' => ['type' => 'string', 'nullable' => true, 'enum' => ['none', 'available', 'required', null], 'description' => 'Null without current_version.'],
+                    ], ['update']),
+                ],
+            ],
+            'AppVersionInput' => self::object([
+                'latest_version' => self::str(),
+                'minimum_version' => self::str(),
+                'store_url' => self::str(true),
+                'release_notes' => ['type' => 'object', 'description' => 'Language code => release note.', 'additionalProperties' => ['type' => 'string']],
+            ], ['latest_version', 'minimum_version']),
+            'AppVersionResponse' => self::dataEnvelope(SchemaBuilder::ref('AppVersion')),
+            'AppVersionCheckResponse' => self::dataEnvelope(SchemaBuilder::ref('AppVersionCheck')),
+            'AppVersionListResponse' => self::listEnvelope('AppVersion'),
+            // WHIT-1605.
+            'AppMessageLink' => self::object([
+                'url' => self::str() + ['description' => 'https, or a path on the workspace site.'],
+                'label' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+            ], ['url', 'label']),
+            'AppMessage' => self::object([
+                'id' => ['type' => 'integer'],
+                'style' => ['type' => 'string', 'enum' => ['banner', 'card']],
+                'title' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'body' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'link' => ['allOf' => [SchemaBuilder::ref('AppMessageLink')], 'nullable' => true],
+                'dismissible' => ['type' => 'boolean'],
+                'from' => ['type' => 'string', 'enum' => ['operator', 'workspace']],
+                'starts_at' => self::str(true),
+                'ends_at' => self::str(true),
+            ], ['id', 'style', 'title', 'body', 'link', 'dismissible', 'from', 'starts_at', 'ends_at']),
+            'AppMessageManaged' => self::object([
+                'id' => ['type' => 'integer'],
+                'style' => ['type' => 'string', 'enum' => ['banner', 'card']],
+                'title' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'body' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'link' => ['allOf' => [SchemaBuilder::ref('AppMessageLink')], 'nullable' => true],
+                'plans' => ['type' => 'array', 'items' => self::str()],
+                'platforms' => ['type' => 'array', 'items' => self::str()],
+                'app_ids' => ['type' => 'array', 'items' => self::str()],
+                'min_version' => self::str(),
+                'max_version' => self::str(),
+                'dismissible' => ['type' => 'boolean'],
+                'starts_at' => self::str(true),
+                'ends_at' => self::str(true),
+                'shown_count' => ['type' => 'integer'],
+                'tapped_count' => ['type' => 'integer'],
+            ], ['id', 'style', 'title', 'body', 'link', 'plans', 'platforms', 'app_ids', 'min_version', 'max_version', 'dismissible', 'starts_at', 'ends_at', 'shown_count', 'tapped_count']),
+            'AppMessageInput' => self::object([
+                'style' => ['type' => 'string', 'enum' => ['banner', 'card']],
+                'title' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'body' => ['type' => 'object', 'description' => 'Language code => text.', 'additionalProperties' => ['type' => 'string']],
+                'link' => ['allOf' => [SchemaBuilder::ref('AppMessageLink')], 'nullable' => true],
+                'plans' => ['type' => 'array', 'description' => 'Plan keys; only from the system workspace.', 'items' => self::str()],
+                'platforms' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['android', 'ios', 'windows', 'macos', 'linux']]],
+                'app_ids' => ['type' => 'array', 'items' => self::str()],
+                'min_version' => self::str(),
+                'max_version' => self::str(),
+                'dismissible' => ['type' => 'boolean'],
+                'starts_at' => self::str(true) + ['format' => 'date-time'],
+                'ends_at' => self::str(true) + ['format' => 'date-time'],
+            ], ['title']),
+            'AppMessageListResponse' => self::listEnvelope('AppMessage'),
+            'AppMessageManagedListResponse' => self::listEnvelope('AppMessageManaged'),
+            'AppMessageManagedResponse' => self::dataEnvelope(SchemaBuilder::ref('AppMessageManaged')),
             'DesktopAppUpdateManifest' => self::object([
                 'version' => self::str() + ['description' => 'The newer version, bare semver'],
                 'notes' => self::str() + ['description' => 'Release notes, possibly empty'],
@@ -23684,5 +24410,82 @@ final class CoreApiSchemas
     private static function apiPath(string $unversionedPath): string
     {
         return (new Router())->versionedPath($unversionedPath);
+    }
+
+    /**
+     * The Whity Apps licence (whity-desktop ADR 0005, WHIT-1602): the statement Whity ID signed,
+     * served to every signed-in person's desktop or phone, and the licence file of an air-gapped
+     * installation. Apps' routes, not an agent's, so they stay off the MCP surface.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function appsLicenceRoutes(): array
+    {
+        return [
+            self::ungatedRoute('GET', '/api/apps/licence', [
+                'summary' => 'The Whity Apps licence for this workspace, as Whity ID signed it, with the staff count',
+                'description' => 'Any signed-in person. The app verifies `licence` against the key it pins and trusts nothing '
+                    . 'else here; `band`, `state` and `over_band` are for showing. The statement is cached for an hour and '
+                    . 'fetched again before it expires; `licence` is null until Whity ID has answered once.',
+                'tags' => ['apps'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The statement and what it says', 'AppsLicenceResponse'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/apps/licence-file', 'plugins:install', [
+                'summary' => 'Keep the licence file of an air-gapped installation',
+                'description' => 'A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of '
+                    . 'fetching while its `exp` is ahead. Refused on Whity Cloud.',
+                'tags' => ['apps'],
+                'mcp' => ['expose' => false],
+                'request' => 'AppsLicenceFileRequest',
+                'responses' => [
+                    200 => self::jsonResponse('What the file says', 'AppsLicenceFileResponse'),
+                    409 => self::errorResponse('Whity Cloud fetches each workspace licence itself'),
+                    422 => self::errorResponse('Not a Whity Apps licence file, or it has expired'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/apps/licence-file', 'plugins:install', [
+                'summary' => 'Remove the licence file, so the licence is fetched from Whity ID again',
+                'tags' => ['apps'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    204 => ['description' => 'Removed'],
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function appsLicenceComponents(): array
+    {
+        return [
+            'AppsLicenceResponse' => self::object([
+                'data' => self::object([
+                    'licence' => self::str(true) + ['description' => 'The compact JWS Whity ID signed (EdDSA); null until it has answered once'],
+                    'source' => self::str() + ['description' => '`whity_id`, `file` (an uploaded licence file) or `none`'],
+                    'fetched_at' => self::str(true) + ['description' => 'When it was fetched from Whity ID'],
+                    'staff' => self::int() + ['description' => 'Staff this core counts (members, not customers), for the whole installation or, on Whity Cloud, this workspace'],
+                    'band' => self::int(true) + ['description' => 'The staff band the statement names'],
+                    'state' => self::str(true) + ['description' => '`licensed`, `trial`, `grace` or `unlicensed`, as the statement says'],
+                    'over_band' => self::bool() + ['description' => 'More staff than the band: a warning, never a refusal'],
+                    'problem' => self::str(true) + ['description' => 'Why the last fetch did not give a statement, such as `not_connected`'],
+                ], ['licence', 'source', 'fetched_at', 'staff', 'band', 'state', 'over_band', 'problem']),
+            ], ['data']),
+            'AppsLicenceFileRequest' => self::object([
+                'licence' => self::str() + ['description' => "The licence file's contents, a compact JWS"],
+            ], ['licence']),
+            'AppsLicenceFileResponse' => self::object([
+                'data' => self::object([
+                    'band' => self::int(),
+                    'state' => self::str(),
+                    'valid_until' => self::str(true),
+                    'exp' => self::str() + ['description' => 'When the file stops being served'],
+                ], ['band', 'state', 'valid_until', 'exp']),
+            ], ['data']),
+        ];
     }
 }

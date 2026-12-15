@@ -101,6 +101,9 @@ export function createFormsApi(transport: Transport) {
       call(transport, "POST", `/api/v1/forms/${id}/archive`, {}, fallback, (b) => data<FormRow>(b)),
     enablePublicLink: (id: number, fallback: string) =>
       call(transport, "POST", `/api/v1/forms/${id}/public-link`, {}, fallback, (b) => data<FormRow>(b)),
+    /** WHIT-1618: choose the short address, make one, or remove it with null. */
+    setShortLink: (id: number, change: { alias: string | null } | { generate: true }, fallback: string) =>
+      call(transport, "PUT", `/api/v1/forms/${id}/short-link`, change, fallback, (b) => data<FormRow>(b)),
     disablePublicLink: (id: number, fallback: string) =>
       call(transport, "DELETE", `/api/v1/forms/${id}/public-link`, undefined, fallback, () => true),
     deleteForm: (id: number, fallback: string) =>

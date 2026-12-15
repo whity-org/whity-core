@@ -2,7 +2,7 @@
 
 /**
  * Sales' tabs (design section 42 §7.1, CR.18): Operations › Sales holds the
- * deals, the proposals, the quotes, loyalty (WHIT-1522) and, for people who manage deals or the proposal catalog,
+ * deals, the proposals, the quotes, the sales orders (WHIT-1584), loyalty (WHIT-1522) and, for people who manage deals or the proposal catalog,
  * the settings.
  * Each tab is its own page, so a link or a reload lands on the same one, and
  * a person sees only the tabs their permissions open. The board (Pipeline,
@@ -17,9 +17,9 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { DEALS_MANAGE, DEALS_READ, LEADS_READ } from '@/lib/crm/api';
 import { LOYALTY_READ } from '@/lib/loyalty/api';
 import { PROPOSALS_CATALOG, PROPOSALS_READ } from '@/lib/proposals/api';
-import { QUOTES_READ } from '@/lib/sales/api';
+import { QUOTES_READ, SALES_ORDERS_READ } from '@/lib/sales/api';
 
-export type SalesTab = 'pipeline' | 'deals' | 'leads' | 'proposals' | 'quotes' | 'loyalty' | 'reports' | 'settings';
+export type SalesTab = 'pipeline' | 'deals' | 'leads' | 'proposals' | 'quotes' | 'orders' | 'loyalty' | 'reports' | 'settings';
 
 interface TabDef {
   id: SalesTab;
@@ -34,6 +34,7 @@ const TABS: TabDef[] = [
   { id: 'leads', href: '/sales/leads', permissions: [LEADS_READ] },
   { id: 'proposals', href: '/sales/proposals', permissions: [PROPOSALS_READ] },
   { id: 'quotes', href: '/sales/quotes', permissions: [QUOTES_READ] },
+  { id: 'orders', href: '/sales/orders', permissions: [SALES_ORDERS_READ] },
   { id: 'loyalty', href: '/sales/loyalty', permissions: [LOYALTY_READ] },
   { id: 'reports', href: '/sales/reports', permissions: [DEALS_READ] },
   { id: 'settings', href: '/sales/settings', permissions: [DEALS_MANAGE, PROPOSALS_CATALOG] },
@@ -56,6 +57,7 @@ export function SalesTabs({ current }: { current: SalesTab }) {
     leads: t('sales.tab.leads', 'Leads'),
     proposals: t('sales.tab.proposals', 'Proposals'),
     quotes: t('sales.tab.quotes', 'Quotes'),
+    orders: t('sales.tab.orders', 'Sales orders'),
     loyalty: t('loyalty.title', 'Loyalty'),
     reports: t('sales.tab.reports', 'Reports'),
     settings: t('sales.tab.settings', 'Settings'),

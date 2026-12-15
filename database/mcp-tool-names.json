@@ -699,6 +699,18 @@
     "en": "Find people and agents to mention",
     "ar": "البحث عن أشخاص ووكلاء للإشارة إليهم"
   },
+  "get_api_connections_products": {
+    "en": "List the connected products",
+    "ar": "عرض المنتجات الموصولة"
+  },
+  "get_api_connections_products_id": {
+    "en": "Get a connected product and how its syncing goes",
+    "ar": "عرض منتج موصول وحال مزامنته"
+  },
+  "get_api_connections_products_id_log": {
+    "en": "Read what happened when a product synced",
+    "ar": "قراءة ما حدث عند مزامنة منتج"
+  },
   "get_api_connections_webhooks": {
     "en": "List the webhooks",
     "ar": "عرض خطافات الويب"
@@ -2190,6 +2202,10 @@
     "en": "Issue a document from a template",
     "ar": "إصدار مستند من قالب"
   },
+  "post_api_documents_id_files": {
+    "en": "Add a finished PDF to a document",
+    "ar": "إضافة ملف PDF جاهز إلى مستند"
+  },
   "post_api_documents_id_qr": {
     "ar": "إصدار رمز تحقق جديد لمستند"
   },
@@ -2773,6 +2789,10 @@
   "put_api_forms_id_fields": {
     "ar": "حفظ كل حقول نموذج دفعة واحدة"
   },
+  "put_api_forms_id_short_link": {
+    "en": "Set a form's short link",
+    "ar": "تعيين الرابط القصير لنموذج"
+  },
   "put_api_inventory_counts_id_lines": {
     "en": "Record counted stock",
     "ar": "تسجيل الكميات المعدودة"
@@ -2963,6 +2983,38 @@
   "post_api_sales_quotes_id_convert": {
     "en": "Turn a quote into an order or an invoice",
     "ar": "تحويل عرض سعر إلى أمر بيع أو فاتورة"
+  },
+  "get_api_sales_orders": {
+    "en": "List sales orders",
+    "ar": "عرض أوامر البيع"
+  },
+  "post_api_sales_orders": {
+    "en": "Take a sales order",
+    "ar": "تسجيل أمر بيع"
+  },
+  "get_api_sales_orders_id": {
+    "en": "Show a sales order",
+    "ar": "عرض أمر بيع"
+  },
+  "patch_api_sales_orders_id": {
+    "en": "Change a sales order",
+    "ar": "تعديل أمر بيع"
+  },
+  "post_api_sales_orders_id_deliveries": {
+    "en": "Deliver a sales order",
+    "ar": "تسليم أمر بيع"
+  },
+  "get_api_sales_orders_id_deliveries_deliveryid": {
+    "en": "Show a delivery note",
+    "ar": "عرض إشعار تسليم"
+  },
+  "post_api_sales_orders_id_invoices": {
+    "en": "Invoice a sales order",
+    "ar": "إصدار فاتورة لأمر بيع"
+  },
+  "post_api_sales_orders_id_cancel": {
+    "en": "Cancel a sales order",
+    "ar": "إلغاء أمر بيع"
   },
   "get_api_sales_settings": {
     "en": "Show the sales settings",
@@ -3363,6 +3415,42 @@
   "post_api_accounting_years_id_reopen": {
     "en": "Reopen a closed year",
     "ar": "إعادة فتح سنة مقفلة"
+  },
+  "get_api_kpis": {
+    "en": "List KPIs",
+    "ar": "عرض مؤشرات الأداء"
+  },
+  "post_api_kpis": {
+    "en": "Add a KPI",
+    "ar": "إضافة مؤشر أداء"
+  },
+  "get_api_kpis_choices": {
+    "en": "List what a KPI can be made of",
+    "ar": "عرض ما يمكن قياسه بمؤشر أداء"
+  },
+  "get_api_kpis_id": {
+    "en": "Show a KPI",
+    "ar": "عرض مؤشر أداء"
+  },
+  "patch_api_kpis_id": {
+    "en": "Change or archive a KPI",
+    "ar": "تعديل مؤشر أداء أو أرشفته"
+  },
+  "put_api_kpis_id_targets": {
+    "en": "Set a KPI's targets",
+    "ar": "تحديد أهداف مؤشر أداء"
+  },
+  "get_api_kpis_id_values": {
+    "en": "List a KPI's numbers",
+    "ar": "عرض أرقام مؤشر أداء"
+  },
+  "post_api_kpis_id_values": {
+    "en": "Type or send a KPI's number",
+    "ar": "كتابة رقم مؤشر أداء أو إرساله"
+  },
+  "post_api_kpis_id_count": {
+    "en": "Count a KPI now",
+    "ar": "حساب مؤشر أداء الآن"
   },
   "get_api_time_codes": {
     "en": "List time codes",
@@ -3915,5 +4003,21 @@
   "get_api_calendar_working_days_add": {
     "en": "Find the day some working days after a day",
     "ar": "معرفة اليوم بعد عدد من أيام العمل"
+  },
+  "get_api_me_platforms": {
+    "en": "List the platforms you are a customer of",
+    "ar": "عرض المنصات التي أنت عميل فيها"
+  },
+  "get_api_me_orders": {
+    "en": "Your bookings and invoices from every workspace",
+    "ar": "حجوزاتك وفواتيرك من كل مساحات العمل"
+  },
+  "get_api_me_consents": {
+    "en": "What you agreed to, per workspace and platform",
+    "ar": "ما وافقت عليه في كل مساحة عمل ومنصة"
+  },
+  "get_api_platform_customers": {
+    "en": "List the platform's customers",
+    "ar": "عرض عملاء المنصة"
   }
 }

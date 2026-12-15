@@ -1,0 +1,441 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Import\Sources;
+
+use PDO;
+use Whity\Core\Contacts\ContactRejectedException;
+use Whity\Core\Contacts\Import\ColumnMatcher;
+use Whity\Core\Contacts\Import\SpreadsheetReader;
+use Whity\Core\Import\ImportJobRepository;
+
+/**
+ * "Bring in from…" (WHIT-1585): another tool's export, on the one import
+ * engine (`import_jobs`, WHIT-1322; the steps of WHIT-953).
+ *
+ * 1. **Upload**: the file is read and kept on the import. Its columns are
+ *    matched by the headings the tool writes ({@see SourceFile}), so a file
+ *    straight from HubSpot, Odoo or QuickBooks needs no matching.
+ * 2. **Check**: every row is worked out: a new record, one already in Whity
+ *    it is linked to, or skipped with a reason (not readable, closed, paid,
+ *    a customer not brought in yet, or brought in already). **Nothing changes.**
+ * 3. **Import**: the same plan, worked out again, applied in one
+ *    transaction. Each row's id in the tool is remembered
+ *    ({@see SourceLinks}), so bringing the same file in again skips every
+ *    row it already brought in: never a second record.
+ * 4. **Undo**, for 24 hours: what it made is removed (archived, for items
+ *    and deals), what it filled in is put back and its links are forgotten,
+ *    unless what it made is in use since (409).
+ */
+final class SourceImports
+{
+    public const UNDO_SECONDS = 86400;
+    public const MAX_LISTED = 200;
+
+    /** @param array<string, SourceWriter> $writers record => its writer */
+    public function __construct(
+        private readonly PDO $db,
+        private readonly SourceLinks $links,
+        private readonly array $writers,
+    ) {
+    }
+
+    public static function file(string $source, string $file): SourceFile
+    {
+        return SourceFiles::get($source, $file) ?? throw SourceImportRejectedException::notFound('That export');
+    }
+
+    /** @return array<string, mixed> */
+    public function upload(int $tenantId, SourceFile $file, ?int $actor, string $fileName, string $bytes): array
+    {
+        $jobs = $this->jobs($file);
+        $jobs->sweepAbandoned($tenantId);
+        $rows = SpreadsheetReader::read($bytes, $fileName);
+        $headerAt = SpreadsheetReader::headerIndex($rows);
+        $data = array_slice($rows, $headerAt + 1);
+        if ($data === []) {
+            throw new SourceImportRejectedException('The file has a header row but no rows under it');
+        }
+        if (count($data) > SpreadsheetReader::MAX_ROWS) {
+            throw new SourceImportRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; bring it in in parts');
+        }
+        $id = $jobs->create($tenantId, $actor, $fileName, $rows[$headerAt], $data);
+
+        return $this->show($tenantId, $file, $id);
+    }
+
+    /** @return array<string, mixed> */
+    public function show(int $tenantId, SourceFile $file, int $id): array
+    {
+        $job = $this->jobs($file)->find($tenantId, $id) ?? throw SourceImportRejectedException::notFound('Import');
+
+        return $this->toApi($file, $job);
+    }
+
+    /**
+     * Works out what an import will do. Nothing changes.
+     *
+     * @param array<string, mixed> $input `mapping` (column index => target), `dates`, `country_code`, `tax`
+     * @return array<string, mixed>
+     */
+    public function check(int $tenantId, SourceFile $file, int $id, array $input): array
+    {
+        $jobs = $this->jobs($file);
+        $job = $jobs->find($tenantId, $id) ?? throw SourceImportRejectedException::notFound('Import');
+        if (!in_array($job['status'], ['uploaded', 'checked'], true)) {
+            throw new SourceImportRejectedException('This import has already run', 409);
+        }
+        $options = $this->options($file, $job, $input);
+        $jobs->saveCheck($tenantId, $id, $options, self::summary($this->plan($tenantId, $file, $job['rows'], $options)));
+
+        return $this->show($tenantId, $file, $id);
+    }
+
+    /** @return array<string, mixed> */
+    public function run(int $tenantId, SourceFile $file, int $id, ?int $actor): array
+    {
+        $jobs = $this->jobs($file);
+        $writer = $this->writer($file);
+        $this->db->beginTransaction();
+        try {
+            $job = $jobs->find($tenantId, $id, true) ?? throw SourceImportRejectedException::notFound('Import');
+            if ($job['status'] !== 'checked') {
+                throw new SourceImportRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409);
+            }
+            $plan = $this->plan($tenantId, $file, $job['rows'], $job['options']);
+            foreach ($plan as $row) {
+                if ($row['action'] === 'skip') {
+                    continue;
+                }
+                try {
+                    $done = $writer->apply($tenantId, $actor, $file, $row);
+                } catch (SourceImportRejectedException $e) {
+                    throw $e;
+                } catch (\Throwable $e) {
+                    $message = property_exists($e, 'clientMessage') && is_string($e->clientMessage) ? $e->clientMessage : null;
+                    if ($message === null) {
+                        throw $e;
+                    }
+                    throw new SourceImportRejectedException('Row ' . $row['row'] . ': ' . $message . '. Nothing was brought in.', 409, ['row' => $row['row']]);
+                }
+                $action = $row['action'] === 'create' ? 'created' : 'linked';
+                $this->links->put($tenantId, $file->source, $file->file, $row['external_id'], $writer->entityType(), $done['entity_id'], $id);
+                $jobs->recordChange($tenantId, $id, $writer->entityType(), $done['entity_id'], $action, $done['before'], ['external_id' => $row['external_id']]);
+            }
+            $jobs->markImported($tenantId, $id, self::summary($plan));
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        return $this->show($tenantId, $file, $id);
+    }
+
+    /** @return array<string, mixed> */
+    public function undo(int $tenantId, SourceFile $file, int $id): array
+    {
+        $jobs = $this->jobs($file);
+        $writer = $this->writer($file);
+        $this->db->beginTransaction();
+        try {
+            $job = $jobs->find($tenantId, $id, true) ?? throw SourceImportRejectedException::notFound('Import');
+            if ($job['status'] !== 'imported' || $job['imported_at'] === null) {
+                throw new SourceImportRejectedException('Only an import that ran can be undone', 409);
+            }
+            if (!$this->undoable($job['imported_at'], $jobs->now())) {
+                throw new SourceImportRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
+            }
+            foreach ($jobs->changes($tenantId, $id) as $change) {
+                $writer->undo($tenantId, $change['action'], $change['entity_id'], $change['before']);
+                $external = $change['extra']['external_id'] ?? null;
+                if (is_string($external)) {
+                    $this->links->forget($tenantId, $file->source, $file->file, $external);
+                }
+            }
+            $jobs->markUndone($tenantId, $id);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        return $this->show($tenantId, $file, $id);
+    }
+
+    /** The skipped rows as a CSV, each with its reason, to fix and bring in again. */
+    public function skippedCsv(int $tenantId, SourceFile $file, int $id): string
+    {
+        $job = $this->jobs($file)->find($tenantId, $id) ?? throw SourceImportRejectedException::notFound('Import');
+        if ($job['options'] === []) {
+            throw new SourceImportRejectedException('Check the import first', 409);
+        }
+        $summary = $job['status'] === 'imported' || $job['status'] === 'undone'
+            ? $job['summary']
+            : self::summary($this->plan($tenantId, $file, $job['rows'], $job['options']));
+        $stream = fopen('php://temp', 'r+');
+        if ($stream === false) {
+            throw new \RuntimeException('temp stream');
+        }
+        fwrite($stream, "\u{FEFF}");
+        \Whity\Http\CsvCell::writeRow($stream, array_merge(['Row', 'Reason'], $job['header']));
+        foreach (is_array($summary['skipped'] ?? null) ? $summary['skipped'] : [] as $skip) {
+            $rowNumber = (int) $skip['row'];
+            \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $rowNumber, (string) $skip['reason']], $job['rows'][$rowNumber - 2] ?? []));
+        }
+        rewind($stream);
+        $csv = (string) stream_get_contents($stream);
+        fclose($stream);
+
+        return $csv;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function recent(int $tenantId, SourceFile $file): array
+    {
+        $jobs = $this->jobs($file);
+        $now = $jobs->now();
+
+        return array_map(function (array $r) use ($now): array {
+            $summary = json_decode((string) $r['summary_json'], true);
+
+            return [
+                'id' => (int) $r['id'],
+                'file_name' => (string) $r['file_name'],
+                'status' => (string) $r['status'],
+                'summary' => is_array($summary) && isset($summary['create'])
+                    ? ['create' => (int) $summary['create'], 'update' => (int) $summary['update'], 'skip' => (int) $summary['skip']]
+                    : null,
+                'created_by_profile_id' => $r['created_by_profile_id'] === null ? null : (int) $r['created_by_profile_id'],
+                'imported_at' => $r['imported_at'],
+                'undo_until' => $r['imported_at'] !== null && $r['status'] === 'imported' ? $this->undoUntil((string) $r['imported_at']) : null,
+                'can_undo' => $r['status'] === 'imported' && $r['imported_at'] !== null && $this->undoable((string) $r['imported_at'], $now),
+                'created_at' => (string) $r['created_at'],
+            ];
+        }, $jobs->recent($tenantId, 20));
+    }
+
+    // ── working it out ───────────────────────────────────────────────────
+
+    /**
+     * @param list<list<string>> $rows
+     * @param array<string, mixed> $options
+     * @return list<array{row: int, action: string, name: string, reason?: string, external_id: string, entity_id?: int, data?: array<string, mixed>, changes?: list<string>}>
+     */
+    private function plan(int $tenantId, SourceFile $file, array $rows, array $options): array
+    {
+        $writer = $this->writer($file);
+        /** @var array<string, string> $mapping */
+        $mapping = is_array($options['mapping'] ?? null) ? $options['mapping'] : [];
+        $memory = [];
+        $seenIds = [];
+        $seenKeys = [];
+        $plan = [];
+        foreach ($rows as $i => $raw) {
+            $rowNumber = $i + 2;
+            $cells = [];
+            foreach ($mapping as $index => $target) {
+                $value = trim((string) ($raw[(int) $index] ?? ''));
+                $had = $cells[$target] ?? '';
+                // Odoo writes the street on two columns; both may go to the address.
+                $cells[$target] = $had !== '' && $value !== '' ? $had . ', ' . $value : ($had !== '' ? $had : $value);
+            }
+            $first = '';
+            foreach ($raw as $cell) {
+                if (trim((string) $cell) !== '') {
+                    $first = mb_strtolower(trim((string) $cell));
+                    break;
+                }
+            }
+            if (implode('', $cells) === '' || $first === 'total') {
+                continue; // a blank line, a report's spacing or its total
+            }
+            $external = ($cells[$file->idTarget] ?? '') !== '' ? $cells[$file->idTarget] : ($cells[$file->fallbackIdTarget] ?? '');
+            $external = mb_substr(mb_strtolower(trim($external)), 0, 160);
+            $base = ['row' => $rowNumber, 'external_id' => $external];
+            if ($external === '') {
+                $plan[] = $base + ['action' => 'skip', 'name' => '', 'reason' => 'Nothing in it says which ' . self::recordWord($file) . ' it is'];
+                continue;
+            }
+            if (isset($seenIds[$external])) {
+                $plan[] = $base + ['action' => 'skip', 'name' => $external, 'reason' => 'Same as row ' . $seenIds[$external]];
+                continue;
+            }
+            $seenIds[$external] = $rowNumber;
+            $linked = $this->links->find($tenantId, $file->source, $file->file, $external);
+            if ($linked !== null && $writer->exists($tenantId, $linked)) {
+                $plan[] = $base + ['action' => 'skip', 'name' => $external, 'reason' => 'Brought in already', 'entity_id' => $linked];
+                continue;
+            }
+            $worked = $writer->plan($tenantId, $file, $cells, $options, $memory);
+            $key = $worked['key'] ?? null;
+            unset($worked['key']);
+            if ($worked['action'] !== 'skip' && $key !== null) {
+                if (isset($seenKeys[$key])) {
+                    $plan[] = $base + ['action' => 'skip', 'name' => $worked['name'], 'reason' => 'Same ' . self::recordWord($file) . ' as row ' . $seenKeys[$key]];
+                    continue;
+                }
+                $seenKeys[$key] = $rowNumber;
+            }
+            $plan[] = $base + $worked;
+        }
+
+        return $plan;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $plan
+     * @return array<string, mixed>
+     */
+    private static function summary(array $plan): array
+    {
+        $counts = ['create' => 0, 'update' => 0, 'skip' => 0];
+        $rows = [];
+        $skipped = [];
+        foreach ($plan as $row) {
+            $counts[$row['action']]++;
+            if ($row['action'] === 'skip') {
+                $skipped[] = ['row' => $row['row'], 'reason' => (string) ($row['reason'] ?? '')];
+            }
+            if (count($rows) < self::MAX_LISTED) {
+                $rows[] = array_filter([
+                    'row' => $row['row'],
+                    'action' => $row['action'],
+                    'name' => $row['name'],
+                    'reason' => $row['reason'] ?? null,
+                    'changes' => ($row['changes'] ?? []) !== [] ? $row['changes'] : null,
+                ], static fn ($v): bool => $v !== null);
+            }
+        }
+
+        return $counts + ['rows' => $rows, 'skipped' => $skipped, 'fixes' => [], 'tags' => []];
+    }
+
+    /**
+     * @param array<string, mixed> $job
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function options(SourceFile $file, array $job, array $input): array
+    {
+        $mapping = $input['mapping'] ?? null;
+        if (!is_array($mapping) || $mapping === []) {
+            throw new SourceImportRejectedException('Match at least one column', 422, ['field' => 'mapping']);
+        }
+        $width = count($job['header']);
+        foreach ($job['rows'] as $row) {
+            $width = max($width, count($row));
+        }
+        $clean = [];
+        $used = [];
+        foreach ($mapping as $index => $target) {
+            if ($target === null || $target === '') {
+                continue;
+            }
+            if (!is_numeric($index) || (int) $index < 0 || (int) $index >= $width) {
+                throw new SourceImportRejectedException('Column ' . $index . ' is not in the file', 422, ['field' => 'mapping']);
+            }
+            if (!is_string($target) || !isset($file->targets[$target])) {
+                throw new SourceImportRejectedException('Column ' . $index . ' goes to a field Whity doesn\'t know', 422, ['field' => 'mapping']);
+            }
+            if (isset($used[$target]) && $target !== 'address') {
+                throw new SourceImportRejectedException('Two columns go to ' . $file->targets[$target]['en'] . '; choose one', 422, ['field' => 'mapping']);
+            }
+            $used[$target] = true;
+            $clean[(string) (int) $index] = $target;
+        }
+        foreach ($file->required as $target) {
+            if (!isset($used[$target])) {
+                throw new SourceImportRejectedException('Choose the column with the ' . mb_strtolower($file->targets[$target]['en']), 422, ['field' => 'mapping']);
+            }
+        }
+
+        $dates = $input['dates'] ?? ($file->defaults['dates'] ?? 'mdy');
+        if (!in_array($dates, ['mdy', 'dmy'], true)) {
+            throw new SourceImportRejectedException('dates is mdy or dmy', 422, ['field' => 'dates']);
+        }
+        $tax = $input['tax'] ?? ($file->defaults['tax'] ?? 'standard');
+        if (!in_array($tax, ['standard', 'zero'], true)) {
+            throw new SourceImportRejectedException('tax is standard or zero', 422, ['field' => 'tax']);
+        }
+        $country = $input['country_code'] ?? null;
+        if ($country !== null && $country !== '') {
+            $country = is_string($country) ? \Whity\Core\Contacts\PhoneNumber::countryCode($country) : null;
+            if ($country === null) {
+                throw new SourceImportRejectedException('country_code must look like +962', 422, ['field' => 'country_code']);
+            }
+        } else {
+            $country = null;
+        }
+
+        return ['mapping' => $clean, 'dates' => $dates, 'tax' => $tax, 'country_code' => $country];
+    }
+
+    /**
+     * @param array<string, mixed> $job
+     * @return array<string, mixed>
+     */
+    private function toApi(SourceFile $file, array $job): array
+    {
+        /** @var list<string> $header */
+        $header = $job['header'];
+        /** @var list<list<string>> $sample */
+        $sample = array_slice($job['rows'], 0, 200);
+        $targets = [];
+        foreach ($file->targets as $key => $target) {
+            $targets[] = ['key' => $key, 'label' => $target['en']];
+        }
+        $summary = $job['summary'];
+        unset($summary['skipped']);
+
+        return [
+            'id' => $job['id'],
+            'file_name' => $job['file_name'],
+            'status' => $job['status'],
+            'row_count' => count($job['rows']),
+            'columns' => $job['status'] === 'undone' ? [] : ColumnMatcher::suggest($header, $sample, $file->headings(), false),
+            'targets' => $targets,
+            'options' => $job['options'] === [] ? null : $job['options'],
+            'summary' => $summary === [] ? null : $summary,
+            'imported_at' => $job['imported_at'],
+            'undone_at' => $job['undone_at'],
+            'undo_until' => $job['imported_at'] !== null && $job['status'] === 'imported' ? $this->undoUntil($job['imported_at']) : null,
+            'can_undo' => $job['status'] === 'imported' && $job['imported_at'] !== null && $this->undoable($job['imported_at'], $this->jobs($file)->now()),
+            'created_at' => $job['created_at'],
+        ];
+    }
+
+    private function jobs(SourceFile $file): ImportJobRepository
+    {
+        return new ImportJobRepository($this->db, $file->key());
+    }
+
+    private function writer(SourceFile $file): SourceWriter
+    {
+        return $this->writers[$file->record] ?? throw new \LogicException('No writer for ' . $file->record . ' records');
+    }
+
+    private static function recordWord(SourceFile $file): string
+    {
+        return ['contact' => 'contact', 'deal' => 'deal', 'item' => 'item', 'account' => 'account', 'invoice' => 'invoice'][$file->record];
+    }
+
+    private function undoable(string $importedAt, int $now): bool
+    {
+        $at = strtotime($importedAt);
+
+        return $at !== false && $now - $at <= self::UNDO_SECONDS;
+    }
+
+    private function undoUntil(string $importedAt): ?string
+    {
+        $at = strtotime($importedAt);
+
+        return $at === false ? null : gmdate('Y-m-d\TH:i:s\Z', $at + self::UNDO_SECONDS);
+    }
+}

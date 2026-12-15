@@ -9,6 +9,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Identity\EmailVerificationProvider;
 use Whity\Core\Identity\ProfileEmailRepository;
+use Whity\Core\Identity\WhityIdEmails;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Request;
@@ -214,6 +215,11 @@ final class MeEmailsApiHandler
             return Response::error('Email address not found', 404);
         }
 
+        // WHIT-1549: removed here it would be back on the next sign-in.
+        if (self::managedBy($row) !== null) {
+            return Response::error('This address comes from your Whity ID. Remove it there.', 409);
+        }
+
         if ($this->emails->countForProfile($profileId) <= 1) {
             return Response::error('Cannot remove your only email address', 409);
         }
@@ -272,7 +278,19 @@ final class MeEmailsApiHandler
             'verified' => DbBool::of($row['verified']),
             'isPrimary' => DbBool::of($row['is_primary']),
             'createdAt' => (string) $row['created_at'],
+            'managedBy' => self::managedBy($row),
         ];
+    }
+
+    /**
+     * Who keeps this address: `whity_id` when the person's Whity ID sends it on
+     * every sign-in (WHIT-1549), null when it was added here.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function managedBy(array $row): ?string
+    {
+        return ($row['source'] ?? null) === WhityIdEmails::SOURCE ? WhityIdEmails::SOURCE : null;
     }
 
     /** Resolve the caller's profile id from a valid access token (cookie or Bearer). */

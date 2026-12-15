@@ -33,6 +33,8 @@ final class SecretLocations
             SecretRef::column('instance_signing_keys', 'secret_key', 'Document seal signing keys'),
             SecretRef::column('webhook_subscriptions', 'secret_encrypted', 'Webhook signing secrets'),
             SecretRef::column('webhook_subscriptions', 'previous_secret_encrypted', 'Webhook signing secrets being replaced'),
+            SecretRef::column('connections', 'secret_encrypted', 'Tokens and keys of connected products'),
+            SecretRef::column('connections', 'oauth_verifier_encrypted', 'Sign-ins to connected products under way'),
             SecretRef::column('messaging_settings', 'inbound_secret', 'Inbound email webhook secrets', 'tenant_id'),
             SecretRef::instanceSetting(MailerFactory::SMTP_PASSWORD_SETTING_KEY, 'SMTP password'),
             SecretRef::instanceSetting(SmtpOAuthStore::CLIENT_SECRET_KEY, 'Mail OAuth client secret'),

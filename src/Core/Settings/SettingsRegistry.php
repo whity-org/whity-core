@@ -197,6 +197,12 @@ final class SettingsRegistry
     // WHITY_PASSWORD_SIGN_IN=force, see Core\Identity\PasswordSignIn.
     public const PASSWORD_SIGN_IN = 'auth.password_sign_in';
 
+    // Sign-in with a six-digit code sent by email, with no password
+    // (WHIT-1617). Global/operator-level. A form that asks for sign-in then
+    // asks only for an email address, and its workspace's sign-up rules decide
+    // who may join. Default 'false'. See Auth\EmailSignInCodes.
+    public const EMAIL_CODE_SIGN_IN = 'auth.email_code_sign_in';
+
     // Desktop-client login TTL (WC-desktop-ttl). The maximum wall-clock a
     // native/desktop client's cached login (its device credential) stays valid
     // before the app must re-authenticate ONLINE — even offline, the client
@@ -684,12 +690,11 @@ final class SettingsRegistry
     // issuing certificates and a workshop circulating internal memos want
     // different answers on the same instance.
     //
-    // Default FALSE. Turning it on publishes an UNAUTHENTICATED verification
-    // surface for that tenant's documents: anyone holding a printed sheet learns
-    // that the organisation issued a document on a date. That discloses nothing
-    // the paper does not already say, which is why it is safe to offer at all —
-    // but it is still a decision about what the organisation says to strangers,
-    // and a default that made it for them would be making it silently.
+    // Default TRUE (the owner's call, 13 Dec 2026): every workspace needs paper
+    // a stranger can check. It publishes an UNAUTHENTICATED verification surface
+    // for that tenant's documents: anyone holding a printed sheet learns that
+    // the organisation issued a document on a date, which the paper already
+    // says. A tenant or an operator that wants no public page switches it off.
     //
     // Not a FEATURE_FLAG_KEY, deliberately. That tab is instance-wide capability
     // toggles with no per-tenant surface, and putting a tenant-overridable key
@@ -866,6 +871,17 @@ final class SettingsRegistry
     public const UI_HIDE_DATES = 'ui.hide_dates';
 
     /**
+     * WHIT-1607: whether a push to the Whity phone apps (FCM, Apple) says what
+     * the notification is about. Off, the phone gets only the kind, the id
+     * and a plain "You have something new", so no chat preview or name passes
+     * through Google or Apple, and the app fetches the rest once it is
+     * unlocked. For clinics and other sensitive workspaces. Web push is
+     * encrypted for the browser end to end and is not affected. See
+     * {@see \Whity\Core\Notification\Push\PushTransport}.
+     */
+    public const NOTIFICATIONS_PUSH_SHOW_CONTENT = 'notifications.push_show_content';
+
+    /**
      * How many ids one `POST /api/labels/resolve` may name, across all kinds
      * (#1019). The endpoint answers "what are these few units and roles called"
      * for a screen that holds their ids; a cap keeps it from becoming a way to
@@ -996,10 +1012,14 @@ final class SettingsRegistry
     //   - mode: off, approval (an admin approves each request) or open.
     //   - role_id: the starting role; 0 is "not chosen", which refuses sign-ups.
     //   - allowed_domains: a JSON list of email domains; [] allows every address.
+    //   - unlisted_domains: a JSON list of domains that may sign up too but
+    //     are never shown publicly; means nothing while allowed_domains is []
+    //     (WHIT-1611).
     //   - customer_invites: whether customers may invite colleagues.
     public const SIGNUP_MODE = 'signup.mode';
     public const SIGNUP_ROLE_ID = 'signup.role_id';
     public const SIGNUP_ALLOWED_DOMAINS = 'signup.allowed_domains';
+    public const SIGNUP_UNLISTED_DOMAINS = 'signup.unlisted_domains';
     public const SIGNUP_CUSTOMER_INVITES = 'signup.customer_invites';
     //   - invites_per_customer: how many people one customer may invite (open,
     //     accepted and not sent count); 0 is no limit (WHIT-1043, SC.11).
@@ -1147,6 +1167,7 @@ final class SettingsRegistry
         self::SIGNUP_MODE,
         self::SIGNUP_ROLE_ID,
         self::SIGNUP_ALLOWED_DOMAINS,
+        self::SIGNUP_UNLISTED_DOMAINS,
         self::SIGNUP_CUSTOMER_INVITES,
         self::SIGNUP_INVITES_PER_CUSTOMER,
         self::SIGNUP_ROUTE_TEMPLATE_ID,
@@ -1236,6 +1257,7 @@ final class SettingsRegistry
         self::WORKSPACES_ADDITIONAL_PLAN,
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS,
         self::PASSWORD_SIGN_IN,
+        self::EMAIL_CODE_SIGN_IN,
         self::STORAGE_DRIVER,
         self::STORAGE_S3_ENDPOINT,
         self::STORAGE_S3_REGION,
@@ -1337,6 +1359,7 @@ final class SettingsRegistry
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PASSWORD_SIGN_IN,
+        self::EMAIL_CODE_SIGN_IN,
         self::STORAGE_S3_PATH_STYLE,
         self::MAIL_EVENT_WELCOME,
         self::MAIL_EVENT_APPROVAL,
@@ -1354,6 +1377,7 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
+        self::NOTIFICATIONS_PUSH_SHOW_CONTENT,
         self::CALENDAR_BOOKING_PAGE_ENABLED,
         self::CATALOGUE_MENU_PAGE_ENABLED,
         self::CALENDAR_INSTANT_BOOKING,
@@ -1522,6 +1546,7 @@ final class SettingsRegistry
         self::WORKSPACES_ADDITIONAL_PLAN => '',
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => '30',
         self::PASSWORD_SIGN_IN => 'true',
+        self::EMAIL_CODE_SIGN_IN => 'false',
         // 72 hours (3 days). A native client offline longer than this must
         // re-authenticate online before it will work again.
         self::AUTH_DESKTOP_LOGIN_MAX_HOURS => '72',
@@ -1674,9 +1699,9 @@ final class SettingsRegistry
         // and every route in that tenant honours it without a single step being
         // rewritten. Which is the point of the setting.
         self::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS => 'in_app',
-        // Off. Turning it on publishes an unauthenticated verification surface
-        // for this tenant's documents — see the constant.
-        self::DOCUMENTS_QR_ENABLED => 'false',
+        // On, so every issued document can be checked by whoever holds it. A
+        // tenant may switch its public page off — see the constant.
+        self::DOCUMENTS_QR_ENABLED => 'true',
         // The minimum that satisfies verification. See the constant, and
         // VerificationPresenter for what each level does and does not say.
         self::DOCUMENTS_QR_PUBLIC_DETAIL => 'minimal',
@@ -1754,6 +1779,7 @@ final class SettingsRegistry
         self::SIGNUP_MODE => 'off',
         self::SIGNUP_ROLE_ID => '0',
         self::SIGNUP_ALLOWED_DOMAINS => '[]',
+        self::SIGNUP_UNLISTED_DOMAINS => '[]',
         self::SIGNUP_CUSTOMER_INVITES => 'false',
         // No limit, as before the setting existed.
         self::SIGNUP_INVITES_PER_CUSTOMER => '0',
@@ -1795,6 +1821,8 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
         self::CUSTOMER_AREA_HIDDEN_SCREENS => '[]',
+        // WHIT-1607: on keeps what every workspace had before the switch existed.
+        self::NOTIFICATIONS_PUSH_SHOW_CONTENT => 'true',
     ];
 
     /**
@@ -2153,6 +2181,7 @@ final class SettingsRegistry
             self::WORKSPACES_ADDITIONAL_PLAN => self::validatePlanKey($value),
             self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => self::validateWholeNumberBetween($value, self::WORKSPACES_ADDITIONAL_TRIAL_DAYS, 0, 90),
             self::PASSWORD_SIGN_IN => self::validateBoolean($value, self::PASSWORD_SIGN_IN),
+            self::EMAIL_CODE_SIGN_IN => self::validateBoolean($value, self::EMAIL_CODE_SIGN_IN),
             self::AUTH_DESKTOP_LOGIN_MAX_HOURS => self::validateDesktopLoginMaxHours($value),
             self::STORAGE_DRIVER => self::validateStorageDriver($value),
             self::STORAGE_S3_PATH_STYLE => self::validateBoolean($value, self::STORAGE_S3_PATH_STYLE),
@@ -2254,6 +2283,7 @@ final class SettingsRegistry
             self::I18N_ENABLED => self::validateBoolean($value, self::I18N_ENABLED),
             self::INVITATION_TTL_DAYS => self::validateInvitationTtlDays($value),
             self::UI_HIDE_DATES => self::validateBoolean($value, self::UI_HIDE_DATES),
+            self::NOTIFICATIONS_PUSH_SHOW_CONTENT => self::validateBoolean($value, self::NOTIFICATIONS_PUSH_SHOW_CONTENT),
             self::LABELS_RESOLVE_MAX_IDS => self::validateLabelsResolveMaxIds($value),
             self::CALENDAR_BOOKING_PAGE_ENABLED => self::validateBoolean($value, self::CALENDAR_BOOKING_PAGE_ENABLED),
             self::CALENDAR_MIN_NOTICE_MINUTES => self::validateWholeNumberBetween($value, self::CALENDAR_MIN_NOTICE_MINUTES, 0, 43200),
@@ -2314,7 +2344,7 @@ final class SettingsRegistry
             self::SIGNUP_ROLE_ID => preg_match('/^(0|[1-9][0-9]{0,9})$/', $value) === 1
                 ? null
                 : self::SIGNUP_ROLE_ID . ' must be a role id, or 0 for none.',
-            self::SIGNUP_ALLOWED_DOMAINS => self::validateSignupDomains($value),
+            self::SIGNUP_ALLOWED_DOMAINS, self::SIGNUP_UNLISTED_DOMAINS => self::validateSignupDomains($value, $key),
             self::SIGNUP_CUSTOMER_INVITES => self::validateBoolean($value, self::SIGNUP_CUSTOMER_INVITES),
             self::SIGNUP_INVITES_PER_CUSTOMER => self::validateWholeNumberBetween($value, self::SIGNUP_INVITES_PER_CUSTOMER, 0, 1000),
             self::SIGNUP_ROUTE_TEMPLATE_ID => preg_match('/^(0|[1-9][0-9]{0,18})$/', $value) === 1
@@ -2408,7 +2438,7 @@ final class SettingsRegistry
      * A JSON list of plain email domains, already normalised, at most
      * {@see \Whity\Core\Signup\WorkspaceSignupSettings::MAX_DOMAINS}.
      */
-    private static function validateSignupDomains(string $value): ?string
+    private static function validateSignupDomains(string $value, string $key): ?string
     {
         $list = json_decode($value, true);
         $normalised = is_array($list) && array_is_list($list)
@@ -2417,7 +2447,7 @@ final class SettingsRegistry
 
         return $normalised !== null && $normalised === $list
             ? null
-            : self::SIGNUP_ALLOWED_DOMAINS . ' must be a JSON list of lowercase email domains.';
+            : $key . ' must be a JSON list of lowercase email domains.';
     }
 
     /**

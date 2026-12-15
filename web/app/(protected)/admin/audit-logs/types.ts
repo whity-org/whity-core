@@ -18,7 +18,7 @@ export interface AuditLogEntry {
   ipAddress: string | null;
   createdAt: string | null;
   actor: {
-    kind: 'person' | 'agent' | 'system';
+    kind: 'person' | 'agent' | 'plugin' | 'system';
     name: string;
     agent: string | null;
     forPerson: string | null;

@@ -386,6 +386,19 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
         <p className="text-muted-foreground">{t('import.nothing', 'There is nothing you can import here. Ask someone who manages the workspace for access.')}</p>
       )}
 
+      {area === undefined && step === 'file' && (
+        <Alert>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            {t('import.from.prompt', 'Moving from HubSpot, Odoo or QuickBooks? Bring their export files in as they are.')}
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/admin/settings/import/from" data-testid="import-from-link">
+                {t('import.from.open', 'Bring in from…')}
+              </Link>
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {showPicker && step === 'file' && (
         <fieldset className="space-y-3">
           <legend className="mb-2 font-semibold">{t('import.what', 'What are you importing?')}</legend>
@@ -555,12 +568,22 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
           {checked.status === 'undone' ? (
             <p data-testid="import-undone">{t('import.undone', 'The import is undone. Everything is as it was before it.')}</p>
           ) : (
-            <p>
-              {t('import.doneText', '{create} added and {update} updated.', {
-                create: checked.summary?.create ?? 0,
-                update: checked.summary?.update ?? 0,
-              })}
-            </p>
+            <>
+              <p>
+                {t('import.doneText', '{create} added and {update} updated.', {
+                  create: checked.summary?.create ?? 0,
+                  update: checked.summary?.update ?? 0,
+                })}
+              </p>
+              {(checked.summary?.skip ?? 0) > 0 && (
+                <p className="text-sm text-muted-foreground" data-testid="import-done-skipped">
+                  {t('import.doneSkipped', '{skip} rows were skipped.', { skip: checked.summary?.skip ?? 0 })}{' '}
+                  <a href={importApi.skippedUrl(kind, checked.id)} className="text-primary hover:underline">
+                    {t('import.downloadSkipped', 'Download the skipped rows')}
+                  </a>
+                </p>
+              )}
+            </>
           )}
           <div className="flex flex-wrap gap-2">
             {checked.can_undo && (

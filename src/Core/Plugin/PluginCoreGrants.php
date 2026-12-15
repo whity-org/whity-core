@@ -31,6 +31,15 @@ use Whity\Sdk\PluginInterface;
  *  - Turning the plugin off in a workspace, or revoking, removes the grants and
  *    the approvals there ({@see self::removeAll()}).
  *  - `tenant_id` 0 means the global roles, as everywhere in the seeder.
+ *
+ * Per workspace also for a global role (WHIT-1592): a plugin's roles are
+ * usually global (`roles.tenant_id` NULL, seeded at boot). Approving one in
+ * workspace N writes only the `plugin_core_grants` row for N, never a
+ * `role_permissions` row on the global role, which would grant it in every
+ * workspace. {@see \Whity\Auth\RoleChecker} adds the approvals for the
+ * workspace it is asked about. An approval with `tenant_id` 0 (the operator
+ * chose every workspace) still writes the `role_permissions` row and holds
+ * everywhere, as before.
  */
 final class PluginCoreGrants
 {
@@ -92,12 +101,12 @@ final class PluginCoreGrants
     {
         $rows = [];
         foreach (self::requests($plugin) as $role => $requested) {
-            $roleId = $this->roleId($role, $tenantId);
+            $roleId = $this->roleId($role, $tenantId, $plugin->getName());
             $rows[] = [
                 'role' => $role,
                 'role_id' => $roleId,
                 'requested' => $requested,
-                'granted' => $roleId === null ? [] : $this->granted($plugin->getName(), $roleId, $tenantId),
+                'granted' => $roleId === null ? [] : $this->granted($plugin->getName(), $roleId, $tenantId, true),
             ];
         }
 
@@ -110,14 +119,16 @@ final class PluginCoreGrants
      */
     public function isGranted(string $pluginName, string $role, string $permission, int $tenantId): bool
     {
-        $roleId = $this->roleId($role, $tenantId);
+        $roleId = $this->roleId($role, $tenantId, $pluginName);
 
-        return $roleId !== null && in_array($permission, $this->granted($pluginName, $roleId, $tenantId), true);
+        return $roleId !== null && in_array($permission, $this->granted($pluginName, $roleId, $tenantId, true), true);
     }
 
     /**
      * Approve the plugin's request for one role in one workspace: all of it,
-     * or the listed part of it.
+     * or the listed part of it. The role is the workspace's own, else the
+     * plugin's global role; either way the approval holds in that workspace
+     * only. `$tenantId` 0 approves the global role for every workspace.
      *
      * @param list<string>|null $permissions Null: everything the plugin asks for this role.
      * @return list<string> What this call granted (already-approved ones are not repeated).
@@ -131,21 +142,25 @@ final class PluginCoreGrants
         if ($requested === null) {
             throw new \InvalidArgumentException("The plugin does not ask for core permissions for role {$role}");
         }
-        $roleId = $this->roleId($role, $tenantId);
+        $pluginName = $plugin->getName();
+        $roleId = $this->roleId($role, $tenantId, $pluginName);
         if ($roleId === null) {
             throw new \InvalidArgumentException("Role {$role} does not exist in this workspace");
         }
+        // A global role approved for one workspace: the approval row alone,
+        // which RoleChecker reads for that workspace. A role_permissions row
+        // on a global role would hold in every workspace.
+        $grantOnRole = !($tenantId > 0 && $this->isGlobal($roleId));
         $wanted = $permissions ?? $requested;
         $extra = array_values(array_diff($wanted, $requested));
         if ($extra !== []) {
             throw new \InvalidArgumentException('Not asked for by the plugin: ' . implode(', ', $extra));
         }
 
-        $pluginName = $plugin->getName();
         $insertApproval = $this->db->prepare(
             'INSERT INTO plugin_core_grants (tenant_id, plugin_key, role_id, permission, approved_by_profile_id, created_at)
              VALUES (:tenant_id, :plugin, :role_id, :permission, :by, CURRENT_TIMESTAMP)
-             ON CONFLICT (role_id, plugin_key, permission) DO NOTHING'
+             ON CONFLICT (tenant_id, role_id, plugin_key, permission) DO NOTHING'
         );
         $insertGrant = $this->db->prepare(
             'INSERT INTO role_permissions (role_id, permission_id, granted_by_plugin, created_at)
@@ -172,7 +187,9 @@ final class PluginCoreGrants
                 if ($insertApproval->rowCount() === 1) {
                     $granted[] = $permission;
                 }
-                $insertGrant->execute([':role_id' => $roleId, ':plugin' => $pluginName, ':permission' => $permission]);
+                if ($grantOnRole) {
+                    $insertGrant->execute([':role_id' => $roleId, ':plugin' => $pluginName, ':permission' => $permission]);
+                }
             }
             if ($owned) {
                 $this->db->commit();
@@ -189,18 +206,19 @@ final class PluginCoreGrants
 
     /**
      * Take back an approval for one role in one workspace: all of it, or the
-     * listed permissions.
+     * listed permissions. Only what was approved there: an approval for every
+     * workspace (`tenant_id` 0) is taken back with `$tenantId` 0.
      *
      * @param list<string>|null $permissions Null: everything approved for this role.
      * @return list<string> What was taken back.
      */
     public function revoke(string $pluginName, string $role, int $tenantId, ?array $permissions = null): array
     {
-        $roleId = $this->roleId($role, $tenantId);
+        $roleId = $this->roleId($role, $tenantId, $pluginName);
         if ($roleId === null) {
             return [];
         }
-        $approved = $this->granted($pluginName, $roleId, $tenantId);
+        $approved = $this->granted($pluginName, $roleId, $tenantId, false);
         $taken = $permissions === null ? $approved : array_values(array_intersect($approved, $permissions));
         if ($taken === []) {
             return [];
@@ -252,11 +270,18 @@ final class PluginCoreGrants
     private function removeRows(string $pluginName, array $roleIds, array $permissions, int $tenantId): void
     {
         foreach ($roleIds as $roleId) {
+            // A global role's approval for one workspace wrote no
+            // role_permissions row; the one there belongs to an approval for
+            // every workspace, and stays.
+            $grantOnRole = !($tenantId > 0 && $this->isGlobal($roleId));
             foreach ($permissions as $permission) {
                 $this->db->prepare(
                     'DELETE FROM plugin_core_grants
                       WHERE tenant_id = :tenant_id AND plugin_key = :plugin AND role_id = :role_id AND permission = :permission'
                 )->execute([':tenant_id' => $tenantId, ':plugin' => $pluginName, ':role_id' => $roleId, ':permission' => $permission]);
+                if (!$grantOnRole) {
+                    continue;
+                }
                 // Only the row this approval wrote: one that core or an admin
                 // wrote carries no plugin name and stays.
                 $this->db->prepare(
@@ -268,29 +293,61 @@ final class PluginCoreGrants
         }
     }
 
-    /** @return list<string> */
-    private function granted(string $pluginName, int $roleId, int $tenantId): array
+    /**
+     * What is approved for the role in this workspace. With `$everywhere`, a
+     * global role's approval for every workspace counts too, since it holds
+     * here; without it, only what was approved here (what revoking here takes).
+     *
+     * @return list<string>
+     */
+    private function granted(string $pluginName, int $roleId, int $tenantId, bool $everywhere): array
     {
+        $tenants = $everywhere && $tenantId > 0 && $this->isGlobal($roleId) ? [$tenantId, 0] : [$tenantId];
+        $placeholders = implode(', ', array_fill(0, count($tenants), '?'));
         $stmt = $this->db->prepare(
-            'SELECT permission FROM plugin_core_grants
-              WHERE tenant_id = :tenant_id AND plugin_key = :plugin AND role_id = :role_id
-              ORDER BY permission'
+            "SELECT DISTINCT permission FROM plugin_core_grants
+              WHERE tenant_id IN ({$placeholders}) AND plugin_key = ? AND role_id = ?
+              ORDER BY permission"
         );
-        $stmt->execute([':tenant_id' => $tenantId, ':plugin' => $pluginName, ':role_id' => $roleId]);
+        $stmt->execute([...$tenants, $pluginName, $roleId]);
 
         return array_values(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
-    /** The role in the workspace's scope (0 = the global roles). */
-    private function roleId(string $role, int $tenantId): ?int
+    private function isGlobal(int $roleId): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM roles WHERE id = :id AND tenant_id IS NULL');
+        $stmt->execute([':id' => $roleId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * The role in the workspace's scope (0 = the global roles). In a
+     * workspace with no role of that name, the plugin's own global role
+     * (WHIT-1592): the loader seeds a plugin's roles globally, and the
+     * approval is still for this workspace only. Only a role the plugin made,
+     * so a global core role of the same name is never picked up this way.
+     */
+    private function roleId(string $role, int $tenantId, string $pluginName): ?int
     {
         if ($tenantId === 0) {
             $stmt = $this->db->prepare('SELECT id FROM roles WHERE name = :name AND tenant_id IS NULL ORDER BY id LIMIT 1');
             $stmt->execute([':name' => $role]);
-        } else {
-            $stmt = $this->db->prepare('SELECT id FROM roles WHERE name = :name AND tenant_id = :tenant_id ORDER BY id LIMIT 1');
-            $stmt->execute([':name' => $role, ':tenant_id' => $tenantId]);
+            $id = $stmt->fetchColumn();
+
+            return $id === false ? null : (int) $id;
         }
+        $stmt = $this->db->prepare('SELECT id FROM roles WHERE name = :name AND tenant_id = :tenant_id ORDER BY id LIMIT 1');
+        $stmt->execute([':name' => $role, ':tenant_id' => $tenantId]);
+        $id = $stmt->fetchColumn();
+        if ($id !== false) {
+            return (int) $id;
+        }
+        $stmt = $this->db->prepare(
+            'SELECT id FROM roles WHERE name = :name AND tenant_id IS NULL AND plugin_key = :plugin ORDER BY id LIMIT 1'
+        );
+        $stmt->execute([':name' => $role, ':plugin' => $pluginName]);
         $id = $stmt->fetchColumn();
 
         return $id === false ? null : (int) $id;

@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
 use Whity\Core\Document\DocumentCollectionRepository;
@@ -31,6 +32,8 @@ use Whity\Core\Document\Issuing\DocumentIssuing;
 use Whity\Core\Document\Issuing\DocumentIssueRefused;
 use Whity\Core\Document\Issuing\IssueInput;
 use Whity\Core\Document\Issuing\TemplateIssuing;
+use Whity\Core\Form\FormRejectedException;
+use Whity\Core\Form\FormUploadPolicy;
 use Whity\Core\Ou\OuSubtree;
 use Whity\Core\Ou\PrimaryMembershipOu;
 use Whity\Core\RBAC\CorePermissions;
@@ -44,6 +47,8 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 use Whity\Http\PaginationParams;
+use Whity\Http\UploadedFilePart;
+use Whity\Http\UploadedFilePartException;
 use Whity\Storage\StorageException;
 
 /**
@@ -207,6 +212,8 @@ final class DocumentsApiHandler
         // WHIT-922: the signatures standing on the document's current version,
         // published on `GET /api/documents/{id}`. Null publishes none.
         private readonly ?\Whity\Core\Document\Signing\SignatureRepository $signatures = null,
+        // WHIT-1610: who added a PDF made outside Whity.
+        private readonly ?AuditLoggerInterface $audit = null,
     ) {
     }
 
@@ -843,6 +850,79 @@ final class DocumentsApiHandler
                 $document,
                 $this->artifacts->listForDocument((int) $document['id'], $tenantId)
             ),
+        ], 201);
+    }
+
+    /**
+     * POST /api/documents/{id}/files: add a PDF made outside Whity as the
+     * document's newest version (WHIT-1610), so the public "Check a file"
+     * recognises it. Multipart, one `file` part, a PDF of at most 10 MiB.
+     *
+     * Like a correction it appends: every earlier version stays, and the
+     * verification code does not change, so it can already be printed in the
+     * file. The bytes are stored exactly as sent, because the check compares
+     * their SHA-256.
+     *
+     * Refused with 409 for a withdrawn or revised document, and for a signed
+     * one: a signature stands for the version that was signed, and this would
+     * put another paper under it.
+     *
+     * @param array<string, string> $params
+     */
+    public function addFile(Request $request, array $params): Response
+    {
+        $resolved = $this->resolveVisibleDocument($request, $params);
+        if ($resolved instanceof Response) {
+            return $resolved;
+        }
+        [$tenantId, $callerId, $document] = $resolved;
+        $documentId = (int) $document['id'];
+
+        if (($document['withdrawn_at'] ?? null) !== null) {
+            return Response::error('This document has been withdrawn, so a file cannot be added', 409, ['code' => 'withdrawn']);
+        }
+        if (($document['superseded_by'] ?? null) !== null) {
+            return Response::error('A later revision replaced this document, so add the file to that one', 409, ['code' => 'revised']);
+        }
+        if (($this->signatures?->listForDocument($tenantId, $documentId) ?? []) !== []) {
+            return Response::error('This document is signed, so its file cannot be changed', 409, ['code' => 'signed']);
+        }
+        if (($this->settings->effective($tenantId)[SettingsRegistry::DOCUMENTS_PERSIST_ENABLED] ?? 'true') !== 'true') {
+            return Response::error('Storing documents is switched off on this instance', 503);
+        }
+
+        try {
+            $part = UploadedFilePart::read($request, 'file');
+            $type = FormUploadPolicy::assertAcceptable($part['bytes'], $part['media_type'], FormUploadPolicy::MAX_BYTES);
+            if ($type !== 'application/pdf') {
+                return Response::error('Only a PDF can be added to a document', 422, ['code' => 'not_pdf']);
+            }
+            $artifact = $this->issuing->storeFinished($tenantId, $callerId, $document, $part['bytes']);
+        } catch (UploadedFilePartException $e) {
+            return Response::error($e->clientMessage, $e->status);
+        } catch (FormRejectedException $e) {
+            return Response::error($e->clientMessage, 422);
+        } catch (StorageException $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[DocumentsApiHandler] storing an added PDF failed', $e);
+
+            return Response::error('The file could not be stored. Please try again.', 503);
+        }
+
+        $this->audit?->record('documents.document.file_added', [
+            'tenant_id'     => $tenantId,
+            'actor_user_id' => $callerId,
+            'target_type'   => 'document',
+            'target_id'     => $documentId,
+            'metadata'      => [
+                'title' => (string) $document['title'],
+                'artifact_id' => (int) $artifact['id'],
+                'checksum_sha256' => (string) $artifact['checksum_sha256'],
+                'permission' => CorePermissions::DOCUMENTS_ISSUE,
+            ],
+        ]);
+
+        return Response::json([
+            'data' => DocumentPresenter::document($document, $this->artifacts->listForDocument($documentId, $tenantId)),
         ], 201);
     }
 

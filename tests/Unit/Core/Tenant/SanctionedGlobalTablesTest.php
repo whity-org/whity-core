@@ -81,8 +81,11 @@ final class SanctionedGlobalTablesTest extends TestCase
         // legitimately global (rows join only to global tables, no tenant_id).
         // 11 (WHIT-922): instance_signing_keys — the instance's own key pairs
         // that seal signature records; one set per instance, not per tenant.
+        // 12 (WHIT-1617): email_sign_in_codes — one-time sign-in codes keyed by
+        // an address that may have no account yet, as password_resets is by a
+        // person; the form on a row only names where the person came from.
         self::assertLessThanOrEqual(
-            11,
+            12,
             count(SanctionedGlobalTables::all()),
             'The sanctioned global-table allowlist should stay minimal; review any growth.'
         );

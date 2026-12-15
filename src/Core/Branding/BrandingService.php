@@ -148,6 +148,32 @@ final class BrandingService
     }
 
     /**
+     * Whether the workspace set its own product name (`site_name`), rather
+     * than showing the instance's (WHIT-1597). The instance itself (0) says no.
+     */
+    public function hasOwnSiteName(int $tenantId): bool
+    {
+        if ($tenantId === 0) {
+            return false;
+        }
+
+        return in_array(SettingsRegistry::SITE_NAME, $this->settings->overriddenKeys($tenantId), true)
+            && trim($this->settings->effective($tenantId)[SettingsRegistry::SITE_NAME] ?? '') !== '';
+    }
+
+    /**
+     * The workspace's main language (`locale`, else the instance's), as a
+     * lower-case code such as `en` or `ar` (WHIT-1597).
+     */
+    public function mainLanguage(int $tenantId): string
+    {
+        $locale = strtolower(trim((string) ($this->settings->effective($tenantId)[SettingsRegistry::LOCALE] ?? '')));
+        $code = str_replace('_', '-', $locale);
+
+        return preg_match('/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/', $code) === 1 ? $code : 'en';
+    }
+
+    /**
      * Whether the web app is installable (#1733), from the value an operator
      * STORED on the settings screen, else the `PWA_ENABLED` environment
      * variable, else on.

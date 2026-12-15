@@ -64,6 +64,8 @@ export interface ChartProps extends React.ComponentProps<"div"> {
   formatValue?: (value: number) => string
   /** Formats the values in the tooltip; as they are when left out. */
   formatTooltip?: (value: number) => string
+  /** For `bar`: one bar per category, its series on top of each other (a period still running beside full ones). */
+  stacked?: boolean
   /** For `pie`: draw a ring instead of a full disc. */
   donut?: boolean
 }
@@ -122,6 +124,7 @@ function Chart({
   highlight,
   formatValue = String,
   formatTooltip,
+  stacked = false,
   donut = false,
   className,
   ...props
@@ -139,7 +142,7 @@ function Chart({
             {legend && <Legend />}
             {series.map((s, i) => (
               // At most 24px thick, rounded at the end and square on the baseline (BarChart card).
-              <Bar key={s.key} dataKey={s.key} name={s.label} fill={chartColorVar(s.color)} radius={[4, 4, 0, 0]} maxBarSize={24}>
+              <Bar key={s.key} dataKey={s.key} name={s.label} fill={chartColorVar(s.color)} radius={[4, 4, 0, 0]} maxBarSize={24} stackId={stacked ? "all" : undefined}>
                 {i === 0 && highlight !== undefined && (
                   <LabelList
                     dataKey={s.key}
@@ -212,7 +215,7 @@ function Chart({
         )
       }
     }
-  }, [type, data, series, xKey, legend, highlight, formatValue, formatTooltip, donut])
+  }, [type, data, series, xKey, legend, highlight, formatValue, formatTooltip, stacked, donut])
 
   return (
     <div

@@ -1232,6 +1232,55 @@
     return checked;
   }
 
+  /* --------------------------------------------------------- signed cover */
+
+  /**
+   * A cover with a place to sign by hand (`signByHand`) must keep both its one
+   * page and the room to sign, whatever was typed above. Only such a cover is
+   * touched, so every other document prints as before. When it would run over:
+   * smaller type and spacing first, then the oldest approvals go, down to one.
+   * One still too long is refused like any other cover.
+   */
+  function fitSignedCover(units) {
+    if (doc.coverPages !== 1) {
+      return;
+    }
+    var cover = [];
+    for (var i = 0; i < units.length && units[i].getAttribute('data-flow-unit') !== 'pageBreak'; i += 1) {
+      cover.push(units[i]);
+    }
+    if (!cover.some(function (unit) { return unit.getAttribute('data-flow-unit') === 'signByHand'; })) {
+      return;
+    }
+
+    // Measured as paginate() does, in a page box, on copies.
+    function runsOver() {
+      var page = createPage();
+      pagesRoot.appendChild(page.el);
+      cover.forEach(function (unit) { page.content.appendChild(unit.cloneNode(true)); });
+      var over = bottomOf(page.content.lastChild) > page.content.getBoundingClientRect().top + state.contentHeightPx;
+      pagesRoot.removeChild(page.el);
+      return over;
+    }
+    function mark(name) {
+      cover.forEach(function (unit) { unit.classList.add(name); });
+    }
+
+    mark('ff-signed');
+    if (!runsOver()) {
+      return;
+    }
+    mark('ff-tight');
+    var rows = [];
+    cover.forEach(function (unit) {
+      rows = rows.concat(Array.prototype.slice.call(unit.querySelectorAll('.ff-appr')));
+    });
+    while (rows.length > 1 && runsOver()) {
+      var oldest = rows.shift();
+      oldest.parentNode.removeChild(oldest);
+    }
+  }
+
   /* --------------------------------------------------------------- main */
 
   function run() {
@@ -1253,6 +1302,7 @@
 
     var source = document.getElementById('flow-source');
     var bodyUnits = Array.prototype.slice.call(source.children);
+    fitSignedCover(bodyUnits);
 
     // Pass 1: the body. Its internal pagination does not depend on the front
     // matter at all, so it is computed once and never redone.

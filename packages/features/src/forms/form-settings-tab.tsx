@@ -14,6 +14,7 @@ import { useTranslation } from "../i18n"
 import { useFormLanguages } from "./form-languages"
 import { BannerPicker } from "./banner-picker"
 import { useCurrentLanguage } from "./language"
+import { FormShortLink } from "./form-short-link"
 import type { FinalTemplateOption, FormBannerValue, FormRow, FormSectionDef, LocalizedMap } from "./types"
 import { localizedText } from "@whity/ui/localized-text"
 
@@ -39,6 +40,7 @@ export function FormSettingsTab({
   onChange,
   onPublicLink,
   onCopyLink,
+  onShortLink,
   onMemberAccess,
   onSignInRequired,
   onUploadBanner,
@@ -53,6 +55,8 @@ export function FormSettingsTab({
   onChange: (next: FormSettings) => void
   onPublicLink: (enabled: boolean) => void
   onCopyLink: () => void
+  /** WHIT-1618: resolves to why the short address was refused, or null when it was kept. */
+  onShortLink?: (change: { alias: string | null } | { generate: true }) => Promise<string | null>
   onMemberAccess: (open: boolean) => void
   /** WHIT-920: ask visitors to sign in before they send the form. */
   onSignInRequired?: (required: boolean) => void
@@ -410,6 +414,9 @@ export function FormSettingsTab({
                 {t("builder.settings.link.copy", "Copy link")}
               </Button>
             </div>
+          )}
+          {form.public_url !== null && form.public_enabled && form.public_alias !== undefined && onShortLink !== undefined && (
+            <FormShortLink key={form.public_alias ?? ""} url={form.public_url} alias={form.public_alias} disabled={readOnly || publicBusy} onChange={onShortLink} />
           )}
         </CardContent>
       </Card>

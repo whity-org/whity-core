@@ -6,6 +6,48 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.221
+
+A PLUGIN'S NUMBERS AS KPIS (design section 48 §4.1): `Contribute\WorkspaceMetrics` offers numbers a workspace can watch, each a `Metrics\Metric` with a key, a name and a description in English and Arabic, a unit (money, percent or number), whether more or less is better, and the permission of the data behind it. Core counts it every night for the workspace's week, month or quarter, keeps its values and targets, and shows the number only to people who hold that permission. `value()` is given a `Metrics\MetricRequest` (the workspace, the period in its own time zone, the branch, the currency) and answers a `Metrics\MetricValue`, or null when there is nothing to count; when it throws, the last number stays. The keys go under the plugin's namespace (`loyalty_plus.points_given`), and a metric is offered only where the plugin is on (WHIT-1511).
+
+Purely additive: one new contribution interface and three new types; a plugin that doesn't implement it is loaded as before.
+
+## 1.220
+
+ONE CUSTOMER ACROSS WORKSPACES (design section 45 §5): `Customers\Consents`, a host service that says whether a customer agreed to a use of their data: `allows()` for the workspace the call runs in, `allowsOnPlatform()` for the platform that workspace owns. A workspace learns only what a person said to it; a person who never answered, or isn't a customer there, is a no. Purposes are `fulfil` (what the person's own orders need, from the order until 30 days after it ends, never a choice), `marketing` and `profile_share`, and a plugin's own, declared with `Contribute\ConsentPurposesInterface` as `Customers\ConsentPurpose`s with words in English and Arabic and a version; customers turn them on or off under Account. New events `customer.joined_platform` (in the owner's workspace, the first time a person becomes a customer of the platform's owner or one of its vendors) and `customer.consent.changed` (in the workspace it was given to), each with its `.async` twin. `Testing\FakeConsents` stands in for it. Core: `platform_customers`, `customer_consents`, My orders across vendors, the export (migration 434, WHIT-1593).
+
+Purely additive: one new host service, one new contribution interface, new classes and four new event names.
+
+## 1.219
+
+MANIFEST JOBS CAN ACT AS THEIR PLUGIN (WHIT-1592): a plugin.json plugin's job class whose constructor's first parameter takes the plugin (`PluginInterface`, `ManifestPlugin`, the plugin's own class, or a union of them) is given the loaded plugin when `ManifestPlugin::getJobs()` builds it, so the job can pass it to `Jobs\PluginActor::act()` and write as the plugin itself. Before, every handler was built with no arguments, and a `new MyPlugin()` inside the job is refused as `not_loaded`.
+
+Purely additive: a handler with no constructor arguments is built as before.
+
+## 1.218
+
+SALES ORDERS FOR PLUGINS (design section 31 §3.8): `Sales\SalesOrders`, a host service with which a till, an online shop or a booking plugin reads the workspace's sales orders (`list()` by status, contact, deal or quote; `get()` with its lines and how much is delivered and invoiced) and takes a new one (`create()`) as a person holding `sales_orders:write`. Core then reserves the goods at the place they ship from, and people deliver and invoice the order in parts on its page. Every order carries the caller's `externalRef` and is made once: the same reference again answers the order it made, with `SalesOrder::$repeated`. Refusals throw `Sales\SalesOrderRefused` with stable reasons. `Sales\SalesOrder` and `Sales\SalesOrderLine` are what it answers; `Testing\FakeSalesOrders` keeps the same promises in memory. New events `sales.order.created`, `sales.order.delivered`, `sales.order.invoiced` and `sales.order.cancelled`, each with its `.async` twin (WHIT-1584).
+
+Purely additive: one new host service, new classes and eight new event names.
+
+## 1.216
+
+CONVERSATIONS ON A RECORD ACROSS WORKSPACES (WHIT-1594, MK10): `Chat\ObjectConversations`, a host service for a conversation about one of the workspace's records (an order first) with people from outside it. `open()` makes the one conversation for a record (or returns it), `addGuest()` adds the record's customer or another workspace's staff (a courier, a vendor), `removeGuest()` takes one out, `close()` ends it (guests keep reading for 30 days) and `find()` returns it. Guests read and write at `/api/me/conversations`. Refusals throw `Chat\ConversationRefused`. `Testing\FakeObjectConversations` stands in for it.
+
+Purely additive: one new host service, one new exception and one new test helper.
+
+## 1.215
+
+PLUGIN JOBS ACT AS THE PLUGIN (WHIT-1592): `Jobs\PluginActor`, a host service with which a queued or scheduled job, which has no person behind it, writes as the plugin itself. `act($this, $role, fn (int $me) => ...)` hands the work the profile id to pass as `actingProfileId`: a service account named after the plugin, made the first time it acts in the workspace, holding `$role`, a role the plugin created. It may do exactly what that role holds there (the plugin's own permissions and the core ones an operator approved through `Contribute\CorePermissionRequestsInterface`); a write that needs more is refused as for a person. While the work runs, audit and history show the plugin (`actor_kind` `plugin`), not a person. Refusals throw `Jobs\PluginActorRefused` (`no_workspace`, `not_loaded`, `unknown_role`). `Testing\FakePluginActor` stands in for it.
+
+Purely additive: one new host service, one new exception and one new test helper.
+
+## 1.214
+
+CONNECTORS TO OUTSIDE PRODUCTS (design section 46 §6.1, docs/design/46-connector-framework.md): `Contribute\PluginConnectorsInterface` offers `Connectors\Connector`s, the base every paid connector (HubSpot, Odoo, QuickBooks, calendars) builds on. A connector declares its sign-in (`OAuth2SignIn`, authorization code with PKCE, or `ApiKeySignIn` with the fields a person types), its `SyncJob`s (record type, direction, how often, a `Mapper`, who leads), and its `RateLimit` per connection and per product; it answers `account()`, `pull()` one `Page` of `OutsideRecord`s after a cursor, and `push()` one `OutboundRecord`, and throws `ConnectorException` (`signInNeeded`, `rateLimited`, `temporary`, `refused`) with a sentence admins can act on. Core keeps the connection and its encrypted secrets, refreshes tokens, runs the sync on the queue with cursors, retries and rate limits, links ids both ways (`external_links`), shows a first-sync preview a person accepts, stops echoes, deletes nothing across systems, and logs under Settings › Connections. Record types: `contact`. `Testing\FakeConnection` is a `Connection` in memory for a connector's own tests (WHIT-1583).
+
+Purely additive: one new contribution interface, a new namespace of classes, and one new test helper.
+
 ## 1.213
 
 WORKSPACE WEBHOOKS (WHIT-1579): `'public' => 'webhook'` on POST `/api/<slug>/webhooks/<name>/{key}` gives an outside service (a point-of-sale, a delivery app) an address of its own for ONE workspace. A workspace admin issues the key in Settings › Public forms and pastes the whole address into the outside service; the host resolves the workspace from that key alone before the handler runs and refuses a wrong, revoked or other plugin's key with the same 404. The handler reads the workspace from `Http\PublicWebhook::from($request)` and still verifies the sender's signature with that workspace's own secret. The keyless `'public' => true` webhook (WHIT-671) stays for a provider that sends every workspace's calls to one address.

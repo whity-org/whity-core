@@ -514,7 +514,10 @@ final class RouteRecipientRepository
                         e.action AS arrived_by, e.actor_profile_id AS arrived_from,
                         s.decision AS step_decision, s.satisfied_by AS step_satisfied_by,
                         ce.action AS closed_by_action, ce.verdict AS closed_by_verdict,
-                        sp.id AS sender_profile_id, sp.display_name AS sender_display_name, spe.email AS sender_email
+                        sp.id AS sender_profile_id, sp.display_name AS sender_display_name,
+                        COALESCE((SELECT cm.contact_email FROM memberships cm
+                                   WHERE cm.tenant_id = :tenant_id AND cm.profile_id = e.actor_profile_id AND cm.contact_email IS NOT NULL
+                                   ORDER BY cm.id LIMIT 1), spe.email) AS sender_email
                    FROM document_route_recipients r
                    JOIN document_routes dr
                      ON dr.id = r.route_id AND dr.tenant_id = :tenant_id
@@ -551,7 +554,10 @@ final class RouteRecipientRepository
                         e.action AS arrived_by, e.actor_profile_id AS arrived_from,
                         s.decision AS step_decision, s.satisfied_by AS step_satisfied_by,
                         ce.action AS closed_by_action, ce.verdict AS closed_by_verdict,
-                        sp.id AS sender_profile_id, sp.display_name AS sender_display_name, spe.email AS sender_email
+                        sp.id AS sender_profile_id, sp.display_name AS sender_display_name,
+                        COALESCE((SELECT cm.contact_email FROM memberships cm
+                                   WHERE cm.tenant_id = :tenant_id AND cm.profile_id = e.actor_profile_id AND cm.contact_email IS NOT NULL
+                                   ORDER BY cm.id LIMIT 1), spe.email) AS sender_email
                    FROM document_route_recipients r
                    JOIN document_routes dr
                      ON dr.id = r.route_id AND dr.tenant_id = :tenant_id

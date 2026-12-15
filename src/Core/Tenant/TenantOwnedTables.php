@@ -165,6 +165,8 @@ final class TenantOwnedTables
         'contacts' => '261_create_contacts.php',
         'import_jobs' => '331_create_import_jobs.php',
         'import_job_changes' => '331_create_import_jobs.php',
+        // WHIT-1585: what a Bring in from… import already brought in.
+        'import_source_links' => '430_create_import_source_links.php',
 
         // WHIT-954 — the workspace's own fields and their values (A9).
         'custom_field_definitions' => '263_create_custom_fields.php',
@@ -180,6 +182,14 @@ final class TenantOwnedTables
         // Team chat (CH.1, CH.2): a team chat and its people and agents.
         'chats' => '253_create_team_chat.php',
         'chat_members' => '253_create_team_chat.php',
+        // Guests from other workspaces and customers in a conversation on an
+        // order or any record (MK10, WHIT-1594). tenant_id is the OWNER; a guest's
+        // own list is read by profile (ChatGuests, annotated).
+        'chat_participants' => '436_create_chat_participants.php',
+        // In-app messages for the phone and desktop apps; tenant 0 is the operator's (WHIT-1605).
+        'app_messages' => '443_create_app_messages.php',
+        // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
+        'device_events' => '442_create_device_events.php',
         // One chat (UC.1): each person's pins and read marks on any conversation.
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).
@@ -329,6 +339,8 @@ final class TenantOwnedTables
         // Every query binds tenant_id.
         'theme_versions' => '349_create_theme_versions.php',
         'plugin_core_grants' => '325_create_plugin_core_grants.php',
+        // WHIT-1592: who a plugin's jobs act as, per workspace and plugin role.
+        'plugin_actors' => '433_create_plugin_actors.php',
         // WHIT-838: a plugin's secrets, per workspace (migration 187).
         'plugin_secrets' => '187_create_plugin_secrets.php',
 
@@ -723,6 +735,12 @@ final class TenantOwnedTables
         'sales_quotes' => '330_create_sales_quotes.php',
         'sales_quote_lines' => '330_create_sales_quotes.php',
         'sales_quote_conversions' => '330_create_sales_quotes.php',
+        'sales_orders' => '427_create_sales_orders.php',
+        'sales_order_lines' => '427_create_sales_orders.php',
+        'sales_deliveries' => '428_create_sales_deliveries_and_reservations.php',
+        'sales_delivery_lines' => '428_create_sales_deliveries_and_reservations.php',
+        'inv_reservations' => '428_create_sales_deliveries_and_reservations.php',
+        'sales_order_invoice_lines' => '429_add_sales_order_invoicing.php',
         'crm_pipelines' => '374_create_crm_pipeline.php',
         'crm_stages' => '374_create_crm_pipeline.php',
         'crm_lost_reasons' => '374_create_crm_pipeline.php',
@@ -747,6 +765,11 @@ final class TenantOwnedTables
         // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
         'time_codes' => '381_create_time_log.php',
         'time_entries' => '381_create_time_log.php',
+        // KPIs (WHIT-1511, design section 48 §7). Every query binds tenant_id,
+        // except the nightly count's list of workspaces to count.
+        'kpis' => '446_create_kpis.php',
+        'kpi_targets' => '446_create_kpis.php',
+        'kpi_values' => '446_create_kpis.php',
         // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;
         // published option versions and price checks never change (triggers).
         'prop_catalogs' => '382_create_proposal_catalog.php',
@@ -811,6 +834,15 @@ final class TenantOwnedTables
         // prune() deletes log rows older than 30 days everywhere.
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
         'webhook_deliveries' => '404_create_webhook_deliveries.php',
+        // Connections to outside products, their links, jobs and log (WHIT-1583,
+        // design section 46 §5, §6.1). TWO unpredicated statements, each with an
+        // explicit `@tenant-guard-ignore`: ConnectionStore::due() finds the sync
+        // jobs due in any workspace, as the job queue does, and prune() deletes
+        // log rows older than 30 days everywhere.
+        'connections' => '424_create_connections.php',
+        'external_links' => '425_create_external_links.php',
+        'connection_sync_jobs' => '426_create_connection_sync.php',
+        'connection_sync_log' => '426_create_connection_sync.php',
         // A vendor's place on a platform and its applications (WHIT-1519, design
         // section 45 §4). Its own `tenant_id`, and the `platform_id` the
         // platform's owner reads it by: see PlatformSharedTables.

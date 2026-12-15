@@ -127,7 +127,7 @@ final class TeamInvitationsApiHandler
         if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255) {
             return Response::error('Validation failed', 422, ['email' => 'Enter an email address.', 'code' => 'email_invalid']);
         }
-        if (!WorkspaceSignupSettings::emailAllowed($email, $settings['allowed_domains'])) {
+        if (!WorkspaceSignupSettings::emailAllowed($email, WorkspaceSignupSettings::acceptedDomains($settings))) {
             return Response::error('Validation failed', 422, [
                 'email' => 'This workspace only takes addresses on its own list of domains.',
                 'code' => 'domain_not_allowed',

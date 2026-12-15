@@ -22,6 +22,8 @@ interface User {
   display_name?: string | null;
   role: string;
   tenant_id: number;
+  /** The account signs in with emailed codes and has no password yet (WHIT-1617). */
+  no_password?: boolean;
 }
 
 /**

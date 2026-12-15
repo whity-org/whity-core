@@ -135,7 +135,7 @@ final class CustomerBlocks
      */
     private function form(int $tenantId, array $input, string $words): array
     {
-        $stmt = $this->db->prepare("SELECT id, name, title, public_slug FROM forms WHERE tenant_id = :tid AND id = :id AND public_enabled = TRUE AND status = 'published'");
+        $stmt = $this->db->prepare("SELECT id, name, title, COALESCE(public_alias, public_slug) AS public_slug FROM forms WHERE tenant_id = :tid AND id = :id AND public_enabled = TRUE AND status = 'published'");
         $stmt->execute([':tid' => $tenantId, ':id' => (int) ($input['form_id'] ?? 0)]);
         $form = $stmt->fetch(PDO::FETCH_ASSOC);
         $url = is_array($form) ? $this->forms->publicUrl(is_string($form['public_slug']) ? $form['public_slug'] : null) : null;

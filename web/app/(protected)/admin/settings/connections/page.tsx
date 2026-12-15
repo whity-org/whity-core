@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { API_KEYS_USE, FEED_USE, WEBHOOKS_MANAGE } from '@/lib/capabilities';
+import { API_KEYS_USE, CONNECTIONS_MANAGE, FEED_USE, WEBHOOKS_MANAGE } from '@/lib/capabilities';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -17,6 +17,7 @@ import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { NewApiKeySheet } from './new-api-key-sheet';
+import { ProductsSection } from './products-section';
 import { WebhooksSection } from './webhooks-section';
 import { KeyStatus, keyExpiry, keyLastUsed, scopesText, type ApiKey, type ConnectionsOverview } from './connections-shared';
 
@@ -54,8 +55,8 @@ export default function ConnectionsPage() {
     return { keys: body.data, all: body.meta.all };
   }, [usesKeys]);
 
-  if (!capabilitiesLoading && !usesKeys && !has(WEBHOOKS_MANAGE)) {
-    return <AccessDenied description={t('connections.accessDenied.page', 'You need permission to use API keys or manage webhooks to open this page. An owner can give it to you.')} />;
+  if (!capabilitiesLoading && !usesKeys && !has(WEBHOOKS_MANAGE) && !has(CONNECTIONS_MANAGE)) {
+    return <AccessDenied description={t('connections.accessDenied.anything', 'You need permission to use API keys, manage webhooks or connect products to open this page. An owner can give it to you.')} />;
   }
 
   const list = keys.data?.keys ?? [];
@@ -81,6 +82,8 @@ export default function ConnectionsPage() {
           <AlertDescription>{loadFailed}</AlertDescription>
         </Alert>
       )}
+
+      {has(CONNECTIONS_MANAGE) && <ProductsSection />}
 
       {(usesKeys || capabilitiesLoading) && (
         <section aria-labelledby="api-keys-title" className="space-y-4">

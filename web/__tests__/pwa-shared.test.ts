@@ -4,9 +4,11 @@
 import {
   buildManifest,
   installName,
+  isCurrentWorker,
   killSwitchWorkerSource,
   manifestLang,
   serviceWorkerSource,
+  workerVersion,
   type AppInstall,
 } from '@/lib/pwa/shared';
 
@@ -140,6 +142,20 @@ describe('the service worker (#1733)', () => {
     expect(w.self.skipWaiting).not.toHaveBeenCalled();
     w.listeners.message({ data: { type: 'SKIP_WAITING' } });
     expect(w.self.skipWaiting).toHaveBeenCalled();
+  });
+
+  it('says which build it serves, and the page tells its own build from another (WHIT-1622)', () => {
+    const w = loadWorker(serviceWorkerSource({ version: workerVersion('abc123', 'brand9'), cacheStatic: false, name: { en: 'Whity', ar: 'وايتي' }, themeColor: '#0961bb' }), async () => new Response(''));
+    const port = { postMessage: jest.fn() };
+    w.listeners.message({ data: { type: 'VERSION' }, ports: [port] });
+    expect(port.postMessage).toHaveBeenCalledWith({ version: 'abc123-brand9' });
+    expect(w.self.skipWaiting).not.toHaveBeenCalled();
+
+    expect(isCurrentWorker('abc123-brand9', 'abc123')).toBe(true);
+    expect(isCurrentWorker('abc999-brand9', 'abc123')).toBe(false);
+    expect(isCurrentWorker('abc1234-brand9', 'abc123')).toBe(false);
+    expect(isCurrentWorker(null, 'abc123')).toBe(false);
+    expect(isCurrentWorker('dev-brand9', null)).toBe(false);
   });
 });
 

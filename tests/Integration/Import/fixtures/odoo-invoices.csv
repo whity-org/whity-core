@@ -1,0 +1,5 @@
+ID,Number,Partner,Invoice/Bill Date,Due Date,Total Signed,Amount Due,Status,Type
+__export__.account_move_11,INV/2026/0011,Example Cafe,2026-11-01,2026-12-01,580.00,580.00,Posted,Customer Invoice
+__export__.account_move_12,INV/2026/0012,Example Cafe,2026-11-05,2026-12-05,120.00,0.00,Posted,Customer Invoice
+__export__.account_move_13,BILL/2026/0004,Example Bakery Supplies,2026-11-10,2026-12-10,300.00,300.00,Posted,Vendor Bill
+__export__.account_move_14,INV/2026/0014,Unknown Hotel,2026-11-12,2026-12-12,90.00,90.00,Posted,Customer Invoice

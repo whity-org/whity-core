@@ -402,7 +402,7 @@ class PluginsCommand extends BaseCommand implements CliCommand
             ];
         }
         $this->renderTable(['Workspace', 'Role', 'Asks for', 'Approved'], $rows);
-        echo "\nApprove with: whity-cli plugin core-grant-approve {$positional[0]} <role> [--tenant <workspace id>]\n";
+        echo "\nApprove with: whity-cli plugin core-grant-approve {$positional[0]} <role> --tenant <workspace id>\n";
 
         return 0;
     }
@@ -410,16 +410,28 @@ class PluginsCommand extends BaseCommand implements CliCommand
     /**
      * #2256: approve or revoke the core permissions a plugin asks for one role.
      *
-     * Usage: plugin core-grant-approve|core-grant-revoke <plugin> <role> [--tenant <workspace id>]
+     * Usage: plugin core-grant-approve|core-grant-revoke <plugin> <role> (--tenant <workspace id> | --all-workspaces)
+     *
+     * WHIT-1592: `--tenant` approves in that workspace only, also a plugin's
+     * global role. Every workspace only with `--all-workspaces`, never by
+     * default.
      *
      * @param array<mixed> $argv
      */
     private function coreGrantChange(array $argv, bool $approve): int
     {
         $verb = $approve ? 'core-grant-approve' : 'core-grant-revoke';
-        [$positional, $tenantId, $error] = self::positionalAndTenant($argv);
+        $all = in_array('--all-workspaces', $argv, true);
+        [$positional, $tenantId, $error] = self::positionalAndTenant(
+            array_values(array_filter($argv, static fn (mixed $a): bool => $a !== '--all-workspaces'))
+        );
+        $usage = "Usage: whity-cli plugin {$verb} <plugin> <role> (--tenant <workspace id> | --all-workspaces)\n";
         if ($error !== null || count($positional) !== 2 || $positional[0] === '' || $positional[1] === '') {
-            echo $error ?? "Usage: whity-cli plugin {$verb} <plugin> <role> [--tenant <workspace id>]\n";
+            echo $error ?? $usage;
+            return 1;
+        }
+        if ($all === ($tenantId !== null)) {
+            echo "Error: give --tenant <workspace id>, or --all-workspaces for every workspace.\n" . $usage;
             return 1;
         }
         [$plugin, $role] = $positional;
@@ -427,7 +439,7 @@ class PluginsCommand extends BaseCommand implements CliCommand
         $response = $this->callApi(
             'POST',
             '/api/plugins/' . rawurlencode($plugin) . '/core-grants/' . rawurlencode($role) . ($approve ? '/approve' : '/revoke'),
-            ['tenant_id' => $tenantId ?? 0]
+            ['tenant_id' => $all ? 0 : $tenantId]
         );
         if ($response->getStatusCode() !== 200) {
             echo "Error: " . $response->getBody() . "\n";
@@ -526,8 +538,8 @@ class PluginsCommand extends BaseCommand implements CliCommand
         echo "  agent-context revoke <name>           Stop them, at once\n";
         echo "  role-approve <plugin> <role> [--tenant <id>]  Let a plugin grant its own permissions to an existing role\n";
         echo "  core-grants <plugin> [--tenant <id>]  Core permissions the plugin asks for its roles, and what is approved\n";
-        echo "  core-grant-approve <plugin> <role> [--tenant <id>]  Grant a role the core permissions the plugin asks for it\n";
-        echo "  core-grant-revoke <plugin> <role> [--tenant <id>]  Take them back\n";
+        echo "  core-grant-approve <plugin> <role> --tenant <id>|--all-workspaces  Grant a role the core permissions the plugin asks for it\n";
+        echo "  core-grant-revoke <plugin> <role> --tenant <id>|--all-workspaces  Take them back\n";
         echo "  validate [<dir or plugin.json>] [--json]  Check a plugin's plugin.json before installing it (offline)\n";
         return 0;
     }

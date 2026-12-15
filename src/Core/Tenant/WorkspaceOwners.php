@@ -60,7 +60,11 @@ final class WorkspaceOwners
     public function list(int $tenantId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT o.profile_id, p.display_name, pe.email, o.created_at, o.added_by_profile_id
+            'SELECT o.profile_id, p.display_name,
+                    COALESCE((SELECT cm.contact_email FROM memberships cm
+                               WHERE cm.tenant_id = o.tenant_id AND cm.profile_id = o.profile_id AND cm.contact_email IS NOT NULL
+                               ORDER BY cm.id LIMIT 1), pe.email) AS email,
+                    o.created_at, o.added_by_profile_id
                FROM workspace_owners o
                JOIN profiles p ON p.id = o.profile_id
                LEFT JOIN profile_emails pe ON pe.profile_id = o.profile_id AND pe.is_primary = TRUE

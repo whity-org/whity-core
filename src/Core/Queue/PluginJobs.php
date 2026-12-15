@@ -61,6 +61,9 @@ final class PluginJobs
      * @param \Whity\Core\Loyalty\WalletIssuers|null $walletIssuers
      *                                      The worker's, so a plugin's issuer can update
      *                                      customers' loyalty cards (WHIT-1525).
+     * @param \Whity\Core\Goals\MetricRegistry|null $metrics
+     *                                      The worker's, so a plugin's metrics are
+     *                                      counted at night (WHIT-1511).
      * @return PluginLoader|null The loader, or null when plugins couldn't load.
      */
     public static function register(
@@ -74,6 +77,7 @@ final class PluginJobs
         ?\Closure $killSwitch = null,
         ?\Whity\Core\Settings\PluginSettingsRegistry $pluginSettings = null,
         ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null,
+        ?\Whity\Core\Goals\MetricRegistry $metrics = null,
     ): ?PluginLoader {
         $pluginDir ??= dirname(__DIR__, 3) . '/plugins';
 
@@ -104,6 +108,9 @@ final class PluginJobs
             if ($walletIssuers !== null) {
                 $walletIssuers->setWorkspaceGate($loader);
                 $loader->setWalletIssuers($walletIssuers);
+            }
+            if ($metrics !== null) {
+                $loader->setMetrics($metrics);
             }
             // WHIT-1338: a killed plugin's code doesn't run in the queue worker.
             if ($killSwitch !== null) {

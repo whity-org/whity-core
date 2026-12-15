@@ -111,12 +111,17 @@ export interface ChatEvent {
     | 'archived'
     | 'unarchived'
     | 'webhook_added'
-    | 'news_changed';
+    | 'news_changed'
+    // A conversation on a thing (MK10): people from outside the workspace.
+    | 'guest_joined'
+    | 'guest_left'
+    | 'closed';
   /** It happened in a channel (WHIT-1496). */
   channel?: boolean;
   topic?: string;
   posting?: 'all' | 'managers';
-  by?: ChatPerson;
+  /** For guest_joined and guest_left: who, their role and the workspace they work for (null for a customer). */
+  by?: ChatPerson & { role?: 'customer' | 'vendor' | 'mover' | 'platform'; workspace?: string | null };
   person?: ChatPerson;
   agent?: { id: number; name: string; name_ar?: string };
   works_for?: ChatPerson;

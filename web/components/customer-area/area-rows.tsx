@@ -56,6 +56,7 @@ export function useBillWords() {
   const t = useTranslation('customer');
   const kind: Record<string, string> = {
     quote: t('bill.kind.quote', 'Quote'),
+    order: t('bill.kind.order', 'Order'),
     invoice: t('bill.kind.invoice', 'Invoice'),
     credit_note: t('bill.kind.credit_note', 'Credit note'),
     receipt: t('bill.kind.receipt', 'Receipt'),
@@ -73,6 +74,16 @@ export function useBillWords() {
         } as Record<string, string>
       )[bill.status] ?? bill.status;
     }
+    if (bill.kind === 'order') {
+      return (
+        {
+          open: t('bill.status.orderOpen', 'Being prepared'),
+          partly_delivered: t('bill.status.partlyDelivered', 'Partly delivered'),
+          delivered: t('bill.status.delivered', 'Delivered'),
+          invoiced: t('bill.status.invoiced', 'Invoiced'),
+        } as Record<string, string>
+      )[bill.status] ?? bill.status;
+    }
     if (bill.kind === 'receipt') return t('bill.status.paid', 'Paid');
     if (bill.kind === 'credit_note') return t('bill.status.credit', 'Credit');
     if (bill.status === 'paid') return t('bill.status.paid', 'Paid');
@@ -85,7 +96,7 @@ export function useBillWords() {
 
 export function billHref(handle: string, bill: Pick<BillRow, 'kind' | 'id' | 'proposal'>): string {
   if (bill.proposal) return areaHref(handle, `bills/proposals/${bill.proposal.id}`);
-  const path = bill.kind === 'quote' ? 'quotes' : bill.kind === 'receipt' ? 'receipts' : 'invoices';
+  const path = bill.kind === 'quote' ? 'quotes' : bill.kind === 'order' ? 'orders' : bill.kind === 'receipt' ? 'receipts' : 'invoices';
   return areaHref(handle, `bills/${path}/${bill.id}`);
 }
 
@@ -103,7 +114,7 @@ export function BillLine({ handle, bill }: { handle: string; bill: BillRow }) {
       className="flex min-h-12 items-center gap-3 px-4 py-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       data-testid="customer-bill-row"
     >
-      <Icon name={bill.kind === 'quote' ? 'quote' : bill.kind === 'receipt' ? 'receipt' : 'invoice'} size={20} className="shrink-0 text-muted-foreground" />
+      <Icon name={bill.kind === 'quote' ? 'quote' : bill.kind === 'order' ? 'package' : bill.kind === 'receipt' ? 'receipt' : 'invoice'} size={20} className="shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <span className="block font-medium">
           {words.kind[proposal === null ? bill.kind : 'proposal']}{' '}

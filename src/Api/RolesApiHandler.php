@@ -1216,11 +1216,11 @@ class RolesApiHandler
         return new ListSpec(
             sortable: [
                 'name' => 'p.display_name',
-                'email' => 'pe.email',
+                'email' => 'COALESCE(m.contact_email, pe.email)',
                 'assigned' => 'm.created_at',
             ],
             tiebreaker: 'm.id',
-            searchable: ['p.display_name', 'pe.email'],
+            searchable: ['p.display_name', 'COALESCE(m.contact_email, pe.email)'],
             defaultSort: 'assigned',
             defaultDirection: 'desc',
         );
@@ -1320,7 +1320,7 @@ class RolesApiHandler
                 // @tenant-guard-ignore: system-tenant (id 0) lists holders across all tenants; scoped else-branch binds m.tenant_id = :tenant_id
                 $listStmt = $this->db->prepare(
                     'SELECT m.id, m.profile_id, m.tenant_id, m.ou_id, m.is_primary, m.status, m.created_at,
-                            p.display_name, pe.email
+                            p.display_name, COALESCE(m.contact_email, pe.email) AS email
                      FROM memberships m
                      JOIN profiles p ON p.id = m.profile_id
                      LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
@@ -1343,7 +1343,7 @@ class RolesApiHandler
 
                 $listStmt = $this->db->prepare(
                     'SELECT m.id, m.profile_id, m.tenant_id, m.ou_id, m.is_primary, m.status, m.created_at,
-                            p.display_name, pe.email
+                            p.display_name, COALESCE(m.contact_email, pe.email) AS email
                      FROM memberships m
                      JOIN profiles p ON p.id = m.profile_id
                      LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true

@@ -36,6 +36,8 @@ export interface FormRow {
   updated_at: string
   public_enabled: boolean
   public_slug: string | null
+  /** WHIT-1618: the short end of the address; absent from an older server. */
+  public_alias?: string | null
   public_url: string | null
   public_opens_at: string | null
   public_closes_at: string | null
@@ -205,8 +207,10 @@ export interface SubmissionProgress {
   /**
    * WHIT-921: the route's final document, once its final stage is reached.
    * `can_open`: the PDF exists and the form lets the applicant have it.
+   * `to_applicant`: the form lets them have it, made yet or not (WHIT-1613);
+   * absent from an older server.
    */
-  final_document?: { status: "waiting" | "ready" | "failed"; can_open: boolean } | null
+  final_document?: { status: "waiting" | "ready" | "failed"; can_open: boolean; to_applicant?: boolean } | null
 }
 
 /** WHIT-921: a published document template a form's final document can be made with. */

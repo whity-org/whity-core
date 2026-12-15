@@ -12,7 +12,10 @@
  *      on the last), and the running header starts on its second page, as the
  *      printout's `fromPage: 2` asks, counted after the cover.
  *
- *   node scripts/verify-flow-cover.js --pdf cover.pdf
+ * With --signed (the `signed` variant), page 1 must also hold the place for
+ * both people to sign by hand.
+ *
+ *   node scripts/verify-flow-cover.js --pdf cover.pdf [--signed]
  *
  * Exit code 0 only when every check passes.
  */
@@ -25,7 +28,7 @@ async function loadPdf(file) {
   return pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(file)), useSystemFonts: false, isEvalSupported: false }).promise;
 }
 
-async function verify(file) {
+async function verify(file, signed = false) {
   const doc = await loadPdf(file);
   const problems = [];
   const pages = doc.numPages;
@@ -37,6 +40,8 @@ async function verify(file) {
     const header = text.includes('HEAD-SENTINEL');
     if (p === 1) {
       if (!hasCover) problems.push('page 1 is not the cover');
+      const hands = (text.match(/HAND-SENTINEL/g) || []).length;
+      if (signed && hands !== 2) problems.push(`page 1 has ${hands} places to sign by hand, not 2`);
       if (footer) problems.push(`the cover carries a footer (${footer[0]})`);
       if (header) problems.push('the cover carries a running header');
       continue;
@@ -56,7 +61,7 @@ async function verify(file) {
 
 if (require.main === module) {
   const at = process.argv.indexOf('--pdf');
-  verify(process.argv[at + 1]).then(({ pages, problems }) => {
+  verify(process.argv[at + 1], process.argv.includes('--signed')).then(({ pages, problems }) => {
     if (problems.length > 0) {
       console.error(`cover check failed (${pages} pages):\n  ${problems.join('\n  ')}`);
       process.exit(1);

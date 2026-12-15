@@ -377,9 +377,18 @@ nothing is granted until you approve it, per role and per workspace:
 
 ```bash
 whity-cli plugin core-grants <plugin> [--tenant <id>]             # what it asks for, and what is approved
-whity-cli plugin core-grant-approve <plugin> <role> --tenant <id> # a workspace's role
-whity-cli plugin core-grant-revoke <plugin> <role> --tenant <id>  # take it back
+whity-cli plugin core-grant-approve <plugin> <role> --tenant <id> # in that workspace only
+whity-cli plugin core-grant-revoke <plugin> <role> --tenant <id>  # take it back there
+whity-cli plugin core-grant-approve <plugin> <role> --all-workspaces  # every workspace, only if you mean it
 ```
+
+`--tenant` approves in that one workspace, also when the plugin's role is
+global, as it is when the plugin seeds its roles at boot (WHIT-1592). Before,
+`--tenant` refused a global role and the only approval that worked held in
+every workspace that turned the plugin on. One of `--tenant` or
+`--all-workspaces` is now required, and the API refuses an approval without
+`tenant_id` (`workspace_required`). Approvals for every workspace made before
+keep working; take one back with `--all-workspaces`.
 
 The same list, with Approve and Take back, is in Plugins, in the plugin's
 details. An approval grants exactly what the plugin asked for that role and

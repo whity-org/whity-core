@@ -37,6 +37,10 @@ final class ImportKinds
     /**
      * The kinds someone may use, in the API shape.
      *
+     * `$area` null is every kind but another tool's exports ("Bring in
+     * from…", WHIT-1585, areas `from.{source}`), which are asked for by
+     * their own area, or all at once by `from`.
+     *
      * @param \Closure(string): bool $may whether the person holds a permission
      * @return list<array<string, mixed>>
      */
@@ -44,7 +48,8 @@ final class ImportKinds
     {
         $out = [];
         foreach ($this->kinds as $kind) {
-            if ($area !== null && $kind->area !== $area) {
+            $fromTool = str_starts_with($kind->area, 'from.');
+            if ($area === null ? $fromTool : ($area === 'from' ? !$fromTool : $kind->area !== $area)) {
                 continue;
             }
             foreach ($kind->permissions as $permission) {

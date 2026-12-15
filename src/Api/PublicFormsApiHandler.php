@@ -225,6 +225,8 @@ final class PublicFormsApiHandler
         // to sign in can say which email addresses its workspace accepts
         // before they make an account. Null: the page names none.
         private readonly ?\Whity\Core\Signup\WorkspaceSignupSettings $signup = null,
+        // WHIT-1617: whether a sign-in form asks for an email and a code.
+        private readonly ?\Whity\Core\Settings\SettingsService $globalSettings = null,
     ) {
     }
 
@@ -248,7 +250,8 @@ final class PublicFormsApiHandler
      * WHIT-1546: the email domains a person signing in from this form must
      * use to join its workspace. Empty when the form needs no sign-in, when
      * the workspace takes no sign-ups, or when it takes every address. The
-     * join page already shows the same list, so nothing new is disclosed.
+     * join page already shows the same list, so nothing new is disclosed;
+     * domains accepted but not shown are left out here too (WHIT-1611).
      *
      * @param array<string, mixed> $form
      * @return list<string>
@@ -261,6 +264,21 @@ final class PublicFormsApiHandler
         $settings = $this->signup->get((int) $form['tenant_id']);
 
         return $settings['mode'] === \Whity\Core\Signup\WorkspaceSignupSettings::MODE_OFF ? [] : $settings['allowed_domains'];
+    }
+
+    /**
+     * WHIT-1616: whose join page a newcomer makes their account on. Null when
+     * the form needs no sign-in or its workspace takes no sign-ups.
+     *
+     * @param array<string, mixed> $form
+     */
+    private function joinSlug(array $form): ?string
+    {
+        if ($this->signup === null || ($form['public_requires_sign_in'] ?? false) !== true) {
+            return null;
+        }
+
+        return $this->signup->openJoinSlug((int) $form['tenant_id']);
     }
 
     /**
@@ -312,6 +330,9 @@ final class PublicFormsApiHandler
             ]) + [
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
                 'allowed_domains' => $this->signUpDomains($form),
+                'join_slug' => $this->joinSlug($form),
+                'email_code' => ($form['public_requires_sign_in'] ?? false) === true
+                    && \Whity\Auth\EmailSignInCodes::allowed($this->globalSettings),
                 // The page shows the check above the send button only when
                 // the submit will ask for its token.
                 'bot_check' => $this->bot !== null && $this->bot->isRequired() && $this->bot->isReady()
@@ -643,8 +664,8 @@ final class PublicFormsApiHandler
      */
     private function resolve(array $params): ?array
     {
-        $slug = $params['slug'] ?? '';
-        if (!PublicFormLink::looksLikeSlug($slug)) {
+        $slug = PublicFormLink::address($params['slug'] ?? '');
+        if ($slug === null) {
             return null;
         }
 

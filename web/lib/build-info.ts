@@ -26,6 +26,8 @@ export interface BuildInfo {
   core_version: string | null;
   /** When the build ran (ISO 8601). */
   built_at: string | null;
+  /** A fingerprint of the web files the bundle was built from (WHIT-1622); same files, same value. */
+  web_content: string | null;
 }
 
 export function buildInfo(): BuildInfo {
@@ -34,6 +36,7 @@ export function buildInfo(): BuildInfo {
     commit: present(process.env.WHITY_BUILD_COMMIT),
     core_version: present(process.env.WHITY_BUILD_CORE_VERSION),
     built_at: present(process.env.WHITY_BUILT_AT),
+    web_content: present(process.env.WHITY_WEB_CONTENT),
   };
 }
 

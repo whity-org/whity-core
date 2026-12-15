@@ -56,6 +56,8 @@ final class CoreTables
         'affiliate_referrals' => '154_create_affiliates.php',
         'affiliates' => '154_create_affiliates.php',
         'app_settings' => '024_create_app_settings.php',
+        // WHIT-1606: the newest and minimum version of each app build, per platform.
+        'app_versions' => '440_create_app_versions.php',
         'audit_log' => '016_create_audit_log.php',
         // WHIT-1339: the audit trail's hash chain. Install-wide, like the chain it seals.
         'audit_log_chain' => '348_make_audit_log_append_only.php',
@@ -99,7 +101,9 @@ final class CoreTables
         'calendar_working_hours' => '247_create_calendar.php',
         'import_job_changes' => '331_create_import_jobs.php',
         'import_jobs' => '331_create_import_jobs.php',
+        'import_source_links' => '430_create_import_source_links.php',
         'contacts' => '261_create_contacts.php',
+        'customer_consents' => '434_create_platform_customers.php',
         'convening_bodies' => '130_create_convening.php',
         'convening_body_members' => '130_create_convening.php',
         'core_schema_migrations' => '003_create_core_schema_migrations.php',
@@ -134,6 +138,8 @@ final class CoreTables
         'document_comments' => '185_create_document_comments.php',
         'document_agent_requests' => '252_create_document_agent_requests.php',
         'push_subscriptions' => '276_create_push_subscriptions.php',
+        // The phone app's push tokens, the person's across workspaces (MK10, WHIT-1594).
+        'push_devices' => '437_create_push_devices.php',
         'saved_blocks' => '260_create_saved_blocks.php',
         'saved_block_versions' => '260_create_saved_blocks.php',
         'saved_block_uses' => '265_create_saved_block_uses.php',
@@ -147,6 +153,7 @@ final class CoreTables
         'plugin_revocation_state' => '213_create_plugin_revocation_state.php',
         'plugin_role_approvals' => '221_track_plugin_role_grants.php',
         'plugin_core_grants' => '325_create_plugin_core_grants.php',
+        'plugin_actors' => '433_create_plugin_actors.php',
         'plugin_versions_seen' => '339_create_plugin_versions_seen.php',
         'plugin_agent_context_grants' => '227_create_plugin_agent_context_grants.php',
         'agent_proposals' => '176_create_agent_proposals.php',
@@ -193,6 +200,11 @@ final class CoreTables
         'cat_media' => '409_create_catalogue.php',
         'opening_hours' => '409_create_catalogue.php',
         'webhook_subscriptions' => '403_create_webhook_subscriptions.php',
+        // Connections to outside products (WHIT-1583, design section 46 §5, §6.1).
+        'connections' => '424_create_connections.php',
+        'external_links' => '425_create_external_links.php',
+        'connection_sync_jobs' => '426_create_connection_sync.php',
+        'connection_sync_log' => '426_create_connection_sync.php',
         // Inventory (WHIT-1232, design section 31).
         'inv_barcodes' => '317_create_inventory_items.php',
         'inv_categories' => '317_create_inventory_items.php',
@@ -207,6 +219,12 @@ final class CoreTables
         'sales_quotes' => '330_create_sales_quotes.php',
         'sales_quote_lines' => '330_create_sales_quotes.php',
         'sales_quote_conversions' => '330_create_sales_quotes.php',
+        'sales_orders' => '427_create_sales_orders.php',
+        'sales_order_lines' => '427_create_sales_orders.php',
+        'sales_deliveries' => '428_create_sales_deliveries_and_reservations.php',
+        'sales_delivery_lines' => '428_create_sales_deliveries_and_reservations.php',
+        'inv_reservations' => '428_create_sales_deliveries_and_reservations.php',
+        'sales_order_invoice_lines' => '429_add_sales_order_invoicing.php',
         'crm_pipelines' => '374_create_crm_pipeline.php',
         'crm_stages' => '374_create_crm_pipeline.php',
         'crm_lost_reasons' => '374_create_crm_pipeline.php',
@@ -228,6 +246,11 @@ final class CoreTables
         // Time log (WHIT-1466, design section 44 §6). Every query binds tenant_id.
         'time_codes' => '381_create_time_log.php',
         'time_entries' => '381_create_time_log.php',
+        // KPIs (WHIT-1511, design section 48 §7). Every query binds tenant_id,
+        // except the nightly count's list of workspaces to count.
+        'kpis' => '446_create_kpis.php',
+        'kpi_targets' => '446_create_kpis.php',
+        'kpi_values' => '446_create_kpis.php',
         // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;
         // published option versions and price checks never change (triggers).
         'prop_catalogs' => '382_create_proposal_catalog.php',
@@ -272,6 +295,7 @@ final class CoreTables
         'document_sources' => '160_create_document_sources.php',
         'documents' => '108_create_documents.php',
         'domain_events' => '066_create_domain_events.php',
+        'email_sign_in_codes' => '444_create_email_sign_in_codes.php',
         'email_verifications' => '046_create_email_verifications.php',
         'entity_tags' => '063_create_taxonomy_tables.php',
         'error_groups' => '087_create_error_groups.php',
@@ -320,6 +344,7 @@ final class CoreTables
         'platform_applications' => '406_create_platforms.php',
         'platform_categories' => '406_create_platforms.php',
         'platform_plans' => '406_create_platforms.php',
+        'platform_customers' => '434_create_platform_customers.php',
         'platform_rules' => '406_create_platforms.php',
         'platform_subscriptions' => '413_create_platform_subscriptions.php',
         'platform_vendors' => '406_create_platforms.php',
@@ -362,6 +387,14 @@ final class CoreTables
         'webchat_visitors' => '245_create_webchat_and_messaging_settings.php',
         'chats' => '253_create_team_chat.php',
         'chat_members' => '253_create_team_chat.php',
+        // Guests from other workspaces and customers in a conversation on an
+        // order or any record (MK10, WHIT-1594). tenant_id is the OWNER; a guest's
+        // own list is read by profile (ChatGuests, annotated).
+        'chat_participants' => '436_create_chat_participants.php',
+        // In-app messages for the phone and desktop apps; tenant 0 is the operator's (WHIT-1605).
+        'app_messages' => '443_create_app_messages.php',
+        // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
+        'device_events' => '442_create_device_events.php',
         // One chat (UC.1): each person's pins and read marks on any conversation.
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).

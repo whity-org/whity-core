@@ -169,6 +169,32 @@ html {
 .ff-sigcard b { font-size: 9.5pt; font-weight: 600; }
 .ff-sigcard > span { color: var(--ff-grey2); }
 
+/* ---- A place to sign by hand, on paper: 15 mm clear above each line ---- */
+.ff-hands { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin: 0 0 2mm; }
+/* Role and name at the top, the lines level at the bottom, whichever role wraps. */
+.ff-hand { display: flex; flex-direction: column; font-size: 9pt; line-height: 1.35; min-width: 0; }
+.ff-hand b { font-weight: 600; overflow-wrap: anywhere; }
+.ff-hand em { font-style: normal; color: var(--ff-grey); overflow-wrap: anywhere; }
+.ff-hand-lines { display: grid; grid-template-columns: 2fr 1fr; gap: 5mm; margin-top: auto; }
+.ff-hand-lines i { display: block; height: 15mm; border-bottom: .6pt solid var(--ff-ink); }
+.ff-hand-lines span { display: block; font-size: 8pt; color: var(--ff-grey2); margin-top: 1mm; }
+
+/* The rest of a cover that has a place to sign (paginate.js, fitSignedCover):
+ * a long label wraps instead of squeezing the values beside it. */
+.ff-signed.ff-dec dl { grid-template-columns: fit-content(42%) 1fr; }
+/* Only when that cover would run over its page: smaller everywhere but where
+ * people sign. */
+.ff-tight.flow-letterhead .flow-letterhead-logo { max-height: 10mm; }
+.ff-tight.flow-letterhead { margin-bottom: 3mm; padding-bottom: 2mm; }
+.ff-tight.flow-heading-1 { font-size: 17pt; line-height: 1.25; margin-bottom: 1.5mm; }
+.ff-tight.flow-heading-3 { font-size: 11pt; line-height: 1.35; margin: 2mm 0 1.5mm; }
+.ff-tight.flow-paragraph { font-size: 9pt; line-height: 1.45; margin-bottom: 1.5mm; }
+.ff-tight.ff-dec { padding: 3mm 4mm; margin: 1mm 0 3mm; line-height: 1.4; }
+.ff-tight.ff-dec .ff-big { font-size: 13pt; }
+.ff-tight.ff-dec dl { font-size: 8.5pt; gap: .5mm 5mm; margin-top: 1.5mm; }
+.ff-tight.ff-approvals { margin-bottom: 3mm; }
+.ff-tight .ff-appr { font-size: 8.5pt; line-height: 1.35; padding: 1mm 0; }
+
 /* ---- Letterhead layouts (3.4, `letterhead.layout`) ---- */
 .flow-letterhead.flow-letterhead-centred { flex-direction: column; align-items: center; text-align: center; gap: 2mm; }
 .flow-letterhead-centred .flow-letterhead-start { align-items: center; }

@@ -33,6 +33,9 @@ import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useBranding } from '@/lib/branding-context';
+import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
+import { formSignInHref, joinHref, MY_SUBMISSIONS_PATH, readJoinSlug } from '@/lib/form-return';
+import { openPage } from '@/lib/open-page';
 import { useDirection } from '@/lib/direction-context';
 import { useDateDisplay } from '@whity/features/datetime';
 import { LanguageSwitcher, useCurrentLanguage, useTranslation } from '@whity/features/i18n';
@@ -43,6 +46,8 @@ import {
 } from '@/components/forms/form-fields';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import { ContentDirection } from '@whity/ui/content-direction';
+import { WHITY_ID_ADDRESSES_HREF } from '@/components/sso-login-buttons';
+import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { api } from '@/lib/api/client';
 import { localizedText } from '@whity/ui/localized-text';
@@ -68,6 +73,10 @@ interface PublicForm {
   built_on_whity?: boolean;
   /** WHIT-1546: with sign-in, the email domains the workspace accepts; empty for any. */
   allowed_domains?: string[];
+  /** WHIT-1616: the workspace's join page, when it takes sign-ups. */
+  join_slug?: string | null;
+  /** WHIT-1617: the page asks for an email address and a code, with no account to make. */
+  email_code?: boolean;
   /** READINESS TM-20: set when the submit asks for a bot-check token. */
   bot_check?: { provider: string; site_key: string } | null;
   /** WHIT-1443 (AP.20): from a booking's form link, what the customer gave when they booked. */
@@ -107,19 +116,14 @@ const SSO_OUTCOMES: readonly SsoOutcome[] = [
  * provider, so a new person joins this form's workspace and comes back to the
  * form, and `next` brings a password sign-in back to it too.
  */
-function signInHref(slug: string, formId: number, choose = false): string {
+function signInHref(slug: string, formId: number, join: string | null, choose = false): string {
   // WHIT-1546: after a refusal, `choose` has the sign-in service ask which
   // account to use, so the same refused account isn't signed straight back in.
-  return `/login?${new URLSearchParams({ form: slug, next: `/forms/${formId}`, ...(choose ? { choose: '1' } : {}) }).toString()}`;
+  return formSignInHref({ form: slug, formId, join, choose });
 }
 
 /** Refusals another account can get past: trying again lets the person pick or add one. */
 const PICK_ANOTHER: readonly SsoOutcome[] = ['domain', 'refused', 'email_unverified'];
-
-/** `@a.edu, @b.edu`, written left to right in both languages. */
-function domainList(domains: string[]): string {
-  return domains.map((d) => `@${d}`).join(', ');
-}
 
 export default function PublicFormPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
@@ -141,6 +145,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [submitted, setSubmitted] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
   const [ssoOutcome, setSsoOutcome] = useState<SsoOutcome | null>(null);
+  // WHIT-1549: the refused address can be fixed in the person's Whity ID.
+  const [canAddAddress, setCanAddAddress] = useState(false);
   // The bot check (TM-20): a token is single use, so a fresh one is asked
   // for after every send. `website` is the trap only a bot fills in.
   const { currentLanguage } = useCurrentLanguage();
@@ -151,6 +157,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [website, setWebsite] = useState('');
   const [intake, setIntake] = useState<string | null>(null);
   const [kiosk, setKiosk] = useState(false);
+  // WHIT-1617: signed in by a code, with something already sent from this form.
+  const [hasSent, setHasSent] = useState(false);
   const onToken = useCallback((token: string | null) => {
     setBotToken(token);
     if (token !== null) setBotFailed(false);
@@ -186,6 +194,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
           setAnswers((current) => ({ ...filled, ...current }));
         }
         setSsoOutcome(outcome);
+        setCanAddAddress(outcome === 'domain' && search.get('add') === '1');
       })
       .catch(() => {
         if (!cancelled) setLoadError('loadFailed');
@@ -240,6 +249,34 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     }
 
     return payload.data;
+  }
+
+  /**
+   * WHIT-1617: after the emailed code. Somebody who has already sent this form
+   * chooses between following that and starting another; anyone else goes
+   * straight to the form. A full page load, so the app starts signed in.
+   */
+  async function afterCode(result: EmailCodeResult): Promise<void> {
+    const formId = form?.form_id;
+    if (typeof formId !== 'number') return;
+    if (result.kind === 'pending') {
+      setSsoOutcome('pending');
+      return;
+    }
+    if (result.kind !== 'signed-in') {
+      openPage(formSignInHref({ form: slug, formId, twoStep: result.kind === 'two-step' }));
+      return;
+    }
+    try {
+      const { data } = await api.GET('/api/v1/me/form-submissions', { params: { query: { form_id: formId, limit: 1 } } });
+      if (((data as { data?: unknown[] } | undefined)?.data ?? []).length > 0) {
+        setHasSent(true);
+        return;
+      }
+    } catch {
+      // Not knowing costs the choice, never the form.
+    }
+    openPage(`/forms/${formId}`);
   }
 
   /** Resolves with a refusal, or null once the server has the answers. */
@@ -355,6 +392,10 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     );
   }
 
+  // WHIT-1611: the sign-in button is read out with the addresses it takes.
+  const joinSlug = readJoinSlug(form.join_slug ?? null);
+  const domainsNote = (form.allowed_domains ?? []).length > 0 ? 'form-sign-in-domains' : undefined;
+
   return shell(
     // A banner leads in place of the brand-coloured top edge.
     <Card className={form.banner ? undefined : 'border-t-4 border-t-primary'}>
@@ -365,27 +406,98 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
           <div className="space-y-3 py-6">
             {ssoOutcome !== null && (
               <Alert variant={ssoOutcome === 'pending' ? 'info' : 'warning'} data-testid="form-sso-outcome">
-                <AlertDescription>{ssoOutcomeText(ssoOutcome, t, form.allowed_domains ?? [])}</AlertDescription>
+                <AlertDescription>
+                  {ssoOutcomeText(ssoOutcome, t, form.allowed_domains ?? [])}
+                  {canAddAddress && (
+                    <span className="mt-2 block">
+                      {t('fill.sso.addAddress', 'You can also add an address it accepts to your account, then sign in again.')}{' '}
+                      <a href={WHITY_ID_ADDRESSES_HREF} target="_blank" rel="noopener noreferrer" className="font-medium underline" data-testid="form-add-address">
+                        {t('fill.sso.addAddressLink', 'Add an address to your Whity ID')}
+                      </a>
+                    </span>
+                  )}
+                </AlertDescription>
               </Alert>
             )}
+            {hasSent ? (
+              <div className="space-y-3" data-testid="form-already-sent">
+                <p role="status" className="text-sm text-foreground">
+                  {t('fill.alreadySent', 'You have already sent this form. You can see where it stands, or fill in a new one.')}
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <Button type="button" onClick={() => openPage(MY_SUBMISSIONS_PATH)}>
+                    {t('fill.seeStatus', 'See where it stands')}
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => openPage(`/forms/${form.form_id}`)}>
+                    {t('fill.fillNew', 'Fill in a new one')}
+                  </Button>
+                </div>
+              </div>
+            ) : form.email_code === true ? (
+              ssoOutcome !== 'pending' && (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {t('fill.codeIntro', 'Enter your email address and we will send you a 6-digit code. There is no account to create. Use the same address later to see where your request stands.')}
+                  </p>
+                  {(form.allowed_domains ?? []).length > 0 && (
+                    <p id="form-sign-in-domains" className="rounded-lg bg-muted px-3 py-2 text-base text-foreground" data-testid="form-sign-in-domains">
+                      <DomainSentence
+                        text={
+                          form.allowed_domains?.length === 1
+                            ? t('fill.codeDomains.one', 'Use your {domains} email address.')
+                            : t('fill.codeDomains.many', 'Use an email address ending in {domains}.')
+                        }
+                        domains={form.allowed_domains ?? []}
+                      />
+                    </p>
+                  )}
+                  <EmailCodeSignIn form={slug} botCheck={form.bot_check} describedBy={domainsNote} onDone={afterCode} />
+                  <p className="text-sm text-muted-foreground">
+                    <a href={signInHref(slug, form.form_id, joinSlug)} className="font-medium text-primary hover:underline">
+                      {t('fill.signInOther', 'Sign in another way')}
+                    </a>
+                  </p>
+                </>
+              )
+            ) : (
+            <>
             <p className="text-sm text-muted-foreground">
               {t('fill.signInRequired', 'Sign in to fill in this form. It is sent under your own name, so you can follow it and make changes if you are asked to.')}
             </p>
             {(form.allowed_domains ?? []).length > 0 && (
-              <p className="text-sm text-muted-foreground" data-testid="form-sign-in-domains">
-                {t('fill.signInDomains', 'Sign in or create your account with an address ending in')}{' '}
-                <span dir="ltr" className="font-medium text-foreground">{domainList(form.allowed_domains ?? [])}</span>
+              <p id="form-sign-in-domains" className="rounded-lg bg-muted px-3 py-2 text-base text-foreground" data-testid="form-sign-in-domains">
+                <DomainSentence
+                  text={
+                    form.allowed_domains?.length === 1
+                      ? t('fill.signInDomains.one', 'Sign in or create your account with your {domains} email address.')
+                      : t('fill.signInDomains.many', 'Sign in or create your account with an email address ending in {domains}.')
+                  }
+                  domains={form.allowed_domains ?? []}
+                />
               </p>
             )}
-            <Button asChild>
-              {ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome) ? (
-                <a href={signInHref(slug, form.form_id, true)} data-testid="form-sign-in-another">
-                  {t('fill.signInAnother', 'Sign in with another account')}
-                </a>
-              ) : (
-                <a href={signInHref(slug, form.form_id)}>{t('fill.signIn', 'Sign in to fill it in')}</a>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild>
+                {ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome) ? (
+                  <a href={signInHref(slug, form.form_id, joinSlug, true)} aria-describedby={domainsNote} data-testid="form-sign-in-another">
+                    {t('fill.signInAnother', 'Sign in with another account')}
+                  </a>
+                ) : (
+                  <a href={signInHref(slug, form.form_id, joinSlug)} aria-describedby={domainsNote}>{t('fill.signIn', 'Sign in to fill it in')}</a>
+                )}
+              </Button>
+              {/* WHIT-1616: a server with no sign-in provider has no button that
+                  also makes an account. Not while one waits for approval. */}
+              {joinSlug !== null && ssoOutcome !== 'pending' && (
+                <Button asChild variant="outline">
+                  <a href={joinHref(joinSlug, { form: slug, next: `/forms/${form.form_id}` })} aria-describedby={domainsNote} data-testid="form-create-account">
+                    {t('fill.createAccount', 'Create your account')}
+                  </a>
+                </Button>
               )}
-            </Button>
+            </div>
+            </>
+            )}
           </div>
         ) : !form.accepts_submissions ? (
           <p className="py-6 text-sm text-muted-foreground">

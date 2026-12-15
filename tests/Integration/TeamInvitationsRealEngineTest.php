@@ -353,6 +353,17 @@ final class TeamInvitationsRealEngineTest extends TestCase
         self::assertSame('rate_limited', $this->decode($over)['details']['code']);
     }
 
+    /** WHIT-1611: an unlisted domain may be invited too, and a refusal never names it. */
+    public function testAnUnlistedDomainMayBeInvited(): void
+    {
+        (new WorkspaceSignupSettings($this->pdo))->save(self::A, 'off', null, ['example-clinic.com'], self::ADMIN, true, null, ['operator.example']);
+
+        self::assertSame(202, $this->invite(self::CLINIC_OWNER, 'amro@operator.example')->getStatusCode());
+        $res = $this->invite(self::CLINIC_OWNER, 'someone@gmail.example');
+        self::assertSame(422, $res->getStatusCode());
+        self::assertStringNotContainsString('operator.example', $res->getBody());
+    }
+
     /** WHIT-1043 (SC.11): each customer invites up to the number the workspace set; withdrawing frees a place. */
     public function testEachCustomerInvitesUpToTheNumberSet(): void
     {

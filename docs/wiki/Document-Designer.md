@@ -46,5 +46,16 @@ published version, and a correction re-renders exactly that version.
 ## The verification QR
 
 It is automatic (register 6.7): Whity Render prints it at the end of each
-document issued while the workspace setting `documents.qr_enabled` is on. The
+document issued while the workspace setting `documents.qr_enabled` is on. It is
+on by default; a workspace can switch it off. The
 old per-template switch and the placeable QR element went with the designer.
+
+## A PDF made outside Whity
+
+Issue a document, then choose "Add a finished PDF" on its page (or
+`POST /api/documents/{id}/files`, `documents:issue`). The file becomes the
+newest version, stored exactly as sent, and "Check a file" on the public page
+recognises it. To print the code in the file, issue the document first, use its
+code in your design, and add the finished PDF last. Refused once the document is
+withdrawn, revised or signed. With no PDF stored, the public page offers no file
+check.

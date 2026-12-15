@@ -87,8 +87,8 @@ final class CustomerAreaApiSchemas
                 'responses' => [200 => self::json('The booking', $booking)] + $common + $refused,
             ]),
             $route('GET', '/bills', [
-                'summary' => 'Quotes, invoices, credit notes and receipts, newest first',
-                'parameters' => [$handle, self::param('kind', 'string', '`quote`, `invoice`, `credit_note` or `receipt`; all when left out.')],
+                'summary' => 'Quotes, sales orders, invoices, credit notes and receipts, newest first',
+                'parameters' => [$handle, self::param('kind', 'string', '`quote`, `order`, `invoice`, `credit_note` or `receipt`; all when left out.')],
                 'responses' => [200 => self::json('Bills', self::data(self::object([
                     'bills' => ['type' => 'array', 'items' => SchemaBuilder::ref('CustomerAreaBill')],
                     'how_to_pay' => SchemaBuilder::ref('CustomerAreaText'),
@@ -98,6 +98,11 @@ final class CustomerAreaApiSchemas
                 'summary' => 'One of the customer\'s quotes, as sent',
                 'parameters' => [$handle, $id],
                 'responses' => [200 => self::json('The quote', $quote)] + $common,
+            ]),
+            $route('GET', '/bills/orders/{id:\d+}', [
+                'summary' => 'One of the customer\'s sales orders, with what has been delivered and invoiced',
+                'parameters' => [$handle, $id],
+                'responses' => [200 => self::json('The order', self::data(['type' => 'object']))] + $common,
             ]),
             $route('POST', '/bills/quotes/{id:\d+}/accept', [
                 'summary' => 'Accept the quote, in the customer\'s own name',
@@ -283,7 +288,7 @@ final class CustomerAreaApiSchemas
             'price_tax' => self::str(true) + ['enum' => ['plus', 'included', null], 'description' => '`plus`: say "plus tax" beside it; `included`: the tax is in it; null: no tax to speak of.'],
         ], ['id', 'status', 'starts_at', 'ends_at']);
         $bill = self::object([
-            'kind' => self::str() + ['enum' => ['quote', 'invoice', 'credit_note', 'receipt']],
+            'kind' => self::str() + ['enum' => ['quote', 'order', 'invoice', 'credit_note', 'receipt']],
             'id' => self::int(), 'number' => self::str(), 'revision' => self::int(), 'status' => self::str(),
             'date' => self::str(true), 'valid_until' => self::str(true), 'due_date' => self::str(true), 'overdue' => self::bool(),
             'currency' => self::str(), 'total_minor' => self::int(), 'due_minor' => self::int(), 'waiting' => self::bool(),
@@ -339,7 +344,15 @@ final class CustomerAreaApiSchemas
                     'id' => self::int(), 'last_message_at' => self::str(),
                     'message' => SchemaBuilder::ref('CustomerAreaMessage') + ['nullable' => true],
                 ], ['id', 'last_message_at']) + ['nullable' => true],
-            ], ['cards', 'waiting', 'time_zone', 'next_booking', 'latest_message']),
+                'sent_forms' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'form_name' => ['description' => 'A string or {en, ar}, or null.', 'nullable' => true],
+                    'reference' => self::str() + ['nullable' => true],
+                    'submitted_at' => self::str(),
+                    'state' => self::str() + ['description' => 'Where it is: `in progress`, `sent back`, `completed`, `not approved`, `withdrawn` or `not routed`.'],
+                    'current_step' => self::str() + ['nullable' => true],
+                ], ['id', 'submitted_at', 'state']), 'description' => 'The last five forms they sent here, newest first (WHIT-1617).'],
+            ], ['cards', 'waiting', 'time_zone', 'next_booking', 'latest_message', 'sent_forms']),
             'CustomerAreaScreen' => self::object([
                 'id' => self::str(),
                 'label' => ['description' => 'A string or {en, ar}.'],

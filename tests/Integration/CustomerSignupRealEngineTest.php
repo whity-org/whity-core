@@ -236,6 +236,20 @@ final class CustomerSignupRealEngineTest extends TestCase
         self::assertSame($tenantsBefore, $this->tenantCount(), 'customer sign-up must never create a workspace');
     }
 
+    /** WHIT-1616: the emailed link leads back to the form somebody came from. */
+    public function testTheConfirmationLinkCarriesTheFormTheyCameFrom(): void
+    {
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+
+        self::assertSame(202, $this->request('tenant-a', 'one@example.test', extra: ['form_id' => 5])->getStatusCode());
+        self::assertMatchesRegularExpression('/token=[0-9a-f]{64}&form_id=5\b/', $this->sent[0]['body']);
+
+        // Anything but a form's number is left out; the sign-up still works.
+        self::assertSame(202, $this->request('tenant-a', 'two@example.test', extra: ['form_id' => '5&next=//evil.test'])->getStatusCode());
+        self::assertStringNotContainsString('form_id', $this->sent[1]['body']);
+        self::assertStringNotContainsString('evil', $this->sent[1]['body']);
+    }
+
     public function testApprovalModeWaitsForTheWorkspaceAdmin(): void
     {
         $this->configure(self::TENANT_A, self::ADMIN_A, 'approval', $this->customerRole);
@@ -541,6 +555,29 @@ final class CustomerSignupRealEngineTest extends TestCase
      * because the lookup compared the exact spelling. The sign-up must find
      * the existing profile instead.
      */
+    /** WHIT-1616: an account left with no password and no provider gets one here. */
+    public function testAnAccountWithNoWayToSignInChoosesAPassword(): void
+    {
+        $this->configure(self::TENANT_A, self::ADMIN_A, 'open', $this->customerRole);
+        $hash = 'SELECT password_hash FROM profiles WHERE id = ' . $this->existingProfileId;
+        $this->pdo->exec("UPDATE profiles SET password_hash = '', auth_method = 'local' WHERE id = " . $this->existingProfileId);
+        $this->request('tenant-a', 'bob@elsewhere.example', 'Bob');
+        $token = $this->tokenFromMail(0);
+
+        self::assertTrue($this->decode($this->preview($token))['data']['requires_password']);
+        self::assertSame(422, $this->confirm($token, null)->getStatusCode());
+        self::assertSame('joined', $this->decode($this->confirm($token, 'a-long-enough-password'))['data']['status']);
+        self::assertTrue(password_verify('a-long-enough-password', (string) $this->scalar($hash)));
+
+        // An account its provider governs is left alone.
+        $this->pdo->exec("UPDATE profiles SET password_hash = '', auth_method = 'idp' WHERE id = " . $this->existingProfileId);
+        $this->request('tenant-a', 'bob@elsewhere.example', 'Bob');
+        $token = $this->tokenFromMail(1);
+        self::assertFalse($this->decode($this->preview($token))['data']['requires_password']);
+        self::assertSame('already_member', $this->decode($this->confirm($token, 'another-long-password'))['data']['status']);
+        self::assertSame('', $this->scalar($hash));
+    }
+
     public function testAnAccountStoredInAnotherCaseJoinsInsteadOfGettingASecondAccount(): void
     {
         $this->statement(
@@ -630,6 +667,77 @@ final class CustomerSignupRealEngineTest extends TestCase
         self::assertSame('domain_invalid', $this->decode($bad)['details']['code']);
         self::assertSame('not a domain', $this->decode($bad)['details']['value']);
         self::assertSame(422, $this->saveSettings(self::TENANT_A, self::ADMIN_A, ['allowed_domains' => ['10.0.0.1']])->getStatusCode());
+    }
+
+    /** WHIT-1611: an unlisted domain gets in, and no public answer or email names it. */
+    public function testAnUnlistedDomainMaySignUpAndIsNeverNamed(): void
+    {
+        $save = $this->saveSettings(self::TENANT_A, self::ADMIN_A, [
+            'mode' => 'open',
+            'role_id' => $this->customerRole,
+            'allowed_domains' => ['uni.example'],
+            'unlisted_domains' => ['@Operator.Example'],
+        ]);
+        self::assertSame(200, $save->getStatusCode(), $save->getBody());
+        self::assertSame(['operator.example'], $this->decode($save)['data']['unlisted_domains']);
+        self::assertSame(['operator.example'], $this->decode($this->getSettings(self::TENANT_A, self::ADMIN_A))['data']['unlisted_domains']);
+
+        $info = $this->info('tenant-a');
+        self::assertSame(['uni.example'], $this->decode($info)['data']['allowed_domains']);
+        $refused = $this->request('tenant-a', 'outsider@gmail.example', 'Outsider');
+        self::assertSame(422, $refused->getStatusCode());
+        $accepted = $this->request('tenant-a', 'amro@operator.example', 'Amro Saleh');
+        self::assertSame(202, $accepted->getStatusCode());
+        $token = $this->tokenFromMail(0);
+        $joined = $this->confirm($token, 'a-long-enough-password');
+        self::assertSame('joined', $this->decode($joined)['data']['status']);
+        self::assertSame(1, $this->membershipCount(self::TENANT_A, 'amro@operator.example'));
+
+        // A student's answers and email never name the other domain.
+        $this->request('tenant-a', 'student@uni.example', 'Student');
+        foreach ([$info->getBody(), $refused->getBody(), $accepted->getBody(), $joined->getBody(), (string) json_encode($this->sent[1])] as $public) {
+            self::assertStringNotContainsStringIgnoringCase('operator.example', $public);
+            self::assertStringNotContainsString('unlisted', $public);
+        }
+
+        // Left out of a save: kept. Taken off before the link is used: the link no longer gets in.
+        $this->request('tenant-a', 'awss@operator.example', 'Awss Haddad');
+        $kept = $this->saveSettings(self::TENANT_A, self::ADMIN_A, ['allowed_domains' => ['uni.example']]);
+        self::assertSame(['operator.example'], $this->decode($kept)['data']['unlisted_domains']);
+        $this->saveSettings(self::TENANT_A, self::ADMIN_A, ['unlisted_domains' => []]);
+        $closed = $this->confirm($this->tokenFromMail(2), 'a-long-enough-password');
+        self::assertSame(409, $closed->getStatusCode());
+        self::assertStringNotContainsString('operator.example', $closed->getBody());
+    }
+
+    /** WHIT-1611: with no public list any address may sign up, whatever is unlisted. */
+    public function testUnlistedDomainsMeanNothingWithoutAPublicList(): void
+    {
+        $this->saveSettings(self::TENANT_A, self::ADMIN_A, [
+            'mode' => 'open',
+            'role_id' => $this->customerRole,
+            'allowed_domains' => [],
+            'unlisted_domains' => ['operator.example'],
+        ]);
+
+        self::assertSame([], $this->decode($this->info('tenant-a'))['data']['allowed_domains']);
+        self::assertSame(202, $this->request('tenant-a', 'someone@gmail.example')->getStatusCode());
+    }
+
+    public function testABadUnlistedDomainIsRefusedUnderItsOwnField(): void
+    {
+        $bad = $this->saveSettings(self::TENANT_A, self::ADMIN_A, ['unlisted_domains' => ['not a domain']]);
+        self::assertSame(422, $bad->getStatusCode());
+        $details = $this->decode($bad)['details'];
+        self::assertSame('domain_invalid', $details['code']);
+        self::assertSame('not a domain', $details['value']);
+        self::assertArrayHasKey('unlisted_domains', $details);
+        self::assertArrayNotHasKey('allowed_domains', $details);
+
+        $many = array_map(static fn (int $i): string => "d{$i}.example", range(1, 51));
+        $tooMany = $this->decode($this->saveSettings(self::TENANT_A, self::ADMIN_A, ['unlisted_domains' => $many]))['details'];
+        self::assertSame('domains_too_many', $tooMany['code']);
+        self::assertArrayHasKey('unlisted_domains', $tooMany);
     }
 
     public function testAWorkspaceWithNoSlugCannotTurnSignupOn(): void
@@ -773,7 +881,8 @@ final class CustomerSignupRealEngineTest extends TestCase
         self::assertNotSame('', $domain['details']['fields_ar']['email']);
     }
 
-    private function request(string $slug, string $email, string $name = 'Someone', string $host = 'app.test'): Response
+    /** @param array<string, mixed> $extra */
+    private function request(string $slug, string $email, string $name = 'Someone', string $host = 'app.test', array $extra = []): Response
     {
         TenantContext::reset();
 
@@ -782,7 +891,7 @@ final class CustomerSignupRealEngineTest extends TestCase
                 'POST',
                 '/api/public/signup/workspaces/' . $slug,
                 ['Content-Type' => 'application/json', 'Host' => $host, ClientIp::HEADER => '203.0.113.7'],
-                (string) json_encode(['email' => $email, 'display_name' => $name])
+                (string) json_encode(['email' => $email, 'display_name' => $name] + $extra)
             ),
             ['workspace' => $slug]
         );

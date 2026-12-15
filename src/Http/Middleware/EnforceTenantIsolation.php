@@ -107,6 +107,10 @@ class EnforceTenantIsolation
         '/api/v1/auth/password/reset',
         '/api/v1/auth/2fa-recovery/request',
         '/api/v1/auth/2fa-recovery/confirm',
+        // WHIT-1617: signing in with an emailed code. Nobody is signed in yet;
+        // the form the person came from names the workspace, never the body.
+        '/api/v1/auth/email-code',
+        '/api/v1/auth/email-code/verify',
         // WHIT-1350: the one-time sign-in link `whity-cli auth operator-link`
         // prints. Whoever opens it has no session by definition (it exists for
         // an operator who cannot sign in), so it must be reachable without one.
@@ -170,6 +174,14 @@ class EnforceTenantIsolation
         // gated answer would arrive after the screens it governs. It returns no
         // tenant data and no other setting.
         '/api/v1/ui/preferences',
+        // WHIT-1606: whether this app build must or may update. The app asks
+        // before anyone signs in; the answer is the same for every workspace
+        // and holds no workspace data.
+        '/api/v1/app-versions',
+        // WHIT-1605: in-app messages for the apps, read before and after
+        // sign-in like branding. Public text for the workspace a handle, the
+        // session or the host names; never person or workspace data.
+        '/api/v1/app-messages',
         // KeyHub KiCad plugin native-client login — issues JWTs to the desktop app.
         '/api/v1/keyhub/auth/token',
         // WC-b-device-tokens: device-credential exchange. Self-authenticating via
@@ -269,6 +281,9 @@ class EnforceTenantIsolation
         // POST to this path is a 404 from the router rather than an
         // unauthenticated write that got this far.
         '#^/api/v1/document-verifications/[^/]+$#',
+        // WHIT-1605: an app counting that it showed or someone tapped an
+        // in-app message. An anonymous total on the message; nothing is read.
+        '#^/api/v1/app-messages/\d+/(shown|tapped)$#',
         // #1730: "Check a file" on the same page, anchored the same way: the
         // token, `files`, and exactly 64 hexadecimal characters. GET only.
         '#^/api/v1/document-verifications/[^/]+/files/[0-9a-fA-F]{64}$#',
@@ -1092,8 +1107,9 @@ class EnforceTenantIsolation
         // WHIT-1470: the data feed authenticates its own feed keys and takes the
         // workspace from the key (design section 43 §6), as /mcp does with its
         // tokens. Exactly its five shapes: the service document, $metadata, a
-        // dataset and its $count.
-        if (preg_match('#^/odata/v1(/|/\$metadata|/[A-Z][A-Za-z0-9]*(/\$count)?)?$#', $path) === 1) {
+        // dataset and its $count. A dataset is any name the feed issues, a
+        // plugin's `rentals_Leases` as well as `Invoices` (WHIT-1581).
+        if (preg_match('#^/odata/v1(/|/\$metadata|/(?:' . \Whity\Core\Report\Feed\FeedDatasetRegistry::NAME . ')(/\$count)?)?$#', $path) === 1) {
             return true;
         }
         foreach (self::PUBLIC_ROUTE_PREFIXES as $prefix) {

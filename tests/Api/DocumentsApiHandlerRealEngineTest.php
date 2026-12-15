@@ -198,6 +198,67 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
     // ── immutability ─────────────────────────────────────────────────────────
 
     /**
+     * WHIT-1610: a PDF made elsewhere becomes the newest version, byte for
+     * byte, beside the one Whity made, and the code stays the same.
+     */
+    public function testAFinishedPdfIsAppendedExactlyAsSentAndKeepsTheCode(): void
+    {
+        $this->settingsService->setTenant(self::TENANT, SettingsRegistry::DOCUMENTS_QR_ENABLED, 'true');
+        $documentId = $this->issue(self::OWNER, 'Brochure');
+        $code = $this->qr->active(self::TENANT, $documentId);
+        $first = $this->artifactRepo->findLatestForDocument($documentId, self::TENANT);
+        self::assertNotNull($first);
+        self::assertNotNull($code);
+        $pdf = "%PDF-1.7\nmade elsewhere \x00\xff\r\n%%EOF\n";
+
+        $res = $this->addFile(self::OWNER, $documentId, $pdf);
+
+        self::assertSame(201, $res->getStatusCode(), $res->getBody());
+        self::assertStringNotContainsString('storage_key', $res->getBody());
+        $artifacts = self::data($res)['artifacts'];
+        self::assertCount(2, $artifacts, 'appended, never replaced');
+        self::assertSame($first['id'], $artifacts[1]['id']);
+        self::assertSame(hash('sha256', $pdf), $artifacts[0]['checksum_sha256']);
+        self::assertSame($pdf, $this->call('content', self::OWNER, ['id' => (string) $documentId])->getBody());
+        self::assertSame($code['token'], $this->qr->active(self::TENANT, $documentId)['token'] ?? null);
+    }
+
+    public function testOnlyAPdfCanBeAdded(): void
+    {
+        $documentId = $this->issue(self::OWNER, 'Brochure');
+
+        $png = $this->addFile(self::OWNER, $documentId, "\x89PNG\r\n\x1a\n" . str_repeat('x', 40), 'image/png');
+        self::assertSame(422, $png->getStatusCode());
+        self::assertSame(422, $this->addFile(self::OWNER, $documentId, '<html>not a pdf</html>')->getStatusCode());
+        self::assertCount(1, $this->artifactRepo->listForDocument($documentId, self::TENANT));
+    }
+
+    public function testAFileIsRefusedForAWithdrawnDocumentAndHiddenAcrossTenants(): void
+    {
+        $documentId = $this->issue(self::OWNER, 'Brochure');
+
+        self::assertSame(404, $this->addFile(self::OTHER_TENANT_ADMIN, $documentId, "%PDF-1.7\nx", tenant: self::OTHER_TENANT)->getStatusCode());
+        self::assertSame(404, $this->addFile(self::VIEWER, $documentId, "%PDF-1.7\nx")->getStatusCode());
+
+        self::assertTrue($this->documentRepo->markWithdrawn($documentId, self::TENANT, self::OWNER));
+        self::assertSame(409, $this->addFile(self::OWNER, $documentId, "%PDF-1.7\nx")->getStatusCode());
+        self::assertCount(1, $this->artifactRepo->listForDocument($documentId, self::TENANT));
+    }
+
+    private function addFile(int $actorId, int $documentId, string $bytes, string $type = 'application/pdf', int $tenant = self::TENANT): Response
+    {
+        TenantContext::reset();
+        TenantContext::setTenantId($tenant);
+        $boundary = '----WhityFinishedPdf';
+        $body = "--{$boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"finished.pdf\"\r\n"
+            . "Content-Type: {$type}\r\n\r\n{$bytes}\r\n--{$boundary}--\r\n";
+        $req = new Request('POST', '/api/documents/' . $documentId . '/files', ['Content-Type' => "multipart/form-data; boundary={$boundary}"], $body);
+        $req->user = (object) ['profile_id' => $actorId, 'active_tenant_id' => $tenant];
+
+        return $this->handler->addFile($req, ['id' => (string) $documentId]);
+    }
+
+    /**
      * The keystone assertion of #947 item 1.
      *
      * A correction appends. The first artifact keeps its id, its URL and — the

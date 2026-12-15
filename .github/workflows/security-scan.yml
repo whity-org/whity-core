@@ -137,9 +137,10 @@ jobs:
           php-version: '8.4'
           coverage: none
 
-      # composer audit reads composer.lock directly — no install needed.
+      # No install here, so --locked: audit composer.lock itself. Without it
+      # Composer finds no installed packages and fails (WHIT-1621).
       - name: composer audit
-        run: composer audit --no-interaction --abandoned=report
+        run: composer audit --locked --no-interaction --abandoned=report
 
       - name: Setup Node
         uses: actions/setup-node@v7

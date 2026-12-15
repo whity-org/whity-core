@@ -209,6 +209,16 @@ final class CoreJobs
                     isset($GLOBALS['whity_services'][\Whity\Core\Hooks\HookManager::class]) ? \Whity\app(\Whity\Core\Hooks\HookManager::class) : null,
                 )
             ), false);
+            // WHIT-1511: the KPIs of each workspace whose day ended. Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Goals\KpiCountJob::NAME, new \Whity\Core\Goals\KpiCountJob(
+                static function () use ($pdo, $calendarSettings, $calendarLogger): \Whity\Core\Goals\KpiCounter {
+                    $metrics = isset($GLOBALS['whity_services'][\Whity\Core\Goals\MetricRegistry::class])
+                        ? \Whity\app(\Whity\Core\Goals\MetricRegistry::class)
+                        : \Whity\Core\Goals\GoalsServices::metrics($pdo, $calendarSettings);
+
+                    return \Whity\Core\Goals\GoalsServices::counter($pdo, \Whity\Core\Goals\GoalsServices::kpis($pdo, $calendarSettings, $metrics), $metrics, $calendarLogger);
+                }
+            ), false);
             // WHIT-1484: once a month, the hourly rate and the usual hours looked at again. Internal.
             $registry->register(\Whity\Core\Proposals\ProposalsMonthlyJob::NAME, new \Whity\Core\Proposals\ProposalsMonthlyJob(
                 static fn (): array => \Whity\Core\Proposals\ProposalsFactory::monthly(
@@ -288,6 +298,7 @@ final class CoreJobs
                             $calendarLogger,
                             null,
                             new \Whity\Core\Chat\ChatPersonal($pdo, new \Whity\Core\Delegation\AwayService($pdo)),
+                            new \Whity\Core\Chat\ChatGuestPush($pdo, \Whity\Core\Notification\Push\Native\NativePush::fromEnv($pdo, $_ENV, $calendarLogger), $calendarLogger),
                         ),
                         $store,
                         new \Whity\Core\Chat\ChatAttachments($pdo, \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal(
@@ -320,6 +331,19 @@ final class CoreJobs
                 new \Whity\Core\Webhooks\WebhooksPruneJob(new \Whity\Core\Webhooks\WebhookStore($pdo, static fn (): \Whity\Core\Security\EncryptedSecretStore => \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV))),
                 false
             );
+            // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.
+            $registry->register(\Whity\Core\Events\DeviceEventsPruneJob::NAME, new \Whity\Core\Events\DeviceEventsPruneJob(new \Whity\Core\Events\DeviceEvents($pdo)), false);
+            // WHIT-1583: connected products. Each minute the scheduler queues a look at
+            // which sync jobs are due, and once a day the log older than 30 days goes.
+            // Both internal. The sync job itself needs the plugins' connectors, so
+            // `queue:work` registers it.
+            $connectionStore = new \Whity\Core\Connectors\ConnectionStore($pdo, static fn (): \Whity\Core\Security\EncryptedSecretStore => \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV));
+            $registry->register(
+                \Whity\Core\Connectors\ConnectorsDueJob::NAME,
+                new \Whity\Core\Connectors\ConnectorsDueJob($connectionStore, new QueueService(new JobRepository($pdo))),
+                false
+            );
+            $registry->register(\Whity\Core\Connectors\ConnectorsPruneJob::NAME, new \Whity\Core\Connectors\ConnectorsPruneJob($connectionStore), false);
             // Section 33 §5: every workspace's snapshot meters into the usage ledger. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Usage\UsageSnapshotJob::NAME, new \Whity\Core\Usage\UsageSnapshotJob($pdo, \Whity\Core\Usage\UsageSnapshots::forDatabase($pdo)), false);
             // ADR 0018: reminders before events and meetings, through the same

@@ -371,13 +371,57 @@ final class SsoAuthHandler
     }
 
     /** Back to the workspace's sign-up page with an outcome the page explains. */
-    private function joinOutcome(string $slug, string $outcome): Response
+    private function joinOutcome(string $slug, string $outcome, bool $canAddAddress = false): Response
     {
         $base = $this->frontendLink(\Whity\Core\Http\FrontendUrls::SIGNUP_CONFIRM);
         // SIGNUP_CONFIRM is /join/confirm by default; its parent is /join.
         $join = (string) preg_replace('#/confirm/?$#', '', $base);
 
-        return new Response(302, '', ['Location' => rtrim($join, '/') . '/' . rawurlencode($slug) . '?sso=' . rawurlencode($outcome)]);
+        return new Response(302, '', ['Location' => rtrim($join, '/') . '/' . rawurlencode($slug) . '?sso=' . rawurlencode($outcome)
+            . ($canAddAddress ? '&add=1' : '')]);
+    }
+
+    /**
+     * Whether a person refused for their email domain can fix it by adding an
+     * address to their Whity ID (WHIT-1549): only when the provider sends this
+     * installation the person's other addresses. Claims, not configuration:
+     * a provider that offers the scope but may not grant it changes nothing.
+     */
+    private function canAddAddress(string $result, \Whity\Sdk\Auth\ExternalIdentity $identity): bool
+    {
+        return $result === \Whity\Core\Signup\CustomerSignupService::CONFIRM_DOMAIN
+            && $this->whityIdEmails !== null
+            && \Whity\Core\Identity\WhityIdEmails::fromClaims($identity->claims, $identity->normalizedEmail()) !== null;
+    }
+
+    /**
+     * GET /api/auth/sso/email-addresses (WHIT-1549): on to the page of the
+     * operator's Whity ID where a person adds and removes their own addresses.
+     * A redirect, so no public answer names the provider's address, and the
+     * target comes only from the operator's own configuration.
+     */
+    public function emailAddresses(Request $request): Response
+    {
+        if (!$this->ssoEnabled()) {
+            return $this->fail('sso_disabled');
+        }
+        foreach ($this->providers->listForTenant(0) as $row) {
+            $issuer = rtrim((string) ($row['issuer'] ?? ''), '/');
+            if (($row['enabled'] ?? false) !== true || !str_starts_with(strtolower($issuer), 'https://')) {
+                continue;
+            }
+            try {
+                $discovery = $this->engine->discover($this->discoveryUrl($row));
+            } catch (\Throwable $e) {
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[sso] discovery failed for provider ' . (int) $row['id'], $e);
+                continue;
+            }
+            if (in_array(\Whity\Core\Identity\WhityIdEmails::CLAIM, (array) ($discovery['scopes_supported'] ?? []), true)) {
+                return new Response(302, '', ['Location' => $issuer . '/email/addresses']);
+            }
+        }
+
+        return $this->fail('provider_unavailable');
     }
 
     private function frontendLink(string $link): string
@@ -801,7 +845,7 @@ final class SsoAuthHandler
             $others = \Whity\Core\Identity\WhityIdEmails::fromClaims($identity->claims, $identity->normalizedEmail());
             if ($others !== null) {
                 try {
-                    $this->whityIdEmails->sync($profileId, $others);
+                    $this->whityIdEmails->sync($profileId, $others, $identity->normalizedEmail());
                 } catch (\Throwable $e) {
                     \Whity\Core\Log\ScrubbedErrorLog::failure('[SsoAuthHandler] whity_emails', $e);
                 }
@@ -966,7 +1010,7 @@ final class SsoAuthHandler
                 \Whity\Core\Signup\CustomerSignupService::CONFIRM_DOMAIN => 'domain',
                 \Whity\Core\Signup\CustomerSignupService::CONFIRM_REFUSED => 'refused',
                 default => 'closed',
-            });
+            }, $this->canAddAddress($result, $identity));
         }
 
         $email = $this->loginEmailFor($profileId, $identity->normalizedEmail());
@@ -1050,7 +1094,7 @@ final class SsoAuthHandler
                     \Whity\Core\Signup\CustomerSignupService::CONFIRM_DOMAIN => 'domain',
                     \Whity\Core\Signup\CustomerSignupService::CONFIRM_REFUSED => 'refused',
                     default => 'closed',
-                });
+                }, $this->canAddAddress($result, $identity));
             }
 
             $session = $this->auth->completeFederatedLogin($profileId, $email, $request, $form['tenant_id'], false);
@@ -1088,7 +1132,8 @@ final class SsoAuthHandler
      */
     private function formTarget(Request $request, string $slug): ?array
     {
-        if ($this->forms === null || !\Whity\Core\Form\PublicFormLink::looksLikeSlug($slug)) {
+        $slug = \Whity\Core\Form\PublicFormLink::address($slug);
+        if ($this->forms === null || $slug === null) {
             return null;
         }
 
@@ -1114,14 +1159,15 @@ final class SsoAuthHandler
     }
 
     /** Back to the form's public page with an outcome the page explains. */
-    private function formOutcome(string $slug, string $outcome): Response
+    private function formOutcome(string $slug, string $outcome, bool $canAddAddress = false): Response
     {
-        if (!\Whity\Core\Form\PublicFormLink::looksLikeSlug($slug)) {
+        $slug = \Whity\Core\Form\PublicFormLink::address($slug);
+        if ($slug === null) {
             return $this->fail('failed');
         }
 
         return new Response(302, '', ['Location' => rtrim($this->frontendLink(\Whity\Core\Http\FrontendUrls::PUBLIC_FORM), '/')
-            . '/' . $slug . '?sso=' . rawurlencode($outcome)]);
+            . '/' . $slug . '?sso=' . rawurlencode($outcome) . ($canAddAddress ? '&add=1' : '')]);
     }
 
     /** The signed-in page where a form that asks for sign-in is filled in (WHIT-920). */
@@ -1152,6 +1198,14 @@ final class SsoAuthHandler
 
     private ?\Whity\Core\Signup\SignInSignUpHint $signUpHint = null;
 
+    private ?\Whity\Core\Plugin\PublicForm\BotCheck $emailCodeBot = null;
+
+    /** WHIT-1617: the bot check the sign-in page shows before asking for an emailed code. */
+    public function useEmailCodeBotCheck(\Whity\Core\Plugin\PublicForm\BotCheck $bot): void
+    {
+        $this->emailCodeBot = $bot;
+    }
+
     /** What the sign-in page offers a newcomer; without it the page keeps "Create a workspace". */
     public function useSignUpHint(\Whity\Core\Signup\SignInSignUpHint $hint): void
     {
@@ -1161,8 +1215,9 @@ final class SsoAuthHandler
     /**
      * PUBLIC: the ENABLED SSO providers for the current tenant, for the login
      * screen to render "Sign in with …" buttons. Resolves the tenant by host (as
-     * /start does) and returns only display-safe fields — provider_key +
-     * display_name — NEVER client_id/secret/issuer. Returns an empty list when SSO
+     * /start does) and returns only display-safe fields — provider_key,
+     * display_name, and the provider's own brand (WHIT-1595): display_names
+     * ({language: name}) and icon_url — NEVER client_id/secret/issuer. Returns an empty list when SSO
      * is globally disabled, so the login UI shows no buttons.
      */
     public function providers(Request $request): Response
@@ -1172,8 +1227,16 @@ final class SsoAuthHandler
         // What "New here?" may point to: workspace sign-up only when it is
         // open, or the one workspace's join link.
         $signUp = $this->signUpHint?->forSignInPage() ?? ['workspace' => true, 'join_slug' => null];
+        $rest = [
+            'password_sign_in' => $passwordSignIn,
+            'sign_up' => $signUp,
+            'email_code' => \Whity\Auth\EmailSignInCodes::allowed($this->settings),
+            'bot_check' => $this->emailCodeBot !== null && $this->emailCodeBot->isRequired() && $this->emailCodeBot->isReady()
+                ? ['provider' => $this->emailCodeBot->provider(), 'site_key' => $this->emailCodeBot->siteKey()]
+                : null,
+        ];
         if (!$this->ssoEnabled()) {
-            return Response::json(['data' => [], 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
+            return Response::json(['data' => []] + $rest);
         }
 
         $tenantId = $this->resolveTenantId($request);
@@ -1182,12 +1245,16 @@ final class SsoAuthHandler
             if (($row['enabled'] ?? false) === true) {
                 $out[] = [
                     'provider_key' => (string) $row['provider_key'],
+                    // The name older clients read; the newer ones prefer
+                    // display_names in the reader's language (WHIT-1595).
                     'display_name' => (string) $row['display_name'],
+                    'display_names' => (object) ($row['display_names'] ?? []),
+                    'icon_url' => is_string($row['icon_url'] ?? null) ? $row['icon_url'] : null,
                 ];
             }
         }
 
-        return Response::json(['data' => $out, 'password_sign_in' => $passwordSignIn, 'sign_up' => $signUp]);
+        return Response::json(['data' => $out] + $rest);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

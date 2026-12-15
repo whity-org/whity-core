@@ -19,13 +19,26 @@ use Whity\Core\Report\FeedDataset;
  */
 final class FeedDatasetRegistry implements HostWiredService
 {
+    /** A core or report entity set: `Invoices`, `ReportSalesByMonth`. */
+    public const CORE_NAME = '[A-Z][A-Za-z0-9]*';
+
+    /** A plugin's entity set, under its namespace: `rentals_Leases`. */
+    public const PLUGIN_NAME = '[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*';
+
+    /**
+     * Every name the feed issues, for the routes and the tenant isolation's
+     * public paths (WHIT-1581). No parentheses: the router refuses them in a
+     * placeholder, and the alternation stays inside its named group.
+     */
+    public const NAME = self::CORE_NAME . '|' . self::PLUGIN_NAME;
+
     /** @var array<string, FeedDataset> */
     private array $datasets = [];
 
     public function register(FeedDataset $dataset): void
     {
         $name = $dataset->entitySet();
-        $pattern = $dataset instanceof PluginFeedDataset ? '/^[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*$/' : '/^[A-Z][A-Za-z0-9]*$/';
+        $pattern = '/^' . ($dataset instanceof PluginFeedDataset ? self::PLUGIN_NAME : self::CORE_NAME) . '$/';
         if (preg_match($pattern, $name) !== 1 || strlen($name) > 120) {
             throw new \InvalidArgumentException('A feed dataset is named in PascalCase: ' . $name);
         }

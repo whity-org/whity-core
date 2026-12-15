@@ -257,11 +257,29 @@ final class QueueWorkCommand implements CliCommand
             );
             $killList = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
             $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
-            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings, $walletIssuers);
+            // WHIT-1511: what KPIs are counted from, plugins' metrics included once they load below.
+            $metricRegistry = \Whity\Core\Goals\GoalsServices::metrics($pdo, $workerSettings);
+            \Whity\register_service(\Whity\Core\Goals\MetricRegistry::class, $metricRegistry);
+            $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings, $walletIssuers, $metricRegistry);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.
             $registry->register(
                 \Whity\Core\Document\Issuing\IssueBatchJob::NAME,
                 new \Whity\Core\Document\Issuing\IssueBatchJob(\Whity\app(\Whity\Core\Document\Issuing\BulkIssuing::class)),
+                false
+            );
+
+            // WHIT-1583: one sync job of one connected product. The engine is the
+            // web wiring's, which this worker boots, so it has the plugins' connectors.
+            $registry->register(
+                \Whity\Core\Connectors\ConnectorSyncJob::NAME,
+                new \Whity\Core\Connectors\ConnectorSyncJob(static function (): \Whity\Core\Connectors\ConnectorSync {
+                    $sync = \Whity\app(\Whity\Core\Connectors\ConnectorSync::class);
+                    if (!$sync instanceof \Whity\Core\Connectors\ConnectorSync) {
+                        throw new \RuntimeException('The connector sync is not registered in this worker.');
+                    }
+
+                    return $sync;
+                }),
                 false
             );
 

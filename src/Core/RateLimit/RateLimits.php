@@ -42,6 +42,12 @@ final class RateLimits
         return RateLimitRule::keyed('referral_code.person', 60, self::HOUR);
     }
 
+    /** A customer's file of everything about them across vendors (WHIT-1593): heavy, and rarely needed twice. */
+    public static function customerExportPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('customer_export.person', 10, self::HOUR);
+    }
+
     /** Opening a customer's referral link, per client address (WHIT-1551). */
     public static function referralOpenPerAddress(): RateLimitRule
     {
@@ -398,6 +404,34 @@ final class RateLimits
     public static function publicSignupConfirmPerAddress(): RateLimitRule
     {
         return RateLimitRule::keyed('public_signup.confirm_address', 30, self::HOUR);
+    }
+
+    /**
+     * Asking for an emailed sign-in code (WHIT-1617), per network address. A
+     * campus or an office often shares one, so it is wide; the limits per
+     * email and per workspace are the tight ones.
+     */
+    public static function emailCodePerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('email_code.address', 100, self::HOUR);
+    }
+
+    /** Emailed sign-in codes to one address. */
+    public static function emailCodePerEmail(): RateLimitRule
+    {
+        return RateLimitRule::keyed('email_code.email', 6, self::HOUR);
+    }
+
+    /** Emailed sign-in codes asked for from one workspace's forms. */
+    public static function emailCodePerWorkspace(): RateLimitRule
+    {
+        return RateLimitRule::keyed('email_code.workspace', 500, self::HOUR);
+    }
+
+    /** Trying emailed sign-in codes, per network address. */
+    public static function emailCodeVerifyPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('email_code.verify_address', 200, self::HOUR);
     }
 
     /** Submitting a plugin's public form, per address and form. */

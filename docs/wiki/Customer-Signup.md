@@ -17,7 +17,8 @@ Admins with the `signup:manage` permission manage it. Migration 222 gave that pe
 
 - **Mode.** Off (the default), Approval required, or Open. Sign-up can only be turned on once the workspace has a web address (slug), because its sign-up page lives at `/join/<slug>`.
 - **Starting role.** The role everyone gets when they join. Only customer-safe roles can be chosen. If none qualifies yet, create a role in Roles with just what customers need (for example `forms:submit`).
-- **Allowed email domains.** Optional. When you list domains, only addresses on those domains can sign up. Domain names follow the email-domain policy's rules: no IP addresses, no wildcards. A leading `@` is dropped.
+- **Allowed email domains.** Optional. When you list domains, only addresses on those domains can sign up. Domain names follow the email-domain policy's rules: no IP addresses, no wildcards. A leading `@` is dropped. The sign-up page and public forms that need sign-in name these domains.
+- **Also accepted, but not shown.** Optional, beside a list of allowed domains. Addresses on these domains can sign up and be invited too, but no public page, refusal or email names them. With no allowed domains any address can sign up, so this list changes nothing. Someone who tries an address on such a domain still sees that it works: it is left out of what people read, not a secret.
 - **Requests.** People who confirmed their email and are waiting for an admin, when the mode is Approval required.
 
 ### Customer-safe roles

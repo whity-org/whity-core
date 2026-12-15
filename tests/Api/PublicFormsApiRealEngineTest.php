@@ -456,6 +456,11 @@ final class PublicFormsApiRealEngineTest extends TestCase
                 // WHIT-1546: with sign-in, the email domains the workspace
                 // accepts, the list its join page already shows.
                 'allowed_domains',
+                // WHIT-1616: the slug of the workspace's join page, already
+                // public, when it takes sign-ups; null otherwise.
+                'join_slug',
+                // WHIT-1617: whether the page asks for an email and a code.
+                'email_code',
                 // READINESS TM-20: the instance's bot-check provider and its
                 // PUBLIC site key (the same pair the booking page shows), or
                 // null. Never the secret.
@@ -491,14 +496,55 @@ final class PublicFormsApiRealEngineTest extends TestCase
             ))['allowed_domains'];
         };
 
-        $settings->save(self::TENANT, 'open', null, ['ammanu.edu.jo'], null);
+        $settings->save(self::TENANT, 'open', null, ['uni.example'], null);
         self::assertSame([], $domains(), 'no sign-in, no list');
 
         $this->pdo->exec('UPDATE forms SET public_requires_sign_in = TRUE WHERE id = ' . $formId);
-        self::assertSame(['ammanu.edu.jo'], $domains());
+        self::assertSame(['uni.example'], $domains());
 
-        $settings->save(self::TENANT, 'off', null, ['ammanu.edu.jo'], null);
+        // WHIT-1611: a domain accepted but not shown stays out of it.
+        $settings->save(self::TENANT, 'open', null, ['uni.example'], null, null, null, ['operator.example']);
+        self::assertSame(['uni.example'], $domains());
+
+        $settings->save(self::TENANT, 'off', null, ['uni.example'], null);
         self::assertSame([], $domains(), 'sign-ups off');
+    }
+
+    /**
+     * WHIT-1616: a form that asks people to sign in says where somebody with
+     * no account makes one, only when that page would take them.
+     */
+    public function testASignInFormNamesTheJoinPageOnlyWhenItTakesSignUps(): void
+    {
+        $formId = $this->publishedForm();
+        $slug = $this->openLink($formId);
+        $scalar = function (string $sql): mixed {
+            $stmt = $this->pdo->query($sql);
+            self::assertNotFalse($stmt);
+
+            return $stmt->fetchColumn();
+        };
+        $roleId = (int) $scalar('SELECT id FROM roles WHERE tenant_id = ' . self::TENANT . ' OR tenant_id IS NULL ORDER BY id LIMIT 1');
+        $join = function () use ($slug): mixed {
+            TenantContext::reset();
+
+            return self::data($this->publicWithSignup->render(
+                new Request('GET', '/api/v1/public/forms/' . $slug, ['X-Whity-Client-Ip' => '198.51.100.5'], ''),
+                ['slug' => $slug]
+            ))['join_slug'];
+        };
+
+        $this->signupSettings->save(self::TENANT, 'open', $roleId, [], null);
+        self::assertNull($join(), 'no sign-in, no join page');
+
+        $this->pdo->exec('UPDATE forms SET public_requires_sign_in = TRUE WHERE id = ' . $formId);
+        self::assertSame($scalar('SELECT slug FROM tenants WHERE id = ' . self::TENANT), $join());
+
+        $this->signupSettings->save(self::TENANT, 'open', null, [], null);
+        self::assertNull($join(), 'no role chosen, so sign-ups are refused');
+
+        $this->signupSettings->save(self::TENANT, 'off', $roleId, [], null);
+        self::assertNull($join(), 'sign-ups off');
     }
 
     /**
@@ -892,6 +938,65 @@ final class PublicFormsApiRealEngineTest extends TestCase
 
         /** @var list<array<string, mixed>> $value */
         return $value;
+    }
+
+    /** @param array<string, mixed> $body */
+    private function shortLink(int $formId, array $body): Response
+    {
+        $this->request('PUT', '/x');
+
+        return $this->manage->setShortLink(
+            new Request('PUT', '/x', ['Content-Type' => 'application/json'], (string) json_encode($body)),
+            ['id' => (string) $formId]
+        );
+    }
+
+    /** WHIT-1618: a chosen address opens the form beside the long one, typed in any case. */
+    public function testAFormOpensAtItsShortAddressToo(): void
+    {
+        $formId = $this->publishedForm();
+        $slug = $this->openLink($formId);
+
+        $set = $this->shortLink($formId, ['alias' => ' Ethics-2027 ']);
+        self::assertSame(200, $set->getStatusCode(), (string) $set->getBody());
+        $form = json_decode((string) $set->getBody(), true)['data'];
+        self::assertSame('ethics-2027', $form['public_alias']);
+        self::assertStringEndsWith('/ethics-2027', $form['public_url']);
+
+        foreach (['ethics-2027', 'ETHICS-2027', $slug] as $address) {
+            self::assertSame(200, $this->render($address)->getStatusCode(), $address);
+        }
+
+        // Closed: the same 404 as any other address. Open again: back, with a new long link.
+        $this->manage->disablePublicLink($this->request('DELETE', '/x'), ['id' => (string) $formId]);
+        self::assertSame(404, $this->render('ethics-2027')->getStatusCode());
+        $this->openLink($formId);
+        self::assertSame(200, $this->render('ethics-2027')->getStatusCode());
+        self::assertSame(404, $this->render($slug)->getStatusCode());
+
+        $this->shortLink($formId, ['alias' => null]);
+        self::assertSame(404, $this->render('ethics-2027')->getStatusCode());
+    }
+
+    public function testAShortAddressIsRefusedWhenTakenMisleadingOrMalformed(): void
+    {
+        $first = $this->publishedForm();
+        self::assertSame(409, $this->shortLink($first, ['alias' => 'apply'])->getStatusCode(), 'the link is off');
+        $this->openLink($first);
+        self::assertSame(200, $this->shortLink($first, ['alias' => 'apply'])->getStatusCode());
+
+        $second = $this->publishedForm();
+        $this->openLink($second);
+        self::assertSame(409, $this->shortLink($second, ['alias' => 'apply'])->getStatusCode());
+        foreach (['ab', 'a b c', '-apply', 'apply--now', 'نموذج', str_repeat('a', 41), str_repeat('a', 64), 'login', 'whity-form', 5] as $bad) {
+            self::assertSame(422, $this->shortLink($second, ['alias' => $bad])->getStatusCode(), (string) $bad);
+        }
+        self::assertSame(422, $this->shortLink($second, [])->getStatusCode());
+
+        $made = json_decode((string) $this->shortLink($second, ['generate' => true])->getBody(), true)['data']['public_alias'];
+        self::assertMatchesRegularExpression('/^[a-z0-9]{7}$/', $made);
+        self::assertSame(200, $this->render($made)->getStatusCode());
+        self::assertSame(404, $this->shortLink(999999, ['alias' => 'other'])->getStatusCode());
     }
 
     private function render(string $slug): Response

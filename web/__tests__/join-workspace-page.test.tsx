@@ -7,8 +7,9 @@ import React, { Suspense } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 let mockToken: string | null = null;
+let mockFormId: string | null = null;
 jest.mock('next/navigation', () => ({
-  useSearchParams: () => ({ get: (key: string) => (key === 'token' ? mockToken : null) }),
+  useSearchParams: () => ({ get: (key: string) => (key === 'token' ? mockToken : key === 'form_id' ? mockFormId : null) }),
 }));
 
 jest.mock('@/components/auth/public-shell', () => ({
@@ -65,6 +66,7 @@ async function renderJoin(slug = 'example-bakery') {
 beforeEach(() => {
   jest.clearAllMocks();
   mockToken = null;
+  mockFormId = null;
   global.fetch = jest.fn();
 });
 
@@ -85,7 +87,14 @@ test('the form names the workspace and its domains, and always ends at "check yo
   await renderJoin();
 
   expect(await screen.findByText('Join Example Bakery')).toBeInTheDocument();
-  expect(screen.getByTestId('join-domains')).toHaveTextContent('@example-bakery.com');
+  // WHIT-1611: the rule comes before the email box, and the box points at it.
+  const rule = screen.getByTestId('join-domains');
+  const email = screen.getByLabelText('Email');
+  expect(rule).toHaveTextContent('Only @example-bakery.com email addresses can join.');
+  expect(rule.querySelector('strong')).toHaveAttribute('dir', 'ltr');
+  expect(rule.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(email).toHaveAccessibleDescription('Only @example-bakery.com email addresses can join.');
+  expect(email).toHaveAttribute('placeholder', 'name@example-bakery.com');
 
   fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Layla Haddad' } });
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'layla@example-bakery.com' } });
@@ -98,6 +107,23 @@ test('the form names the workspace and its domains, and always ends at "check yo
     display_name: 'Layla Haddad',
     bot_token: '',
   });
+});
+
+test('several domains are named together (WHIT-1611)', async () => {
+  (global.fetch as jest.Mock).mockResolvedValueOnce(
+    json(200, { data: { ...OPEN_INFO.data, allowed_domains: ['uni.example', 'partner.example'] } })
+  );
+  await renderJoin();
+  expect(await screen.findByTestId('join-domains')).toHaveTextContent('Only addresses ending in @uni.example, @partner.example can join.');
+});
+
+test('with any address accepted there is no rule and no example address', async () => {
+  (global.fetch as jest.Mock).mockResolvedValueOnce(json(200, { data: { ...OPEN_INFO.data, allowed_domains: [] } }));
+  await renderJoin();
+  const email = await screen.findByLabelText('Email');
+  expect(screen.queryByTestId('join-domains')).not.toBeInTheDocument();
+  expect(email).not.toHaveAttribute('placeholder');
+  expect(email).not.toHaveAttribute('aria-describedby');
 });
 
 test('a domain the workspace does not accept is explained on the form', async () => {
@@ -177,6 +203,7 @@ test('a provider is offered to join with, and is the only way in when email sign
 
   const link = (await screen.findByTestId('join-provider-whity_id')) as HTMLAnchorElement;
   expect(link).toHaveTextContent('Continue with Whity ID');
+  expect(screen.getByTestId('join-domains')).toHaveTextContent('Only @example-bakery.com email addresses can join.');
   expect(link.getAttribute('href')).toBe('/api/v1/auth/sso/whity_id/start?join=example-bakery');
   expect(screen.queryByTestId('join-form')).not.toBeInTheDocument();
 });
@@ -202,14 +229,30 @@ test('a refusal from the provider round trip is explained on the form', async ()
   window.history.pushState({}, '', '/');
 });
 
+// WHIT-1549: said only when the sign-in service can hold another address.
+test.each([
+  ['sso=domain&add=1', true],
+  ['sso=domain', false],
+])('after %s the link to add an address is shown: %s', async (query, shown) => {
+  window.history.pushState({}, '', `/join/example-bakery?${query}`);
+  (global.fetch as jest.Mock).mockResolvedValueOnce(
+    json(200, { data: { ...OPEN_INFO.data, providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }] } })
+  );
+  await renderJoin();
+  expect(await screen.findByTestId('join-sso-outcome')).toBeInTheDocument();
+  const link = screen.queryByTestId('join-add-address');
+  expect(link?.getAttribute('href') ?? null).toBe(shown ? '/api/v1/auth/sso/email-addresses' : null);
+  window.history.pushState({}, '', '/');
+});
+
 // WHIT-1546: the refusal names the domains, and trying again asks which account.
 test('a domain refusal names the domains and continues again asking which account', async () => {
   window.history.pushState({}, '', '/join/example-bakery?sso=domain');
   (global.fetch as jest.Mock).mockResolvedValueOnce(
-    json(200, { data: { ...OPEN_INFO.data, allowed_domains: ['ammanu.edu.jo'], providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }] } })
+    json(200, { data: { ...OPEN_INFO.data, allowed_domains: ['uni.example'], providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }] } })
   );
   await renderJoin();
-  expect(await screen.findByTestId('join-sso-outcome')).toHaveTextContent('It accepts addresses ending in @ammanu.edu.jo');
+  expect(await screen.findByTestId('join-sso-outcome')).toHaveTextContent('It accepts addresses ending in @uni.example');
   expect(screen.getByTestId('join-provider-whity_id').getAttribute('href')).toBe(
     '/api/v1/auth/sso/whity_id/start?join=example-bakery&choose=1'
   );
@@ -263,4 +306,50 @@ test('the confirm page wears the brand too, and its outcome names the next step'
   const joined = await screen.findByTestId('join-confirm-joined');
   expect(joined).toHaveTextContent('You’ve joined Example Bakery');
   expect(screen.getByRole('link', { name: 'Open Example Bakery' })).toHaveAttribute('href', '/login');
+});
+
+// WHIT-1616: somebody who came from a form is led back to it.
+describe('from a form', () => {
+  const SLUG = 'ab12'.repeat(16);
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  test('the sign-up, the provider and the sign-in link all carry the form', async () => {
+    window.history.replaceState(null, '', `/join/example-bakery?form=${SLUG}&next=/forms/5`);
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        json(200, { data: { ...OPEN_INFO.data, providers: [{ provider_key: 'google', display_name: 'Google' }] } })
+      )
+      .mockResolvedValueOnce(json(202, { data: { status: 'check_email', message: '' } }));
+    await renderJoin();
+
+    expect((await screen.findByTestId('join-provider-google')).getAttribute('href') ?? screen.getByTestId('join-provider-google').innerHTML).toContain(`form=${SLUG}`);
+    const signIn = document.querySelector('a[href^="/login"]');
+    expect(signIn?.getAttribute('href')).toBe(`/login?form=${SLUG}&next=%2Fforms%2F5&join=example-bakery`);
+
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Nadia' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'n@example-bakery.com' } });
+    fireEvent.submit(screen.getByTestId('join-form'));
+    await screen.findByTestId('join-sent');
+    const sent = JSON.parse((global.fetch as jest.Mock).mock.calls[1][1].body as string);
+    expect(sent.form_id).toBe(5);
+  });
+
+  test.each([
+    ['5', '/login?next=%2Fforms%2F5', 'Sign in and fill in the form'],
+    ['5&next=//evil.test', '/login', 'Open Example Bakery'],
+  ])('after confirming with form_id=%s, signing in goes to %s', async (formId, href, label) => {
+    mockToken = 'a'.repeat(64);
+    mockFormId = formId;
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        json(200, { data: { workspace_name: 'Example Bakery', email: 'n@example-bakery.com', requires_password: false } })
+      )
+      .mockResolvedValueOnce(json(200, { data: { status: 'joined', message: '' } }));
+    await act(async () => {
+      render(<JoinConfirmPage />);
+    });
+    fireEvent.submit(await screen.findByTestId('join-confirm-form'));
+
+    expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', href);
+  });
 });

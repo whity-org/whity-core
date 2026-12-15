@@ -100,7 +100,7 @@ final class DocumentVerificationDescribedRealEngineTest extends TestCase
         $data = self::data($this->verify($token));
 
         self::assertSame('minimal', SettingsRegistry::defaultFor(SettingsRegistry::DOCUMENTS_QR_PUBLIC_DETAIL));
-        self::assertSame(['verified', 'reference', 'issuer', 'issued_on'], array_keys($data));
+        self::assertSame(['verified', 'reference', 'issuer', 'has_file', 'issued_on'], array_keys($data));
     }
 
     /**
@@ -115,7 +115,7 @@ final class DocumentVerificationDescribedRealEngineTest extends TestCase
         $data = self::data($this->verify($token));
 
         self::assertSame(
-            ['verified', 'reference', 'issuer', 'issued_on', 'stage', 'stage_on', 'kind', 'revision', 'pages'],
+            ['verified', 'reference', 'issuer', 'has_file', 'issued_on', 'stage', 'stage_on', 'kind', 'revision', 'pages'],
             array_keys($data),
         );
         self::assertTrue($data['verified']);
@@ -123,6 +123,15 @@ final class DocumentVerificationDescribedRealEngineTest extends TestCase
         self::assertSame('A', $data['revision']);
         self::assertSame(2, $data['pages']);
         self::assertSame('issued', $data['stage']);
+    }
+
+    /** WHIT-1610: without a stored PDF every file would "not match", so the page offers no check. */
+    public function testItSaysWhetherAPdfIsStoredToCheckAFileAgainst(): void
+    {
+        $source = $this->source(self::TENANT, 'Handover certificate');
+
+        self::assertFalse(self::data($this->verify($this->mintFor($this->raiseHandover($source, pages: null))))['has_file']);
+        self::assertTrue(self::data($this->verify($this->mintFor($this->raiseHandover($source, pages: 1))))['has_file']);
     }
 
     /** Prices, names, the subject and the number never appear, at any level. */
@@ -226,7 +235,7 @@ final class DocumentVerificationDescribedRealEngineTest extends TestCase
         $this->raiseHandover($source, pages: 2, supersedes: $original, revision: 2);
         $this->tokens->revokeAllLive(self::TENANT, $original, self::AUTHOR, QrRevocationReason::SUPERSEDED);
 
-        self::assertSame(['verified', 'reference', 'issuer', 'issued_on', 'stage', 'stage_on'], array_keys(self::data($this->verify($live))));
+        self::assertSame(['verified', 'reference', 'issuer', 'has_file', 'issued_on', 'stage', 'stage_on'], array_keys(self::data($this->verify($live))));
         self::assertSame(['verified', 'reason', 'revoked_on'], array_keys(self::data($this->verify($token))));
     }
 

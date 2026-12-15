@@ -309,6 +309,30 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertArrayNotHasKey('issuer', $data[0]);
     }
 
+    public function testProvidersCarryTheirOwnBrandPerLanguage(): void
+    {
+        // WHIT-1595: a white-labelled Whity ID says its own name in each
+        // language, with its own icon; display_name stays for older clients.
+        (new IdentityProviderRepository($this->pdo))->update($this->providerId, 0, [
+            'display_name' => 'Nuqta',
+            'display_names' => '{"ar":"نقطة","en":"Nuqta"}',
+            'icon_url' => '/brand/nuqta.svg',
+        ]);
+        $res = $this->handler->providers(new Request('GET', '/api/v1/auth/sso/providers', [], ''));
+        $body = json_decode($res->getBody(), true);
+        self::assertSame('Nuqta', $body['data'][0]['display_name']);
+        self::assertSame(['ar' => 'نقطة', 'en' => 'Nuqta'], $body['data'][0]['display_names']);
+        self::assertSame('/brand/nuqta.svg', $body['data'][0]['icon_url']);
+    }
+
+    public function testAProviderWithoutABrandStillListsTheFieldsEmpty(): void
+    {
+        $res = $this->handler->providers(new Request('GET', '/api/v1/auth/sso/providers', [], ''));
+        // An object, never a list, so a client reading a map gets one.
+        self::assertStringContainsString('"display_names":{}', $res->getBody());
+        self::assertNull(json_decode($res->getBody(), true)['data'][0]['icon_url']);
+    }
+
     public function testProvidersEmptyWhenSsoDisabledGlobally(): void
     {
         $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SSO_ENABLED, 'false');

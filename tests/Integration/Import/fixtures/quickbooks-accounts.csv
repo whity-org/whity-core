@@ -1,0 +1,5 @@
+Number,Full name,Type,Detail type,Description,Balance
+7010,Checking at Example Bank,Bank,Checking,Main bank account,"15,000.00"
+,Petty cash,Bank,Cash on hand,,200.00
+,Utilities:Electricity,Expenses,Utilities,,0.00
+,Mystery,Unknown type,,,0.00

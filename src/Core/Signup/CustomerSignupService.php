@@ -6,12 +6,15 @@ namespace Whity\Core\Signup;
 
 use PDO;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\CustomerSafeRole;
 use Whity\Core\Identity\EmailAddress;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\Identity\UnconfirmedEmailClaimException;
 use Whity\Core\Security\PublicToken;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsRegistry;
 
 /**
  * Workspace-controlled customer sign-up (WHIT-915).
@@ -216,7 +219,7 @@ final class CustomerSignupService
             'tenant_id' => (int) $row['tenant_id'],
             'workspace_name' => (string) ($row['tenant_name'] ?? ''),
             'email' => (string) $row['email'],
-            'requires_password' => $this->profileIdForEmail((string) $row['email']) === null,
+            'requires_password' => $this->needsPassword($this->profileIdForEmail((string) $row['email'])),
         ];
     }
 
@@ -224,7 +227,8 @@ final class CustomerSignupService
      * Consume a token.
      *
      * @param string|null $passwordHash Already hashed; used only when the
-     *        address has no profile. An existing credential is never changed.
+     *        address has no profile, or one with nothing to sign in with
+     *        (WHIT-1616). An existing credential is never changed.
      * @return array{result: string, tenant_id: int|null, profile_id: int|null}
      */
     public function confirm(string $rawToken, ?string $passwordHash): array
@@ -252,7 +256,7 @@ final class CustomerSignupService
             // Re-checked here, not trusted from request time: the workspace may
             // have closed sign-up, narrowed its domains or changed its role.
             if ($settings['mode'] === WorkspaceSignupSettings::MODE_OFF
-                || !WorkspaceSignupSettings::emailAllowed($email, $settings['allowed_domains'])
+                || !WorkspaceSignupSettings::emailAllowed($email, WorkspaceSignupSettings::acceptedDomains($settings))
             ) {
                 return $this->finish($ownTx, ['result' => self::CONFIRM_CLOSED, 'tenant_id' => $tenantId, 'profile_id' => null]);
             }
@@ -264,10 +268,12 @@ final class CustomerSignupService
             }
 
             $profileId = $this->profileIdForEmail($email);
-            if ($profileId === null && ($passwordHash === null || $passwordHash === '')) {
+            $needsPassword = $this->needsPassword($profileId);
+            if ($needsPassword && ($passwordHash === null || $passwordHash === '')) {
                 // Nothing written; the link stays usable.
                 return $this->finish($ownTx, ['result' => self::CONFIRM_PASSWORD_REQUIRED, 'tenant_id' => $tenantId, 'profile_id' => null]);
             }
+            $existed = $profileId !== null;
             if ($profileId === null) {
                 try {
                     // #2245: the link proved this person holds the address; an
@@ -325,6 +331,9 @@ final class CustomerSignupService
                 }
 
                 return $none;
+            }
+            if ($existed && $needsPassword && $outcome !== self::CONFIRM_REFUSED) {
+                (new AuthMethod($this->db))->setPasswordHash($profileId, (string) $passwordHash);
             }
 
             $contactId = $this->linkContact($tenantId, $signupId);
@@ -407,7 +416,7 @@ final class CustomerSignupService
             // WHIT-1547: any confirmed address of the person may match the
             // domain list, not only the one they signed in with. The one that
             // matched is the address this workspace knows them by.
-            $matched = $this->matchingAddress($profileId, strtolower(trim($verifiedEmail)), $settings['allowed_domains']);
+            $matched = $this->matchingAddress($profileId, strtolower(trim($verifiedEmail)), WorkspaceSignupSettings::acceptedDomains($settings));
             if ($matched === null) {
                 return $this->finishJoin($ownTx, $out(self::CONFIRM_DOMAIN));
             }
@@ -466,6 +475,53 @@ final class CustomerSignupService
         $this->referred($referred);
 
         return $result;
+    }
+
+    /**
+     * Join a workspace as a customer by an address a code has just proved
+     * (WHIT-1617). Somebody new gets an account with no password: they come
+     * back with another code, or set one later. The rules are
+     * {@see self::joinVerified()}'s; an account is only made where they would
+     * let it in.
+     *
+     * @return array{result: string, profile_id: int|null}
+     */
+    public function joinByEmail(int $tenantId, string $email, string $displayName): array
+    {
+        $profileId = $this->profileIdForEmail($email);
+        if ($profileId === null) {
+            $settings = $this->settings->get($tenantId);
+            if ($settings['mode'] === WorkspaceSignupSettings::MODE_OFF
+                || $settings['role_id'] === null
+                || !$this->safeRoles->isCustomerSafe($settings['role_id'], $tenantId)
+                || !WorkspaceSignupSettings::emailAllowed($email, WorkspaceSignupSettings::acceptedDomains($settings))
+            ) {
+                return ['result' => self::CONFIRM_CLOSED, 'profile_id' => null];
+            }
+
+            $ownTx = !$this->db->inTransaction();
+            if ($ownTx) {
+                $this->db->beginTransaction();
+            }
+            try {
+                // #2245: the code proved this person holds the address.
+                (new ProfileProvisioner($this->db))->releaseUnconfirmedClaim($email);
+                $profileId = $this->createProfile($email, $displayName, '');
+                if ($ownTx) {
+                    $this->db->commit();
+                }
+            } catch (\Throwable $e) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                if ($e instanceof UnconfirmedEmailClaimException) {
+                    return ['result' => self::CONFIRM_CLOSED, 'profile_id' => null];
+                }
+                throw $e;
+            }
+        }
+
+        return ['result' => $this->joinVerified($tenantId, $profileId, $email, $displayName)['result'], 'profile_id' => $profileId];
     }
 
     /** What arrived as a referral code, kept as typed when it could be one; null otherwise. */
@@ -794,6 +850,26 @@ final class CustomerSignupService
         )->execute([$profileId, $email]);
 
         return $profileId;
+    }
+
+    /**
+     * Whether finishing needs a password: the address has no account, or one
+     * with no password and no provider, such as an account left over from a
+     * sign-in provider that was removed (WHIT-1616). The emailed link proves
+     * the mailbox, as a password reset does; where an administrator must
+     * approve resets, it doesn't set one either.
+     */
+    private function needsPassword(?int $profileId): bool
+    {
+        if ($profileId === null) {
+            return true;
+        }
+        if (!(new AuthMethod($this->db))->hasNoWayIn($profileId)) {
+            return false;
+        }
+        $global = (new GlobalSettingsRepository($this->db))->all();
+
+        return ($global[SettingsRegistry::PASSWORD_RESET_APPROVAL_REQUIRED] ?? 'false') !== 'true';
     }
 
     /**

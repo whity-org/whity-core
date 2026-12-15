@@ -13,12 +13,16 @@
  *   deal is still open, "Quote accepted: mark as won?" with Mark won and Not
  *   yet. Never automatic (Q4).
  *
+ * - Sales orders (WHIT-1584): the deal's orders with their state, total and
+ *   how much is delivered; New sales order starts one for the deal's customer.
+ *
  * A tab the reader can't see (no quotes:read or invoices:read) isn't shown.
  */
 
 import { useState } from 'react';
 import Link from 'next/link';
 import { ProposalStatusBadge } from '@/components/proposals/proposal-bits';
+import { OrderStatus, Progress } from '@/components/sales/order-status';
 import { QuoteStatus } from '@/components/sales/quote-status';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { UserText } from '@/components/ui/user-text';
@@ -27,7 +31,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { accountingApi, INVOICES_WRITE } from '@/lib/accounting/api';
 import { crmApi, crmErrorText, type CrmDeal, type CrmDealLinks } from '@/lib/crm/api';
 import { PROPOSALS_WRITE, proposalDocumentsApi } from '@/lib/proposals/documents';
-import { QUOTES_WRITE, salesApi, type QuoteStatus as QuoteState } from '@/lib/sales/api';
+import { QUOTES_WRITE, SALES_ORDERS_WRITE, salesApi, salesOrdersApi, type QuoteStatus as QuoteState } from '@/lib/sales/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
@@ -310,5 +314,57 @@ function PickDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The deal's sales orders (WHIT-1584), newest first. */
+export function DealOrders({ deal }: { deal: CrmDeal }) {
+  const t = useTranslation('admin');
+  const dates = useDateDisplay();
+  const { has } = useCapabilities();
+  const orders = useFetch(() => salesOrdersApi.list({ dealId: deal.id }), [deal.id]);
+  const customer = deal.contact_id ?? deal.company_id;
+  const list = orders.data ?? [];
+
+  return (
+    <section className="space-y-3" data-testid="deal-orders">
+      {has(SALES_ORDERS_WRITE) && (
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href={`/sales/orders/new?deal=${deal.id}${customer ? `&customer=${customer}` : ''}`} data-testid="deal-new-order">
+              <Icon name="plus" />
+              {t('sales.order.new', 'New sales order')}
+            </Link>
+          </Button>
+        </div>
+      )}
+      {orders.error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{t('sales.order.error.list', 'The sales orders could not be loaded.')}</AlertDescription>
+        </Alert>
+      ) : orders.data === null ? (
+        <div className="h-24 animate-pulse rounded-lg bg-muted" aria-busy="true" />
+      ) : list.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('deals.noOrders', 'No sales orders yet.')}</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {list.map((o) => (
+            <li key={o.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2">
+              <Link href={`/sales/orders/${o.id}`} className="text-primary underline-offset-4 hover:underline">
+                <bdi dir="ltr" className="font-mono">
+                  {o.number}
+                </bdi>
+              </Link>
+              <span className="flex flex-wrap items-center gap-3 text-sm">
+                {o.order_date && <span className="text-muted-foreground">{dates.date(o.order_date) ?? ''}</span>}
+                <Progress percent={o.delivered_percent} label={t('sales.order.column.delivered', 'Delivered')} />
+                <Money minor={o.total_minor} currency={o.currency} />
+                <OrderStatus status={o.status} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

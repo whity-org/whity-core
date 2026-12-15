@@ -154,12 +154,22 @@ final class ProfileEmailRepository
     }
 
     /**
-     * Delete a profile_emails row by primary key.
+     * Delete a profile_emails row by primary key. A workspace that knew the
+     * person by this address goes back to their main one (WHIT-1549), so nothing
+     * is mailed to an address they took off their account.
      *
      * @return int Rows affected (1 on success, 0 if id not found).
      */
     public function delete(int $id): int
     {
+        // @tenant-guard-ignore: a person's own address leaving their account, in every workspace that used it
+        $this->db->prepare(
+            'UPDATE memberships SET contact_email = NULL
+              WHERE contact_email IS NOT NULL
+                AND EXISTS (SELECT 1 FROM profile_emails pe
+                             WHERE pe.id = :id AND pe.profile_id = memberships.profile_id
+                               AND LOWER(pe.email) = LOWER(memberships.contact_email))'
+        )->execute([':id' => $id]);
         $stmt = $this->db->prepare('DELETE FROM profile_emails WHERE id = :id');
         $stmt->execute([':id' => $id]);
         return $stmt->rowCount();
@@ -192,6 +202,8 @@ final class ProfileEmailRepository
             'verified'   => self::toBool($row['verified']),
             'is_primary' => self::toBool($row['is_primary']),
             'created_at' => (string) $row['created_at'],
+            // `whity_id` when the person's Whity ID sent it (WHIT-1547).
+            'source'     => isset($row['source']) ? (string) $row['source'] : null,
         ];
     }
 

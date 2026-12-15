@@ -40,6 +40,9 @@ are the pages where it is changed. The environment variable can hide them.
 - The item leaves every menu: the sidebar, the phone tab bar and More page,
   the command palette (its Go to entry and any "New …" command that opens it),
   the Settings area, the settings search, and the account menu.
+- Its tab leaves the Inbox: hiding `money` takes away "Payments to look at" and
+  "Stock with no cost", `sales` the pipeline, proposals and referrals, and
+  `settings.connections` the connected products and paused webhooks.
 - Its pages answer **404** with the app's normal "not found" page, for
   everyone, signed in or not. A menu id covers every page under its link: hiding
   `calendar` hides `/calendar/rooms` and `/calendar/services/12`, but not

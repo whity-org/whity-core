@@ -788,6 +788,18 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'requiredPermission' => \Whity\Core\RBAC\CorePermissions::TIME_LOG,
     ];
     $items[] = [
+        'id' => 'goals',
+        'label' => 'Goals',
+        'href' => '/goals',
+        'icon' => 'chart',
+        // Work › Goals (WHIT-1511, design section 48 §10): the company's KPIs,
+        // and its goals once they arrive.
+        'group' => 'work',
+        'order' => 5,
+        // Mirrors GET /api/kpis.
+        'requiredPermission' => \Whity\Core\RBAC\CorePermissions::GOALS_READ,
+    ];
+    $items[] = [
         'id' => 'contacts',
         'label' => 'Contacts',
         'href' => '/contacts',
@@ -2464,6 +2476,45 @@ $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
     $tenantManifestHost
 );
 $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'list'], null);
+// WHIT-1608: the business modules the phone and desktop apps show the caller,
+// assembled from the screens the frontend-features gate serves them plus each
+// plugin's jobs and public events. Any signed-in person or device; the handler
+// fails closed without a workspace and a caller, as that one does.
+$router->register('GET', '/api/app-modules', [
+    new \Whity\Api\AppModulesApiHandler($frontendFeaturesHandler, $pluginLoader, $roleChecker, $router),
+    'list',
+], null, null, null, ['mcp' => ['expose' => false]]);
+// WHIT-1600: the public events the apps' modules react to, kept a week for
+// them to pull (desktop gets no webhooks; a phone is woken only by push). Kept
+// from the outbox like webhooks and channel posts; served per caller, each
+// event only to whoever may see its record's screen.
+$deviceEvents = new \Whity\Core\Events\DeviceEvents($db->getPdo());
+foreach (\Whity\Core\Events\PublicEvents::ALL as $publicEventName => $publicEvent) {
+    $hookManager->listen($publicEvent['hook'], static function (array $data, array $context) use ($deviceEvents, $publicEventName): array {
+        $deviceEvents->happened($publicEventName, $data, (string) ($context['event_id'] ?? ''));
+
+        return $data;
+    });
+}
+$router->register('GET', '/api/me/events', [
+    new \Whity\Api\MeEventsApiHandler(
+        $deviceEvents,
+        $roleChecker,
+        static function (int $tenantId) use ($pluginLoader): array {
+            $names = [];
+            foreach ($pluginLoader->getPluginsOnForWorkspace($tenantId) as $plugin) {
+                try {
+                    $names = [...$names, ...\Whity\Core\Events\PublicEvents::listenedBy($plugin->getHooks())];
+                } catch (\Throwable) {
+                    // A plugin whose hooks can't be read listens to nothing here.
+                }
+            }
+
+            return array_values(array_unique($names));
+        },
+    ),
+    'list',
+], null, null, null, ['mcp' => ['expose' => false]]);
 
 // #1688: a five-minute token, bound to one plugin's routes, that the web app's
 // embed screen makes the framed page's API calls with (never the cookies).
@@ -2733,6 +2784,12 @@ $router->register('GET', '/api/plugins/{name}/core-grants', [$pluginCoreGrantsHa
 $router->register('POST', '/api/plugins/{name}/core-grants/{role}/approve', [$pluginCoreGrantsHandler, 'approve'], null, null, CorePermissions::PLUGINS_INSTALL);
 $router->register('POST', '/api/plugins/{name}/core-grants/{role}/revoke', [$pluginCoreGrantsHandler, 'revoke'], null, null, CorePermissions::PLUGINS_INSTALL);
 \Whity\register_service(\Whity\Sdk\Contribute\CorePermissionGrants::class, new \Whity\Core\Plugin\HostCorePermissionGrants(new \Whity\Core\Plugin\PluginCoreGrants($db->getPdo()), $pluginLoader));
+// WHIT-1592 (SDK 1.215): a plugin's job writes as the plugin itself, with its
+// own role's permissions (its own and the core ones the operator approved).
+\Whity\register_service(\Whity\Sdk\Jobs\PluginActor::class, new \Whity\Core\Plugin\HostPluginActor( // @phpstan-ignore-line
+    $db->getPdo(),
+    static fn (string $pluginName): string => $pluginLoader->getDisplayNames()[$pluginName]['en'] ?? $pluginName,
+));
 // WC-install-from-store: fetch a package from a TRUSTED plugin store (host must
 // be on the operator `plugins.store_allowed_hosts` allowlist; empty ⇒ disabled)
 // and stage it through the SAME hardened installer as an upload (lands DISABLED).
@@ -2821,6 +2878,37 @@ $router->register('GET', '/api/desktop-plugins/{name}/versions/{version}/downloa
 // package assumes a compatible app runtime.
 $desktopAppUpdateHandler = new \Whity\Api\DesktopAppUpdateApiHandler($db->getPdo());
 $router->register('GET', '/api/desktop-app-updates/latest', [$desktopAppUpdateHandler, 'latest'], null, null, CorePermissions::DESKTOP_APP_UPDATES_READ);
+// WHIT-1606: the newest and minimum version of each app build, per platform.
+// The check is public (EnforceTenantIsolation::PUBLIC_ROUTES); the operator
+// sets the versions from the system workspace.
+$appVersionsHandler = new \Whity\Api\AppVersionsApiHandler($db->getPdo(), $auditLogger);
+$router->register('GET', '/api/app-versions', [$appVersionsHandler, 'check'], null, null, null);
+$router->register('GET', '/api/app-versions/catalog', [$appVersionsHandler, 'catalog'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('PUT', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'put'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('DELETE', '/api/app-versions/{appId}/{platform}', [$appVersionsHandler, 'delete'], null, null, CorePermissions::SETTINGS_MANAGE);
+
+// The Whity Apps licence (whity-desktop ADR 0005, WHIT-1602): fetched from Whity ID (through the
+// store connection, or per workspace on Whity Cloud), cached, and served to every signed-in
+// person's desktop or phone, which verify it against the key they pin. An air-gapped install
+// uploads a licence file instead (operator, like the store connection).
+$appsLicenceFacts = new \Whity\Core\Apps\AppsLicenceFacts($db->getPdo(), array_values(array_filter([
+    $frontendUrls->base(),
+    (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
+    ...explode(',', (string) ($_ENV['WHITY_APPS_LICENCE_HOSTS'] ?? getenv('WHITY_APPS_LICENCE_HOSTS') ?: '')),
+], static fn (string $url): bool => trim($url) !== '')));
+$appsLicence = new \Whity\Core\Apps\AppsLicence(
+    $globalSettingsRepository,
+    $whityStoreConnector,
+    static fn (string $url, array $payload, array $headers): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: 10))->postJson($url, $payload, $headers),
+    static fn (?int $tenantId): int => $appsLicenceFacts->staff($tenantId),
+    static fn (?int $tenantId): array => $appsLicenceFacts->hosts($tenantId),
+    \Whity\Core\Apps\AppsLicence::cloudTokenFromEnv(),
+    \Whity\Core\Apps\AppsLicence::cloudIssuerFromEnv(),
+);
+$appsLicenceHandler = new \Whity\Api\AppsLicenceApiHandler($tokenValidator, $appsLicence);
+$router->register('GET', '/api/apps/licence', [$appsLicenceHandler, 'show'], null);
+$router->register('POST', '/api/apps/licence-file', [$appsLicenceHandler, 'uploadFile'], null, null, CorePermissions::PLUGINS_INSTALL);
+$router->register('DELETE', '/api/apps/licence-file', [$appsLicenceHandler, 'removeFile'], null, null, CorePermissions::PLUGINS_INSTALL);
 
 $migrationsHandler = new MigrationsApiHandler($db, __DIR__ . '/../database/migrations');
 // Only allow read-only access to migration status via API
@@ -4362,6 +4450,27 @@ $router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/rows', [$report
 $feedDatasets = \Whity\Core\Report\Feed\FeedDatasetRegistry::core($db->getPdo());
 \Whity\register_service(\Whity\Core\Report\Feed\FeedDatasetRegistry::class, $feedDatasets); // @phpstan-ignore-line
 $feedEnabled = \Whity\Api\ODataFeedHandler::enabledFromEnv($_ENV);
+// WHIT-1511: KPIs (design section 48): what is watched, its targets and its
+// numbers. A number follows the permission of the data behind it, checked in
+// the handler for a person, an agent and an API key alike.
+$metricRegistry = \Whity\Core\Goals\GoalsServices::metrics($db->getPdo(), $settingsService);
+\Whity\register_service(\Whity\Core\Goals\MetricRegistry::class, $metricRegistry); // @phpstan-ignore-line
+$kpis = \Whity\Core\Goals\GoalsServices::kpis($db->getPdo(), $settingsService, $metricRegistry, $auditLogger);
+$kpisHandler = new \Whity\Api\KpisApiHandler(
+    $kpis,
+    \Whity\Core\Goals\GoalsServices::counter($db->getPdo(), $kpis, $metricRegistry, $logger),
+    $roleChecker,
+    static fn (int $tenantId, int $profileId): \Closure => $ouReachResolver->reachFor($tenantId, $profileId),
+);
+$router->register('GET',    '/api/kpis',                  [$kpisHandler, 'list'],       null, null, CorePermissions::GOALS_READ);
+$router->register('POST',   '/api/kpis',                  [$kpisHandler, 'create'],     null, null, CorePermissions::GOALS_MANAGE);
+$router->register('GET',    '/api/kpis/choices',          [$kpisHandler, 'choices'],    null, null, CorePermissions::GOALS_MANAGE);
+$router->register('GET',    '/api/kpis/{id:\d+}',         [$kpisHandler, 'show'],       null, null, CorePermissions::GOALS_READ);
+$router->register('PATCH',  '/api/kpis/{id:\d+}',         [$kpisHandler, 'update'],     null, null, CorePermissions::GOALS_MANAGE);
+$router->register('PUT',    '/api/kpis/{id:\d+}/targets', [$kpisHandler, 'setTargets'], null, null, CorePermissions::GOALS_MANAGE);
+$router->register('GET',    '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'history'],    null, null, CorePermissions::GOALS_READ);
+$router->register('POST',   '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'enter'],      null, null, CorePermissions::KPIS_ENTER);
+$router->register('POST',   '/api/kpis/{id:\d+}/count',   [$kpisHandler, 'count'],      null, null, CorePermissions::GOALS_READ);
 $feedKeys = new \Whity\Core\Report\Feed\Keys\FeedKeys($db->getPdo());
 $feedPermissionsFor = static fn (int $profileId, int $tenantId): callable
     => \Whity\Core\RBAC\ScopedPermissionSet::forProfile($roleChecker, $profileId, $tenantId);
@@ -4401,8 +4510,10 @@ $odataFeedHandler = new \Whity\Api\ODataFeedHandler(
 $router->registerUnversioned('GET', '/odata/v1', [$odataFeedHandler, 'service']);
 $router->registerUnversioned('GET', '/odata/v1/', [$odataFeedHandler, 'service']);
 $router->registerUnversioned('GET', '/odata/v1/$metadata', [$odataFeedHandler, 'metadata']);
-$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*}', [$odataFeedHandler, 'entitySet']);
-$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*}/$count', [$odataFeedHandler, 'count']);
+// WHIT-1581: every name the feed issues (FeedDatasetRegistry::NAME, written
+// out so the route catalogue can read it), plugins' `rentals_Leases` included.
+$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*|[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*}', [$odataFeedHandler, 'entitySet']);
+$router->registerUnversioned('GET', '/odata/v1/{set:[A-Z][A-Za-z0-9]*|[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*}/$count', [$odataFeedHandler, 'count']);
 
 // WHIT-1470: Settings › Connect a tool. Every route needs feed:use; the handler
 // adds settings:write for turning the feed off and for keys that never expire,
@@ -4549,6 +4660,7 @@ $documentsHandler = new \Whity\Api\DocumentsApiHandler(
     $documentFieldLabels,
     // WHIT-922: `signatures` on GET /api/documents/{id}.
     new \Whity\Core\Document\Signing\SignatureRepository($db->getPdo()),
+    $auditLogger,
 );
 // The one issuing path (WHIT-742), registered for plugin code and automations
 // running in a request. BaseCommand registers the same for CLI commands, and
@@ -4669,6 +4781,8 @@ $router->register('GET',  '/api/documents/{id:\d+}/artifacts/{artifactId:\d+}/co
 // WHIT-902: a person a route reached can open that document with no documents:read.
 \Whity\Core\Document\RecipientDocumentAccess::allowOn($router, $routeRecipientRepository);
 $router->register('POST', '/api/documents/{id:\d+}/render',                            [$documentsHandler, 'rerender'],        null, null, CorePermissions::DOCUMENTS_ISSUE);
+// WHIT-1610: a PDF made outside Whity, as the document's newest version.
+$router->register('POST', '/api/documents/{id:\d+}/files',                             [$documentsHandler, 'addFile'],         null, null, CorePermissions::DOCUMENTS_ISSUE);
 
 // #1036: the document's verification code.
 //
@@ -5105,6 +5219,7 @@ $router->register('DELETE', '/api/forms/{id:\d+}', [$formsHandler, 'delete'], nu
 // publish and archive are endpoints: it must not be one stray key away from a
 // body that meant to fix a typo, and the audit must read it as an act.
 $router->register('POST', '/api/forms/{id:\d+}/public-link', [$formsHandler, 'enablePublicLink'], null, null, CorePermissions::FORMS_MANAGE);
+$router->register('PUT', '/api/forms/{id:\d+}/short-link', [$formsHandler, 'setShortLink'], null, null, CorePermissions::FORMS_MANAGE);
 $router->register('DELETE', '/api/forms/{id:\d+}/public-link', [$formsHandler, 'disablePublicLink'], null, null, CorePermissions::FORMS_MANAGE);
 // Opening a form to the workspace's members is authoring, for the same reason.
 $router->register('POST', '/api/forms/{id:\d+}/member-access', [$formsHandler, 'openToMembers'], null, null, CorePermissions::FORMS_MANAGE);
@@ -5358,6 +5473,8 @@ $publicFormsHandler = new \Whity\Api\PublicFormsApiHandler(
     new \Whity\Core\Calendar\IntakeForms($db->getPdo(), ''),
     // WHIT-1546: which addresses the workspace accepts, for a sign-in form.
     new \Whity\Core\Signup\WorkspaceSignupSettings($db->getPdo()),
+    // WHIT-1617: whether a sign-in form asks for an email and a code.
+    $settingsService,
 );
 $publicFormKeysHandler = new \Whity\Api\PublicFormKeysApiHandler(
     $publicFormKeyRepository,
@@ -5398,7 +5515,11 @@ $inboxSourceRegistry->registerCoreSource(
     // WHIT-920: the settings say whether a form's sender sees who reviewed it.
     new \Whity\Core\Document\Routing\DocumentRoutingInboxSource($routeRecipientRepository, $settingsService)
 );
-$meInboxHandler = new \Whity\Api\MeInboxApiHandler($tokenValidator, $inboxSourceRegistry);
+$meInboxHandler = new \Whity\Api\MeInboxApiHandler(
+    $tokenValidator,
+    $inboxSourceRegistry,
+    static fn (): array => \Whity\Core\Navigation\HiddenNavIds::all($settingsService),
+);
 // Session-gated, unpermissioned, like the other /api/me surfaces: an inbox row
 // already names exactly one person.
 $router->register('GET', '/api/me/inbox/sources', [$meInboxHandler, 'sources'], null);
@@ -6329,6 +6450,37 @@ $router->register('POST',   '/api/sales/quotes/{id:\d+}/print',      [$salesQuot
 $router->register('GET',    '/api/sales/quotes/{id:\d+}/targets',    [$salesQuotesHandler, 'targets'],  null, null, CorePermissions::QUOTES_READ);
 $router->register('POST',   '/api/sales/quotes/{id:\d+}/convert',    [$salesQuotesHandler, 'convert'],  null, null, CorePermissions::QUOTES_WRITE);
 $router->register('GET',    '/api/sales/settings',                   [$salesQuotesHandler, 'showSettings'],   null, null, CorePermissions::QUOTES_READ);
+// WHIT-1584: sales orders between the quote and the invoice (design section
+// 31 §3.8). An accepted quote turns into one (QT.6, target sales_order); with
+// a place the goods are reserved at once, delivered in parts (DN-0001) and
+// invoiced in parts through core accounting, wired below once it is built.
+$salesOrders = new \Whity\Core\Sales\SalesOrders(
+    $inventoryDb,
+    $inventoryWorkspace,
+    $inventoryItems,
+    $inventoryUnits,
+    $inventoryLedger,
+    new \Whity\Core\Inventory\Reservations($inventoryDb),
+    new \Whity\Database\SequenceCounters($db->getPdo()),
+    $inventoryItems->currencyFor(...),
+    $hookManager,
+);
+\Whity\register_service(\Whity\Core\Sales\SalesOrders::class, $salesOrders); // @phpstan-ignore-line
+// SDK 1.218: plugins read the workspace's orders and take new ones.
+\Whity\register_service(\Whity\Sdk\Sales\SalesOrders::class, new \Whity\Core\Sales\HostSalesOrders( // @phpstan-ignore-line
+    $salesOrders,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+));
+$salesQuoteConversions->register(new \Whity\Core\Sales\SalesOrderQuoteConversion($salesOrders, null, $roleChecker));
+$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker);
+$router->register('GET',    '/api/sales/orders',                                         [$salesOrdersHandler, 'list'],     null, null, CorePermissions::SALES_ORDERS_READ);
+$router->register('POST',   '/api/sales/orders',                                         [$salesOrdersHandler, 'create'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
+$router->register('GET',    '/api/sales/orders/{id:\d+}',                                [$salesOrdersHandler, 'show'],     null, null, CorePermissions::SALES_ORDERS_READ);
+$router->register('PATCH',  '/api/sales/orders/{id:\d+}',                                [$salesOrdersHandler, 'update'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
+$router->register('POST',   '/api/sales/orders/{id:\d+}/deliveries',                     [$salesOrdersHandler, 'deliver'],  null, null, CorePermissions::SALES_ORDERS_WRITE);
+$router->register('GET',    '/api/sales/orders/{id:\d+}/deliveries/{deliveryId:\d+}',    [$salesOrdersHandler, 'delivery'], null, null, CorePermissions::SALES_ORDERS_READ);
+$router->register('POST',   '/api/sales/orders/{id:\d+}/invoices',                       [$salesOrdersHandler, 'invoice'],  null, null, CorePermissions::SALES_ORDERS_WRITE);
+$router->register('POST',   '/api/sales/orders/{id:\d+}/cancel',                         [$salesOrdersHandler, 'cancel'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
 $router->register('PATCH',  '/api/sales/settings',                   [$salesQuotesHandler, 'updateSettings'], null, null, CorePermissions::SETTINGS_WRITE);
 $router->register('GET',    '/api/public/quotes/{token:[a-f0-9]{64}}',         [$salesQuotesHandler, 'publicShow'],    null);
 $router->register('POST',   '/api/public/quotes/{token:[a-f0-9]{64}}/accept',  [$salesQuotesHandler, 'publicAccept'],  null);
@@ -6521,6 +6673,52 @@ $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Webhooks\WebhooksInboxSource::KEY,
     new \Whity\Core\Webhooks\WebhooksInboxSource(
         $webhookStore,
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    )
+);
+// WHIT-1583: connected products (design section 46 §6.1). Plugins offer the
+// connectors (SDK 1.214); core keeps the connections, signs in, and runs the
+// sync on the queue. The engine is a service so that `queue:work`, which boots
+// this wiring too, runs the same one.
+$connectorRegistry = new \Whity\Core\Connectors\Connectors();
+$connectorRegistry->addRecordType(new \Whity\Core\Connectors\ContactRecords($db->getPdo(), $contactService));
+$connectionStore = new \Whity\Core\Connectors\ConnectionStore($db->getPdo(), static fn (): \Whity\Core\Security\EncryptedSecretStore => $secretStore);
+$connectionLinks = new \Whity\Core\Connectors\ExternalLinks($db->getPdo());
+// Addresses a person typed (an Odoo server) must never reach this server's own network.
+$connectorHttp = new \Whity\Sdk\Http\Outbound\StreamHttpClient(timeoutSeconds: 20, addressPolicy: \Whity\Sdk\Http\Outbound\AddressPolicy::publicOnly());
+$connectorOAuth = new \Whity\Core\Connectors\OAuth($connectorHttp);
+$connectorSync = new \Whity\Core\Connectors\ConnectorSync($connectionStore, $connectionLinks, $connectorRegistry, $connectorOAuth, $connectorHttp, $rateLimitStore, $logger);
+\Whity\register_service(\Whity\Core\Connectors\ConnectorSync::class, $connectorSync); // @phpstan-ignore-line
+$connectionService = new \Whity\Core\Connectors\ConnectionService(
+    $connectionStore,
+    $connectorRegistry,
+    $connectorSync,
+    $connectorOAuth,
+    rtrim($frontendUrls->base(), '/') . '/admin/settings/connections/oauth',
+    static function (int $tenantId, int $connectionId, string $job) use ($queueService): void {
+        \Whity\Core\Connectors\ConnectorsDueJob::queue($queueService, $tenantId, $connectionId, $job);
+    },
+    $auditLogger,
+);
+$connectionsHandler = new \Whity\Api\ConnectionsApiHandler($connectionService, $connectionStore, $connectorRegistry, $connectionLinks, $roleChecker);
+$router->register('GET',    '/api/connections/products',                     [$connectionsHandler, 'list'],        null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products',                     [$connectionsHandler, 'create'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/oauth',               [$connectionsHandler, 'finishOAuth'], null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('GET',    '/api/connections/products/{id:\d+}',            [$connectionsHandler, 'show'],        null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('GET',    '/api/connections/products/{id:\d+}/log',        [$connectionsHandler, 'log'],         null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('PATCH',  '/api/connections/products/{id:\d+}',            [$connectionsHandler, 'update'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('DELETE', '/api/connections/products/{id:\d+}',            [$connectionsHandler, 'delete'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/sign-in',    [$connectionsHandler, 'signIn'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/accept',     [$connectionsHandler, 'accept'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/sync',       [$connectionsHandler, 'sync'],        null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/pause',      [$connectionsHandler, 'pause'],       null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/resume',     [$connectionsHandler, 'resume'],      null, null, CorePermissions::CONNECTIONS_MANAGE);
+$router->register('POST',   '/api/connections/products/{id:\d+}/disconnect', [$connectionsHandler, 'disconnect'],  null, null, CorePermissions::CONNECTIONS_MANAGE);
+// Connections that need a new sign-in or keep failing wait in Waiting for you.
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Connectors\ConnectionsInboxSource::KEY,
+    new \Whity\Core\Connectors\ConnectionsInboxSource(
+        $connectionStore,
         static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
     )
 );
@@ -7208,6 +7406,8 @@ $salesQuoteConversions->register(new \Whity\Core\Accounting\InvoiceQuoteConversi
     $roleChecker,
     static fn (int $tenantId, int $quoteId): ?array => \Whity\Core\Proposals\ProposalWork::parts($inventoryDb, $tenantId, $quoteId),
 ));
+// WHIT-1584: a sales order makes its draft invoices here.
+$salesOrders->useInvoices($accountingInvoices);
 // The invoices meter (invoices.per_month, BM.3) counts issued sales invoices.
 \Whity\register_service(\Whity\Core\Usage\InvoiceUsageCounter::class, new \Whity\Core\Accounting\InvoiceCounter($accountingInvoices)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard)); // @phpstan-ignore-line
@@ -7260,6 +7460,31 @@ $accountingInvoicePapersHandler = new \Whity\Api\AccountingInvoicePapersApiHandl
 $router->register('POST',   '/api/accounting/invoices/{id:\d+}/print',            [$accountingInvoicePapersHandler, 'print'],     null, null, CorePermissions::INVOICES_READ);
 $router->register('GET',    '/api/accounting/invoices/{id:\d+}/sends',            [$accountingInvoicePapersHandler, 'sends'],     null, null, CorePermissions::INVOICES_READ);
 $router->register('POST',   '/api/accounting/invoices/{id:\d+}/send',             [$accountingInvoicePapersHandler, 'send'],      null, null, CorePermissions::INVOICES_WRITE);
+// WHIT-1585: Bring in from… HubSpot, Odoo and QuickBooks exports, on the
+// import engine (import_jobs). Each export's permission is checked in the
+// handler; the shared import screen finds them in the areas from.{source}.
+\Whity\Core\Import\Sources\SourceFiles::register($importKinds);
+$sourceImportHandler = new \Whity\Api\SourceImportApiHandler(
+    new \Whity\Core\Import\Sources\SourceImports(
+        $db->getPdo(),
+        new \Whity\Core\Import\Sources\SourceLinks($db->getPdo()),
+        [
+            'contact' => new \Whity\Core\Import\Sources\Writers\ContactWriter($db->getPdo(), $contactRepository),
+            'deal' => new \Whity\Core\Import\Sources\Writers\DealWriter($db->getPdo(), $crmDeals, $crmPipelines, $inventoryItems->currencyFor(...)),
+            'item' => new \Whity\Core\Import\Sources\Writers\ItemWriter($db->getPdo(), $inventoryItems),
+            'account' => new \Whity\Core\Import\Sources\Writers\AccountWriter($accountingDb, $accountingChart),
+            'invoice' => new \Whity\Core\Import\Sources\Writers\InvoiceWriter($accountingDb, $accountingInvoices),
+        ],
+    ),
+    $roleChecker,
+);
+$router->register('GET',    '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}',                          [$sourceImportHandler, 'list']);
+$router->register('POST',   '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}',                          [$sourceImportHandler, 'upload']);
+$router->register('GET',    '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}',                [$sourceImportHandler, 'show']);
+$router->register('POST',   '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/check',          [$sourceImportHandler, 'check']);
+$router->register('POST',   '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/run',            [$sourceImportHandler, 'runImport']);
+$router->register('POST',   '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/undo',           [$sourceImportHandler, 'undo']);
+$router->register('GET',    '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/skipped.csv',    [$sourceImportHandler, 'skippedCsv']);
 $router->register('GET',    '/api/accounting/invoice-settings',                   [$accountingInvoicesHandler, 'showSettings'],   null, null, CorePermissions::INVOICES_READ);
 $router->register('PATCH',  '/api/accounting/invoice-settings',                   [$accountingInvoicesHandler, 'updateSettings'], null, null, CorePermissions::ACCOUNTING_SETTINGS);
 // WHIT-1318 A2b: payments received, allocations, cheques, transfers, aged
@@ -7547,6 +7772,18 @@ $router->register('GET',    '/api/me/push-subscriptions',             [$pushSubs
 $router->register('POST',   '/api/me/push-subscriptions',             [$pushSubscriptionsHandler, 'subscribe'], null);
 $router->register('DELETE', '/api/me/push-subscriptions/{id:\d+}',    [$pushSubscriptionsHandler, 'remove'],    null);
 
+// The phone app's push tokens (FCM, Apple; MK10, WHIT-1594). Self-scoped and
+// session-gated like web push. A token is the person's, not a workspace's,
+// and goes when the session that registered it ends.
+$pushDevicesHandler = new \Whity\Api\PushDevicesApiHandler(
+    $tokenValidator,
+    new \Whity\Core\Notification\Push\Native\PushDeviceRepository($db->getPdo()),
+);
+$router->register('GET',    '/api/me/push-devices',          [$pushDevicesHandler, 'list'],     null);
+$router->register('PUT',    '/api/me/push-devices',          [$pushDevicesHandler, 'register'], null);
+$router->register('DELETE', '/api/me/push-devices',          [$pushDevicesHandler, 'remove'],   null);
+$router->register('DELETE', '/api/me/push-devices/{id:\d+}', [$pushDevicesHandler, 'remove'],   null);
+
 // A person's text size and Show technical details (design decisions W.3, A.3).
 // Self-scoped, session-gated, no RBAC permission.
 $displayPreferencesHandler = new \Whity\Api\DisplayPreferencesApiHandler($tokenValidator, $db->getPdo());
@@ -7722,9 +7959,40 @@ $brandingHandler = new \Whity\Api\BrandingApiHandler(
     $brandingHostRepo,
     $storageDriver,
     $jwtParser,
-    $entitlementService
+    $entitlementService,
+    // WHIT-1597: names per language, the icon and the handle for the phone and desktop apps.
+    new \Whity\Core\Branding\AppBrandingFields($db->getPdo(), $brandingService),
 );
 $router->register('GET',    '/api/branding',                        [$brandingHandler, 'get'],          null, null, null);
+// WHIT-1605: in-app messages for the phone and desktop apps. Reading and
+// counting are public (EnforceTenantIsolation), for the workspace a handle,
+// the session or token, or the host names, as branding resolves it; each
+// workspace manages its own, the system workspace the operator's.
+$appMessagesHandler = new \Whity\Api\AppMessagesApiHandler(
+    $db->getPdo(),
+    static function (\Whity\Core\Request $request) use ($brandingHostRepo, $hostResolver, $jwtParser): ?int {
+        $raw = $_GET['workspace'] ?? null;
+        $query = parse_url($request->getPath(), PHP_URL_QUERY);
+        if (is_string($query) && $query !== '') {
+            parse_str($query, $params);
+            $raw = $params['workspace'] ?? $raw;
+        }
+        $handle = is_string($raw) ? strtolower(ltrim(trim($raw), '@')) : '';
+        if ($handle !== '') {
+            return $brandingHostRepo->findIdBySlug($handle);
+        }
+
+        return (new \Whity\Core\Branding\DisplayTenantResolver($hostResolver, $jwtParser))->resolve($request);
+    },
+    $auditLogger,
+);
+$router->register('GET',    '/api/app-messages',                   [$appMessagesHandler, 'check'],      null, null, null, ['mcp' => ['expose' => false]]);
+$router->register('POST',   '/api/app-messages/{id:\d+}/shown',    [$appMessagesHandler, 'shown'],      null, null, null, ['mcp' => ['expose' => false]]);
+$router->register('POST',   '/api/app-messages/{id:\d+}/tapped',   [$appMessagesHandler, 'tapped'],     null, null, null, ['mcp' => ['expose' => false]]);
+$router->register('GET',    '/api/app-messages/manage',            [$appMessagesHandler, 'manageList'], null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('POST',   '/api/app-messages/manage',            [$appMessagesHandler, 'create'],     null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('PATCH',  '/api/app-messages/manage/{id:\d+}',   [$appMessagesHandler, 'update'],     null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('DELETE', '/api/app-messages/manage/{id:\d+}',   [$appMessagesHandler, 'delete'],     null, null, CorePermissions::SETTINGS_WRITE);
 $router->register('GET',    '/api/branding/asset/{tenantId}/{name}', [$brandingHandler, 'serveAsset'],   null, null, null);
 $router->register('POST',   '/api/branding/assets/{key}',           [$brandingHandler, 'uploadTenant'],  null, null, CorePermissions::SETTINGS_WRITE);
 $router->register('DELETE', '/api/branding/assets/{key}',           [$brandingHandler, 'clearTenant'],   null, null, CorePermissions::SETTINGS_WRITE);
@@ -7789,6 +8057,24 @@ $publicSignupHandler = new \Whity\Api\PublicSignupApiHandler(
     // WHIT-1168: off, people join only through the identity provider.
     $settingsService,
 );
+// WHIT-1617: signing in with an emailed code, from a form or the sign-in page.
+$emailCodeHandler = new \Whity\Api\EmailCodeSignInHandler(
+    $db->getPdo(),
+    new \Whity\Auth\EmailSignInCodes($db->getPdo()),
+    new \Whity\Core\Signup\EmailSignInCodeMailer($brandedEmailSender),
+    $authHandler,
+    $customerSignupService,
+    $signupSettings,
+    $formRepository,
+    $hostResolver,
+    $brandingHostRepo,
+    $publicFormBotCheck,
+    new DatabaseSharedStore($db->getPdo()),
+    $auditLogger,
+    $settingsService,
+);
+$router->register('POST', '/api/auth/email-code', [$emailCodeHandler, 'request'], null);
+$router->register('POST', '/api/auth/email-code/verify', [$emailCodeHandler, 'verify'], null);
 // The confirm pair first, so it can never be read as a workspace slug.
 $router->register('GET',  '/api/public/signup/confirm',               [$publicSignupHandler, 'preview'], null);
 $router->register('POST', '/api/public/signup/confirm',               $passwordRoute([$publicSignupHandler, 'confirm']), null);
@@ -7881,6 +8167,7 @@ $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core
     $logger,
     null,
     $chatPersonal,
+    new \Whity\Core\Chat\ChatGuestPush($db->getPdo(), \Whity\Core\Notification\Push\Native\NativePush::fromEnv($db->getPdo(), $_ENV, $logger), $logger),
 ), $chatStore, new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver), new \Whity\Core\Chat\ChatBlocks($db->getPdo(), $chatRecordAccess), $chatRecordAccess, $realtimeHub,
     // Whoever may change the workspace's settings looks after its channels (WC.3).
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
@@ -8034,6 +8321,22 @@ $router->register('POST',   '/api/chat/active',                                 
 $router->register('GET',    '/api/chat/live',                                   [$chatHandler, 'liveToken'],     null);
 $router->register('GET',    '/api/chat/directory',                              [$chatHandler, 'directory'],     null);
 
+// Conversations on anything, across workspaces (design 45 §9.1, MK10,
+// WHIT-1594): a plugin opens one on an order and brings in the customer and
+// the courier; they read and write it at /api/me/conversations, whichever
+// workspace they are signed in to. Their own guest row is the whole check.
+$chatGuests = new \Whity\Core\Chat\ChatGuests($db->getPdo(), $chatRepository, $chatService);
+\Whity\register_service(\Whity\Sdk\Chat\ObjectConversations::class, new \Whity\Core\Chat\HostObjectConversations( // @phpstan-ignore-line
+    $chatGuests,
+    static fn (string $type): bool => $resourceTypeRegistry->exists($type),
+));
+$meConversationsHandler = new \Whity\Api\MeConversationsApiHandler($chatGuests);
+$router->register('GET',  '/api/me/conversations',                   [$meConversationsHandler, 'list'],     null);
+$router->register('GET',  '/api/me/conversations/{id:\d+}',          [$meConversationsHandler, 'show'],     null);
+$router->register('GET',  '/api/me/conversations/{id:\d+}/messages', [$meConversationsHandler, 'messages'], null);
+$router->register('POST', '/api/me/conversations/{id:\d+}/messages', [$meConversationsHandler, 'post'],     null);
+$router->register('POST', '/api/me/conversations/{id:\d+}/read',     [$meConversationsHandler, 'read'],     null);
+
 $meMessagesHandler = new \Whity\Api\MeMessagesApiHandler($messagingService);
 $router->register('GET',  '/api/me/messages',            [$meMessagesHandler, 'list'],  null);
 $router->register('POST', '/api/me/messages',            [$meMessagesHandler, 'start'], null);
@@ -8084,6 +8387,7 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     $loyalty->wallets,
     $issuedCoupons,
     $referrals,
+    $salesOrders,
 );
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
@@ -8102,6 +8406,7 @@ $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/b
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bookings/{id:\d+}/cancel',           [$customerAreaHandler, 'cancelBooking'],     null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills',                              [$customerAreaHandler, 'bills'],             null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/quotes/{id:\d+}',              [$customerAreaHandler, 'quote'],             null);
+$router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/orders/{id:\d+}',              [$customerAreaHandler, 'order'],             null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/quotes/{id:\d+}/accept',       [$customerAreaHandler, 'acceptQuote'],       null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/quotes/{id:\d+}/decline',      [$customerAreaHandler, 'declineQuote'],      null);
 $router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/bills/proposals/{id:\d+}', [$customerAreaHandler, 'proposal'], null);
@@ -8123,6 +8428,38 @@ $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/r
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral/open',                      [$customerAreaHandler, 'openReferral'],      null);
 $router->register('GET',  '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/account',                            [$customerAreaHandler, 'account'],           null);
 $router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/leave',                              [$customerAreaHandler, 'leave'],             null);
+// ── One customer across workspaces (WHIT-1593, design section 45 §5) ─────
+// A person's platforms, My orders across vendors, consents and export. The
+// /api/me routes are unpermissioned: every read is bound to the caller's own
+// profile and the workspaces they are a member of (CustomerReach). A customer
+// of a workspace on a platform becomes the platform's customer too.
+$platformCustomers = new \Whity\Core\Customers\PlatformCustomers($inventoryDb);
+$customerRecords = new \Whity\Core\CustomerArea\CustomerRecords($db->getPdo());
+$customerReach = new \Whity\Core\Customers\CustomerReach($db->getPdo(), $platformCustomers, $settingsService);
+$customerConsents = new \Whity\Core\Customers\CustomerConsents(
+    $inventoryDb,
+    $platformCustomers,
+    new \Whity\Core\Customers\ConsentPurposes(static fn (int $tenantId): array => $pluginLoader->getConsentPurposes($tenantId)),
+    $customerRecords,
+    $hookManager,
+);
+(new \Whity\Core\Customers\PlatformCustomerJoiner($platformCustomers, $hookManager))->register();
+\Whity\register_service(\Whity\Sdk\Customers\Consents::class, new \Whity\Core\Customers\Host\HostConsents($customerConsents, $platformCustomers)); // @phpstan-ignore-line
+$meCustomerHandler = new \Whity\Api\MeCustomerApiHandler(
+    static fn (): ?array => $tokenValidator->validateAccessToken(),
+    $customerReach,
+    new \Whity\Core\Customers\MyOrders($customerReach, $customerRecords),
+    $customerConsents,
+    new \Whity\Core\Customers\CustomerExport($inventoryDb, $customerReach, $customerRecords, $customerConsents),
+    new DatabaseSharedStore($db->getPdo()),
+);
+$router->register('GET',  '/api/me/platforms', [$meCustomerHandler, 'platforms'], null);
+$router->register('GET',  '/api/me/orders',    [$meCustomerHandler, 'orders'],    null);
+$router->register('GET',  '/api/me/consents',  [$meCustomerHandler, 'consents'],  null);
+$router->register('POST', '/api/me/consents',  [$meCustomerHandler, 'answer'],    null);
+$router->register('GET',  '/api/me/export',    [$meCustomerHandler, 'export'],    null);
+$platformCustomersHandler = new \Whity\Api\PlatformCustomersApiHandler($platforms, $platformCustomers);
+$router->register('GET',  '/api/platform/customers', [$platformCustomersHandler, 'list'], null, null, CorePermissions::PLATFORM_READ);
 // Invite to their account (WHIT-1428, design section 41 Q4): staff invite a
 // contact to the customer area, whatever the public sign-up mode.
 $contactInviteHandler = new \Whity\Api\ContactInviteApiHandler(
@@ -8379,7 +8716,10 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
 // Public list of ENABLED providers for the current tenant, so the login page can
 // render "Sign in with …" buttons (display-safe fields only; no secrets).
 $ssoAuthHandler->useSignUpHint(new \Whity\Core\Signup\SignInSignUpHint($db->getPdo(), $settingsService));
+$ssoAuthHandler->useEmailCodeBotCheck($publicFormBotCheck);
 $router->register('GET', '/api/auth/sso/providers',                      [$ssoAuthHandler, 'providers'], null);
+// WHIT-1549: on to the operator's Whity ID, where people manage their own addresses.
+$router->register('GET', '/api/auth/sso/email-addresses',                [$ssoAuthHandler, 'emailAddresses'], null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/start',    [$ssoAuthHandler, 'start'],    null);
 $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/callback', [$ssoAuthHandler, 'callback'], null);
 // WHIT-1406: a native app exchanges the one-time code from its loopback
@@ -8775,6 +9115,8 @@ $dashboardHandler = new \Whity\Api\DashboardApiHandler(
     $homeCardsHandler,
     static fn (): string => $serverLabels->languageCode(),
 );
+// WHIT-1511: each KPI a person sees the number of can be a stat on their Home.
+$dashboardHandler->useKpis(static fn (\Whity\Core\Request $request, int $tenantId, int $profileId): array => $kpis->forHome($tenantId, $kpisHandler->viewer($request, $tenantId, $profileId)));
 // WHIT-1195: the template's steps join Finish setting up.
 // WHIT-1202: locked cards for the paid plugins a workspace's template offers.
 $dashboardHandler->useTemplateOffers(static fn (int $tenantId): array => $workspaceTemplatesHandler->lockedOffers($tenantId));
@@ -9114,17 +9456,22 @@ $pluginLoader->setMessageChannels($messageChannelRegistry);
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).
 $pluginLoader->setPaymentGateways($paymentGateways);
+// Plugins' connectors to outside products (SDK 1.214, WHIT-1583).
+$pluginLoader->setConnectors($connectorRegistry);
 // WHIT-1123: what plugins add to these registries disappears in a workspace
 // that has the plugin off.
 $agentPresetRegistry->setWorkspaceGate($pluginLoader);
 $calendarPlugins->setWorkspaceGate($pluginLoader);
 $paymentGateways->setWorkspaceGate($pluginLoader);
+$connectorRegistry->setWorkspaceGate($pluginLoader);
 $inboxSourceRegistry->setWorkspaceGate($pluginLoader);
 $messageChannelRegistry->setWorkspaceGate($pluginLoader);
 // A plugin's loyalty card issuers (SDK 1.201, WHIT-1525).
 $pluginLoader->setWalletIssuers($walletIssuers);
 // WHIT-1554: plugins' row-level datasets in the data feed (SDK 1.202).
 $pluginLoader->setFeedDatasets($feedDatasets);
+// WHIT-1511: plugins' metrics for KPIs (SDK 1.221).
+$pluginLoader->setMetrics($metricRegistry);
 $walletIssuers->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the
 // trusted issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER) for a client on

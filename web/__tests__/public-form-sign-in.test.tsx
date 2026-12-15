@@ -83,14 +83,29 @@ test('a sign-in the workspace could not take is explained on the form', async ()
 });
 
 // WHIT-1546: a workspace that takes sign-ups only from some domains.
-const DOMAIN_FORM = { data: { ...SIGN_IN_FORM.data, allowed_domains: ['ammanu.edu.jo'] } };
+const DOMAIN_FORM = { data: { ...SIGN_IN_FORM.data, allowed_domains: ['uni.example'] } };
 
 test('the accepted domains are named before anyone signs in', async () => {
   global.fetch = jest.fn().mockResolvedValue(json(200, DOMAIN_FORM));
 
   await renderForm();
 
-  expect(await screen.findByTestId('form-sign-in-domains')).toHaveTextContent('@ammanu.edu.jo');
+  const rule = await screen.findByTestId('form-sign-in-domains');
+  expect(rule).toHaveTextContent('Sign in or create your account with your @uni.example email address.');
+  expect(screen.getByRole('link', { name: 'Sign in to fill it in' })).toHaveAccessibleDescription(/@uni\.example/);
+  expect(rule.querySelector('strong')).toHaveAttribute('dir', 'ltr');
+});
+
+test('several accepted domains are named together', async () => {
+  global.fetch = jest
+    .fn()
+    .mockResolvedValue(json(200, { data: { ...SIGN_IN_FORM.data, allowed_domains: ['uni.example', 'partner.example'] } }));
+
+  await renderForm();
+
+  expect(await screen.findByTestId('form-sign-in-domains')).toHaveTextContent(
+    'an email address ending in @uni.example, @partner.example.'
+  );
 });
 
 test('no domain line when the workspace takes any address', async () => {
@@ -106,11 +121,27 @@ test('a domain refusal names the domains and signs in again asking which account
 
   await renderForm();
 
-  expect(await screen.findByTestId('form-sso-outcome')).toHaveTextContent('It accepts addresses ending in @ammanu.edu.jo');
+  expect(await screen.findByTestId('form-sso-outcome')).toHaveTextContent('It accepts addresses ending in @uni.example');
   const link = screen.getByRole('link', { name: 'Sign in with another account' });
   const href = new URL(link.getAttribute('href') ?? '', 'https://app.test');
   expect(href.searchParams.get('form')).toBe(SLUG);
   expect(href.searchParams.get('choose')).toBe('1');
+});
+
+// WHIT-1549: said only when the sign-in service can hold another address.
+test('a domain refusal leads to adding an address when the server says it helps', async () => {
+  window.history.replaceState(null, '', `/f/${SLUG}?sso=domain&add=1`);
+  await renderForm();
+  const link = await screen.findByRole('link', { name: 'Add an address to your Whity ID' });
+  expect(link).toHaveAttribute('href', '/api/v1/auth/sso/email-addresses');
+  expect(link).toHaveAttribute('target', '_blank');
+});
+
+test.each(['sso=domain', 'sso=refused&add=1'])('no such link after %s', async (query) => {
+  window.history.replaceState(null, '', `/f/${SLUG}?${query}`);
+  await renderForm();
+  expect(await screen.findByTestId('form-sso-outcome')).toBeInTheDocument();
+  expect(screen.queryByTestId('form-add-address')).toBeNull();
 });
 
 test('waiting for approval is not a refusal: the usual sign-in, no account chooser', async () => {
@@ -130,6 +161,26 @@ test('an unknown outcome in the address says nothing', async () => {
 
   await screen.findByRole('link', { name: 'Sign in to fill it in' });
   expect(screen.queryByTestId('form-sso-outcome')).toBeNull();
+});
+
+// WHIT-1616: with no sign-in provider, signing in never makes an account.
+test('a newcomer can make an account, and the way back to the form goes along', async () => {
+  global.fetch = jest.fn().mockResolvedValue(json(200, { data: { ...SIGN_IN_FORM.data, join_slug: 'uni' } }));
+
+  await renderForm();
+
+  const create = new URL((await screen.findByRole('link', { name: 'Create your account' })).getAttribute('href') ?? '', 'https://app.test');
+  expect(create.pathname).toBe('/join/uni');
+  expect(create.searchParams.get('form')).toBe(SLUG);
+  expect(create.searchParams.get('next')).toBe('/forms/5');
+  const signIn = new URL(screen.getByRole('link', { name: 'Sign in to fill it in' }).getAttribute('href') ?? '', 'https://app.test');
+  expect(signIn.searchParams.get('join')).toBe('uni');
+});
+
+test('no account button when the workspace takes no sign-ups, or one waits for approval', async () => {
+  await renderForm();
+  await screen.findByRole('link', { name: 'Sign in to fill it in' });
+  expect(screen.queryByTestId('form-create-account')).toBeNull();
 });
 
 const OPEN_FORM = {

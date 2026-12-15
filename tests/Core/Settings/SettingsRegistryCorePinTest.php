@@ -75,6 +75,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'workspaces.additional_plan',
             'workspaces.additional_trial_days',
             'auth.password_sign_in',
+            'auth.email_code_sign_in',
             'auth.desktop_login_max_hours',
             'storage.driver',
             'storage.s3.endpoint',
@@ -247,6 +248,8 @@ final class SettingsRegistryCorePinTest extends TestCase
             'signup.mode',
             'signup.role_id',
             'signup.allowed_domains',
+            // WHIT-1611: accepted too, never shown publicly.
+            'signup.unlisted_domains',
             'signup.customer_invites',
             // WHIT-1043: how many people one customer may invite.
             'signup.invites_per_customer',
@@ -294,6 +297,8 @@ final class SettingsRegistryCorePinTest extends TestCase
             'customer_area.how_to_pay_en',
             'customer_area.how_to_pay_ar',
             'customer_area.hidden_screens',
+            // WHIT-1607: whether phone pushes say what they are about.
+            'notifications.push_show_content',
         ];
     }
 
@@ -374,6 +379,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'workspaces.additional_plan' => '',
             'workspaces.additional_trial_days' => '30',
             'auth.password_sign_in' => 'true',
+            'auth.email_code_sign_in' => 'false',
             'auth.desktop_login_max_hours' => '72',
             'storage.driver' => 'local',
             'storage.s3.endpoint' => '',
@@ -488,7 +494,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             // unauthenticated verification surface for this tenant's
             // documents; MINIMAL, because that is the level that cannot
             // leak where a document sits internally.
-            'documents.qr_enabled' => 'false',
+            'documents.qr_enabled' => 'true',
             'documents.qr_public_detail' => 'minimal',
             // WHIT-920: OFF. Applicants see stages and outcomes, not reviewers.
             'forms.show_reviewer_names' => 'false',
@@ -558,6 +564,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'signup.mode' => 'off',
             'signup.role_id' => '0',
             'signup.allowed_domains' => '[]',
+            'signup.unlisted_domains' => '[]',
             'signup.customer_invites' => 'false',
             'signup.invites_per_customer' => '0',
             'signup.route_template_id' => '0',
@@ -598,6 +605,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'customer_area.how_to_pay_en' => '',
             'customer_area.how_to_pay_ar' => '',
             'customer_area.hidden_screens' => '[]',
+            'notifications.push_show_content' => 'true',
         ];
     }
 

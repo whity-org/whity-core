@@ -47,8 +47,8 @@ use Whity\Sdk\Http\Response;
  * meaning. Testing only the withdrawn case would pass just as happily against a
  * handler that reported every document as having withdrawn codes.
  *
- * THE FIXTURE TRAP THIS FILE AVOIDS. `documents.qr_enabled` defaults to `false`,
- * so a test that never sets it is a test of a feature that is off. Every fixture
+ * THE FIXTURE STATES ITS SWITCH. `documents.qr_enabled` is on by default, but a
+ * test that leaned on the default would change meaning with it. Every fixture
  * here turns it on explicitly and the `enabled` flag is asserted true in the
  * happy path, so a regression that switched the panel off wholesale could not
  * hide behind an expectation that matched the default.
@@ -104,10 +104,8 @@ final class DocumentQrPanelRealEngineTest extends TestCase
             $this->settings,
         );
 
-        // NOT the default. See the class docblock: the registry default for
-        // `documents.qr_enabled` is `false`, so a fixture that left it alone
-        // would be exercising a switched-off feature and every expectation
-        // below would match by accident.
+        // Said out loud rather than left to the registry default. See the
+        // class docblock.
         $this->settings->setGlobal(SettingsRegistry::DOCUMENTS_QR_ENABLED, 'true');
     }
 

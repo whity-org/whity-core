@@ -1,0 +1,4 @@
+ID,Name,Internal Reference,Barcode,Product Type,Sales Price,Cost,Unit of Measure,Product Category
+__export__.product_template_1,Croissant,CRS-01,6251234500011,Storable Product,1.50,0.40,Units,All / Bakery
+__export__.product_template_2,Delivery,,,Service,3.00,,Units,All / Services
+__export__.product_template_3,Breakfast box,BOX-01,,Combo,9.99,,Units,All / Boxes

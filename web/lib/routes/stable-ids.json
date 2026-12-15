@@ -56,7 +56,8 @@
     "calendar-commission": "/admin/x/calendar-commission",
     "calendar-walkins": "/admin/x/calendar-walkins",
     "calendar-printables": "/admin/x/calendar-printables",
-    "convening-meetings": "/calendar/meetings"
+    "convening-meetings": "/calendar/meetings",
+    "goals": "/goals"
   },
   "settings": {
     "profile": "/settings/profile",

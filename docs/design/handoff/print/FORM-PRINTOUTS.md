@@ -26,6 +26,24 @@ A form response prints as a record; with an approval route it is also the certif
 | `footer` | `{ reference: boolean; pageCount: true; marks: boolean; qrEveryPage: boolean }` | all on but `qrEveryPage` |
 | `marks` | theme images (max 3, 8 mm tall) shown at the footer's end side | none |
 
+## The approval certificate (`rule_config.certificate`)
+
+A final document in the automatic layout opens on a one-page certificate. Its options sit on the route template's final document stage (`kind: finalise`), as `rule_config.certificate`; all are optional. There is no screen for them yet: set them through the API. Text is `{en, ar}` or one string.
+
+| Key | Values | Default |
+| --- | --- | --- |
+| `title` | text, up to 80 | "Certificate of approval" |
+| `issuer` | text, up to 160: who certifies | the workspace's name |
+| `subject` | the key of the question whose answer is the subject | `project_title`, `title` or `subject`, else the form's title |
+| `rows` | up to 4 of `{label, field}` or `{label, fields: [from, to]}` | the person who submitted |
+| `signatures` | 1 or 2 of `{label, name?}`: the role (text, up to 80) and the person's name (one string, up to 64) | none |
+
+`signatures` leaves a place to sign the printed page by hand: for each person the role, the name when given, and blank lines for the signature (15 mm clear) and the date. Nothing is signed on screen, and the stored PDF stays unsigned. To keep the certificate on one page with room to sign, a long one prints in smaller type and then leaves out the oldest approvals; the decision at the end of the printout (`decision`: `topAndEnd` or `end`) lists them all.
+
+```json
+{"certificate": {"signatures": [{"label": {"en": "Board secretary", "ar": "أمين سر المجلس"}, "name": "Awss Haddad"}, {"label": {"en": "Board chair", "ar": "رئيس المجلس"}}]}}
+```
+
 ## What the print engine needs (block sheet 8)
 
 1. **Section heading styles A–F** from `form.sectionStyle`; B draws two rounded squares (6.8 mm, 1.9 mm radius, 0.7 mm outline) and the number as vector shapes; D a row of bars; E and F a 10% tint.

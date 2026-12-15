@@ -174,11 +174,15 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?CalendarPlugins $calendarPlugins = null;
 
     private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
+    private ?\Whity\Core\Connectors\Connectors $connectors = null;
     private ?MessageChannelRegistry $messageChannels = null;
 
     private ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null;
 
     private ?\Whity\Core\Report\Feed\FeedDatasetRegistry $feedDatasets = null;
+
+    /** What KPIs can be counted from (SDK 1.221, WHIT-1511). */
+    private ?\Whity\Core\Goals\MetricRegistry $metrics = null;
 
     /** Where a plugin's licence seller goes (SDK 1.86); null means plugins cannot sell licences. */
     private ?HostLicenceSales $licenceSales = null;
@@ -549,6 +553,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->paymentGateways = $gateways;
     }
 
+    /** Accept connectors to outside products (SDK 1.214, WHIT-1583). */
+    public function setConnectors(\Whity\Core\Connectors\Connectors $connectors): void
+    {
+        $this->connectors = $connectors;
+    }
+
     /** Accept plugins' inbox sources (SDK 1.97, #881), stored as `<plugin>:<key>`. */
     public function setInboxSources(InboxSourceRegistry $inboxSources): void
     {
@@ -565,6 +575,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setFeedDatasets(\Whity\Core\Report\Feed\FeedDatasetRegistry $feedDatasets): void
     {
         $this->feedDatasets = $feedDatasets;
+    }
+
+    /** Accept plugins' metrics for KPIs (SDK 1.221, WHIT-1511). */
+    public function setMetrics(\Whity\Core\Goals\MetricRegistry $metrics): void
+    {
+        $this->metrics = $metrics;
     }
 
     /** Accept plugins' loyalty card issuers (SDK 1.201, WHIT-1525). */
@@ -1278,6 +1294,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private array $listingPricing = [];
 
     /**
+     * What each plugin asks customers to agree to (SDK 1.220, WHIT-1593),
+     * checked, by plugin key.
+     *
+     * @var array<string, list<\Whity\Sdk\Customers\ConsentPurpose>>
+     */
+    private array $consentPurposes = [];
+
+    /**
      * The same for conditions a plugin adds to promotions (SDK 1.197).
      *
      * @var array<string, list<\Whity\Sdk\Promotions\PromotionCondition>>
@@ -1562,6 +1586,17 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * What the plugins on in a workspace ask its customers to agree to (SDK
+     * 1.220, WHIT-1593), in load order.
+     *
+     * @return list<\Whity\Sdk\Customers\ConsentPurpose>
+     */
+    public function getConsentPurposes(int $tenantId): array
+    {
+        return $this->ofPluginsOnIn($tenantId, $this->consentPurposes);
+    }
+
+    /**
      * What plugins on in this workspace add that a promotion may ask for (SDK
      * 1.197, WHIT-1520).
      *
@@ -1595,7 +1630,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * 1.196) and promotion conditions (1.197). One with a mistake is dropped
      * alone, with a logged reason.
      *
-     * @template T of \Whity\Sdk\Catalogue\ListingPricing|\Whity\Sdk\Promotions\PromotionCondition
+     * @template T of \Whity\Sdk\Catalogue\ListingPricing|\Whity\Sdk\Promotions\PromotionCondition|\Whity\Sdk\Customers\ConsentPurpose
      * @param class-string<T> $type
      * @param \Closure(): array<mixed> $declare read untyped: a plugin's array is runtime data whatever its declared shape
      * @return list<T>
@@ -1626,6 +1661,30 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return array_values($out);
+    }
+
+    /**
+     * A plugin's consent purposes: keyed and labelled like the others, with its
+     * words in English and Arabic, a version, and a scope core knows. Core's
+     * own keys can't be taken.
+     *
+     * @return list<\Whity\Sdk\Customers\ConsentPurpose>
+     */
+    private function collectConsentPurposes(PluginInterface&\Whity\Sdk\Contribute\ConsentPurposesInterface $plugin, string $pluginKey): array
+    {
+        $out = [];
+        foreach ($this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Customers\ConsentPurpose::class, 'getConsentPurposes', $plugin->getConsentPurposes(...)) as $purpose) {
+            $version = trim($purpose->version);
+            if (!self::isBilingual($purpose->text()) || $version === '' || strlen($version) > 40
+                // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                || !in_array($purpose->scope, [\Whity\Sdk\Customers\ConsentPurpose::WORKSPACE, \Whity\Sdk\Customers\ConsentPurpose::PLATFORM], true)) {
+                $this->logWarning("[Plugin:{$pluginKey}] getConsentPurposes(): {$purpose->key()} dropped: its text is in English and Arabic, its version is 1 to 40 characters, and its scope is workspace or platform");
+                continue;
+            }
+            $out[] = $purpose;
+        }
+
+        return $out;
     }
 
     /** @param array<mixed> $label */
@@ -5554,6 +5613,23 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
         }
 
+        // 2a-ter-quater. Accept a plugin's CONNECTORS to outside products (SDK
+        //     1.214, WHIT-1583). A key another plugin has is refused: connections
+        //     are kept under it.
+        $connectors = $this->connectors;
+        if ($connectors !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginConnectorsInterface) {
+            try {
+                foreach ($plugin->getConnectors() as $connector) {
+                    $refused = $connectors->offer($plugin->getName(), $connector);
+                    if ($refused !== null) {
+                        $this->logWarning("Plugin {$pluginKey} offers a connector that was not used: {$refused}.");
+                    }
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getConnectors');
+            }
+        }
+
         // 2a-quater. Accept a plugin BILLING PORTAL (SDK 1.77, WHIT-1010). One
         //     per deployment: the slot refuses a second and says so, because two
         //     plugins both taking a deployment's subscription money would make
@@ -5633,6 +5709,29 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 }
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getFeedDatasets');
+            }
+        }
+
+        // 2a-quater-quinquies. Accept a plugin's METRICS for KPIs (SDK 1.221,
+        //     WHIT-1511), each under the plugin's namespace and offered only
+        //     where the plugin is on. A bad one is left out with a logged reason.
+        if ($this->metrics !== null && $feedSlug !== null && $plugin instanceof \Whity\Sdk\Contribute\WorkspaceMetrics) {
+            try {
+                $coreNames = array_flip(\Whity\Core\RBAC\CorePermissions::all());
+                $refusedMetrics = $this->metrics->registerPlugin(
+                    $feedSlug,
+                    $plugin->getWorkspaceMetrics(),
+                    array_values(array_map('strval', $plugin->getPermissions())),
+                    static fn (string $permission): bool => isset($coreNames[$permission]),
+                    fn (int $tenantId): bool => !isset($this->administrativelyDisabled[$pluginKey])
+                        && ($this->lifecycles[$pluginKey] ?? null)?->isActive() === true
+                        && !$this->isOffForWorkspace($pluginKey, $tenantId),
+                );
+                foreach ($refusedMetrics as $refusedMetric) {
+                    $this->logWarning("Plugin {$pluginKey} offers a metric that was left out: {$refusedMetric}.");
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getWorkspaceMetrics');
             }
         }
 
@@ -5895,6 +5994,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // 4c'''. Ways to price what workspaces sell (SDK 1.196, WHIT-1520).
         $this->listingPricing[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\ListingPricingInterface
             ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Catalogue\ListingPricing::class, 'getListingPricing', $plugin->getListingPricing(...)) : [];
+        // Uses of customers' data it asks them to agree to (SDK 1.220, WHIT-1593).
+        $this->consentPurposes[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\ConsentPurposesInterface
+            ? $this->collectConsentPurposes($plugin, $pluginKey) : [];
         $this->promotionConditions[$pluginKey] = $plugin instanceof \Whity\Sdk\Contribute\PromotionConditionsInterface
             ? $this->collectLabelled($plugin, $pluginKey, \Whity\Sdk\Promotions\PromotionCondition::class, 'getPromotionConditions', $plugin->getPromotionConditions(...)) : [];
 
@@ -7065,6 +7167,50 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return $features;
+    }
+
+    /**
+     * The route namespace a loaded plugin's routes are registered under
+     * (`Router` `namespacePrefix`), by the plugin's name; null when no loaded
+     * plugin has that name. WHIT-1608 reads it to tell a plugin's own routes.
+     */
+    public function namespaceOf(string $pluginName): ?string
+    {
+        foreach ($this->registeredPlugins as $info) {
+            if ($info['plugin']->getName() === $pluginName) {
+                return (string) $info['namespacePrefix'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The plugins whose screens, jobs and events a workspace's apps may list as
+     * modules (WHIT-1608): active, not turned off by the operator, and on for
+     * the workspace (read-only still shows, as their screens do). The same
+     * filter {@see getFrontendFeatures()} applies, in load order.
+     *
+     * @return list<PluginInterface>
+     */
+    public function getPluginsOnForWorkspace(?int $tenantId = null): array
+    {
+        $plugins = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            if (isset($this->administrativelyDisabled[$pluginKey])) {
+                continue;
+            }
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($lifecycle === null || !$lifecycle->isActive()) {
+                continue;
+            }
+            if ($this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            $plugins[] = $info['plugin'];
+        }
+
+        return $plugins;
     }
 
     /**

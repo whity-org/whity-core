@@ -70,6 +70,20 @@ final class DashboardApiHandler
         $this->templateOffers = $templateOffers;
     }
 
+    /** @var (Closure(Request, int, int): list<array{id: int, names: array<string, string>}>)|null */
+    private ?Closure $kpis = null;
+
+    /**
+     * WHIT-1511 (design section 48 §10): the KPIs whose number the caller may
+     * see, each a stat they can add to their Home.
+     *
+     * @param Closure(Request, int, int): list<array{id: int, names: array<string, string>}> $kpis
+     */
+    public function useKpis(Closure $kpis): void
+    {
+        $this->kpis = $kpis;
+    }
+
     /**
      * The locked cards the caller may see: only someone who can start the
      * trial (plugins:enable), since the card's one action is that.
@@ -137,7 +151,7 @@ final class DashboardApiHandler
 
         $rows = $this->layout->rowsFor($tenantId, $profileId);
         $widgets = [];
-        foreach ($this->visibleWidgets($tenantId, $profileId) as $widget) {
+        foreach ($this->visibleWidgets($request, $tenantId, $profileId) as $widget) {
             $row = $rows[$widget['key']] ?? null;
             $size = $row['size'] ?? null;
             $widgets[] = [
@@ -147,12 +161,14 @@ final class DashboardApiHandler
                 'title' => self::text($widget['title'], $language),
                 'description' => self::text($widget['description'], $language),
                 'icon' => $widget['icon'],
-                'href' => $widget['screen'] !== null ? '/admin/x/' . $widget['screen'] : null,
+                'href' => isset($widget['kpiId']) ? '/goals/kpis/' . $widget['kpiId'] : ($widget['screen'] !== null ? '/admin/x/' . $widget['screen'] : null),
                 'source' => $widget['source'],
                 'sizes' => $widget['sizes'],
                 'size' => is_string($size) && in_array($size, $widget['sizes'], true) ? $size : $widget['sizes'][0],
-                'hidden' => $row['hidden'] ?? false,
+                // A KPI waits in Arrange until the person adds it.
+                'hidden' => $row['hidden'] ?? isset($widget['kpiId']),
                 'position' => $row['position'] ?? null,
+                'kpiId' => $widget['kpiId'] ?? null,
                 'blocks' => array_map(static fn (array $block): array => BlockText::resolve($block, $language), $widget['blocks']),
             ];
         }
@@ -201,7 +217,7 @@ final class DashboardApiHandler
         foreach ($this->homeCards->visibleKeys($tenantId, $profileId) as $key) {
             $sizes[$key] = [];
         }
-        foreach ($this->visibleWidgets($tenantId, $profileId) as $widget) {
+        foreach ($this->visibleWidgets($request, $tenantId, $profileId) as $widget) {
             $sizes[$widget['key']] = $widget['sizes'];
         }
         // WHIT-1202: a locked card hides and moves like a home card.
@@ -236,11 +252,12 @@ final class DashboardApiHandler
     }
 
     /**
-     * The widgets the caller may see here, in load order, keyed `plugin:id`.
+     * The widgets the caller may see here, in load order, keyed `plugin:id`,
+     * then the KPIs as `core:kpi_<id>`.
      *
-     * @return list<array{key: string, plugin: string, kind: string, title: mixed, description: mixed, permission: string, source: string|null, sizes: list<string>, blocks: list<array<string, mixed>>, screen: string|null, icon: string|null}>
+     * @return list<array{key: string, plugin: string, kind: string, title: mixed, description: mixed, permission: string, source: string|null, sizes: list<string>, blocks: list<array<string, mixed>>, screen: string|null, icon: string|null, kpiId?: int}>
      */
-    private function visibleWidgets(int $tenantId, int $profileId): array
+    private function visibleWidgets(Request $request, int $tenantId, int $profileId): array
     {
         $out = [];
         foreach ($this->loader->getDashboards() as $dashboard) {
@@ -251,8 +268,14 @@ final class DashboardApiHandler
                 $out[] = ['key' => $dashboard['plugin'] . ':' . $widget['id'], 'plugin' => $dashboard['plugin']] + $widget;
             }
         }
+        foreach ($this->kpis !== null ? ($this->kpis)($request, $tenantId, $profileId) : [] as $kpi) {
+            $out[] = [
+                'key' => 'core:kpi_' . $kpi['id'], 'plugin' => 'core', 'kind' => 'stat', 'title' => $kpi['names'], 'description' => null, 'permission' => '',
+                'source' => null, 'sizes' => ['small', 'medium'], 'blocks' => [], 'screen' => null, 'icon' => 'chart', 'kpiId' => $kpi['id'],
+            ];
+        }
 
-        /** @var list<array{key: string, plugin: string, kind: string, title: mixed, description: mixed, permission: string, source: string|null, sizes: list<string>, blocks: list<array<string, mixed>>, screen: string|null, icon: string|null}> */
+        /** @var list<array{key: string, plugin: string, kind: string, title: mixed, description: mixed, permission: string, source: string|null, sizes: list<string>, blocks: list<array<string, mixed>>, screen: string|null, icon: string|null, kpiId?: int}> */
         return $out;
     }
 

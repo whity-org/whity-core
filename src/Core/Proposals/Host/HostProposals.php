@@ -112,8 +112,9 @@ final class HostProposals implements Proposals
     private function writer(int $profileId): int
     {
         $tenantId = $this->tenant();
+        // 'service': a service account, such as the one a plugin's job acts as (WHIT-1592).
         $member = $profileId > 0 && $this->db->one(
-            "SELECT 1 AS hit FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active'",
+            "SELECT 1 AS hit FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status IN ('active', 'service')",
             [':tenant_id' => $tenantId, ':profile_id' => $profileId]
         ) !== null;
         if (!$member) {

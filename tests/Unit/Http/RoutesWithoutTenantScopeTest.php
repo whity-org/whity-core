@@ -46,7 +46,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                 'Before a workspace is chosen, the person is the only scope. Each handler resolves the workspace from the '
                 . 'person\'s own memberships, a one-time code or an invitation token, never from the request.',
                 [
-                    'POST /api/v1/auth/2fa-recovery/confirm', 'POST /api/v1/auth/2fa-recovery/request', 'POST /api/v1/auth/logout',
+                    'POST /api/v1/auth/2fa-recovery/confirm', 'POST /api/v1/auth/2fa-recovery/request', 'POST /api/v1/auth/email-code',
+                    'POST /api/v1/auth/email-code/verify', 'POST /api/v1/auth/logout',
                     'POST /api/v1/auth/operator-link', 'POST /api/v1/auth/password/forgot', 'POST /api/v1/auth/password/reset',
                     'POST /api/v1/auth/refresh', 'GET /api/v1/auth/select-tenant', 'POST /api/v1/auth/select-tenant',
                     'POST /api/v1/auth/sso/native/exchange', 'GET /api/v1/auth/sso/providers', 'GET /api/v1/auth/sso/workspace',
@@ -61,12 +62,14 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                 ['GET /api/v1/me', 'PATCH /api/v1/me', 'GET /api/v1/navigation/hidden', 'GET /api/v1/ui/preferences'],
             ],
             'install-wide catalogues' => [
-                'The same for every workspace: languages and translations, the public signing keys, the tiers on sale. '
+                'The same for every workspace: languages and translations, the public signing keys, the tiers on sale, '
+                . 'the newest and minimum app versions. '
                 . 'Changing languages needs a tenant and is refused before the handler without one.',
                 [
                     'GET /api/v1/languages', 'POST /api/v1/languages', 'GET /api/v1/translations/{language_code}/{domain}',
                     'GET /api/v1/signing-keys', 'GET /api/v1/public/plans', 'GET /api/v1/billing/checkout-page',
                     'POST /api/v1/public/contact', 'POST /api/v1/public/licensing/redeem',
+                    'GET /api/v1/app-versions',
                 ],
             ],
             'signed webhooks' => [
@@ -79,7 +82,12 @@ final class RoutesWithoutTenantScopeTest extends TestCase
             ],
             'branding' => [
                 'A workspace\'s logo and colours are public by design: they are on its public pages and emails.',
-                ['GET /api/v1/branding', 'GET /api/v1/branding/asset/{tenantId}/{name}'],
+                [
+                    'GET /api/v1/branding', 'GET /api/v1/branding/asset/{tenantId}/{name}',
+                    // WHIT-1605: in-app messages are public text the apps show before
+                    // sign-in too; counting adds to an anonymous total on the message.
+                    'GET /api/v1/app-messages', 'POST /api/v1/app-messages/{id}/shown', 'POST /api/v1/app-messages/{id}/tapped',
+                ],
             ],
             'token links' => [
                 'Whoever holds the long random token was sent the link: a document to verify, a quote, a proposal, a '
@@ -164,7 +172,9 @@ final class RoutesWithoutTenantScopeTest extends TestCase
     public function testTheListStaysShort(): void
     {
         // Every entry is a route that scopes itself. Growth is a review.
-        self::assertLessThanOrEqual(115, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 117: the apps' in-app messages and their two anonymous counters (WHIT-1605).
+        // 119: asking for and using an emailed sign-in code, before anybody is signed in (WHIT-1617).
+        self::assertLessThanOrEqual(119, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

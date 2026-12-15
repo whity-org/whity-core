@@ -46,7 +46,7 @@ final class SignInSignUpHint
     {
         // @tenant-guard-ignore: public, install-wide question ("which workspaces take customer sign-ups?"); reads only the sign-up mode key and the public slug
         $stmt = $this->db->prepare(
-            "SELECT t.id, t.slug FROM tenant_settings s
+            "SELECT t.id FROM tenant_settings s
                JOIN tenants t ON t.id = s.tenant_id
               WHERE s.setting_key = :key AND s.value <> :off AND t.id > 0
               ORDER BY t.id ASC
@@ -58,13 +58,6 @@ final class SignInSignUpHint
             return null;
         }
 
-        $tenantId = (int) $rows[0]['id'];
-        $slug = is_string($rows[0]['slug'] ?? null) ? trim($rows[0]['slug']) : '';
-        // Sign-up is refused while no role is chosen, so the link would not work.
-        if ($slug === '' || (new WorkspaceSignupSettings($this->db))->get($tenantId)['role_id'] === null) {
-            return null;
-        }
-
-        return $slug;
+        return (new WorkspaceSignupSettings($this->db))->openJoinSlug((int) $rows[0]['id']);
     }
 }

@@ -101,7 +101,7 @@ final class RegistrationsApiHandler
                 "SELECT m.id AS membership_id, m.tenant_id, m.created_at, m.rejected_at,
                         t.name AS tenant_name, t.slug AS tenant_slug,
                         p.id AS profile_id, p.display_name,
-                        pe.email AS owner_email
+                        COALESCE(m.contact_email, pe.email) AS owner_email
                  FROM memberships m
                  JOIN tenants t ON t.id = m.tenant_id
                  JOIN profiles p ON p.id = m.profile_id
@@ -261,7 +261,7 @@ final class RegistrationsApiHandler
             // system tenant, so a tenant predicate would be wrong here.
             // @tenant-guard-ignore: system-tenant platform op — reads a pending registration's owner in another tenant to notify them (WC-email)
             $stmt = $this->db->prepare(
-                'SELECT p.display_name AS name, pe.email AS email
+                'SELECT p.display_name AS name, COALESCE(m.contact_email, pe.email) AS email
                    FROM memberships m
                    JOIN profiles p ON p.id = m.profile_id
                    LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true

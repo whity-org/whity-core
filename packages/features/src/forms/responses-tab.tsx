@@ -285,7 +285,10 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
       )}
       {progress.final_document?.status === "waiting" && (
         <p className="text-xs text-muted-foreground">
-          {t("progress.final.waitingBody", "It has been approved. The final document is being made and will appear here.")}
+          {/* Only a form that gives the document to its sender may promise it (WHIT-1613). */}
+          {progress.final_document.to_applicant === true
+            ? t("progress.final.waitingBody", "It has been approved. The final document is being made and will appear here.")
+            : t("progress.final.waitingBodyOffice", "It has been approved. The final document is being made.")}
         </p>
       )}
       {progress.notes.length > 0 && (

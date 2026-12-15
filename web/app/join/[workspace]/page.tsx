@@ -24,16 +24,15 @@ import { useCurrentLanguage, useTranslation } from '@whity/features/i18n';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { PublicShell } from '@/components/auth/public-shell';
 import { PublicOutcome } from '@/components/auth/public-outcome';
+import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import type { WorkspaceBrand } from '@/lib/branding-context';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
-import { ProviderIcon } from '@/components/sso-login-buttons';
+import { ProviderIcon, providerName, WHITY_ID_ADDRESSES_HREF, type SsoProvider } from '@/components/sso-login-buttons';
 import { api } from '@/lib/api/client';
 import { friendCode } from '@/lib/loyalty/friend-code';
+import { formIdFromPath, formSignInHref, readFormSlug } from '@/lib/form-return';
 
-interface JoinProvider {
-  provider_key: string;
-  display_name: string;
-}
+type JoinProvider = SsoProvider;
 
 interface SignupInfo {
   workspaceName: string;
@@ -63,10 +62,11 @@ const SSO_OUTCOMES: readonly SsoOutcome[] = [
 ];
 
 /** A full-page navigation: the backend 302s to the provider and back. */
-function joinStartUrl(providerKey: string, workspace: string, choose = false): string {
+function joinStartUrl(providerKey: string, workspace: string, form: string | null, choose = false): string {
   // WHIT-1546: after a refusal the provider asks which account to use, so the
   // refused one isn't signed straight back in.
-  return `/api/v1/auth/sso/${encodeURIComponent(providerKey)}/start?join=${encodeURIComponent(workspace)}${choose ? '&choose=1' : ''}`;
+  // WHIT-1616: from a form, the form names its workspace and is returned to.
+  return `/api/v1/auth/sso/${encodeURIComponent(providerKey)}/start?${form !== null ? `form=${form}` : `join=${encodeURIComponent(workspace)}`}${choose ? '&choose=1' : ''}`;
 }
 
 /** Refusals another account can get past. */
@@ -88,10 +88,16 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ssoOutcome, setSsoOutcome] = useState<SsoOutcome | null>(null);
+  // WHIT-1549: the refused address can be fixed in the person's Whity ID.
+  const [canAddAddress, setCanAddAddress] = useState(false);
+  // WHIT-1616: the form they came from, to lead them back to it.
+  const [from, setFrom] = useState<{ form: string | null; formId: number | null }>({ form: null, formId: null });
+  const signInHref = formSignInHref({ ...from, join: from.form === null ? null : workspace });
 
   useEffect(() => {
     let cancelled = false;
-    const returned = new URLSearchParams(window.location.search).get('sso');
+    const search = new URLSearchParams(window.location.search);
+    const returned = search.get('sso');
     const outcome = SSO_OUTCOMES.find((o) => o === returned) ?? null;
     api.GET('/api/v1/public/signup/workspaces/{workspace}', { params: { path: { workspace } } })
       .then(({ data: infoBody, response: res }) => {
@@ -126,6 +132,8 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
           providers: Array.isArray(body.data.providers) ? body.data.providers : [],
           brand: body.data.brand ?? null,
         };
+        const query = new URLSearchParams(window.location.search);
+        setFrom({ form: readFormSlug(query.get('form')), formId: formIdFromPath(query.get('next')) });
         setInfo(next);
         if (outcome === 'pending') {
           setPhase('pending');
@@ -133,6 +141,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
           setPhase('notReady');
         } else {
           setSsoOutcome(outcome);
+          setCanAddAddress(outcome === 'domain' && search.get('add') === '1');
           setPhase('form');
         }
       })
@@ -172,7 +181,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
       const { error: refusal, response: res } = await api.POST('/api/v1/public/signup/workspaces/{workspace}', {
         params: { path: { workspace } },
         // A friend's code goes along when they came by an invite link (WHIT-1551).
-        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '', ...(friendCode(workspace) !== null && { referral_code: friendCode(workspace) }) } as never,
+        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '', ...(from.formId !== null && { form_id: from.formId }), ...(friendCode(workspace) !== null && { referral_code: friendCode(workspace) }) } as never,
       });
 
       if (res.status === 202) {
@@ -345,8 +354,32 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
         <CardContent className="space-y-4">
           {ssoOutcome !== null && (
             <Alert variant="destructive" data-testid="join-sso-outcome">
-              <AlertDescription>{ssoOutcomeText(ssoOutcome, t, info.allowedDomains)}</AlertDescription>
+              <AlertDescription>
+                {ssoOutcomeText(ssoOutcome, t, info.allowedDomains)}
+                {canAddAddress && (
+                  <span className="mt-2 block">
+                    {t('join.sso.addAddress', 'You can also add an address it accepts to your account, then sign in again.')}{' '}
+                    <a href={WHITY_ID_ADDRESSES_HREF} target="_blank" rel="noopener noreferrer" className="font-medium underline" data-testid="join-add-address">
+                      {t('join.sso.addAddressLink', 'Add an address to your Whity ID')}
+                    </a>
+                  </span>
+                )}
+              </AlertDescription>
             </Alert>
+          )}
+
+          {/* WHIT-1611: before every way to join, because it holds for all of them. */}
+          {info.allowedDomains.length > 0 && (
+            <p id="join-domains" className="rounded-lg bg-muted px-3 py-2 text-base text-foreground" data-testid="join-domains">
+              <DomainSentence
+                text={
+                  info.allowedDomains.length === 1
+                    ? t('join.domains.one', 'Only {domains} email addresses can join.')
+                    : t('join.domains.many', 'Only addresses ending in {domains} can join.')
+                }
+                domains={info.allowedDomains}
+              />
+            </p>
           )}
 
           {info.providers.length > 0 && (
@@ -359,9 +392,9 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
                   className="w-full gap-2"
                   data-testid={`join-provider-${provider.provider_key}`}
                 >
-                  <a href={joinStartUrl(provider.provider_key, workspace, ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome))}>
-                    <ProviderIcon providerKey={provider.provider_key} />
-                    {t('sso.signInWith', 'Continue with {provider}', { provider: provider.display_name })}
+                  <a href={joinStartUrl(provider.provider_key, workspace, from.form, ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome))}>
+                    <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} />
+                    {t('sso.signInWith', 'Continue with {provider}', { provider: providerName(provider, currentLanguage ?? null) })}
                   </a>
                 </Button>
               ))}
@@ -377,7 +410,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
 
           {!info.emailSignup ? (
             <p className="text-center text-sm text-muted-foreground">
-              <Link href="/login" className="font-medium text-primary hover:underline">
+              <Link href={signInHref} className="font-medium text-primary hover:underline">
                 {t('join.signIn', 'Already have access? Sign in')}
               </Link>
             </p>
@@ -412,16 +445,12 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
                 type="email"
                 dir="ltr"
                 autoComplete="email"
+                placeholder={info.allowedDomains.length > 0 ? `name@${info.allowedDomains[0]}` : undefined}
+                aria-describedby={info.allowedDomains.length > 0 ? 'join-domains' : undefined}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={submitting}
               />
-              {info.allowedDomains.length > 0 && (
-                <p className="text-sm text-muted-foreground" data-testid="join-domains">
-                  {t('join.email.domains', 'Use an address ending in')}{' '}
-                  <span dir="ltr">{info.allowedDomains.map((d) => `@${d}`).join(', ')}</span>
-                </p>
-              )}
             </div>
 
             {info.botCheck && (
@@ -448,7 +477,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
 
             <p className="text-center text-sm text-muted-foreground">
               {t('join.alreadyJoined', 'Already joined?')}{' '}
-              <Link href="/login" className="font-medium text-primary hover:underline">
+              <Link href={signInHref} className="font-medium text-primary hover:underline">
                 {t('join.signInLink', 'Sign in')}
               </Link>
             </p>
@@ -466,7 +495,7 @@ function ssoOutcomeText(outcome: SsoOutcome, t: ReturnType<typeof useTranslation
     case 'domain':
       // WHIT-1546: say which addresses, and how to get to one.
       return domains.length > 0
-        ? t('join.sso.domainNamed', 'The account you signed in with uses an email address this workspace doesn’t accept. It accepts addresses ending in {domains}. Continue again and pick or add an account with one of those addresses.', { domains: domains.map((d) => `@${d}`).join(', ') })
+        ? t('join.sso.domainNamed', 'The account you signed in with uses an email address this workspace doesn’t accept. It accepts addresses ending in {domains}. Continue again and pick or add an account with one of those addresses.', { domains: domainList(domains) })
         : t('join.sso.domain', 'The account you signed in with uses an email address this workspace doesn’t accept. Continue again and pick or add an account with an address it accepts.');
     case 'refused':
       return t('join.sso.refused', 'That account can’t join this workspace by signing up. Contact the workspace if you think this is wrong.');

@@ -54,12 +54,12 @@ final class ApiKeyScopes
             'paths' => '#^/(?:crm|sales|proposals|loyalty)(?:/|$)#',
             'except' => null,
             'read' => [
-                CorePermissions::QUOTES_READ, CorePermissions::DEALS_READ, CorePermissions::DEALS_REPORTS,
+                CorePermissions::QUOTES_READ, CorePermissions::SALES_ORDERS_READ, CorePermissions::DEALS_READ, CorePermissions::DEALS_REPORTS,
                 CorePermissions::LEADS_READ, CorePermissions::PROPOSALS_READ, CorePermissions::LOYALTY_READ,
                 CorePermissions::LOYALTY_REFERRALS_VIEW,
             ],
             'write' => [
-                CorePermissions::QUOTES_WRITE, CorePermissions::DEALS_WRITE, CorePermissions::DEALS_MANAGE,
+                CorePermissions::QUOTES_WRITE, CorePermissions::SALES_ORDERS_WRITE, CorePermissions::DEALS_WRITE, CorePermissions::DEALS_MANAGE,
                 CorePermissions::LEADS_WRITE, CorePermissions::PROPOSALS_WRITE, CorePermissions::PROPOSALS_CATALOG,
                 CorePermissions::LOYALTY_WRITE, CorePermissions::LOYALTY_MANAGE, CorePermissions::LOYALTY_REFERRALS_MANAGE,
             ],
@@ -105,6 +105,15 @@ final class ApiKeyScopes
             'except' => '#^/calendar/staff/[^/]+/feed(?:/|$)#',
             'read' => [CorePermissions::CALENDAR_READ, CorePermissions::CALENDAR_FRONT_DESK, CorePermissions::CALENDAR_REPORTS],
             'write' => [CorePermissions::CALENDAR_WRITE, CorePermissions::CALENDAR_SHARED_MANAGE, CorePermissions::CALENDAR_UNIT_POST],
+        ],
+        'goals' => [
+            'en' => 'KPIs',
+            'ar' => 'مؤشرات الأداء',
+            'paths' => '#^/kpis(?:/|$)#',
+            // Making KPIs and choosing their targets is a person's.
+            'except' => '#^/kpis/(?:choices|[^/]+/targets)(?:/|$)#',
+            'read' => [CorePermissions::GOALS_READ],
+            'write' => [CorePermissions::KPIS_ENTER],
         ],
         'documents' => [
             'en' => 'Documents',

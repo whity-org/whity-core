@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isCustomerAreaPath } from '@/lib/customer-area-return';
+import { formIdFromPath, joinHref, MY_SUBMISSIONS_PATH, readFormSlug, readJoinSlug } from '@/lib/form-return';
 import { useAuth } from '@/lib/auth-context';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
 import { api } from '@/lib/api/client';
@@ -15,7 +16,8 @@ import { OtpInput } from '@whity/ui/otp-input';
 import { AuthShell } from '@/components/auth-shell';
 import { SignInBrandPanel } from '@/components/auth/sign-in-brand-panel';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { SsoLoginButtons, type SignUpHint } from '@/components/sso-login-buttons';
+import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
+import { SsoLoginButtons, type SignUpHint, type SsoSignInInfo } from '@/components/sso-login-buttons';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { oneEntryPerWorkspace, roleLabels } from '@/lib/workspace-memberships';
@@ -115,6 +117,8 @@ function formatBackupCode(raw: string): string {
 interface ReturnTo {
   form: string | null;
   next: string | null;
+  /** WHIT-1616: the form's workspace, when it takes sign-ups. */
+  join: string | null;
   /** WHIT-1546: trying again after the form refused an account: ask which account. */
   choose?: boolean;
 }
@@ -124,9 +128,13 @@ function readReturnTo(search: string): ReturnTo {
   const form = params.get('form');
   const next = params.get('next');
   return {
-    form: form !== null && /^[0-9a-f]{64}$/i.test(form) ? form.toLowerCase() : null,
+    form: readFormSlug(form),
+    join: readJoinSlug(params.get('join')),
     // WHIT-1416: or back to a workspace's customer area, `/@handle/...`.
-    next: next !== null && (/^\/forms\/[1-9][0-9]{0,9}$/.test(next) || isCustomerAreaPath(next)) ? next : null,
+    next:
+      next !== null && (formIdFromPath(next) !== null || next === MY_SUBMISSIONS_PATH || isCustomerAreaPath(next))
+        ? next
+        : null,
     choose: params.get('choose') === '1',
   };
 }
@@ -151,7 +159,23 @@ export default function LoginPage() {
   const [signUp, setSignUp] = useState<SignUpHint | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Stable, so a child that re-runs on its onLoaded prop does not loop.
-  const onSsoLoaded = useCallback((info: { passwordSignIn: boolean; signUp: SignUpHint | null }) => {
+  const [hasProviders, setHasProviders] = useState(false);
+  // WHIT-1617: signing in with an emailed code, before or instead of a password.
+  const [codeSignIn, setCodeSignIn] = useState<Pick<SsoSignInInfo, 'emailCode' | 'botCheck'>>({
+    emailCode: false,
+    botCheck: null,
+  });
+  const [usingCode, setUsingCode] = useState(false);
+  // Somebody already typing keeps the form they started in.
+  const startedTyping = useRef(false);
+  const onSsoLoaded = useCallback((info: SsoSignInInfo) => {
+    setCodeSignIn({ emailCode: info.emailCode, botCheck: info.botCheck });
+    // WHIT-1620: the code comes first, because somebody who joined without
+    // choosing a password has none to type. Not from a form: its own page
+    // offered the code, and "Sign in another way" led here.
+    const fromForm = readReturnTo(window.location.search).form !== null;
+    if (info.emailCode && (!info.passwordSignIn || (!fromForm && !startedTyping.current))) setUsingCode(true);
+    setHasProviders(info.providers.length > 0);
     setPasswordSignIn(info.passwordSignIn);
     setSignUp(info.signUp);
   }, []);
@@ -197,11 +221,15 @@ export default function LoginPage() {
   // tick (a microtask) rather than set directly in the effect body, which keeps
   // it clear of React's set-state-in-effect rule while preserving the original
   // "enabled until mounted" timing. Focusing the DOM is a plain side effect.
-  const [returnTo, setReturnTo] = useState<ReturnTo>({ form: null, next: null });
+  const [returnTo, setReturnTo] = useState<ReturnTo>({ form: null, next: null, join: null });
+  const soleJoinSlug = signUp !== null && !signUp.workspace ? signUp.joinSlug : null;
+  const joinSlug = returnTo.form === null ? soleJoinSlug : hasProviders ? null : returnTo.join;
   useEffect(() => {
     emailInputRef.current?.focus();
     const flip = Promise.resolve().then(() => {
       setReturnTo(readReturnTo(window.location.search));
+      // WHIT-1617: the code was entered on a form's page; the two-step code is next.
+      if (new URLSearchParams(window.location.search).get('step') === '2fa') setRequires2fa(true);
       setIsMounted(true);
     });
     void flip;
@@ -341,6 +369,18 @@ export default function LoginPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleEmailCode = async (result: EmailCodeResult) => {
+    if (result.kind === 'two-step') setRequires2fa(true);
+    else if (result.kind === 'enrol') {
+      setRequiresEnrollment(true);
+      setEnrollmentToken(result.token);
+    } else if (result.kind === 'choose') setPendingMemberships(oneEntryPerWorkspace(result.memberships as never));
+    else if (result.kind === 'signed-in') {
+      await refreshAuth();
+      router.push((await continueSignupPlugin()) ?? returnTo.next ?? homePath);
+    } else setLoginError(t('emailCode.pending', 'Your request to join is waiting for approval. We will email you when it is decided.'));
   };
 
   const handleSelectTenant = async (tenantId: number) => {
@@ -510,6 +550,34 @@ export default function LoginPage() {
         ? t('login.subtitle.workspace', 'Choose a workspace to continue')
         : t('login.subtitle', 'Sign in to your account to continue');
 
+  const signUpLinks = (
+    <>
+      {/* WC-235: self-service registration entry point. The prompt and
+          the link text are SEPARATE keys because they are separate
+          elements — not two halves of one sentence spliced together. */}
+      {returnTo.form === null && signUp?.workspace && (
+        <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
+          {t('login.register.prompt', 'New here?')}{' '}
+          <Link href="/register" className="font-medium text-primary hover:underline">
+            {t('login.register.link', 'Create a workspace')}
+          </Link>
+        </p>
+      )}
+      {/* An install that closed workspace sign-up but has one workspace
+          taking sign-ups sends newcomers to its join link instead. From a
+          form it is the form's own workspace, and the way back goes along
+          (WHIT-1616); with a provider button, the note above says it. */}
+      {joinSlug !== null && (
+        <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
+          {t('login.register.prompt', 'New here?')}{' '}
+          <Link href={joinHref(joinSlug, returnTo)} className="font-medium text-primary hover:underline">
+            {t('login.join.link', 'Create your account')}
+          </Link>
+        </p>
+      )}
+    </>
+  );
+
   return (
     <AuthShell
       title={t('login.welcome', 'Sign in to {site}', { site: branding.siteName })}
@@ -539,7 +607,7 @@ export default function LoginPage() {
           <SsoLoginButtons form={returnTo.form ?? undefined} choose={returnTo.choose} onLoaded={onSsoLoaded} />
           {/* WHIT-1546 / WHIT-1327: from a form, a newcomer makes an account to
               fill it in, never a workspace of their own. */}
-          {returnTo.form !== null && (
+          {returnTo.form !== null && hasProviders && (
             <p className="text-center text-sm text-muted-foreground" data-testid="form-sign-in-note">
               {t(
                 'login.form.note',
@@ -555,7 +623,30 @@ export default function LoginPage() {
               )}
             </p>
           )}
-          {passwordSignIn && (
+          {codeSignIn.emailCode && usingCode && (
+            <>
+              {passwordSignIn && loginError && (
+                <Alert variant="info">
+                  <AlertDescription>{loginError}</AlertDescription>
+                </Alert>
+              )}
+              <EmailCodeSignIn
+                form={returnTo.form ?? undefined}
+                botCheck={codeSignIn.botCheck}
+                initialEmail={email}
+                onEmailChange={setEmail}
+                wide
+                onDone={handleEmailCode}
+              />
+              {passwordSignIn && (
+                <Button type="button" variant="outline" className="w-full" onClick={() => setUsingCode(false)}>
+                  {t('emailCode.usePassword', 'Use my password instead')}
+                </Button>
+              )}
+              {passwordSignIn && signUpLinks}
+            </>
+          )}
+          {passwordSignIn && !usingCode && (
           <form onSubmit={handleSubmit} className="space-y-4">
             {loginError && (
               <Alert variant="destructive">
@@ -574,6 +665,7 @@ export default function LoginPage() {
                 placeholder={t('login.email.placeholder', 'Enter your email')}
                 value={email}
                 onChange={(e) => {
+                  startedTyping.current = true;
                   setEmail(e.target.value);
                   if (fieldErrors.email) {
                     setFieldErrors({ ...fieldErrors, email: undefined });
@@ -598,6 +690,7 @@ export default function LoginPage() {
                 placeholder={t('login.password.placeholder', 'Enter your password')}
                 value={password}
                 onChange={(e) => {
+                  startedTyping.current = true;
                   setPassword(e.target.value);
                   if (fieldErrors.password) {
                     setFieldErrors({ ...fieldErrors, password: undefined });
@@ -615,6 +708,20 @@ export default function LoginPage() {
             <Button type="submit" className="w-full" disabled={isFormDisabled}>
               {buttonText}
             </Button>
+            {codeSignIn.emailCode && (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={isFormDisabled}
+                onClick={() => {
+                  setLoginError(null);
+                  setUsingCode(true);
+                }}
+              >
+                {t('emailCode.use', 'Email me a code instead')}
+              </Button>
+            )}
 
             {/* WC-password-reset-2fa-recovery: self-service reset entry point,
                 under the button as TplSignInTwoColumn draws it (WHIT-1044). */}
@@ -624,27 +731,7 @@ export default function LoginPage() {
               </Link>
             </p>
 
-            {/* WC-235: self-service registration entry point. The prompt and
-                the link text are SEPARATE keys because they are separate
-                elements — not two halves of one sentence spliced together. */}
-            {returnTo.form === null && signUp?.workspace && (
-              <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
-                {t('login.register.prompt', 'New here?')}{' '}
-                <Link href="/register" className="font-medium text-primary hover:underline">
-                  {t('login.register.link', 'Create a workspace')}
-                </Link>
-              </p>
-            )}
-            {/* An install that closed workspace sign-up but has one workspace
-                taking sign-ups sends newcomers to its join link instead. */}
-            {returnTo.form === null && signUp && !signUp.workspace && signUp.joinSlug && (
-              <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
-                {t('login.register.prompt', 'New here?')}{' '}
-                <Link href={`/join/${encodeURIComponent(signUp.joinSlug)}`} className="font-medium text-primary hover:underline">
-                  {t('login.join.link', 'Create your account')}
-                </Link>
-              </p>
-            )}
+            {signUpLinks}
 
             {/* WC-password-reset-2fa-recovery: a user who ALSO lost their 2FA
                 device (so "Forgot password?" alone can't get them back in)

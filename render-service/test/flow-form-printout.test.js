@@ -335,6 +335,30 @@ describe('the footer (FP.10)', () => {
   });
 });
 
+describe('a place to sign by hand (signByHand)', () => {
+  const block = { type: 'signByHand', signature: 'Signature', date: 'Date', signers: [{ role: 'Board secretary', name: 'Awss Haddad' }, { role: 'Board chair' }] };
+
+  test('each person has a role, a name when given, and blank lines to sign and date', () => {
+    expect(valid(block)).toBeNull();
+    const html = body(doc([block]));
+    expect(html).toContain('<b>Board secretary</b><em>Awss Haddad</em>');
+    expect(html).toContain('<b>Board chair</b><div class="ff-hand-lines">');
+    expect(html.match(/<i><\/i><span>Signature<\/span>/g)).toHaveLength(2);
+    expect(html.match(/<i><\/i><span>Date<\/span>/g)).toHaveLength(2);
+  });
+
+  test('caller text is escaped', () => {
+    expect(body(doc([{ ...block, signers: [{ role: '<script>x</script>', name: '<img>' }] }]))).not.toMatch(/<script>x|<img>/);
+  });
+
+  test('refuses nobody, a third person, and a person with no role', () => {
+    for (const signers of [[], [block.signers[0], block.signers[0], block.signers[0]], [{ name: 'Awss Haddad' }], 'me']) {
+      expect(valid({ ...block, signers })).toMatch(/signers: 1-2/);
+    }
+    expect(valid({ ...block, date: undefined })).toMatch(/signature, date/);
+  });
+});
+
 describe('a cover in front (coverPages): the approval certificate', () => {
   const cover = [{ type: 'heading', level: 1, unnumbered: true, text: 'Certificate of approval' }, { type: 'pageBreak' }, { type: 'paragraph', text: 'Printout' }];
 
@@ -366,10 +390,10 @@ describe('a cover in front (coverPages): the approval certificate', () => {
     expect(script).toMatch(/the cover runs over/);
   });
 
-  test('the largest certificate core sends validates in both directions', () => {
+  test.each(['fit', 'signed'])('the largest certificate core sends validates in both directions (%s)', (variant) => {
     const { build } = require('../scripts/generate-flow-cover-fixture');
     for (const direction of ['ltr', 'rtl']) {
-      const payload = build({ direction, variant: 'fit' });
+      const payload = build({ direction, variant });
       expect(validateFlowPayload(payload)).toBeNull();
       expect(payload.coverPages).toBe(1);
     }

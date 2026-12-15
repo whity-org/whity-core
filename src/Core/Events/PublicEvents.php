@@ -65,6 +65,28 @@ final class PublicEvents
     ];
 
     /**
+     * The public events a plugin's hooks listen to: by the event's name, by the
+     * hook it follows, or by that hook's synchronous twin (WHIT-1600, WHIT-1608).
+     *
+     * @param array<array-key, mixed> $hooks what the plugin's getHooks() returns
+     * @return list<string>
+     */
+    public static function listenedBy(array $hooks): array
+    {
+        $listened = array_flip(array_filter(array_keys($hooks), 'is_string'));
+        $out = [];
+        foreach (self::ALL as $name => $event) {
+            $hook = $event['hook'];
+            if (isset($listened[$name]) || isset($listened[$hook])
+                || (str_ends_with($hook, '.async') && isset($listened[substr($hook, 0, -6)]))) {
+                $out[] = $name;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * The id this happening carries, or null when it isn't one of these after
      * all (a credit note is not an invoice).
      *

@@ -32,6 +32,31 @@ Each new line in a team chat is pushed to the chat's other people who have a dev
 - **The queue worker** sends pushes, like email.
 - **Changing the key** (deleting `push.vapid.keys`) ends every subscription; devices are removed as the push services refuse them, and people turn notifications on again.
 
+## The Whity phone app
+
+The Whity app on Android and iPhone gets the same notifications as a browser, through Firebase Cloud Messaging and Apple's push service (design 45 §9.2, MK10, WHIT-1594). The same rules decide who gets one: the workspace's push switch, the person's choices, quiet hours, and the limit of 4 a minute and 30 an hour.
+
+- **A phone is the person's, not a workspace's.** It gets what happens in every workspace they belong to, and in every conversation they are a guest of (a customer or a courier on an order).
+- **Signing out of the app removes it.** The app registers its token with `PUT /api/me/push-devices` while signed in. The token is tied to that session, so a revoked or expired session's phone gets nothing. The app also forgets it with `DELETE /api/me/push-devices` as it signs out. If another person signs in on the same phone, the token moves to them.
+- **A person keeps at most 10 phones.** The oldest goes when another is added. A phone whose token the provider says is gone is removed, and so is one that fails 10 times in a row.
+- **Guests of a conversation** get each new line on their phone, except their own, unless their quiet hours cover now. Nothing is sent once the conversation is closed.
+
+### Setting it up (self-hosting)
+
+Native push needs the operator's own accounts. Without them, nothing is sent to phones and the browsers work as before.
+
+| Variable | What it is |
+|---|---|
+| `WHITY_FCM_PROJECT_ID` | The Firebase project id. |
+| `WHITY_FCM_CREDENTIALS` | The path to the Firebase service account's JSON key, readable by the web server and the queue worker. |
+| `WHITY_APNS_KEY_FILE` | The path to Apple's push token key (`.p8`). |
+| `WHITY_APNS_KEY_ID` | That key's 10-character id. |
+| `WHITY_APNS_TEAM_ID` | The Apple developer team id. |
+| `WHITY_APNS_TOPIC` | The iPhone app's bundle id. |
+| `WHITY_APNS_SANDBOX` | `true` for development builds of the app. |
+
+The server and the queue worker need outbound HTTPS to `fcm.googleapis.com`, `oauth2.googleapis.com` and `api.push.apple.com` (`api.sandbox.push.apple.com` for development builds). Android phones can go through Firebase alone; iPhones can go through Firebase too, or straight to Apple when the Apple variables are set.
+
 ## Themed per workspace
 
 | Part | What Whity sets |

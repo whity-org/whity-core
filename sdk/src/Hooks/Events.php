@@ -606,6 +606,25 @@ final class Events
     public const SALES_QUOTE_CANCELLED = 'sales.quote.cancelled';
     public const SALES_QUOTE_CANCELLED_ASYNC = 'sales.quote.cancelled.async';
 
+    // ---- sales orders (SDK 1.218, WHIT-1584, design section 31 §3.8) ----
+    /**
+     * A sales order was taken: from an accepted quote or directly. This and
+     * every `sales.order.*` notification below carry `tenant_id`, `order_id`,
+     * `number`, `contact_id`, `deal_id`, `quote_id`, `status`, `total_minor`,
+     * `currency` and `acting_profile_id`.
+     */
+    public const SALES_ORDER_CREATED = 'sales.order.created';
+    public const SALES_ORDER_CREATED_ASYNC = 'sales.order.created.async';
+    /** Some or all of it was delivered. Also carries `delivery_id` and `delivery_number`. */
+    public const SALES_ORDER_DELIVERED = 'sales.order.delivered';
+    public const SALES_ORDER_DELIVERED_ASYNC = 'sales.order.delivered.async';
+    /** A draft invoice was made from it. Also carries `invoice_id`. */
+    public const SALES_ORDER_INVOICED = 'sales.order.invoiced';
+    public const SALES_ORDER_INVOICED_ASYNC = 'sales.order.invoiced.async';
+    /** Cancelled before anything was delivered or invoiced; what it held is released. */
+    public const SALES_ORDER_CANCELLED = 'sales.order.cancelled';
+    public const SALES_ORDER_CANCELLED_ASYNC = 'sales.order.cancelled.async';
+
     // ---- the sales pipeline (SDK 1.179, WHIT-1451, design section 42 §11.2) ----
     /**
      * FILTER hook, before an open deal moves to another stage (by a person,
@@ -771,6 +790,27 @@ final class Events
     /** A platform rule was set. Payload: `tenant_id`, `platform_id`, `key`, `value`, `from` (the moment it counts from) and `acting_profile_id`. */
     public const PLATFORM_RULE_CHANGED = 'platform.rule.changed';
     public const PLATFORM_RULE_CHANGED_ASYNC = 'platform.rule.changed.async';
+
+    // ---- one customer across workspaces (SDK 1.220, WHIT-1593) ----
+    /**
+     * A person became a platform's customer: the first time they became a
+     * customer of its owner or of one of its vendors. Runs in the workspace that
+     * OWNS the platform. Payload: `tenant_id` (the owner's), `platform_id`,
+     * `profile_id`. Which vendor they came through is not said: the owner sees
+     * that in the person's orders.
+     */
+    public const CUSTOMER_JOINED_PLATFORM = 'customer.joined_platform';
+    public const CUSTOMER_JOINED_PLATFORM_ASYNC = 'customer.joined_platform.async';
+    /**
+     * A customer gave or took back a consent. Runs in the workspace it was
+     * given to: the vendor's, or the owner's for a platform. Payload:
+     * `tenant_id`, `profile_id`, `scope` (`workspace` or `platform`),
+     * `platform_id` (null for a workspace), `purpose`, `granted`,
+     * `text_version`. Withdrawing stops new use from now on; it deletes nothing
+     * already made, such as invoices.
+     */
+    public const CUSTOMER_CONSENT_CHANGED = 'customer.consent.changed';
+    public const CUSTOMER_CONSENT_CHANGED_ASYNC = 'customer.consent.changed.async';
 
     // ---- customer referrals (SDK 1.211, WHIT-1551) ----
     /**

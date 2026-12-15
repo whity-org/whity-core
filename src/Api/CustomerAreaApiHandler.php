@@ -112,6 +112,7 @@ final class CustomerAreaApiHandler
         private readonly ?LoyaltyWallets $wallets = null,
         private readonly ?\Whity\Core\Catalogue\IssuedCoupons $coupons = null,
         private readonly ?Referrals $referrals = null,
+        private readonly ?\Whity\Core\Sales\SalesOrders $orders = null,
     ) {
     }
 
@@ -255,6 +256,15 @@ final class CustomerAreaApiHandler
                 'time_zone' => $this->booking->settingsFor($tenantId)->zone->getName(),
                 'next_booking' => $upcoming[0] ?? null,
                 'latest_message' => $latest,
+                // WHIT-1617: what they sent through the workspace's forms, and where each one is.
+                'sent_forms' => array_map(static fn (array $s): array => [
+                    'id' => (int) $s['id'],
+                    'form_name' => $s['form_name'] ?? null,
+                    'reference' => $s['reference'] ?? null,
+                    'submitted_at' => (string) $s['submitted_at'],
+                    'state' => (string) ($s['state'] ?? ''),
+                    'current_step' => $s['current_step'] ?? null,
+                ], (new \Whity\Core\Form\FormSubmissionRepository($this->db))->listForTenant($tenantId, null, $me['profile_id'], 5)),
             ]]);
         });
     }
@@ -342,7 +352,7 @@ final class CustomerAreaApiHandler
     {
         return $this->member($request, $params, function (array $ws, array $me) use ($request): Response {
             $kind = PublicBookingApiHandler::query($request)['kind'] ?? '';
-            $kind = in_array($kind, ['quote', 'invoice', 'credit_note', 'receipt'], true) ? $kind : '';
+            $kind = in_array($kind, ['quote', 'order', 'invoice', 'credit_note', 'receipt'], true) ? $kind : '';
             $effective = $this->settings->effective($ws['id']);
 
             return Response::json(['data' => [
@@ -362,6 +372,23 @@ final class CustomerAreaApiHandler
             }
 
             return Response::json(['data' => ['id' => $id, 'proposal_id' => $this->records->proposalOf($ws['id'], $id)] + $this->quotes->publicView($ws['id'], $id)]);
+        });
+    }
+
+    /**
+     * One of the customer's sales orders, with what has been delivered and invoiced (WHIT-1584).
+     *
+     * @param array<string, string> $params
+     */
+    public function order(Request $request, array $params): Response
+    {
+        return $this->member($request, $params, function (array $ws, array $me) use ($params): Response {
+            $id = self::id($params);
+            if ($this->orders === null || !$this->records->ownsOrder($ws['id'], $me['profile_id'], $id)) {
+                return Response::error(self::NOT_FOUND, 404);
+            }
+
+            return Response::json(['data' => $this->orders->customerView($ws['id'], $id)]);
         });
     }
 

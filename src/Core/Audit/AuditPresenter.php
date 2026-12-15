@@ -36,6 +36,7 @@ final class AuditPresenter
         'api_key' => ['audit.target.api_key', 'an API key'],
         'payment' => ['audit.target.payment', 'a payment'],
         'webhook' => ['audit.target.webhook', 'a webhook'],
+        'connection' => ['audit.target.connection', 'a connection'],
         'platform' => ['audit.target.platform', 'the platform'],
         'platform_vendor' => ['audit.target.platform_vendor', 'a vendor'],
         'platform_plan' => ['audit.target.platform_plan', 'a plan'],
@@ -181,6 +182,19 @@ final class AuditPresenter
                     : strtr($this->label('audit.actor.agentFor', '{agent} for {person}'), ['{agent}' => $agentName, '{person}' => $person]),
                 'agent' => $agentName,
                 'forPerson' => $person === '' ? null : $person,
+            ];
+        }
+
+        // WHIT-1592: a plugin acting as itself. Its service account carries the
+        // plugin's name, so the row reads "Foodics", never as a person.
+        if (($row['actor_kind'] ?? null) === Actor::PLUGIN) {
+            $name = isset($row['actor_user_id']) ? ($names[(int) $row['actor_user_id']] ?? '') : '';
+
+            return [
+                'kind' => Actor::PLUGIN,
+                'name' => $name !== '' ? $name : $this->label('audit.actor.plugin', 'A plugin'),
+                'agent' => null,
+                'forPerson' => null,
             ];
         }
 

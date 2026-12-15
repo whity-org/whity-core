@@ -1,0 +1,343 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration;
+
+use PDO;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Tests\Support\SchemaFromMigrations;
+use Whity\Api\EmailCodeSignInHandler;
+use Whity\Auth\AuthHandler;
+use Whity\Auth\EmailSignInCodes;
+use Whity\Auth\JwtParser;
+use Whity\Auth\TwoFactorPolicyResolver;
+use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Branding\HostResolver;
+use Whity\Core\Branding\TenantHostRepository;
+use Whity\Core\Form\FormRepository;
+use Whity\Core\Hooks\HookManager;
+use Whity\Core\Http\HttpFetcher;
+use Whity\Core\Identity\CustomerGradePermissions;
+use Whity\Core\Identity\CustomerSafeRole;
+use Whity\Core\Mail\BrandedEmailSender;
+use Whity\Core\Mail\EmailLayout;
+use Whity\Core\Mail\Mailer;
+use Whity\Core\Plugin\PublicForm\BotCheck;
+use Whity\Core\Request;
+use Whity\Core\Response;
+use Whity\Core\Security\EncryptedSecretStore;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Signup\CustomerSignupService;
+use Whity\Core\Signup\EmailSignInCodeMailer;
+use Whity\Core\Signup\WorkspaceSignupSettings;
+use Whity\Core\Store\DatabaseSharedStore;
+use Whity\Core\Tenant\TenantContext;
+use Whity\Database\Database;
+
+/**
+ * Signing in with an emailed six-digit code (WHIT-1617), against the
+ * migration-built schema: from a form, where the code also joins its
+ * workspace, and from the sign-in page.
+ */
+final class EmailCodeSignInRealEngineTest extends TestCase
+{
+    private const TENANT = 1;
+    private const OTHER = 2;
+
+    private PDO $pdo;
+    private SettingsService $settings;
+    private EmailCodeSignInHandler $handler;
+    private string $slug;
+    private int $customerRole;
+    private int $now;
+
+    /** @var list<array{to: string, subject: string, body: string}> */
+    private array $sent = [];
+
+    protected function setUp(): void
+    {
+        CustomerGradePermissions::reset();
+        TenantContext::reset();
+        $this->now = time();
+        $this->pdo = SchemaFromMigrations::make(true);
+        foreach ([self::TENANT => 'tenant-a', self::OTHER => 'tenant-b'] as $id => $name) {
+            $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES ({$id}, '{$name}', '{$name}')");
+        }
+        SchemaFromMigrations::syncSequences($this->pdo);
+        $this->pdo->exec("INSERT INTO roles (name, description, tenant_id, created_at) VALUES ('customers', '', 1, CURRENT_TIMESTAMP)");
+        $this->customerRole = (int) $this->scalar("SELECT id FROM roles WHERE name = 'customers' AND tenant_id = 1");
+        $this->pdo->exec('INSERT INTO role_permissions (role_id, permission_id, created_at) SELECT ' . $this->customerRole . ", id, CURRENT_TIMESTAMP FROM permissions WHERE name = 'forms:submit'");
+
+        $this->slug = str_repeat('ab12', 16);
+        $this->pdo->prepare(
+            "INSERT INTO forms (tenant_id, form_key, name, status, public_enabled, public_requires_sign_in, public_slug)
+             VALUES (1, 'application', 'Application', 'published', TRUE, TRUE, ?)"
+        )->execute([$this->slug]);
+
+        $globals = new GlobalSettingsRepository($this->pdo);
+        $globals->set(BotCheck::SETTING_ALLOW_NONE, '1');
+        $this->settings = new SettingsService($globals, new TenantSettingsRepository($this->pdo));
+        $this->settings->setGlobal(SettingsRegistry::EMAIL_CODE_SIGN_IN, 'true');
+        $signup = new WorkspaceSignupSettings($this->pdo);
+        $audit = new AuditLogger($this->pdo, new NullLogger());
+        $hosts = new TenantHostRepository($this->pdo);
+        $mailer = new class (function (string $to, string $subject, string $body): void {
+            $this->sent[] = ['to' => $to, 'subject' => $subject, 'body' => $body];
+        }) implements Mailer {
+            public function __construct(private readonly \Closure $sink)
+            {
+            }
+
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                ($this->sink)($toEmail, $subject, $textBody);
+            }
+        };
+        $database = Database::withFactory(fn (): PDO => $this->pdo, 86400, 86400);
+        $database->forceConnect();
+
+        $this->handler = new EmailCodeSignInHandler(
+            $this->pdo,
+            new EmailSignInCodes($this->pdo, fn (): int => $this->now),
+            new EmailSignInCodeMailer(new BrandedEmailSender($mailer, new EmailLayout(), $this->settings)),
+            new AuthHandler(
+                $this->pdo,
+                new JwtParser('test-secret-key-padded-for-hs256-min-32-byte-key'),
+                null,
+                null,
+                null,
+                new NullLogger(),
+                $audit,
+                null,
+                new TwoFactorPolicyResolver($database, new NullLogger()),
+                settingsService: $this->settings,
+            ),
+            new CustomerSignupService($this->pdo, $signup, CustomerSafeRole::make($this->pdo), new HookManager()),
+            $signup,
+            new FormRepository($this->pdo),
+            new HostResolver($hosts, 'whity.test'),
+            $hosts,
+            new BotCheck($globals, new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1'), new HttpFetcher()),
+            new DatabaseSharedStore($this->pdo),
+            $audit,
+            $this->settings,
+        );
+        $this->signUp('open', ['uni.example']);
+    }
+
+    protected function tearDown(): void
+    {
+        CustomerGradePermissions::reset();
+        TenantContext::reset();
+    }
+
+    public function testANewPersonGetsIntoTheFormWithAnEmailACodeAndAName(): void
+    {
+        $challenge = $this->ask('new@uni.example', $this->slug);
+        self::assertSame('new@uni.example', $this->sent[0]['to']);
+        self::assertStringContainsString('tenant-a', $this->sent[0]['subject'], 'the form\'s workspace is named');
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM profile_emails WHERE email = 'new@uni.example'"), 'nothing is made before the code');
+
+        $noName = $this->verify($challenge, $this->code());
+        self::assertSame(422, $noName->getStatusCode());
+        self::assertSame('required', $this->decode($noName)['details']['name']);
+
+        $in = $this->verify($challenge, $this->code(), 'Nadia Example');
+        self::assertSame(200, $in->getStatusCode(), $in->getBody());
+        self::assertSame('new@uni.example', $this->decode($in)['user']['email']);
+        self::assertSame(self::TENANT, $this->decode($in)['user']['tenant_id']);
+        self::assertSame(
+            'Nadia Example||customer',
+            $this->scalar("SELECT p.display_name || '|' || COALESCE(p.password_hash, '') || '|' || m.kind FROM profiles p
+                JOIN profile_emails e ON e.profile_id = p.id JOIN memberships m ON m.profile_id = p.id WHERE e.email = 'new@uni.example'"),
+        );
+
+        self::assertSame(401, $this->verify($challenge, $this->code(), 'Nadia Example')->getStatusCode(), 'a code works once');
+    }
+
+    public function testComingBackTakesOnlyAnotherCode(): void
+    {
+        $this->joinAs('back@uni.example');
+
+        $in = $this->verify($this->ask('back@uni.example'), $this->code());
+        self::assertSame(200, $in->getStatusCode(), $in->getBody());
+        self::assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM profile_emails WHERE email = 'back@uni.example'"));
+    }
+
+    public function testAnAddressTheWorkspaceDoesNotAcceptIsToldSoAndGetsNothing(): void
+    {
+        $refused = $this->request('someone@elsewhere.example', $this->slug);
+        self::assertSame(422, $refused->getStatusCode());
+        self::assertSame('domain', $this->decode($refused)['details']['email']);
+        self::assertSame([], $this->sent);
+    }
+
+    public function testTheSignInPageDoesNotSayWhetherAnAddressHasAnAccount(): void
+    {
+        $this->joinAs('known@uni.example');
+        $this->sent = [];
+
+        $known = $this->request('known@uni.example');
+        $unknown = $this->request('unknown@uni.example');
+        self::assertSame($known->getStatusCode(), $unknown->getStatusCode());
+        $strip = fn (Response $r): array => ['challenge' => ''] + $this->decode($r)['data'];
+        self::assertSame($strip($known), $strip($unknown));
+        self::assertSame(['known@uni.example'], array_column($this->sent, 'to'));
+
+        $guess = $this->verify($this->decode($unknown)['data']['challenge'], '123456');
+        self::assertSame(401, $guess->getStatusCode());
+    }
+
+    public function testFiveWrongTriesSpendTheCode(): void
+    {
+        $challenge = $this->ask('tries@uni.example', $this->slug);
+        $right = $this->code();
+        $wrong = $right === '000000' ? '000001' : '000000';
+        for ($i = 0; $i < EmailSignInCodes::MAX_ATTEMPTS; $i++) {
+            self::assertSame(401, $this->verify($challenge, $wrong)->getStatusCode());
+        }
+        self::assertSame(401, $this->verify($challenge, $right, 'Name')->getStatusCode());
+    }
+
+    public function testACodeExpiresAndANewOneReplacesIt(): void
+    {
+        $first = $this->ask('late@uni.example', $this->slug);
+        $firstCode = $this->code();
+        $second = $this->ask('late@uni.example', $this->slug);
+        self::assertSame(401, $this->verify($first, $firstCode, 'Name')->getStatusCode(), 'replaced');
+
+        $this->now += EmailSignInCodes::TTL_SECONDS + 1;
+        self::assertSame(401, $this->verify($second, $this->code(), 'Name')->getStatusCode(), 'expired');
+    }
+
+    public function testADeactivatedAccountStaysOut(): void
+    {
+        $this->joinAs('gone@uni.example');
+        $this->pdo->exec("UPDATE profiles SET status = 'inactive' WHERE id = (SELECT profile_id FROM profile_emails WHERE email = 'gone@uni.example')");
+
+        self::assertSame(401, $this->verify($this->ask('gone@uni.example', $this->slug), $this->code())->getStatusCode());
+    }
+
+    public function testTwoStepVerificationIsStillAskedFor(): void
+    {
+        $this->joinAs('two@uni.example');
+        $this->pdo->exec("UPDATE profiles SET two_factor_enabled = TRUE WHERE id = (SELECT profile_id FROM profile_emails WHERE email = 'two@uni.example')");
+
+        $half = $this->verify($this->ask('two@uni.example', $this->slug), $this->code());
+        self::assertSame(202, $half->getStatusCode());
+        self::assertTrue($this->decode($half)['requires_2fa']);
+        self::assertArrayNotHasKey('user', $this->decode($half));
+    }
+
+    public function testAWorkspaceTwoStepRuleAsksStaffButNotCustomers(): void
+    {
+        $this->joinAs('applicant@uni.example');
+        $this->joinAs('staff@uni.example');
+        $this->pdo->exec("UPDATE memberships SET kind = 'member' WHERE profile_id = (SELECT profile_id FROM profile_emails WHERE email = 'staff@uni.example')");
+        $this->pdo->exec("INSERT INTO two_factor_policies (tenant_id, scope_type, scope_id, grace_period_days, created_at, updated_at) VALUES (1, 'tenant', NULL, 7, '2020-01-01 00:00:00', '2020-01-01 00:00:00')");
+        $this->pdo->exec("UPDATE memberships SET created_at = '2020-01-01 00:00:00'");
+
+        $applicant = $this->verify($this->ask('applicant@uni.example', $this->slug), $this->code());
+        self::assertSame(200, $applicant->getStatusCode(), $applicant->getBody());
+        self::assertArrayNotHasKey('two_factor_enrollment_required', $this->decode($applicant));
+
+        $staff = $this->verify($this->ask('staff@uni.example', $this->slug), $this->code());
+        self::assertSame(202, $staff->getStatusCode(), $staff->getBody());
+        self::assertTrue($this->decode($staff)['requires_2fa_enrollment']);
+    }
+
+    public function testApprovalModeWaitsAndSignUpOffTakesNobodyNew(): void
+    {
+        $this->signUp('approval', []);
+        $waiting = $this->verify($this->ask('wait@uni.example', $this->slug), $this->code(), 'Name');
+        self::assertSame(200, $waiting->getStatusCode(), $waiting->getBody());
+        self::assertSame('pending_approval', $this->decode($waiting)['data']['status']);
+
+        $this->signUp('off', []);
+        $this->sent = [];
+        self::assertSame(202, $this->request('nobody@uni.example', $this->slug)->getStatusCode());
+        self::assertSame([], $this->sent);
+    }
+
+    public function testItIsOffUntilTheOperatorTurnsItOn(): void
+    {
+        $this->settings->setGlobal(SettingsRegistry::EMAIL_CODE_SIGN_IN, 'false');
+
+        self::assertSame(404, $this->request('new@uni.example', $this->slug)->getStatusCode());
+        self::assertSame(404, $this->verify('x', '123456')->getStatusCode());
+    }
+
+    public function testOneAddressIsSentOnlySoManyCodes(): void
+    {
+        for ($i = 0; $i < 6; $i++) {
+            $this->ask('many@uni.example', $this->slug);
+        }
+        self::assertSame(429, $this->request('many@uni.example', $this->slug)->getStatusCode());
+    }
+
+    /** @param list<string> $domains */
+    private function signUp(string $mode, array $domains): void
+    {
+        (new WorkspaceSignupSettings($this->pdo))->save(1, $mode, $this->customerRole, $domains, null);
+    }
+
+    private function joinAs(string $email): void
+    {
+        $in = $this->verify($this->ask($email, $this->slug), $this->code(), 'Some Person');
+        self::assertSame(200, $in->getStatusCode(), $in->getBody());
+    }
+
+    private function ask(string $email, ?string $form = null): string
+    {
+        $asked = $this->request($email, $form);
+        self::assertSame(202, $asked->getStatusCode(), $asked->getBody());
+
+        return (string) $this->decode($asked)['data']['challenge'];
+    }
+
+    private function code(): string
+    {
+        $last = $this->sent[count($this->sent) - 1]['subject'] ?? '';
+        self::assertSame(1, preg_match('/\b\d{6}\b/', $last, $m), 'a code was sent');
+
+        return $m[0] ?? '';
+    }
+
+    private function request(string $email, ?string $form = null): Response
+    {
+        return $this->handler->request($this->post('/api/v1/auth/email-code', ['email' => $email] + ($form === null ? [] : ['form' => $form])));
+    }
+
+    private function verify(string $challenge, string $code, ?string $name = null): Response
+    {
+        return $this->handler->verify($this->post('/api/v1/auth/email-code/verify', ['challenge' => $challenge, 'code' => $code] + ($name === null ? [] : ['name' => $name])));
+    }
+
+    /** @param array<string, string> $body */
+    private function post(string $path, array $body): Request
+    {
+        return new Request('POST', $path, ['Host' => 'app.test', 'Content-Type' => 'application/json'], (string) json_encode($body));
+    }
+
+    /** @return array<string, mixed> */
+    private function decode(Response $response): array
+    {
+        $body = json_decode($response->getBody(), true);
+        self::assertIsArray($body);
+
+        return $body;
+    }
+
+    private function scalar(string $sql): mixed
+    {
+        $stmt = $this->pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return $stmt->fetchColumn();
+    }
+}

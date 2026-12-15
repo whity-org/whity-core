@@ -1,0 +1,4 @@
+ID,Name,Is a Company,Related Company,Email,Phone,Mobile,Street,City,Country,Tax ID,Customer Rank,Vendor Rank
+__export__.res_partner_7_a1b2,Example Bakery Supplies,True,,sales@examplebakerysupplies.com,+962 6 555 0100,,Wasfi Al-Tal St,Amman,Jordan,JO123456,1,1
+__export__.res_partner_8_c3d4,Awss Haddad,False,Example Bakery Supplies,awss@examplebakerysupplies.com,,+962 79 555 0102,,Amman,Jordan,,0,1
+__export__.res_partner_9_e5f6,Example Cafe,True,,,,,,Irbid,Jordan,,1,0

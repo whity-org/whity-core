@@ -6,6 +6,153 @@ uses tag-based releases (see the `v*` tags in the repository).
 
 ## [Unreleased]
 
+## [0.2.36] - 2026-12-15
+
+### Added
+
+- **KPIs: the numbers a company watches, with targets.** Work › Goals lists them with the last number, the target and whether it was reached. Whity counts nine of them itself every night from the workspace's own records (invoiced, money received, overdue from customers, value of open deals, win rate, new customers, bookings kept, no-show rate, overdue tasks), the same way their reports do; others are typed by their owner or sent by another system with an API key. Seeing a KPI never opens its data: someone without the permission of the data sees only whether the target was reached, until a person who may see the number shows it to everyone, which the audit log keeps. A number is never overwritten by a correction, a running month is never judged, and what can't be counted keeps its last number and says so. Each KPI can be added to Home. Agents can read and propose KPIs, and never type a number or move a target. Plugins add their own numbers (SDK 1.221, `Contribute\WorkspaceMetrics`). New permissions `goals:read`, `goals:manage` and `kpis:enter`, migration 446. See `docs/design/48-goals-and-progress.md` (WHIT-1511).
+- **Connected products: the base every connector builds on.** Plugins can now offer connectors to outside products such as a CRM or an accounting package (SDK 1.214, `Contribute\PluginConnectorsInterface`); HubSpot, Odoo, QuickBooks and calendar sync come as paid plugins on top of it. Settings › Connections › Connected products signs in with OAuth 2.0 (with PKCE, tokens refreshed) or a typed key, kept encrypted with the key ring and never logged. A new connection first shows what the first sync would match, make and leave out, and writes nothing until someone accepts it. Syncing runs on the queue with cursors, safe repeats, retries that wait longer each time, and rate limits per connection and per product. Whity's and the other product's ids are linked both ways, a change a connection made is not sent back to it, and nothing is ever deleted across products. Each connection's page shows its state in words, what syncs, and a 30-day log; one that needs a new sign-in or keeps failing waits in the Inbox. Contacts first. New permission `connections:manage` (roles with `settings:write` get it), migrations 424–426. See `docs/design/46-connector-framework.md` (WHIT-1583).
+- **Sales orders between the quote and the invoice.** An accepted quote turns
+  into a sales order with one click (or take an order directly), and its goods
+  are reserved at the place they ship from, so the same stock isn't promised
+  twice. Deliver it in parts, each with a printable delivery note, and invoice
+  it in parts: the invoice is drafted from what was delivered. The order moves
+  through open, partly delivered, delivered and invoiced on its own; cancel it
+  while nothing has gone out and the stock is freed. Orders link to their deal
+  and customer, show in the customer area beside quotes and invoices, and are
+  on the API and MCP behind the new `sales_orders:read` and
+  `sales_orders:write` permissions (WHIT-1584).
+- **Plugins can read and take sales orders** through `Sales\SalesOrders` in
+  SDK 1.218, once per caller's reference, with new `sales.order.*` events
+  (WHIT-1584).
+- **Bring in from HubSpot, Odoo or QuickBooks.** Settings › Import › Bring in
+  from… takes the export files these tools make as they are: HubSpot contacts,
+  companies and open deals; Odoo contacts, products and unpaid invoices and
+  bills; QuickBooks customers, suppliers, products and services, chart of
+  accounts and open invoices. Whity already knows their columns, shows what
+  each row will do before anything changes, links rows to records you already
+  have, and lists what it skipped and why. Bringing the same file in again
+  never makes a record twice, invoices come in as drafts for what is still
+  owed, and the whole import can be undone for 24 hours (WHIT-1585).
+- **A plugin.json plugin's jobs can act as the plugin.** A job class whose
+  constructor takes the plugin is given the loaded plugin, so it can hand it to
+  `PluginActor::act()` and write as the plugin itself, within what the
+  workspace granted it (WHIT-1592).
+- **A plugin's background jobs write as the plugin itself.** A queued or scheduled job has no person behind it, so a menu or stock sync used to write as whoever last pressed its button. Now it acts as the plugin (SDK 1.215, `Jobs\PluginActor`): a service account named after the plugin, made the first time it acts in a workspace, holding one of the plugin's own roles. It may do exactly what that role holds there, the plugin's own permissions and the core ones an operator approved for it, and nothing else; a write that needs more is refused as it would be for a person. What it writes carries the plugin's name, and the audit log and history show the plugin, not a person. The account never signs in, takes no seat, is on no people list, and no API key can act as it. Calls a person starts act as that person, as before. The SDK writes for the catalogue, inventory, accounting, CRM and proposals accept a service account as the acting profile. Migration 433 (WHIT-1592).
+- **One customer across the businesses on a platform.** A person who becomes a
+  customer of a business selling on a platform is now also a customer of the
+  platform, once, and the platform's owner can list them. Each person decides
+  what each business, and the platform, may do with their details: marketing
+  per business and per platform, and sharing their profile with the platform's
+  businesses. Every answer is kept with the words they agreed to and can be
+  changed at any time; a business only reads what was said to it, and can
+  always reach someone with an order or booking that is open or ended under 30
+  days ago. The person's account brings together their bookings and invoices
+  from every business, and they can download all their data as one file.
+  Plugins ask through the new `Consents` service and add their own purposes
+  (SDK 1.220, WHIT-1593).
+- **Notifications on the Whity phone app.** The Whity app on Android and iPhone gets the same notifications as a browser, through Firebase Cloud Messaging and Apple's push service, under the same rules: the workspace's push switch, the person's choices, quiet hours and the rate limits. A phone is the person's, so it gets what happens in every workspace they belong to. It is tied to the session that registered it, so signing out of the app stops it (`/api/me/push-devices`). Guests of a conversation on an order (a customer or a courier) get its new lines on their phone too, until it closes. Self-hosters set `WHITY_FCM_*` and `WHITY_APNS_*` to turn it on; without them nothing changes. Migration 437 (WHIT-1594, design 45 §9.2).
+- **Conversations on an order, across workspaces.** A plugin can open a conversation on one of a workspace's records, such as an order, and bring in its customer and the staff of other workspaces, such as a courier company or a vendor on the same platform (`Sdk\Chat\ObjectConversations`, `Testing\FakeObjectConversations`). The workspace's own staff see it in Chat as a chat linked to the record. Guests read and write it at `/api/me/conversations`, whichever workspace they are signed in to. They see only that conversation, from when they joined, with names, workspaces and roles but never an email or a phone number. When the record closes, guests can read the conversation for 30 days and can no longer write. Migration 436 (WHIT-1594, design 45 §9.1).
+- **Sign-in providers carry their own brand in each language.** A sign-in provider can now have its name per language and its own icon (`display_names`, such as `{"en": "Nuqta", "ar": "نقطة"}`, and `icon_url`, an https address or a path on this site), set in Settings › Single sign-on or through `/api/v1/identity-providers`. `GET /api/v1/auth/sso/providers` and the join page's providers return both, so the sign-in buttons on the web and in the phone and desktop apps say the provider's name in the reader's language, and a white-labelled Whity ID is swapped in by configuration alone. `display_name` stays for older clients; a provider without the new fields looks as before. Migration 439 (WHIT-1595).
+- **Phone and desktop apps can wear a workspace's brand before anyone signs in.** `GET /api/v1/branding` now also answers for a workspace by its @handle (`?workspace=example-bakery`, whoever asks; an unknown handle gets a 404 in plain words), and adds what the apps need: the name in each language (`names`, with `nameLanguage`), an app icon light and dark (`iconUrl`, `iconDarkUrl`, from the square logo) and the `handle`, beside the colours, theme tokens and logos it already returned. Every answer carries an ETag and a matching `If-None-Match` gets a 304, so an app keeps its last branding and checks it cheaply. An anonymous answer may now be kept but is checked with the server every time (`public, no-cache`), so a saved colour still shows at once; a signed-in answer is still never kept. Only what the workspace's own address already shows anyone (WHIT-1597).
+- **The phone and desktop apps can pull what happened in the workspace.** `GET /api/v1/me/events?since=<cursor>&events=deal.won,invoice.paid` returns the public events (the same names webhooks and channel posts use) after the app's cursor, oldest first, for the signed-in person or the device token acting for them. Each event says only what it is about (`record`, `id`, `path`); the app reads the record with the person's own token, and an event is served only to someone who may see its record's screen. `events` is what the app's installed modules declare; without it, the events the workspace's plugins listen to. A device asking for the first time gets only the cursor, so it never replays the past. Events are kept 7 days. Push about one of these events now carries its name in the message data (`event`), so the apps' modules react to a push and to the feed alike. Migration 442 (WHIT-1600).
+- **Whity Apps licence on every core.** `GET /api/apps/licence` gives the signed-in person's apps the workspace's signed Whity Apps licence from Whity ID, cached and refreshed hourly, with the active staff count and whether it is over the band (a warning, never a refusal; customers are never counted). A self-hosted core asks with its store connection; Whity Cloud uses `WHITY_APPS_CLOUD_TOKEN`. An installation that cannot reach Whity ID can upload a yearly licence file (`POST`/`DELETE /api/apps/licence-file`, `plugins:install`). No migration; see ADR 0005 in whity-desktop (WHIT-1602).
+- **In-app messages for the phone and desktop apps.** A workspace can post a short banner or card, with an optional link, to its own apps; the operator can post from the system workspace to every workspace, targeted by plan. Each message can also target platforms (Android, iOS, Windows, macOS, Linux), app ids and a version range, and has a start and an optional end. The apps read them before and after sign-in from `GET /api/v1/app-messages?app_id=&platform=&app_version=` (public, cached five minutes, with an ETag) and count what they showed and what was tapped (`POST /api/v1/app-messages/{id}/shown`, `/tapped`): anonymous totals, with no person or device kept. Messages are managed with `settings:write` at `/api/v1/app-messages/manage`. Migration 443 (WHIT-1605).
+- **Apps can tell when they need an update.** The operator sets, per app build and platform (Android, iOS, Windows, macOS, Linux), the newest version, the oldest version still allowed, a store link and release notes in each language. The app asks `GET /api/v1/app-versions` before anyone signs in and is told whether to do nothing, show that a new version is ready, or stop at an update screen. The operator sets the versions from the system workspace with `settings:manage` (`PUT /api/v1/app-versions/{appId}/{platform}`), and a build pipeline can do the same with an operator's token. The desktop app still downloads its signed builds from `/api/v1/desktop-app-updates`. Migration 440 (WHIT-1606).
+- **Phone notifications can leave out what they are about.** A new workspace setting, "Show message content in phone notifications" (`notifications.push_show_content`, in Settings), decides what the Whity phone apps are sent through Google (FCM) and Apple. Turned off, a push carries only the kind of notification, its id, the workspace's id and a plain "You have something new" in the person's language. It has no workspace name, no preview and no link, so no chat message or name passes through either company. The app fetches the details once it is opened and unlocked. It is on by default, which keeps what every workspace has today. Clinics and other sensitive workspaces can turn it off. Browser push is encrypted end to end for the browser and is not affected. Every phone push now also carries `type` and `id` in its data (WHIT-1607).
+- **The phone and desktop apps can ask which business modules the signed-in person may use.** `GET /api/v1/app-modules` lists each plugin that is on for the workspace with the screens, one-tap actions, scheduled jobs and public events the person may see, in the shape both apps share. It answers with an ETag, so an app that already has the list gets a quick "not changed" (WHIT-1608).
+- **Add a PDF made outside Whity to a document.** "Add a finished PDF" on a document's page stores a file from any design tool as its newest version, so the public "Check a file" recognises it. Signed and withdrawn documents refuse it, and the public page no longer offers the check when no PDF is stored (WHIT-1610).
+- **Accept a sign-up domain without showing it.** Settings > Sign-up has a
+  second list under Allowed email domains, "Also accepted, but not shown".
+  People with those addresses can sign up too, but the join page, public forms
+  and refusals never name them. The join page and forms that need sign-in now
+  state the rule clearly before anything is typed, such as "Only
+  @example-bakery.com email addresses can join." (WHIT-1611).
+- **An approval certificate can have a place to sign by hand.** Set `signatures` beside the certificate's other options on the route template's final document stage (`rule_config.certificate`): one or two people, each with a role in English and Arabic and, if you like, a name. Each prints blank lines for the signature and the date, so you can print the certificate and sign it on paper. It stays on one page in both languages, and certificates without the option print as before (WHIT-1612).
+- **Fill in a form with an email address and a code, with no account to create.**
+  A form that asks people to sign in can ask for their email address and send a
+  6-digit code instead. The workspace's sign-up rules still decide who may join.
+  A new person gives their name once; later, another code shows where their
+  request stands, and their customer home lists what they have sent. They can create a password in their settings if they want one.
+  The sign-in page offers "Email me a code" too. Off until the operator turns on
+  "Sign in with an emailed code"; while it is on, customers are not asked to set
+  up an authenticator app (WHIT-1617).
+- **Short links for forms.** A form's public link can end in a word you choose,
+  such as `/f/ethics-2027`, or in a short code made for you. Set it in the form's
+  Settings tab, under "Anyone with the link". The long link keeps working, and
+  the short one comes back when a closed form opens again (WHIT-1618).
+
+### Changed
+
+- **Document QR verification is on by default.** Every issued document now carries a code that shows whoever scans it that it is genuine, who issued it and when. The title and contents are never shown. A workspace can switch it off in its settings, and one that already chose keeps its choice (WHIT-1609).
+- **Customers no longer see the staff menu on their own pages.** Filling in a
+  form, "My submissions" and their own settings now show the customer area's
+  simple menu (Home, Messages, Account) instead of Dashboard, Inbox, Approvals
+  and the rest. Their Account page links to their name, password and sign-in
+  settings. Staff see no change (WHIT-1619).
+- **Hiding a page also takes its tab out of the Inbox**, so an installation
+  without Sales or Money no longer shows their empty tabs there (WHIT-1619).
+- **"A new version is ready" shows far less often.** It used to appear after
+  any update to the server, even when the screens had not changed. Now it
+  shows only when the web app itself changed, and not at all when the page you
+  just opened is already the new version; it still asks before reloading a
+  page you have been working in (WHIT-1622).
+- **Web routes added:** `/admin/settings/connections/oauth`, `/admin/settings/connections/products/:id`, `/admin/settings/import/from`, `/goals`, `/goals/kpis/:id`, `/sales/orders`, `/sales/orders/:id`, `/sales/orders/:id/deliveries/:deliveryId`, `/sales/orders/new`, `/w/:handle/bills/orders/:id`.
+  The full list is at `/web-build/routes.json` (#2386).
+
+### Fixed
+
+- **A workspace sees only the email address you joined it with.** When somebody
+  joined with another confirmed address than their main one, search, role and
+  unit members, document names and signatures, pre-filled form fields, the
+  two-step list, owners, messages and calendar invitations still used the main
+  address. They now use the one the workspace knows (WHIT-1549).
+- **An address you remove from your account is no longer written to.** A
+  workspace that knew you by it goes back to your main address (WHIT-1549).
+- **An admin can't change a sign-in address they don't see.** Changing the email
+  of somebody who joined with another address is refused, because it replaced
+  their sign-in address and left the shown one as it was (WHIT-1549).
+- **Addresses from your Whity ID are managed there.** Settings marks them and
+  links to Whity ID instead of offering to remove one that would come back on
+  the next sign-in. When a form or sign-up page refuses your email domain, it
+  now also links to where you can add another address (WHIT-1549).
+- **Changing your main address in Whity ID no longer removes it from Whity.**
+  The address stayed yours, but the next sign-in took it off your account
+  (WHIT-1549).
+- **Release image scan gates on HIGH and CRITICAL only, as intended.** With SARIF output the Trivy gate was failing on fixable findings of UNKNOWN severity; it now uses `limit-severities-for-sarif`.
+- **The Inbox opens on what is waiting for you.** It used to open on the first
+  source in the list, so it could say "Nothing is waiting for you" while a
+  document was waiting in another one. A source you pick yourself, or one named
+  in the address (`/admin/inbox?source=...`), still wins (WHIT-1613).
+- **Choosing a person lists each person once.** Somebody with two roles in the
+  workspace appeared twice when naming a person at an approval stage, in the
+  command palette and when adding people to a chat (WHIT-1613).
+- **My submissions no longer promises a document the sender will not get.** While
+  the final document is being made, it says it "will appear here" only when the
+  form gives that document to the person who sent it. The API says which with
+  `final_document.to_applicant` (WHIT-1613).
+- **A plugin's form starts again once it has added something.** It used to stay filled in, so on Front Office's till a second press of "Take payment" recorded the same sale again. A save that fails keeps what was typed, and a form over something already stored keeps what was saved (WHIT-1614).
+- **A form's browser tab and link preview show its title.** A form with its texts
+  in more than one language showed "[object Object]" in the tab and when its link
+  was shared (WHIT-1615).
+- **New people can make an account from a form that asks them to sign in.** On a
+  server with no sign-in provider, the form and its sign-in page offered no way
+  to sign up. Both now have "Create your account", and the confirmation email
+  leads back to the form (WHIT-1616).
+- **Joining asks for a password when the account has none.** An address whose
+  account was left with no password and no sign-in provider joined without being
+  asked for one, and then could not sign in (WHIT-1616).
+
+### Security
+
+- **Approving a core permission for a plugin's role holds in one workspace.**
+  `whity-cli plugin core-grant-approve <plugin> <role> --tenant <id>` now
+  approves the plugin's global role in that workspace only, so its jobs there
+  may use it and its jobs in other workspaces are still refused. Before, a
+  global role could only be approved for every workspace at once. Every
+  workspace now needs `--all-workspaces`, and the API needs `tenant_id`;
+  approvals for every workspace made before keep working (WHIT-1592).
+
 ## [0.2.35] - 2026-12-10
 
 ### Added

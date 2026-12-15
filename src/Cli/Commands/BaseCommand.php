@@ -188,6 +188,14 @@ abstract class BaseCommand implements CliCommand, CommandHelp
             \Whity\Core\Report\Feed\FeedDatasetRegistry::class,
             \Whity\Core\Report\Feed\FeedDatasetRegistry::core($db->getPdo())
         );
+        // WHIT-1511: what KPIs are counted from, as public/index.php registers it.
+        \Whity\register_service(
+            \Whity\Core\Goals\MetricRegistry::class,
+            \Whity\Core\Goals\GoalsServices::metrics($db->getPdo(), new \Whity\Core\Settings\SettingsService(
+                new \Whity\Core\Settings\GlobalSettingsRepository($db->getPdo()),
+                new \Whity\Core\Settings\TenantSettingsRepository($db->getPdo())
+            ))
+        );
 
         // #1074: the narrowing check for plugin resource types, as public/index.php
         // registers it, over the same delegation-aware checker registered above.

@@ -1321,6 +1321,17 @@ final class ChatService
     }
 
     /**
+     * A guest from outside the workspace wrote in a conversation on a thing
+     * ({@see ChatGuests}, MK10): the workspace's people in it are told as for
+     * any line.
+     */
+    public function guestPosted(int $tenantId, int $chatId, int $messageId, int $profileId, string $body): void
+    {
+        $this->nudge($tenantId, $chatId, null, 'message');
+        $this->pushLine($tenantId, $chatId, $messageId, $profileId, $this->who($profileId)['name'], $body, []);
+    }
+
+    /**
      * Tell the people in the chat that something in it changed, once it is
      * saved: which chat and what kind of change, never the words (WC.1). Null
      * reads who is in the chat now, so someone just removed is not told.

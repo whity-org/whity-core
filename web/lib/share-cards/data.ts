@@ -163,22 +163,26 @@ export async function menuShare(workspace: string): Promise<PageShare> {
 
 export async function formShare(slug: string): Promise<PageShare> {
   const [form, brand] = await Promise.all([
-    get<{ name?: string; title?: string | null; description?: string | null }>(`/api/v1/public/forms/${encodeURIComponent(slug)}`),
+    get<{ name?: unknown; title?: unknown; description?: unknown }>(`/api/v1/public/forms/${encodeURIComponent(slug)}`),
     hostBrand(),
   ]);
   const name = brand?.name ?? '';
-  const w = words(isArabic(`${form?.title ?? ''} ${form?.name ?? ''} ${name}`));
-  const title = form?.title || form?.name || w.form;
+  // A form's texts may be plain or in both languages; English comes first, as
+  // on a form that has only English.
+  const formTitle = text(form?.title, false) || text(form?.name, false);
+  const description = text(form?.description, false);
+  const w = words(isArabic(`${formTitle} ${name}`));
+  const title = formTitle || w.form;
   return {
     title: name ? `${title} · ${name}` : title,
-    description: form?.description || w.formHint,
+    description: description || w.formHint,
     card: {
       kind: 'workspace',
       workspace: name,
       logo: await logoData(brand?.logo_square_url, backendUrl()),
       color: null,
       title,
-      subtitle: form?.description || null,
+      subtitle: description || null,
       address: await address(`/f/${slug}`),
     },
   };

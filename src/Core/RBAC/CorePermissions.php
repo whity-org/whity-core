@@ -542,6 +542,10 @@ final class CorePermissions
     // the target's own permission; approving is the route, never a permission.
     public const QUOTES_READ = 'quotes:read';
     public const QUOTES_WRITE = 'quotes:write';
+    // Sales orders, their deliveries and invoicing from them (migration 429,
+    // WHIT-1584): whoever holds the quote permissions.
+    public const SALES_ORDERS_READ = 'sales_orders:read';
+    public const SALES_ORDERS_WRITE = 'sales_orders:write';
     // The sales pipeline (migration 374, WHIT-1451, design section 42, CR.17).
     // Read and write go to every staff role that sees customers (anchor
     // contacts:read); manage and reports to the roles that run the workspace.
@@ -578,6 +582,11 @@ final class CorePermissions
     // Time log (WHIT-1466, design section 44 §6, PQ.10).
     public const TIME_LOG = 'time:log';
     public const TIME_READ_ALL = 'time:read:all';
+    // KPIs (WHIT-1511, design section 48 §10, GK.6). The number itself follows
+    // the permission of the data behind it. `goals:write` arrives with goals.
+    public const GOALS_READ = 'goals:read';
+    public const GOALS_MANAGE = 'goals:manage';
+    public const KPIS_ENTER = 'kpis:enter';
     // Proposals (WHIT-1472, design section 44 §12).
     public const PROPOSALS_READ = 'proposals:read';
     public const PROPOSALS_WRITE = 'proposals:write';
@@ -623,6 +632,10 @@ final class CorePermissions
     // other programs are told when something happens. Granted to the roles
     // holding settings:write (Owner, Admin).
     public const WEBHOOKS_MANAGE = 'webhooks:manage';
+    // Connections to outside products through connector plugins (migration 424,
+    // WHIT-1583, design section 46 §6.1). Granted to the roles holding
+    // settings:write (Owner, Admin).
+    public const CONNECTIONS_MANAGE = 'connections:manage';
     // Platforms (migration 407, WHIT-1519, design section 45 §4.4, MK.2-MK.6):
     // the first four run the platform this workspace owns, the last speaks for
     // this workspace on someone else's. Granted to the roles holding
@@ -796,6 +809,8 @@ final class CorePermissions
             self::PURCHASES_WRITE,
             self::QUOTES_READ,
             self::QUOTES_WRITE,
+            self::SALES_ORDERS_READ,
+            self::SALES_ORDERS_WRITE,
             self::DEALS_READ,
             self::DEALS_WRITE,
             self::DEALS_MANAGE,
@@ -814,6 +829,9 @@ final class CorePermissions
             self::LOYALTY_REFERRALS_MANAGE,
             self::TIME_LOG,
             self::TIME_READ_ALL,
+            self::GOALS_READ,
+            self::GOALS_MANAGE,
+            self::KPIS_ENTER,
             self::PROPOSALS_READ,
             self::PROPOSALS_WRITE,
             self::PROPOSALS_CATALOG,
@@ -834,6 +852,7 @@ final class CorePermissions
             self::API_KEYS_USE,
             self::API_KEYS_MANAGE,
             self::WEBHOOKS_MANAGE,
+            self::CONNECTIONS_MANAGE,
             self::PLATFORM_READ,
             self::PLATFORM_VENDORS,
             self::PLATFORM_RULES,

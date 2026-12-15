@@ -37,6 +37,7 @@ final class IdentityProviderRepository
      *
      * @param array<string, mixed> $data provider_key, display_name, client_id,
      *   issuer (required); client_secret_encrypted, discovery_url, scopes, domain,
+     *   display_names (JSON, {@see ProviderBrand::encodeNames()}), icon_url,
      *   enabled (optional).
      * @return int The new row's id.
      */
@@ -53,9 +54,9 @@ final class IdentityProviderRepository
         $stmt = $this->db->prepare(
             "INSERT INTO identity_providers
                  (tenant_id, provider_key, display_name, client_id, client_secret_encrypted,
-                  issuer, discovery_url, scopes, domain, enabled, created_at, updated_at)
+                  issuer, discovery_url, scopes, domain, display_names, icon_url, enabled, created_at, updated_at)
              VALUES (:tenant_id, :provider_key, :display_name, :client_id, :client_secret_encrypted,
-                  :issuer, :discovery_url, :scopes, :domain, {$enabledLiteral}, NOW(), NOW())"
+                  :issuer, :discovery_url, :scopes, :domain, :display_names, :icon_url, {$enabledLiteral}, NOW(), NOW())"
         );
         $stmt->execute([
             ':tenant_id'               => $tenantId,
@@ -67,6 +68,8 @@ final class IdentityProviderRepository
             ':discovery_url'           => $data['discovery_url'] ?? null,
             ':scopes'                  => $data['scopes'] ?? 'openid email profile',
             ':domain'                  => $data['domain'] ?? null,
+            ':display_names'           => $data['display_names'] ?? null,
+            ':icon_url'                => $data['icon_url'] ?? null,
         ]);
         return (int) $this->db->lastInsertId();
     }
@@ -144,7 +147,7 @@ final class IdentityProviderRepository
     public function update(int $id, int $tenantId, array $data): int
     {
         $allowed = ['provider_key', 'display_name', 'client_id', 'client_secret_encrypted',
-                    'issuer', 'discovery_url', 'scopes', 'domain'];
+                    'issuer', 'discovery_url', 'scopes', 'domain', 'display_names', 'icon_url'];
         $sets = [];
         $params = [':id' => $id, ':tenant_id' => $tenantId];
         foreach ($allowed as $col) {
@@ -204,6 +207,9 @@ final class IdentityProviderRepository
             'scopes'        => (string) $row['scopes'],
             'domain'        => $row['domain'] !== null ? (string) $row['domain'] : null,
             'enabled'       => self::toBool($row['enabled']),
+            // WHIT-1595: the provider's name per language and its icon.
+            'display_names' => (object) ProviderBrand::decodeNames($row['display_names'] ?? null),
+            'icon_url'      => isset($row['icon_url']) && (string) $row['icon_url'] !== '' ? (string) $row['icon_url'] : null,
             'created_at'    => (string) $row['created_at'],
             'updated_at'    => (string) $row['updated_at'],
         ];

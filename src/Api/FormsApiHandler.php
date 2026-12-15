@@ -797,6 +797,64 @@ final class FormsApiHandler
     }
 
     /**
+     * PUT /api/v1/forms/{id}/short-link — the form's short address (WHIT-1618).
+     *
+     * `{"alias": "irb"}` chooses it, `{"generate": true}` makes one, and
+     * `{"alias": null}` takes it away. A changed address stops working at once;
+     * the long link is untouched. Gated `forms:manage`.
+     *
+     * @param array<string, string> $params
+     */
+    public function setShortLink(Request $request, array $params): Response
+    {
+        try {
+            $tenantId = self::tenantId();
+            if ($tenantId instanceof Response) {
+                return $tenantId;
+            }
+            $id = (int) ($params['id'] ?? 0);
+            $form = $this->forms->find($tenantId, $id);
+            if ($form === null) {
+                return Response::error('Form not found', 404);
+            }
+            if (($form['public_enabled'] ?? false) !== true) {
+                return Response::error('Turn the form\'s link on first.', 409, ['reason' => 'link_off']);
+            }
+
+            $body = JsonBody::parsed($request);
+            if (($body['generate'] ?? false) === true) {
+                for ($try = 0; $try < 5; $try++) {
+                    if ($this->forms->setPublicAlias($tenantId, $id, PublicFormLink::newShortAlias())) {
+                        return Response::json(['data' => $this->presentFresh($tenantId, $id)]);
+                    }
+                }
+
+                return Response::error('A short link could not be made. Try again.', 500);
+            }
+
+            if (!array_key_exists('alias', $body) || ($body['alias'] !== null && !is_string($body['alias']))) {
+                return Response::error('Send `alias`, or `generate`.', 422, ['alias' => 'missing']);
+            }
+            $alias = $body['alias'] === null ? null : strtolower(trim($body['alias']));
+            if ($alias !== null && !PublicFormLink::looksLikeAlias($alias)) {
+                return Response::error('Use 3 to 40 English letters, digits and hyphens, such as "ethics-2027".', 422, ['alias' => 'shape']);
+            }
+            if ($alias !== null && PublicFormLink::aliasIsRefused($alias)) {
+                return Response::error('This ending can\'t be used for a form. Choose another.', 422, ['alias' => 'refused']);
+            }
+            if (!$this->forms->setPublicAlias($tenantId, $id, $alias)) {
+                return Response::error('Another form already uses this ending. Choose another.', 409, ['reason' => 'taken']);
+            }
+
+            return Response::json(['data' => $this->presentFresh($tenantId, $id)]);
+        } catch (\Exception $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::write('[FormsApiHandler] setShortLink failed: ' . $e->getMessage());
+
+            return Response::error('Failed to change this form\'s short link', 500);
+        }
+    }
+
+    /**
      * Re-read a form and present it.
      *
      * Every write path in this handler reads the row back rather than echoing
@@ -834,9 +892,11 @@ final class FormsApiHandler
     private function present(array $form): array
     {
         $slug = $form['public_slug'] ?? null;
+        $alias = $form['public_alias'] ?? null;
 
         return $form + [
-            'public_url' => $this->links->publicUrl(is_string($slug) ? $slug : null),
+            // The short address when there is one; the long one keeps working.
+            'public_url' => $this->links->publicUrl(is_string($slug) ? (is_string($alias) ? $alias : $slug) : null),
         ];
     }
 

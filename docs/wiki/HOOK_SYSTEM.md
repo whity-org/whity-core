@@ -404,6 +404,14 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `sales.quote.converted.async` | `SALES_QUOTE_CONVERTED_ASYNC` | queued | 1.132 |  |  |
 | `sales.quote.cancelled` | `SALES_QUOTE_CANCELLED` | observe | 1.132 |  | Withdrawn before the customer answered. |
 | `sales.quote.cancelled.async` | `SALES_QUOTE_CANCELLED_ASYNC` | queued | 1.132 |  |  |
+| `sales.order.created` | `SALES_ORDER_CREATED` | observe | 1.218 | `tenant_id`, `order_id`, `number`, `contact_id`, `deal_id`, `quote_id`, `status`, `total_minor`, `currency`, `acting_profile_id` | A sales order was taken, from an accepted quote or directly; its goods are reserved (WHIT-1584). |
+| `sales.order.created.async` | `SALES_ORDER_CREATED_ASYNC` | queued | 1.218 |  |  |
+| `sales.order.delivered` | `SALES_ORDER_DELIVERED` | observe | 1.218 | `tenant_id`, `order_id`, `number`, `contact_id`, `deal_id`, `quote_id`, `status`, `total_minor`, `currency`, `acting_profile_id`, `delivery_id`, `delivery_number` | Some or all of it went out with a delivery note; `status` says which. |
+| `sales.order.delivered.async` | `SALES_ORDER_DELIVERED_ASYNC` | queued | 1.218 |  |  |
+| `sales.order.invoiced` | `SALES_ORDER_INVOICED` | observe | 1.218 | `tenant_id`, `order_id`, `number`, `contact_id`, `deal_id`, `quote_id`, `status`, `total_minor`, `currency`, `acting_profile_id`, `invoice_id` | A draft invoice was made from it, for some or all of it. |
+| `sales.order.invoiced.async` | `SALES_ORDER_INVOICED_ASYNC` | queued | 1.218 |  |  |
+| `sales.order.cancelled` | `SALES_ORDER_CANCELLED` | observe | 1.218 | `tenant_id`, `order_id`, `number`, `contact_id`, `deal_id`, `quote_id`, `status`, `total_minor`, `currency`, `acting_profile_id` | Cancelled before anything went out or was invoiced; what it held is released. |
+| `sales.order.cancelled.async` | `SALES_ORDER_CANCELLED_ASYNC` | queued | 1.218 |  |  |
 | `calendar.commission.closed` | `CALENDAR_COMMISSION_CLOSED` | observe | 1.148 | `tenant_id`, `close_id`, `from`, `to`, `acting_profile_id`, `lines` | An owner closed a commission period (WHIT-1334). Carries `tenant_id`, `close_id`, `from`, `to`, `acting_profile_id` and `lines` (`profile_id`, `currency`, `bookings`, `sales_minor`, `commission_minor`). |
 | `calendar.commission.closed.async` | `CALENDAR_COMMISSION_CLOSED_ASYNC` | queued | 1.148 |  |  |
 
@@ -488,6 +496,10 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `platform.vendor.left.async` | `PLATFORM_VENDOR_LEFT_ASYNC` | queued | 1.198 |  |  |
 | `platform.rule.changed` | `PLATFORM_RULE_CHANGED` | observe | 1.198 | `tenant_id`, `platform_id`, `key`, `value`, `from`, `acting_profile_id` | A platform rule was set, from a moment on. |
 | `platform.rule.changed.async` | `PLATFORM_RULE_CHANGED_ASYNC` | queued | 1.198 |  |  |
+| `customer.joined_platform` | `CUSTOMER_JOINED_PLATFORM` | observe | 1.220 | `tenant_id`, `platform_id`, `profile_id` | A person became a platform's customer, in the owner's workspace. |
+| `customer.joined_platform.async` | `CUSTOMER_JOINED_PLATFORM_ASYNC` | queued | 1.220 |  |  |
+| `customer.consent.changed` | `CUSTOMER_CONSENT_CHANGED` | observe | 1.220 | `tenant_id`, `profile_id`, `scope`, `platform_id`, `purpose`, `granted`, `text_version` | A customer gave or took back a consent, in the workspace it was given to. |
+| `customer.consent.changed.async` | `CUSTOMER_CONSENT_CHANGED_ASYNC` | queued | 1.220 |  |  |
 
 ### Time log
 

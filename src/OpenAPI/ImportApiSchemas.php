@@ -40,7 +40,7 @@ final class ImportApiSchemas
                         . 'each with the base of its endpoints `path`, the names of its columns in English and Arabic, the columns that must be matched and the choices it asks. '
                         . 'The endpoints of every kind have the same shape: upload, check, run, undo and skipped.csv under `path`. A kind needing a permission you lack is left out.',
                     'tags' => ['settings'],
-                    'parameters' => [['name' => 'area', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Only the kinds of one list page: `contacts`, `inventory` or `proposals`.']],
+                    'parameters' => [['name' => 'area', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Only the kinds of one list page: `contacts`, `inventory` or `proposals`; or another tool\'s exports: `from.hubspot`, `from.odoo`, `from.quickbooks`, or `from` for all three. Without it, every kind but other tools\' exports.']],
                     'responses' => [200 => self::json('The kinds', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ImportKind')]], ['data']))] + self::auth(),
                 ],
             ],
@@ -93,6 +93,69 @@ final class ImportApiSchemas
                 'summary' => 'The skipped rows as a CSV, with their reasons',
                 'tags' => $tags,
                 'parameters' => [$kind],
+                'responses' => [200 => ['description' => 'A CSV file', 'content' => ['text/csv' => ['schema' => ['type' => 'string']]]]] + $refused + $notFound + self::auth(),
+            ]),
+            ...self::sourceRoutes(),
+        ];
+    }
+
+    /**
+     * "Bring in from…" (WHIT-1585): another tool's export, with the endpoints every kind has.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function sourceRoutes(): array
+    {
+        $tags = ['settings'];
+        // Literal, as public/index.php registers it; SourceFilesTest keeps it in step with SourceFiles.
+        $base = '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}';
+        $params = [
+            ['name' => 'source', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['hubspot', 'odoo', 'quickbooks']], 'description' => 'The tool the export comes from.'],
+            ['name' => 'file', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. '
+                . 'Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`.'],
+        ];
+        $import = self::object(['data' => SchemaBuilder::ref('SourceImport')], ['data']);
+        $notFound = [404 => self::error('Not found')];
+        $refused = [409 => self::error('Not possible in the import\'s state'), 422 => self::error('A value that doesn\'t look right')];
+        $route = static fn (string $method, string $path, array $schema): array => ['method' => $method, 'path' => $path, 'requiredRole' => null, 'requiredPermission' => null, 'schema' => $schema + ['tags' => $tags, 'parameters' => $params]];
+
+        return [
+            $route('GET', $base, [
+                'summary' => 'Recent imports of one export from another tool',
+                'responses' => [200 => self::json('The last 20, newest first', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('InventoryImportListItem')]], ['data']))] + self::auth(),
+            ]),
+            $route('POST', $base, [
+                'summary' => 'Upload an export from HubSpot, Odoo or QuickBooks',
+                'description' => 'CSV or Excel straight from the tool, as a `file` upload or as `text` or `content_base64` with `file_name`. Up to 5,000 rows. '
+                    . 'Its columns come back matched by the headings the tool writes. Nothing changes yet.',
+                'request' => 'InventoryImportUploadRequest',
+                'responses' => [201 => self::json('The import', $import)] + $refused + self::auth(),
+            ]),
+            $route('GET', $base . '/{id:\d+}', [
+                'summary' => 'An import from another tool',
+                'responses' => [200 => self::json('The import', $import)] + $notFound + self::auth(),
+            ]),
+            $route('POST', $base . '/{id:\d+}/check', [
+                'summary' => 'Work out what bringing an export in will do',
+                'description' => 'Every row becomes a new record, is linked to one already in Whity (by email, SKU, account number or name), or is skipped with a reason, '
+                    . 'among them "Brought in already" for a row an earlier import brought in. Nothing changes.',
+                'request' => 'SourceImportCheckRequest',
+                'responses' => [200 => self::json('The import with its summary', $import)] + $refused + $notFound + self::auth(),
+            ]),
+            $route('POST', $base . '/{id:\d+}/run', [
+                'summary' => 'Bring a checked export in',
+                'description' => 'Works the plan out again and applies it in one transaction, remembering each row\'s id in the tool so the same export never makes a record twice. '
+                    . 'Invoices come in as drafts. It can be undone for 24 hours.',
+                'responses' => [200 => self::json('The import', $import)] + $refused + $notFound + self::auth(),
+            ]),
+            $route('POST', $base . '/{id:\d+}/undo', [
+                'summary' => 'Undo an import from another tool, within 24 hours',
+                'description' => 'What it made is removed (items and deals archived), what it filled in is put back, and its links are forgotten; '
+                    . 'refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.',
+                'responses' => [200 => self::json('The import', $import)] + $refused + $notFound + self::auth(),
+            ]),
+            $route('GET', $base . '/{id:\d+}/skipped.csv', [
+                'summary' => 'The skipped rows as a CSV, with their reasons',
                 'responses' => [200 => ['description' => 'A CSV file', 'content' => ['text/csv' => ['schema' => ['type' => 'string']]]]] + $refused + $notFound + self::auth(),
             ]),
         ];
@@ -152,6 +215,30 @@ final class ImportApiSchemas
                 'created_by_profile_id' => self::int(true), 'imported_at' => self::str(true), 'undo_until' => self::str(true),
                 'can_undo' => self::bool(), 'created_at' => self::str(),
             ], ['id', 'kind', 'status']),
+            'SourceImportCheckRequest' => self::object([
+                'mapping' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'nullable' => true], 'description' => 'Column index => target key from `targets`, as the upload suggested it.'],
+                'dates' => self::str(true) + ['enum' => ['mdy', 'dmy', null], 'description' => 'How dates with slashes are written: month first or day first.'],
+                'country_code' => self::str(true) + ['description' => 'Contacts: the country code for local numbers, such as +962.'],
+                'tax' => self::str(true) + ['enum' => ['standard', 'zero', null], 'description' => 'Invoices: whether the amounts include tax at the standard rate, or no tax.'],
+            ], ['mapping']),
+            'SourceImport' => self::object([
+                'id' => self::int(),
+                'file_name' => self::str(),
+                'status' => self::str() + ['enum' => ['uploaded', 'checked', 'imported', 'undone']],
+                'row_count' => self::int(),
+                'columns' => ['type' => 'array', 'items' => self::object([
+                    'index' => self::int(), 'header' => self::str(), 'examples' => ['type' => 'array', 'items' => self::str()], 'empty' => self::bool(),
+                    'suggestion' => ['type' => 'object', 'nullable' => true, 'properties' => ['target' => self::str(), 'confidence' => self::str()]],
+                ], ['index', 'header'])],
+                'targets' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => self::str()], ['key', 'label'])],
+                'options' => ['type' => 'object', 'nullable' => true],
+                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why.'],
+                'imported_at' => self::str(true),
+                'undone_at' => self::str(true),
+                'undo_until' => self::str(true),
+                'can_undo' => self::bool(),
+                'created_at' => self::str(),
+            ], ['id', 'file_name', 'status', 'row_count', 'columns', 'targets', 'can_undo']),
             'InventoryImport' => self::object([
                 'id' => self::int(),
                 'kind' => self::str() + ['enum' => ['items', 'opening_stock', 'supplier_prices']],
