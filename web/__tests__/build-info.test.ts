@@ -20,6 +20,7 @@ const KEYS = [
   'WHITY_BUILD_COMMIT',
   'WHITY_BUILD_CORE_VERSION',
   'WHITY_BUILT_AT',
+  'WHITY_WEB_CONTENT',
 ] as const;
 
 describe('buildInfo', () => {
@@ -48,12 +49,14 @@ describe('buildInfo', () => {
     process.env.WHITY_BUILD_COMMIT = 'a1b2c3d4e5f6';
     process.env.WHITY_BUILD_CORE_VERSION = '0.2.0';
     process.env.WHITY_BUILT_AT = '2026-08-14T09:30:00.000Z';
+    process.env.WHITY_WEB_CONTENT = '0f1e2d3c4b5a6978';
 
     expect(buildInfo()).toEqual({
       build_id: 'a1b2c3d4e5f6',
       commit: 'a1b2c3d4e5f6',
       core_version: '0.2.0',
       built_at: '2026-08-14T09:30:00.000Z',
+      web_content: '0f1e2d3c4b5a6978',
     });
   });
 
@@ -63,6 +66,7 @@ describe('buildInfo', () => {
       commit: null,
       core_version: null,
       built_at: null,
+      web_content: null,
     });
   });
 

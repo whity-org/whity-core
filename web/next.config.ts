@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "path";
+import { webContentId } from "./lib/build/web-content";
 
 /**
  * Security response headers for the Next.js FRONTEND (WC-187).
@@ -46,6 +47,13 @@ const isDevelopment = process.env.NODE_ENV === "development";
  * build this app.
  */
 const buildCommit = resolveBuildCommit();
+
+/**
+ * What the browser runs, as a fingerprint of the web image's inputs
+ * (WHIT-1622). The app's worker is versioned by this, not by the commit, so a
+ * merge that leaves the web unchanged does not ask anyone to reload.
+ */
+const webContent = webContentId(path.resolve(__dirname, ".."));
 
 /**
  * The commit HEAD points at, or null when this is not a readable git checkout.
@@ -160,6 +168,7 @@ const nextConfig: NextConfig = {
     WHITY_BUILD_COMMIT: buildCommit ?? "",
     WHITY_BUILD_CORE_VERSION: resolveCoreVersion() ?? "",
     WHITY_BUILT_AT: new Date().toISOString(),
+    WHITY_WEB_CONTENT: webContent ?? "",
   },
   // Peer-dep singletons (react, radix, react-hook-form, …) are guaranteed by
   // npm workspaces hoisting them to the root node_modules, so the previous

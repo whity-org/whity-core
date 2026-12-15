@@ -121,6 +121,21 @@ export function buildManifest(install: AppInstall, lang: 'en' | 'ar', scope: str
 }
 
 /**
+ * The worker's version: what the browser runs, then the branding (WHIT-1622).
+ * Either changing ships a new worker. The page compares the first part with
+ * its own build (`isCurrentWorker`) to tell whether it already runs the
+ * version that is waiting.
+ */
+export function workerVersion(web: string | null | undefined, branding: string): string {
+  return `${web || 'dev'}-${branding}`;
+}
+
+/** True when a worker of `version` serves the same web build the page runs. */
+export function isCurrentWorker(version: unknown, pageWeb: string | null | undefined): boolean {
+  return typeof version === 'string' && !!pageWeb && version.startsWith(`${pageWeb}-`);
+}
+
+/**
  * The installed worker, as JavaScript source.
  *
  * `version` is the web build: a new deploy changes the bytes, the browser
@@ -169,6 +184,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  // WHIT-1622: the page asks which build a waiting worker serves.
+  if (event.data && event.data.type === 'VERSION' && event.ports && event.ports[0]) {
+    event.ports[0].postMessage({ version: CONFIG.version });
+  }
 });
 
 self.addEventListener('fetch', (event) => {
