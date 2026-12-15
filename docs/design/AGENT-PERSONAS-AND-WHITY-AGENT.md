@@ -89,7 +89,7 @@ The owner's words: "agents will need personalities and tools and presets from wh
 | `status` | VARCHAR(16) | `active` · `archived`. Archiving stops every assignment's credentials at once. |
 | `created_by_profile_id`, `updated_by_profile_id`, timestamps | | Actor columns, as for every write. |
 
-**Who creates agents:** a new core permission, `agents:manage` (tenant admins by default), creates and edits workspace agents. Every signed-in member can grant an agent for themselves: the `/api/me/agents` routes are session-only, like `/api/me/agent-proposals`, rather than gated by a new `agents:use` permission, because the base member role holds no permission a grant could follow (decided with the orchestrator, 2026-11-01). Personal agents, which a person defines only for themselves, come later (Q1, decided).
+**Who creates agents:** a new core permission, `agents:manage` (tenant admins by default), creates and edits workspace agents. Every signed-in member can grant an agent for themselves: the `/api/me/agents` routes are session-only, like `/api/me/agent-proposals`, rather than gated by a new `agents:use` permission, because the base member role holds no permission a grant could follow (decided 2026-11-01). Personal agents, which a person defines only for themselves, come later (Q1, decided).
 
 **Routes** (session or token, tenant-scoped, MCP-exposed as `core.agents`, `agentPolicy: refuse` on every write, so agents can't create or edit agents):
 - `GET /api/agents`, `GET /api/agents/{id}`, `POST /api/agents` (from scratch or `{presetKey}`), `PATCH /api/agents/{id}`, `POST /api/agents/{id}/archive`.
@@ -134,7 +134,7 @@ A preset's or agent's `grant_template` only sets where a new assignment **starts
 ```
 
 - **Core presets** live in `resources/agent-presets/*.json`, loaded by an `AgentPresetRegistry` at boot (read-only, per worker, like `CoreToolsets`). First set: Finance clerk, HR assistant, Document drafter, Front desk, Billing assistant. The Arabic for each is reviewed by an Arabic speaker before release (§10).
-- **Plugin presets**: a new optional SDK interface, `PluginAgentPresetsInterface::getAgentPresets()`, returning the same shape with a relative key (`"collections-clerk"`). The host prefixes the plugin key (`elmak.collections-clerk`). Toolsets must be the plugin's own or core's, and every permission must exist. Anything else is refused at load, with a warning, like tool descriptors. SDK minor from the orchestrator.
+- **Plugin presets**: a new optional SDK interface, `PluginAgentPresetsInterface::getAgentPresets()`, returning the same shape with a relative key (`"collections-clerk"`). The host prefixes the plugin key (`elmak.collections-clerk`). Toolsets must be the plugin's own or core's, and every permission must exist. Anything else is refused at load, with a warning, like tool descriptors. SDK minor from the maintainers.
 - **Whity Builder presets**: a top-level `agentPresets` key in the plugin manifest schema (`sdk/resources/plugin-manifest.schema.json`), same shape. A Builder plugin is a plugin (`WHITY-BUILDER.md`), so the per-tenant manifest host serves them only in their own tenant. The Whity Builder service drafts presets with the person; publishing is a proposal, as for every Builder publish.
 - **Validation and budgets:** names at most 60 characters, roles at most 200, instructions at most 4,000 per language, both languages required for core presets and warned when missing for plugins. A conformance check is added to the SDK kit (WHIT-272).
 - **Updates:** a preset version bump never changes an agent made from it. The agents page shows "Preset updated", with a field-by-field diff to accept.
@@ -183,7 +183,7 @@ For an `ai-agent` principal with an assignment, `SessionBriefing::brief()` adds 
 
 ### 5.1 Repo, stack and licence
 
-- **Repo:** new `whity-org/whity-agent` (needs the orchestrator's check-in). It is a product with its own releases, signing and update channel, so it doesn't belong in whity-core's `templates/`.
+- **Repo:** new `whity-org/whity-agent` (needs the maintainers' check-in). It is a product with its own releases, signing and update channel, so it doesn't belong in whity-core's `templates/`.
 - **Stack:** Tauri 2 (Rust core, React 19, `@whity/ui`, `@whity/features`, `@whity/tokens` from npm). Starts from `templates/tauri-desktop`, drops the PHP host, SQLite sync, printer and plugin installer, and keeps `keyring`, `reqwest` with rustls, the updater and the Job Object handling. About 10 to 15 MB installed, against roughly 100 MB or more for Electron, and Rust is the right place for file edits and the keychain.
 - **Open or paid (Q4, decided: public, MIT, free):** open source and free. The app is a client: it sells the paid services (Whity ID sign-in, Builder, Render) by making them one click away, and an open app is easier to trust with editing other apps' configs and holding tokens. Licence: MIT, matching the client packages it is built from (`@whity/ui`, `features`, `tokens` and the Tauri template are MIT), rather than core's AGPL, since nobody runs it as a network service.
 
@@ -290,7 +290,7 @@ No card exists for these, so they are not to be invented. Built from existing co
 5. **whity-agent:** tray menu, first-run (sign in, found tools, choose and consent), a tool row (connected as me or as an agent, Disconnect, Restore), the config diff sheet, chat window and quick ask, settings, update prompt. Light, dark and Arabic.
 6. **Whity ID consent** line for acting as an agent ("Claude Code wants to act as Finance clerk for you").
 
-## 9. Owner decisions (asked one at a time through the orchestrator)
+## 9. Owner decisions (asked one at a time through the maintainers)
 
 1. **Who defines agents. Decided 2026-10-31: workspace agents only.** People with `agents:manage` (admins by default) create them from presets or from scratch. Every member can grant one for themselves (`agents:use`), with their own Off, Ask first or Allowed grant. Personal agents come later. **WHIT-667: confirmed** that agents, personas and presets extend the decided AI-principal, grant and proposal model and are not a new subsystem.
 2. **Connecting as yourself or as an agent. Decided 2026-11-01: as yourself by default.** A connected AI tool acts under the person's own RBAC with no proposals, as today. On the same screen the person can pick one of their granted agents per tool instead ("Claude Code as Finance clerk"), and then its writes are Ask first.
@@ -301,7 +301,7 @@ No card exists for these, so they are not to be invented. Built from existing co
 
 ## 10. Task breakdown
 
-Taskaat, project WHIT, section **Agents**. WHIT-816 also feeds the credential and grant screen of WHIT-810 (agent-collaboration work), which should use the assignment API. Migrations: `agents` is 180 and `agent_assignments` is 181 (reserved by the orchestrator). SDK minors come from the orchestrator.
+Taskaat, project WHIT, section **Agents**. WHIT-816 also feeds the credential and grant screen of WHIT-810 (agent-collaboration work), which should use the assignment API. Migrations: `agents` is 180 and `agent_assignments` is 181 (reserved by the orchestrator). SDK minors come from the maintainers.
 
 | Task | What | Depends on |
 |---|---|---|

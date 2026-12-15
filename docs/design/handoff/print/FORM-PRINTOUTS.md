@@ -62,6 +62,6 @@ A final document in the automatic layout opens on a one-page certificate. Its op
 
 Everything else (headings, paragraphs, tables, facts grid, images, QR and barcodes, lists, callouts, dividers, page breaks) uses the blocks that exist.
 
-## The AAU case
+## A worked example: a university ethics application
 
-AAU's ethics application is this surface with: `header: letterhead`, the crest as the logo, ISO 9001:2015 and the quality assurance mark as `marks`, references `IRB-AAU {order}/{meeting}/{year}` (human) and `AUB-AAU …` (animal), nine sections, the committee approvals with supervisors excluded, and the faculty and dean recommendations as official-use questions. Its crest and marks live in AAU's workspace, not in the design system.
+A university's ethics application is this surface with: `header: letterhead`, the crest as the logo, ISO 9001:2015 and the quality assurance mark as `marks`, references `IRB-EXU {order}/{meeting}/{year}` (human) and `ACUC-EXU …` (animal), nine sections, the committee approvals with supervisors excluded, and the faculty and dean recommendations as official-use questions. Its crest and marks live in its own workspace, not in the design system.

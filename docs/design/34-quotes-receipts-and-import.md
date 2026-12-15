@@ -104,7 +104,7 @@ The guideline starter `editor.quote` (English and Arabic, `GuidelineStarters`) b
 - Notification hooks, each with an `.async` twin: `sales.quote.created`, `sales.quote.sent`, `sales.quote.accepted`, `sales.quote.declined`, `sales.quote.expired`, `sales.quote.converted`, `sales.quote.cancelled`. All added to the webhook event catalogue.
 - Service `Whity\Sdk\Sales\Quotes`: `list(filter, limit, offset)`, `get(quoteId)`, `createDraft(data, actingProfileId)`, `addLines`, `send(quoteId, actingProfileId)` (to its route or sends), `recordDecision(quoteId, accepted, name, reason, actingProfileId)`, `convert(quoteId, targetKey, actingProfileId)`, `cancel`. The workspace comes from the call (section 31 §6), never from an argument.
 - Extension point `Contribute\WorkspaceQuoteConversion` (3.3).
-- One SDK minor, asked of the orchestrator at PR time.
+- One SDK minor, asked of the maintainers at PR time.
 
 ### 3.7 Agents and MCP
 
@@ -251,7 +251,7 @@ The owner answered "Accept all": each recommendation below stands as written.
 
 ## 10. Build plan
 
-Each step is one pull request to `develop`, merged on green CI, with migration numbers and the SDK minor from the orchestrator.
+Each step is one pull request to `develop`, merged on green CI, with migration numbers and the SDK minor from the maintainers.
 
 | Step | What | Migrations | Ticket |
 | --- | --- | --- | --- |

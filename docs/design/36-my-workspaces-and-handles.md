@@ -2,7 +2,7 @@
 
 **Status: decided by the owner on 22 November 2026 (WHIT-1354): "Accept all", every question in section 9 as recommended.** The register rows are HD.1–HD.9 and MW.1–MW.7 (section "My workspaces and @handles").
 
-The owner, 22 November 2026: "as a normal user they need a manage workspaces/organizations space so that he can hand them over to someone, delete them, etc... Organisation slugs should become like the @handles in social media per whity instance... and we might later enable cross tenant communication".
+The ask (22 November 2026): people need a place to manage their own workspaces, to hand them over or delete them; workspace slugs become @handles, unique per Whity installation, leaving room for cross-workspace communication later.
 
 This section has three parts:
 
@@ -64,7 +64,7 @@ The handle is the `tenants.slug` value, shown with an `@` in front (`@aau-irb`).
 ### 3.2 Rules (HD.1)
 
 - **Characters.** `a–z`, `0–9` and `-`; 3 to 30 characters; starts with a letter; ends with a letter or digit; no `--`. This keeps every handle a valid DNS label, because handles are also subdomains (`aau-irb.<base domain>`), and it leaves room for a later `@handle@installation` form (section 6), since a handle never holds `@` or `.`.
-- **Case.** Stored in lower case. Typing `AAU-IRB` gives `aau-irb`. Uniqueness is on `LOWER(slug)`, which closes today's case-sensitive gap.
+- **Case.** Stored in lower case. Typing `Example-Bakery` gives `example-bakery`. Uniqueness is on `LOWER(slug)`, which closes today's case-sensitive gap.
 - **Unique on the installation.** A handle in use, or one held after a change or a deletion (3.5), can't be taken.
 - **The `ws-` prefix.** Kept for handles Whity makes itself (`ws-` plus 12 hex). Nobody can choose a handle that starts with `ws-`.
 
@@ -96,7 +96,7 @@ Handles stay Latin. When the name has no Latin letters, the handle field **sugge
   - The old subdomain redirects too.
   - During the hold, only the same workspace can take the old handle back.
   - After 90 days the redirect stops and the handle is free (question 6).
-- **Audit.** "Amro Saleh changed the handle from @alhaj-salon to @alhaj". The SDK event `tenant.handle_changed` (old, new) lets plugins that stored the handle update it.
+- **Audit.** "Amro Saleh changed the handle from @example-bakery-amman to @example-bakery". The SDK event `tenant.handle_changed` (old, new) lets plugins that stored the handle update it.
 
 ### 3.6 Where the handle appears (HD.5)
 
@@ -127,7 +127,7 @@ One idempotent migration, plus `whity-cli handles:check`, a dry run that lists e
 
 | Today's slug | Becomes |
 | --- | --- |
-| Valid under 3.2 and not reserved (`almolakhas`, `curapass`, `mcp-check`, `aau-irb`) | Kept as it is |
+| Valid under 3.2 and not reserved | Kept as it is |
 | Upper case | Lower case, if that's free |
 | `ws-` + hex | Kept; its owners get the "Choose a handle" card |
 | Invalid (leading dash, too short or long, `--`) or reserved | A fixed version (trimmed, shortened) if valid and free, otherwise `ws-` + hex. The old value goes into `tenant_handle_history` with the usual 90 days, so links keep working |
@@ -291,7 +291,7 @@ The SDK gets the events `workspace.deletion_scheduled`, `workspace.deletion_canc
   - Events: `tenant.handle_changed` and the three deletion events.
   - The `Contribute\WorkspaceExportPart` hook.
   - `BillingPortal::cancel`.
-  - All in one SDK minor, number from the orchestrator.
+  - All in one SDK minor, number from the maintainers.
 
 ## 6. Later: messages between workspaces (not built now)
 
@@ -326,7 +326,7 @@ That's a lane of its own, with its own spec, after this one.
 
 ## 7. Milestones (after the owner answers)
 
-Each milestone is one WHIT ticket and one PR. Migration numbers and SDK minors come from the orchestrator before each PR opens.
+Each milestone is one WHIT ticket and one PR. Migration numbers and SDK minors come from the maintainers before each PR opens.
 
 | # | Milestone | Migration | SDK |
 | --- | --- | --- | --- |
@@ -340,7 +340,7 @@ Each milestone is one WHIT ticket and one PR. Migration numbers and SDK minors c
 
 Order: H1 → H2 and M1 side by side → M2 → M3 → M4 → M5.
 
-Brand-team asks go to `brand-asks/` for the cards with no design: the My workspaces list and record page, the deletion page and the Closing state, the workspace page `/@handle`, and the handle field. Until they arrive, screens follow section 21.
+The brand team is asked for the cards with no design: the My workspaces list and record page, the deletion page and the Closing state, the workspace page `/@handle`, and the handle field. Until they arrive, screens follow section 21.
 
 ## 8. Register rows
 
@@ -354,7 +354,7 @@ In the register as "My workspaces and @handles (decided 22 November 2026)".
 | HD.4 | Changing | Owners only, at most once every 30 days; the old handle redirects for 90 days and only the same workspace can take it back meanwhile; audit entry and `tenant.handle_changed` |
 | HD.5 | Where it shows | `/@handle` workspace page (the address to share), book, join, chat and form pages, share cards, email footers, subdomain, switcher, My workspaces, Settings; never a security boundary |
 | HD.6 | New workspaces | A Handle field on create and sign-up, suggested from the name, optional; a `ws-` workspace's owners are asked to choose one, and the first choice is free of the 30-day rule |
-| HD.7 | Moving slugs | One idempotent migration and `whity-cli handles:check`: valid slugs kept (almolakhas, curapass, mcp-check, aau-irb), others fixed or given `ws-`, every change held and redirected for 90 days |
+| HD.7 | Moving slugs | One idempotent migration and `whity-cli handles:check`: valid slugs kept, others fixed or given `ws-`, every change held and redirected for 90 days |
 | HD.8 | Later addressing | `@handle` on one installation, `@handle@installation` between installations; conversations store the tenant id, never the handle |
 | HD.9 | Operators | Operators see, search, change and free any handle; reserved handles can be granted by an operator |
 | MW.1 | Place | My workspaces at `/workspaces`, outside any one workspace; from the switcher, the account menu, Ctrl+K and More |
@@ -373,7 +373,7 @@ In the register as "My workspaces and @handles (decided 22 November 2026)".
 2. **The waiting period.** *Recommended: 14 days, closed to everyone but the owners, who can cancel or export.* (Alternatives: 7 or 30.)
 3. **Export before deleting.** *Recommended: offered and waited for, but skippable with a ticked "I don't need a copy".* (Alternative: required.)
 4. **Billing on delete.** *Recommended: renewal off at once; cancelled at the end; no refund for the current period; unpaid invoices stay owed and don't block.*
-5. **Backups wording.** *Recommended: "at most 30 days", after checking app.whity.dev's real remote retention in whity-local-deploy (local copies are 14 days today).* Is 30 right, and should we promise never to restore a single workspace?
+5. **Backups wording.** *Recommended: "at most 30 days".* Is 30 right, and should we promise never to restore a single workspace?
 6. **Old handles.** *Recommended: redirect 90 days, kept for the same workspace meanwhile, then free; a deleted workspace's handle is also held 90 days, then free.* (Alternative: never free a handle once used.)
 7. **How often a handle can change.** *Recommended: once every 30 days.* (Alternative: no limit.)
 8. **"whity" in handles.** *Recommended: reserved for any handle containing it; an operator can grant one.*

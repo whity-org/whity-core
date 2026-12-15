@@ -64,7 +64,7 @@ was. The four published client packages — `@whity/ui`,
 `@whity/features`, `@whity/api-client`, `@whity/tokens` — were
 published to GitHub Packages declaring **`UNLICENSED`**, which grants no rights
 to anybody. They are now MIT. This was not cosmetic: downstream consumers,
-including Elmak, had no legal basis to use them, and no plugin author could
+including first-party products, had no legal basis to use them, and no plugin author could
 have built a UI.
 
 **4. Add a CLA** (`CLA.md`), signed by adding a line to `CONTRIBUTORS.md`.

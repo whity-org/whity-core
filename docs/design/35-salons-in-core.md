@@ -111,15 +111,15 @@ The chair count needs no copy: chairs were the team count, and the seat meter re
 
 ## 7. Retiring Salons
 
-After the core PRs deploy, on app.whity.dev, through whity-local-deploy's README procedure (dated entry, backup first, a scratchpad script calling core's services inside frankenphp, dry run, one transaction):
+After the core PRs deploy, an installation that ran the Salons plugin retires it, backup first:
 
-1. Backup dump.
-2. Dry run: list `plan_prices` for the `plugin.salons.*` add-on plans (expected plans 2–4, six per-chair prices), any `subscriptions` on them (expected none active), the `code_plugin_access` row, and row counts of `salons_walkins` and `salons_commission_rates` against `calendar_walkins` (with `legacy_id`) and `calendar_commission_rates` per tenant.
+1. Back up the database.
+2. Dry run: list the `plugin.salons.*` add-on plans and their per-chair prices, any active subscriptions on them, the `code_plugin_access` rows, and the row counts of `salons_walkins` and `salons_commission*`.
 3. `whity-cli calendar:copy-salons`, then the counts again: every Salons row has its core row.
-4. In one transaction: `PlanPriceRepository::deactivate()` for the six prices and `PlanService::retirePlan()` for plans 2–4. Rows stay, for history.
-5. `CodePluginActivation::setEnabled($t, 'Salons', false)` for tenants 5 and 9, then remove the Salons mount from `docker-compose.local.yml`, move `plugins/Salons` to `backups/`, restart frankenphp and the four workers, `migrate run`.
-6. Check: health 200; tenant 5's Walk-ins and Commission screens (core) show the copied rows; Settings › Plugins no longer lists Salons; no active `plugin.salons.*` price.
-7. Roll back: restore the plugin folder and mount, `updatePlan(id, is_active: true)` and the prices' `is_active`, or restore the dump.
+4. In one transaction: `PlanPriceRepository::deactivate()` for the per-chair prices and `PlanService::retirePlan()` for the add-on plans. Rows stay, for history.
+5. `CodePluginActivation::setEnabled($tenant, 'Salons', false)` for each workspace that had it, remove the plugin from the deployment, restart the app and its workers, then `migrate run`.
+6. Check: health 200; the Walk-ins and Commission screens (core) show the copied rows; Settings › Plugins no longer lists Salons; no active `plugin.salons.*` price.
+7. Roll back: restore the plugin and its mount, reactivate the plans and prices, or restore the backup.
 
 In whity-plugins: `salons/` is removed from the store catalogue and marked retired in its README (a final 0.8.0 that only says "moved into core" is not published); `workspace-templates`' salon template stops offering Salons "with a 30-day trial" and turns on `calendar.walkins_enabled` instead. In core, the `plugin.salons` mapping and the Salons comments in `PluginSeats` and `PlanPriceRepository` are reworded; `PluginSeats` itself stays for third-party plugins (BM.19).
 
@@ -134,14 +134,14 @@ In whity-plugins: `salons/` is removed from the store catalogue and marked retir
 
 ## 9. Build order and migrations
 
-| PR | What | Migrations (numbers from the orchestrator) |
+| PR | What | Migrations (numbers from the maintainers) |
 | --- | --- | --- |
 | 1 | This spec and SL.\* rows | none |
 | 2 | Walk-ins: table, routes, block screen, permission, setting | 1 |
 | 3 | Commission: rates, report, closes, hook and event | 1 |
 | 4 | Price list: `calendar_services.item_id`, linking existing services, page, items meter | 1 |
 | 5 | Copy from Salons and `calendar:copy-salons` | 1 |
-| — | Live: section 7, through the orchestrator | none |
+| — | Live: section 7, through the maintainers | none |
 | 6 | whity-plugins: Salons retired, salon template updated | none |
 
 SDK minors: PR 3 (`Contribute\WorkspaceCommissionExpenses`, the event) and PR 4 (service item link on `Items`), asked for at PR time.

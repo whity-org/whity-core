@@ -761,7 +761,7 @@ Open: prices, the partner discount and share, pack sizes, the agent work include
 
 ### Everything in core, pay for seats, volume and outside services (decided 21 November 2026)
 
-The owner (Amro), 21 November 2026: "I want to start a new approach... everything is in whity... and core supports almost everything that it makes sense to support... extra usage and users is what is paid, and outside integration plugins are paid like payment gateways, jofotara, etc..." Follow-up answers the same day: Studio, Front Office and the accounting extras "All into core"; usage "Seats and volume"; rollout "Register PR, then lanes". This replaces the split where what any team uses was core and what a business needs to trade was paid apps (Front Office, the paid accounting plugin, Whity Studio, paid industry plugins). The plan and the open questions are section 33 (`33-business-model.md`, WHIT-1319).
+Decided 21 November 2026: everything a business needs is in core; extra usage and users are paid, and so are plugins that integrate outside services such as payment gateways and tax-authority e-invoicing. Studio, Front Office and the accounting extras move into core; usage is charged as seats and volume; the register changes first, then the lanes. This replaces the split where what any team uses was core and what a business needs to trade was paid apps (Front Office, the paid accounting plugin, Whity Studio, paid industry plugins). The plan and the open questions are section 33 (`33-business-model.md`, WHIT-1319).
 
 | # | Decision | Choice |
 | --- | --- | --- |
@@ -845,11 +845,11 @@ Answers engineering's list of 13 November ("Screens with no card"). Every card h
 
 ## Form printouts (version 3.4, 14 November 2026)
 
-A form's answers printed as a record, which doubles as the approval certificate when the form has an approval route. Asked for AAU's ethics committee; designed as a generic surface every Whity client builds on. Cards: `DocFormPrintout`, `DocFormPrintoutMore`, `DocFormLooks`, `DocFormBlocks`, `TplFormPrintStyle`. Engine work: `handoff/print/FORM-PRINTOUTS.md`.
+A form's answers printed as a record, which doubles as the approval certificate when the form has an approval route. First asked for a university ethics committee; designed as a generic surface every Whity workspace builds on. Cards: `DocFormPrintout`, `DocFormPrintoutMore`, `DocFormLooks`, `DocFormBlocks`, `TplFormPrintStyle`. Engine work: `handoff/print/FORM-PRINTOUTS.md`.
 
 | # | Decision | Choice |
 | --- | --- | --- |
-| FP.1 | What it is | **Owner:** generic and customisable for every client, not an AAU one-off. Any form prints a clean record automatically from its sections and questions; "Customise in the editor" turns it into a template with the new blocks to rearrange |
+| FP.1 | What it is | **Owner:** generic and customisable for every workspace, not a one-off. Any form prints a clean record automatically from its sections and questions; "Customise in the editor" turns it into a template with the new blocks to rearrange |
 | FP.2 | Customisation and plans | **Owner:** paid plans and free trials customise every part (header, office details, decision placement, section headings A–F, question layout, long answers, choices, Yes / No / N/A, empty and N/A, signatures, approvals, footer) on a "Form printouts" tab of the workspace's document theme, with a live preview; a template can change a section. Free workspaces print the standard layout below with their logo and colour. **When a trial ends, new printouts go back to the standard layout; printouts already made never change**. **Changed 21 Nov 2026 (BM.14, section 33 Q13, owner "Accept all"):** customising is free on every plan; there is no trial end to fall back from |
 | FP.3 | Standard layout | Letterhead and form title; the decision line on page 1 carrying the office details; questions stacked; choices with every option (☒ / ☐, chosen only above 8); Yes / No / N/A as a word with a mark; N/A sections collapse to one line and unanswered questions print "Not answered"; signatures "Confirmed in Whity" with the drawn signature; approvals as a list; footer with the reference, "Page x of y" and the client's marks |
 | FP.4 | Section headings | Six styles: A number and rule, B the Whity mark, C mono eyebrow, D progress rail, E sheet tab, F sheet on its plane. **Owner:** free workspaces use B (the mark's two offset squares carrying the number, in the client's colour); paid plans and trials choose. Like E.45, this lets the print colour reach section headings. **Changed 21 Nov 2026 (FP.2, Q13):** every workspace chooses; B stays the default |
@@ -860,7 +860,7 @@ A form's answers printed as a record, which doubles as the approval certificate 
 | FP.9 | Empty and N/A | **Owner:** collapse a section answered N/A throughout to one line, and print "Not answered" for an unanswered optional question; themes may hide them or print everything |
 | FP.10 | Footer and header | **Owner:** footer with the reference, "Page x of y" and the client's marks (theme images, such as ISO or accreditation); the QR stays in the decision block, with an optional small QR on every page. From page 2 a running header replaces the letterhead |
 | FP.11 | Document blocks | Every print block specified at print size, with today's blocks, changed ones and the new ones, in English and Arabic (`DocFormBlocks`) |
-| FP.12 | Example organisations | Design System cards use fictional clients (Example University, Example Bakery, Example Clinic). A real client's version, such as AAU's with its crest and marks, is configured in its workspace and kept outside the shared system |
+| FP.12 | Example organisations | Design System cards use fictional clients (Example University, Example Bakery, Example Clinic). A real organisation's version, with its own crest and marks, is configured in its workspace and kept outside the shared system |
 
 ## Every surface (version 3.4, 14 November 2026)
 
@@ -968,7 +968,7 @@ Proposed in `30-themes.md` §14 (WHIT-1225) and answered by the owner on 21 Nov 
 | TH.22 | Density per area and per person | `density.tables` and `density.forms` in the theme; a per-person Compact / Standard / Comfortable choice in Language and display, desktop only, never below A.1. **Owner:** "Per-component and density" |
 | TH.23 | Template themes | One theme per workspace template, shipped in the `workspace-templates` package through the plugin theme interface and offered when the workspace is created; a manifest names it with a new optional `theme` key (SDK minor). **Owner:** "Yes" |
 | TH.24 | Order of work | Free tweaks and export; presets and morph (with outline and brisk); fonts; template themes; per-component overrides and density; the editor and importers (free since TH.25). One PR per step. **Owner:** "As recommended" |
-| TH.25 | The theme system is all core | Owner, 21 Nov 2026, a new approach: "I want to start a new approach... everything is in whity... and core supports almost everything that it makes sense to support... extra usage and users is what is paid, and outside integration plugins are paid like payment gateways, jofotara, etc..." On Whity Studio for themes: "All into core". The theme editor, seed generator, logo colours, presets, importers (shadcn, Tailwind `@theme`, Material Theme Builder), token export, previews, contrast report, versions and publishing are free core features for every workspace, with `settings:write`. Supersedes the paid parts of TH.14 and the free-versus-Studio split in 30-themes §11 and §14.7–14.8. A publisher may still sell a theme through Whity Pay (TH.13). The open-core and Studio product rows outside TH are a separate business-model change |
+| TH.25 | The theme system is all core | Decided 21 Nov 2026 with the business model (BM.13–BM.20): Whity Studio for themes moves into core. The theme editor, seed generator, logo colours, presets, importers (shadcn, Tailwind `@theme`, Material Theme Builder), token export, previews, contrast report, versions and publishing are free core features for every workspace, with `settings:write`. Supersedes the paid parts of TH.14 and the free-versus-Studio split in 30-themes §11 and §14.7–14.8. A publisher may still sell a theme through Whity Pay (TH.13). The open-core and Studio product rows outside TH are a separate business-model change |
 
 ## Inventory in core (decided 19 November 2026)
 
@@ -1085,13 +1085,13 @@ The Salons plugin's features in core (BM.15, Q3; BM.19), specified in section 35
 | SL.7 | Commission permission | `calendar:commission`, granted by capability to roles with `calendar:manage` |
 | SL.8 | Price list | Every calendar service is linked (`item_id`) to an inventory service item (`kind = 'service'`), whose price is the price; the calendar keeps a copy written in the same transaction. Service items don't count on the items meter (owner, Q2, "Accept all"). The printed list is a page of its own until a document starter replaces it |
 | SL.9 | Moving the data | One idempotent migration, and `whity-cli calendar:copy-salons`, copy `salons_walkins` and `salons_commission_rates` and the `salons:*` grants to core for every workspace that has them; nothing when the tables are absent. Salons' tables go only when the plugin is uninstalled |
-| SL.10 | Retiring Salons | After the core work deploys: on app.whity.dev the `plugin.salons.*` add-on plans 2–4 are retired and their six per-chair prices deactivated (rows kept), and the plugin is turned off and removed, through whity-local-deploy's procedure; in whity-plugins Salons leaves the store and the salon template stops offering it. `PluginSeats` stays for third-party plugins |
+| SL.10 | Retiring Salons | After the core work deploys: on app.whity.dev the `plugin.salons.*` add-on plans 2–4 are retired and their six per-chair prices deactivated (rows kept), and the plugin is turned off and removed through the operator's deploy procedure; in whity-plugins Salons leaves the store and the salon template stops offering it. `PluginSeats` stays for third-party plugins |
 | SL.11 | Salon setup | The six-step setup and the ready menus go to the salon workspace template, not core (owner, Q1, "Accept all") |
 | SL.12 | Screens | Core block screens in the Calendar group (Walk-ins, Commission, Price list), with Salons' English and Arabic, until the brand team's cards arrive |
 
 ## My workspaces and @handles (decided 22 November 2026)
 
-The owner, 22 November 2026: "as a normal user they need a manage workspaces/organizations space so that he can hand them over to someone, delete them, etc... Organisation slugs should become like the @handles in social media per whity instance... and we might later enable cross tenant communication". Specified in section 36 (`36-my-workspaces-and-handles.md`, WHIT-1354) and answered the same day: **"Accept all"**, so every question in section 36 §9 stands as recommended. Owners now delete their own workspaces (this replaces the 17 November rule that deleting stays operator-only); the backups wording "at most 30 days" is still to be checked against app.whity.dev's real remote retention before M4 ships.
+Asked for 22 November 2026: a place where people manage their own workspaces (hand them over, delete them), with workspace slugs becoming @handles per Whity installation, leaving room for cross-workspace communication later. Specified in section 36 (`36-my-workspaces-and-handles.md`, WHIT-1354) and answered the same day: **"Accept all"**, so every question in section 36 §9 stands as recommended. Owners now delete their own workspaces (this replaces the 17 November rule that deleting stays operator-only).
 
 | # | Decision | Proposed |
 | --- | --- | --- |
@@ -1101,7 +1101,7 @@ The owner, 22 November 2026: "as a normal user they need a manage workspaces/org
 | HD.4 | Changing | Owners only, at most once every 30 days; the old handle redirects for 90 days and only the same workspace can take it back meanwhile; audit entry and `tenant.handle_changed` |
 | HD.5 | Where it shows | `/@handle` workspace page (the address to share), book, join, chat and form pages, share cards, email footers, subdomain, switcher, My workspaces, Settings; never a security boundary |
 | HD.6 | New workspaces | A Handle field on create and sign-up, suggested from the name, optional; a `ws-` workspace's owners are asked to choose one, and the first choice is free of the 30-day rule |
-| HD.7 | Moving slugs | One idempotent migration and `whity-cli handles:check`: valid slugs kept (almolakhas, curapass, mcp-check, aau-irb), others fixed or given `ws-`, every change held and redirected for 90 days |
+| HD.7 | Moving slugs | One idempotent migration and `whity-cli handles:check`: valid slugs kept, others fixed or given `ws-`, every change held and redirected for 90 days |
 | HD.8 | Later addressing | `@handle` on one installation, `@handle@installation` between installations; conversations store the tenant id, never the handle |
 | HD.9 | Operators | Operators see, search, change and free any handle; reserved handles can be granted by an operator |
 | MW.1 | Place | My workspaces at `/workspaces`, outside any one workspace; from the switcher, the account menu, Ctrl+K and More |
@@ -1114,7 +1114,7 @@ The owner, 22 November 2026: "as a normal user they need a manage workspaces/org
 
 ## Appointments you can rely on (decided 25 November 2026)
 
-The owner, 25 November 2026: "we want FTA rates and better appointment system, something we can rely on for general audiences like clinics, dentists, salons, etc...". The owner chose four areas: reliability first, clinic features, online booking and the front desk. Specified in section 39 (`39-appointments.md`, WHIT-1408). Decided by the owner on 25 November 2026: **"Accept all"**, so every recommendation in section 39 §13 stands, including clinical visit records (Q10) and offering a freed time to the whole waitlist at once (Q12). AP.1 (version 3.1) stands. Everything here is core and free (BM, 21 November 2026), except the outside integrations it uses: WhatsApp, SMS, calendar sync and the Whity Pay gateway.
+Asked for 25 November 2026: failed-to-attend (FTA) rates and an appointment system that clinics, dentists, salons and similar businesses can rely on. Four areas were chosen: reliability first, clinic features, online booking and the front desk. Specified in section 39 (`39-appointments.md`, WHIT-1408). Decided by the owner on 25 November 2026: **"Accept all"**, so every recommendation in section 39 §13 stands, including clinical visit records (Q10) and offering a freed time to the whole waitlist at once (Q12). AP.1 (version 3.1) stands. Everything here is core and free (BM, 21 November 2026), except the outside integrations it uses: WhatsApp, SMS, calendar sync and the Whity Pay gateway.
 
 | # | Decision | Choice |
 | --- | --- | --- |
@@ -1153,7 +1153,7 @@ The owner, 25 November 2026: "we want FTA rates and better appointment system, s
 
 ## Customer area (decided 25 November 2026)
 
-The owner, 25 November 2026: "for lms student facing pages is very big point for whity and can be generalized for lot's of applications". Specified in section 41 (`41-customer-area.md`, WHIT-1414): a signed-in place in the workspace's brand where a customer sees their bookings, bills and messages, and plugins add tabs through `Contribute\PluginCustomerScreensInterface`. Answered the same day: **"Accept all (Recommended)"**, so every question in section 41 §16 stands as recommended.
+Asked for 25 November 2026: customer-facing pages, first for learning products and generalised for any plugin. Specified in section 41 (`41-customer-area.md`, WHIT-1414): a signed-in place in the workspace's brand where a customer sees their bookings, bills and messages, and plugins add tabs through `Contribute\PluginCustomerScreensInterface`. Answered the same day: **"Accept all (Recommended)"**, so every question in section 41 §16 stands as recommended.
 
 | # | Decision | Choice |
 | --- | --- | --- |
@@ -1184,7 +1184,7 @@ The owner, 25 November 2026: "for lms student facing pages is very big point for
 
 ## Workspace templates as plugins (decided 25 November 2026)
 
-The owner, 25 November 2026: "we need from you to also help us create a better SDK for the templates feature" and "remove all baked in templates to their plugins please". Specified in section 40 (`40-workspace-templates-sdk.md`, WHIT-1407) and answered the same day: pipelines "Review routes now (Recommended)"; updates that change something the workspace has "Offer per item" (not the recommendation, which was to keep the workspace's copy and only say so); every other question "Accept all (Recommended)".
+Asked for 25 November 2026: a better SDK for workspace templates, with every built-in template moved into its own plugin. Specified in section 40 (`40-workspace-templates-sdk.md`, WHIT-1407) and answered the same day: pipelines "Review routes now (Recommended)"; updates that change something the workspace has "Offer per item" (not the recommendation, which was to keep the workspace's copy and only say so); every other question "Accept all (Recommended)".
 
 | # | Decision | Proposed |
 | --- | --- | --- |
@@ -1258,7 +1258,7 @@ Specified in section 44 (`44-proposals.md`, WHIT-1465): fill-in-the-blanks quote
 | PQ.21 | Accepting | Per phase: typed name and tick with time, IP hash and the PDF's hash by default; Ask for a signature uses document signing and stamps (Q5); Accepted on paper with a scan |
 | PQ.22 | After acceptance | The deal's owner is asked to mark it won (CR.13); the annex is filed on the deal, contact and customer area; a Taskaat project with a task per accepted option; a billable time code per option; instalment invoices from the phase's quote |
 | PQ.23 | Agents | Tools in `core.proposals`; drafts, price updates and time entries tier 1, sending and rate or hours changes tier 2; nothing changes without a person |
-| PQ.24 | Build plan | P1 time log, P2 catalog and price book, P3 proposals, P4 rate and calibration, P5 after acceptance and running costs, P6 guided setup; each phase asks the orchestrator for migration numbers and an SDK minor |
+| PQ.24 | Build plan | P1 time log, P2 catalog and price book, P3 proposals, P4 rate and calibration, P5 after acceptance and running costs, P6 guided setup; each phase asks the maintainers for migration numbers and an SDK minor |
 
 ## The data feed (decided 2 December 2026)
 
@@ -1324,7 +1324,7 @@ Specified in section 45 (`45-marketplace-building-blocks.md`, WHIT-1473): the co
 | MK.29 | Loyalty | Points and stamps, append-only, funder recorded on each earn; redeeming is a promotion on an order, or a reward given at the counter and recorded in the ledger without an order, never cash; wallet passes an adapter |
 | MK.30 | Reports | Vendor and platform report sources; datasets added to the section 43 feed through `FeedDatasets`; section 43 unchanged |
 | MK.31 | Mobile shell | One Whity app with role modes and server-driven plugin screens; white-label builds are configuration; store ownership decided before client builds; client native modules wait for the business model (Q3) |
-| MK.32 | SDK | Every new contract additive in SDK 1.x, with a contract test and a fake; plugins declare running costs; build order MK1–MK15, each asking the orchestrator for migration numbers and an SDK minor |
+| MK.32 | SDK | Every new contract additive in SDK 1.x, with a contract test and a fake; plugins declare running costs; build order MK1–MK15, each asking the maintainers for migration numbers and an SDK minor |
 
 ## Connecting business systems (decided 3 December 2026)
 

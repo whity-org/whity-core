@@ -1,6 +1,6 @@
 # 45 · Marketplace building blocks: apps like delivery, classifieds and loyalty built as plugins, without changing core
 
-**Status: decided by the owner on 2 December 2026 (WHIT-1473): "Accept all (Recommended)", every question in section 16 as recommended.** The register rows are MK.1–MK.32 (section "Marketplace building blocks"). Building starts when the owner opens a milestone lane (section 15); each lane asks the orchestrator for migration numbers and an SDK minor first.
+**Status: decided by the owner on 2 December 2026 (WHIT-1473): "Accept all (Recommended)", every question in section 16 as recommended.** The register rows are MK.1–MK.32 (section "Marketplace building blocks"). Building starts when the owner opens a milestone lane (section 15); each lane asks the maintainers for migration numbers and an SDK minor first.
 
 Business model (BM.13–BM.20, 21 November 2026): everything in core is free on every plan and self-hosted; what is paid is seats, volume, and plugins that connect to outside services. In this section that means: the building blocks are core; a card gateway, CliQ, Google Maps, SMS, WhatsApp, wallet passes and ID checks are adapter plugins; delivery, classifieds, home services, recipes and professional profiles are vertical plugins. The **platform layer** itself is core and free too (Q1, decided).
 
@@ -677,7 +677,7 @@ In the needs file's order. Sizes are rough: **S** about a week, **M** two to thr
 | **MK14** | Loyalty, referrals, campaigns; wallet-pass adapter | A coffee loyalty app is configuration | M | MK2, MK7 for cross-vendor funding | 2 |
 | **MK15** | Data-feed datasets for orders, ledger and payouts; running-costs page | Power BI over a marketplace | S | MK7, section 43 F3 | 0 |
 
-About 22 migrations and one SDK minor per milestone, each asked for from the orchestrator before its PR, in merge order. MK3, MK5 and MK8 can start in parallel with MK1; MK13 can start once MK1 exists.
+About 22 migrations and one SDK minor per milestone, each asked of the maintainers before its PR, in merge order. MK3, MK5 and MK8 can start in parallel with MK1; MK13 can start once MK1 exists.
 
 ### 15.2 How today's verticals move onto the blocks without breaking
 
@@ -737,7 +737,7 @@ Rows MK.1–MK.32 are in the decision register, section "Marketplace building bl
 
 ## 18. Asks for the brand team
 
-No cards exist. Until they arrive, screens follow section 21. One ask goes to `brand-asks/brand-ask-marketplace.md`: the platform console (vendors, applications, rules, money), the vendor sign-up page, a listing editor with add-ons, cart and checkout (web and phone), an order's timeline with live tracking, the courier app's job screen with proof, the moderation queue, a review card, the Verified badge, and the mobile shell's mode switcher, each in English and Arabic, light and dark.
+No cards exist. Until they arrive, screens follow section 21. One ask goes to the brand team: the platform console (vendors, applications, rules, money), the vendor sign-up page, a listing editor with add-ons, cart and checkout (web and phone), an order's timeline with live tracking, the courier app's job screen with proof, the moderation queue, a review card, the Verified badge, and the mobile shell's mode switcher, each in English and Arabic, light and dark.
 
 ## 19. Not in scope
 

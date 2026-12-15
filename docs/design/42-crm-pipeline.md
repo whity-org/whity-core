@@ -306,11 +306,11 @@ Notification hooks, each with an `.async` twin after commit: `crm.deal.created`,
 | Template SDK (section 40) | Templates seed pipelines, stages and lost reasons |
 | Route subjects, report sources, search sources, dashboard cards, MCP tools, custom field providers | Already in the SDK |
 
-Each phase asks the orchestrator for its SDK minor (next free about 1.179). Exact names are settled with the SDK lane when each phase opens.
+Each phase asks the maintainers for its SDK minor (next free about 1.179). Exact names are settled with the SDK lane when each phase opens.
 
 ## 12. Build plan
 
-Each phase is one pull request with its own WHIT ticket, migration numbers and SDK minor from the orchestrator, a changelog fragment, tests (unit, real-engine on both dialects, cross-tenant rows, RBAC on every route, own-only filtering, the append-only trigger on moves, idempotency), English and Arabic strings, and a browser check on a local stack in both themes, Arabic and at phone width.
+Each phase is one pull request with its own WHIT ticket, migration numbers and SDK minor from the maintainers, a changelog fragment, tests (unit, real-engine on both dialects, cross-tenant rows, RBAC on every route, own-only filtering, the append-only trigger on moves, idempotency), English and Arabic strings, and a browser check on a local stack in both themes, Arabic and at phone width.
 
 | Phase | What | Migrations (about) | Screens |
 | --- | --- | --- | --- |
@@ -327,7 +327,7 @@ About 5–6 migration numbers in all, asked for at PR time (the next free is abo
 
 ## 13. Asks for the brand team
 
-No card exists for the pipeline. Until cards arrive, screens are built from the section 21 patterns, `TplBoard` and `TmBoards` (the board's look), `TplContacts`, the record page cards and the Pw cards. One ask goes to `brand-asks/brand-ask-crm-pipeline.md`: the board (desktop and phone), the deal card, the deal page, the timeline and composer, the Leads list and Convert dialog, the company page, Sales › Reports and the dashboard card, each in English and Arabic, light and dark.
+No card exists for the pipeline. Until cards arrive, screens are built from the section 21 patterns, `TplBoard` and `TmBoards` (the board's look), `TplContacts`, the record page cards and the Pw cards. One ask goes to the brand team: the board (desktop and phone), the deal card, the deal page, the timeline and composer, the Leads list and Convert dialog, the company page, Sales › Reports and the dashboard card, each in English and Arabic, light and dark.
 
 ## 14. Questions for the owner (answered 1 December 2026)
 

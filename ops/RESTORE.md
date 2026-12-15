@@ -34,7 +34,7 @@ Timings, cold:
 ## The procedure
 
 ```bash
-BACKUP=/c/Projects/Whity/backups/whity_core_YYYYMMDD-HHMMSS.sql.gz
+BACKUP=./backups/whity_core_YYYYMMDD-HHMMSS.sql.gz
 
 # 1. Verify the archive BEFORE trusting it. --check refuses an empty, too
 #    small, damaged or cut-short dump and touches no database. gzip -t alone
